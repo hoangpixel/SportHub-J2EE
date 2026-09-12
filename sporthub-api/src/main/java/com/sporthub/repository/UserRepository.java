@@ -5,6 +5,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
@@ -21,4 +23,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
         "userRoles.role"
     })
     Optional<User> findWithRolesByUsername(String username);
+
+    Page<User> findByUsernameContainingIgnoreCaseOrEmailContainingIgnoreCase(
+        String username,
+        String email,
+        Pageable pageable
+    );
 }

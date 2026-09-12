@@ -25,7 +25,9 @@ public class JwtService {
     // ==============================
     // TẠO JWT
     // ==============================
-        public String generateToken(UserDetails userDetails) {
+        public String generateToken(
+                UserDetails userDetails,
+                Long userId) {
 
         Date now = new Date();
 
@@ -42,20 +44,21 @@ public class JwtService {
 
         List<String> roles =
                 authorities.stream()
-                        .filter(authority ->
-                                authority.startsWith("ROLE_")
+                        .filter(a ->
+                                a.startsWith("ROLE_")
                         )
                         .toList();
 
         List<String> permissions =
                 authorities.stream()
-                        .filter(authority ->
-                                !authority.startsWith("ROLE_")
+                        .filter(a ->
+                                !a.startsWith("ROLE_")
                         )
                         .toList();
 
         return Jwts.builder()
                 .subject(userDetails.getUsername())
+                .claim("userId", userId)
                 .claim("roles", roles)
                 .claim("permissions", permissions)
                 .issuedAt(now)

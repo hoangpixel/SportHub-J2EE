@@ -3,17 +3,19 @@ package com.sporthub.security;
 import com.sporthub.entity.Permission;
 import com.sporthub.entity.User;
 import com.sporthub.entity.UserRole;
+import com.sporthub.enums.UserStatus;
 import com.sporthub.repository.PermissionRepository;
 import com.sporthub.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -35,12 +37,10 @@ public class CustomUserDetailsService
                         )
                 );
 
-        List<SimpleGrantedAuthority> authorities =
-                new ArrayList<>();
+        Set<GrantedAuthority> authorities =
+                new LinkedHashSet<>();
 
-        // =========================
         // ROLE
-        // =========================
         user.getUserRoles()
                 .stream()
                 .map(UserRole::getRole)
@@ -52,25 +52,23 @@ public class CustomUserDetailsService
                         )
                 );
 
-        // =========================
         // PERMISSION
-        // =========================
-        List<Permission> permissions =
+        for (Permission permission :
                 permissionRepository
-                        .findPermissionsByUsername(username);
+                        .findPermissionsByUsername(username)) {
 
-        permissions.forEach(permission ->
-                authorities.add(
-                        new SimpleGrantedAuthority(
-                                permission.getCode()
-                        )
-                )
-        );
+            authorities.add(
+                    new SimpleGrantedAuthority(
+                            permission.getCode()
+                    )
+            );
+        }
 
         return org.springframework.security.core.userdetails.User
                 .withUsername(user.getUsername())
                 .password(user.getPasswordHash())
                 .authorities(authorities)
+                .disabled(user.getStatus() != UserStatus.ACTIVE)
                 .build();
     }
 }

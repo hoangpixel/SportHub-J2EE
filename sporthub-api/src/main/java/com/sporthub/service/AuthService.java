@@ -7,6 +7,7 @@ import com.sporthub.dto.response.LoginResponse;
 import com.sporthub.dto.response.RegisterResponse;
 import com.sporthub.entity.*;
 import com.sporthub.enums.UserStatus;
+import com.sporthub.exception.ConflictException;
 import com.sporthub.repository.RoleRepository;
 import com.sporthub.repository.UserRepository;
 import com.sporthub.repository.UserRoleRepository;
@@ -41,14 +42,20 @@ public class AuthService {
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
 
-        // 1. Kiểm tra username
-        if (userRepository.existsByUsername(request.getUsername())) {
-            throw new RuntimeException("Username đã tồn tại");
+        if (userRepository.existsByUsername(
+                request.getUsername())) {
+
+        throw new ConflictException(
+                "Username đã tồn tại"
+        );
         }
 
-        // 2. Kiểm tra email
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email đã tồn tại");
+        if (userRepository.existsByEmail(
+                request.getEmail())) {
+
+        throw new ConflictException(
+                "Email đã tồn tại"
+        );
         }
 
         // 3. Tạo User
@@ -122,8 +129,13 @@ public class AuthService {
         UserDetails userDetails =
                 (UserDetails) authentication.getPrincipal();
 
-        String accessToken =
-                jwtService.generateToken(userDetails);
+        User user = userRepository
+                .findByUsername(userDetails.getUsername())
+                .orElseThrow(() ->
+                        new RuntimeException(
+                                "Không tìm thấy user"
+                        )
+                );
 
         List<String> authorities =
                 userDetails.getAuthorities()
@@ -133,21 +145,28 @@ public class AuthService {
 
         List<String> roles =
                 authorities.stream()
-                        .filter(authority ->
-                                authority.startsWith("ROLE_")
+                        .filter(a ->
+                                a.startsWith("ROLE_")
                         )
                         .toList();
 
         List<String> permissions =
                 authorities.stream()
-                        .filter(authority ->
-                                !authority.startsWith("ROLE_")
+                        .filter(a ->
+                                !a.startsWith("ROLE_")
                         )
                         .toList();
+
+        String accessToken =
+                jwtService.generateToken(
+                        userDetails,
+                        user.getId()
+                );
 
         return new LoginResponse(
                 accessToken,
                 "Bearer",
+                user.getId(),
                 userDetails.getUsername(),
                 roles,
                 permissions
