@@ -1,7 +1,9 @@
 package com.sporthub.security;
 
+import com.sporthub.entity.Permission;
 import com.sporthub.entity.User;
 import com.sporthub.entity.UserRole;
+import com.sporthub.repository.PermissionRepository;
 import com.sporthub.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -10,13 +12,16 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-public class CustomUserDetailsService implements UserDetailsService {
+public class CustomUserDetailsService
+        implements UserDetailsService {
 
     private final UserRepository userRepository;
+    private final PermissionRepository permissionRepository;
 
     @Override
     public UserDetails loadUserByUsername(String username)
@@ -31,15 +36,36 @@ public class CustomUserDetailsService implements UserDetailsService {
                 );
 
         List<SimpleGrantedAuthority> authorities =
-                user.getUserRoles()
-                        .stream()
-                        .map(UserRole::getRole)
-                        .map(role ->
+                new ArrayList<>();
+
+        // =========================
+        // ROLE
+        // =========================
+        user.getUserRoles()
+                .stream()
+                .map(UserRole::getRole)
+                .forEach(role ->
+                        authorities.add(
                                 new SimpleGrantedAuthority(
                                         "ROLE_" + role.getName()
                                 )
                         )
-                        .toList();
+                );
+
+        // =========================
+        // PERMISSION
+        // =========================
+        List<Permission> permissions =
+                permissionRepository
+                        .findPermissionsByUsername(username);
+
+        permissions.forEach(permission ->
+                authorities.add(
+                        new SimpleGrantedAuthority(
+                                permission.getCode()
+                        )
+                )
+        );
 
         return org.springframework.security.core.userdetails.User
                 .withUsername(user.getUsername())

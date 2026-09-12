@@ -111,31 +111,46 @@ public class AuthService {
 
         public LoginResponse login(LoginRequest request) {
 
-                Authentication authentication =
-                        authenticationManager.authenticate(
-                                new UsernamePasswordAuthenticationToken(
-                                        request.getUsername(),
-                                        request.getPassword()
-                                )
-                        );
-
-                UserDetails userDetails =
-                        (UserDetails) authentication.getPrincipal();
-
-                String accessToken =
-                        jwtService.generateToken(userDetails);
-
-                List<String> roles =
-                        userDetails.getAuthorities()
-                                .stream()
-                                .map(GrantedAuthority::getAuthority)
-                                .toList();
-
-                return new LoginResponse(
-                        accessToken,
-                        "Bearer",
-                        userDetails.getUsername(),
-                        roles
+        Authentication authentication =
+                authenticationManager.authenticate(
+                        new UsernamePasswordAuthenticationToken(
+                                request.getUsername(),
+                                request.getPassword()
+                        )
                 );
+
+        UserDetails userDetails =
+                (UserDetails) authentication.getPrincipal();
+
+        String accessToken =
+                jwtService.generateToken(userDetails);
+
+        List<String> authorities =
+                userDetails.getAuthorities()
+                        .stream()
+                        .map(GrantedAuthority::getAuthority)
+                        .toList();
+
+        List<String> roles =
+                authorities.stream()
+                        .filter(authority ->
+                                authority.startsWith("ROLE_")
+                        )
+                        .toList();
+
+        List<String> permissions =
+                authorities.stream()
+                        .filter(authority ->
+                                !authority.startsWith("ROLE_")
+                        )
+                        .toList();
+
+        return new LoginResponse(
+                accessToken,
+                "Bearer",
+                userDetails.getUsername(),
+                roles,
+                permissions
+        );
         }
 }

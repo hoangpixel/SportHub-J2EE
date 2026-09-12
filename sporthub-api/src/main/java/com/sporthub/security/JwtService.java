@@ -25,28 +25,44 @@ public class JwtService {
     // ==============================
     // TẠO JWT
     // ==============================
-    public String generateToken(UserDetails userDetails) {
+        public String generateToken(UserDetails userDetails) {
 
         Date now = new Date();
 
-        Date expiration = new Date(
-                now.getTime() + jwtExpiration
-        );
+        Date expiration =
+                new Date(
+                        now.getTime() + jwtExpiration
+                );
 
-        List<String> roles = userDetails
-                .getAuthorities()
-                .stream()
-                .map(GrantedAuthority::getAuthority)
-                .toList();
+        List<String> authorities =
+                userDetails.getAuthorities()
+                        .stream()
+                        .map(GrantedAuthority::getAuthority)
+                        .toList();
+
+        List<String> roles =
+                authorities.stream()
+                        .filter(authority ->
+                                authority.startsWith("ROLE_")
+                        )
+                        .toList();
+
+        List<String> permissions =
+                authorities.stream()
+                        .filter(authority ->
+                                !authority.startsWith("ROLE_")
+                        )
+                        .toList();
 
         return Jwts.builder()
                 .subject(userDetails.getUsername())
                 .claim("roles", roles)
+                .claim("permissions", permissions)
                 .issuedAt(now)
                 .expiration(expiration)
                 .signWith(getSigningKey())
                 .compact();
-    }
+        }
 
     // ==============================
     // LẤY USERNAME TỪ JWT
