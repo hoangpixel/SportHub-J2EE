@@ -1,30 +1,66 @@
 package com.sporthub.controller;
 
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
+import com.sporthub.dto.request.ChangePasswordRequest;
+import com.sporthub.dto.request.UpdateProfileRequest;
+import com.sporthub.dto.response.UserResponse;
+import com.sporthub.service.UserService;
+
+import jakarta.validation.Valid;
+
+import lombok.RequiredArgsConstructor;
+
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/users")
+@RequiredArgsConstructor
 public class UserController {
 
+    private final UserService userService;
+
     @GetMapping("/me")
-    public ResponseEntity<Map<String, Object>> getCurrentUser(
+    public ResponseEntity<UserResponse> getCurrentUser(
             Authentication authentication) {
 
         return ResponseEntity.ok(
-                Map.of(
-                        "username",
-                        authentication.getName(),
+                userService.getCurrentUser(
+                        authentication.getName()
+                )
+        );
+    }
 
-                        "authorities",
-                        authentication.getAuthorities()
-                                .stream()
-                                .map(GrantedAuthority::getAuthority)
-                                .toList()
+    @PutMapping("/me")
+    public ResponseEntity<UserResponse> updateProfile(
+            Authentication authentication,
+            @RequestBody UpdateProfileRequest request) {
+
+        return ResponseEntity.ok(
+                userService.updateProfile(
+                        authentication.getName(),
+                        request
+                )
+        );
+    }
+
+    @PutMapping("/me/password")
+    public ResponseEntity<Map<String, String>> changePassword(
+            Authentication authentication,
+            @Valid
+            @RequestBody ChangePasswordRequest request) {
+
+        userService.changePassword(
+                authentication.getName(),
+                request
+        );
+
+        return ResponseEntity.ok(
+                Map.of(
+                        "message",
+                        "Đổi mật khẩu thành công"
                 )
         );
     }

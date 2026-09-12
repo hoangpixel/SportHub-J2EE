@@ -1,6 +1,7 @@
 package com.sporthub.controller;
 
 import com.sporthub.constant.Permissions;
+import com.sporthub.dto.request.UpdateUserRolesRequest;
 import com.sporthub.dto.request.UpdateUserStatusRequest;
 import com.sporthub.dto.response.UserResponse;
 import com.sporthub.service.UserService;
@@ -67,6 +68,22 @@ public class AdminUserController {
 
         return ResponseEntity.ok(
                 userService.updateStatus(
+                        id,
+                        request
+                )
+        );
+    }
+
+    @PutMapping("/{id}/roles")
+    @PreAuthorize(
+        "hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_USER_ROLES)"
+    )
+    public ResponseEntity<UserResponse> updateRoles(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateUserRolesRequest request) {
+
+        return ResponseEntity.ok(
+                userService.updateRoles(
                         id,
                         request
                 )

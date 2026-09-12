@@ -122,28 +122,60 @@ public class DevelopmentSeeder {
         }
     }
 
-    private void seedSports() {
+        private void seedSports() {
 
-        List<String> sportNames = List.of(
+        seedSport(
                 "Football",
-                "Badminton",
-                "Tennis",
-                "Basketball",
-                "Volleyball",
-                "Pickleball"
+                "Môn bóng đá",
+                "/images/sports/football.png"
         );
 
-        for (String sportName : sportNames) {
+        seedSport(
+                "Badminton",
+                "Môn cầu lông",
+                "/images/sports/badminton.png"
+        );
 
-            if (sportRepository
-                    .existsByNameIgnoreCase(sportName)) {
-                continue;
-            }
+        seedSport(
+                "Tennis",
+                "Môn quần vợt",
+                "/images/sports/tennis.png"
+        );
 
-            Sport sport = new Sport();
-            sport.setName(sportName);
+        seedSport(
+                "Basketball",
+                "Môn bóng rổ",
+                "/images/sports/basketball.png"
+        );
 
-            sportRepository.save(sport);
+        seedSport(
+                "Volleyball",
+                "Môn bóng chuyền",
+                "/images/sports/volleyball.png"
+        );
+
+        seedSport(
+                "Pickleball",
+                "Môn Pickleball",
+                "/images/sports/pickleball.png"
+        );
         }
-    }
+
+        private void seedSport(
+                String name,
+                String description,
+                String iconUrl) {
+
+        if (sportRepository.existsByNameIgnoreCase(name)) {
+                return;
+        }
+
+        Sport sport = new Sport();
+
+        sport.setName(name);
+        sport.setDescription(description);
+        sport.setIconUrl(iconUrl);
+
+        sportRepository.save(sport);
+        }
 }

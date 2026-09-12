@@ -15,4 +15,5 @@ public interface UserRoleRepository
             Long userId,
             Long roleId
     );
+        void deleteByUser_Id(Long userId);
 }

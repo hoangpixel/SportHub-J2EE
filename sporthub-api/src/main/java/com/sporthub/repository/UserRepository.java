@@ -29,4 +29,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
         String email,
         Pageable pageable
     );
+
+    @EntityGraph(attributePaths = {
+        "userRoles",
+        "userRoles.role"
+    })
+    Optional<User> findWithRolesById(Long id);
 }
