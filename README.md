@@ -362,5 +362,3 @@ Không push trực tiếp lên `main` trong workflow hiện tại.
 - Sport CRUD + Search + Pagination: hoàn thành
 - Swagger/OpenAPI: hoàn thành
 - Exception Handling: hoàn thành cơ bản
-
-Tiếp theo: chạy regression test toàn bộ API, dọn code, cập nhật tài liệu và tạo Pull Request vào `develop`.
