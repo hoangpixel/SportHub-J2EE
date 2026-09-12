@@ -350,7 +350,7 @@ Không push trực tiếp lên `main` trong workflow hiện tại.
 
 ---
 
-## Trạng thái module Người 1
+## Trạng thái module của Hoàng
 
 - Entity / Relationship: hoàn thành
 - Repository: hoàn thành
