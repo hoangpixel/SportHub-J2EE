@@ -1,14 +1,26 @@
 package com.sporthub.service;
 
 import com.sporthub.constant.Roles;
+import com.sporthub.dto.request.LoginRequest;
 import com.sporthub.dto.request.RegisterRequest;
+import com.sporthub.dto.response.LoginResponse;
 import com.sporthub.dto.response.RegisterResponse;
 import com.sporthub.entity.*;
 import com.sporthub.enums.UserStatus;
 import com.sporthub.repository.RoleRepository;
 import com.sporthub.repository.UserRepository;
 import com.sporthub.repository.UserRoleRepository;
+import com.sporthub.security.JwtService;
+
 import lombok.RequiredArgsConstructor;
+
+import java.util.List;
+
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +32,9 @@ public class AuthService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final UserRoleRepository userRoleRepository;
+    private final AuthenticationManager authenticationManager;
+
+    private final JwtService jwtService;
 
     private final PasswordEncoder passwordEncoder;
 
@@ -93,4 +108,34 @@ public class AuthService {
                 user.getProfile().getFullName()
         );
     }
+
+        public LoginResponse login(LoginRequest request) {
+
+                Authentication authentication =
+                        authenticationManager.authenticate(
+                                new UsernamePasswordAuthenticationToken(
+                                        request.getUsername(),
+                                        request.getPassword()
+                                )
+                        );
+
+                UserDetails userDetails =
+                        (UserDetails) authentication.getPrincipal();
+
+                String accessToken =
+                        jwtService.generateToken(userDetails);
+
+                List<String> roles =
+                        userDetails.getAuthorities()
+                                .stream()
+                                .map(GrantedAuthority::getAuthority)
+                                .toList();
+
+                return new LoginResponse(
+                        accessToken,
+                        "Bearer",
+                        userDetails.getUsername(),
+                        roles
+                );
+        }
 }

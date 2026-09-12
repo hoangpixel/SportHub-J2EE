@@ -1,6 +1,8 @@
 package com.sporthub.controller;
 
+import com.sporthub.dto.request.LoginRequest;
 import com.sporthub.dto.request.RegisterRequest;
+import com.sporthub.dto.response.LoginResponse;
 import com.sporthub.dto.response.RegisterResponse;
 import com.sporthub.service.AuthService;
 import jakarta.validation.Valid;
@@ -16,15 +18,25 @@ public class AuthController {
 
     private final AuthService authService;
 
-    @PostMapping("/register")
-    public ResponseEntity<RegisterResponse> register(
-            @Valid @RequestBody RegisterRequest request) {
+        @PostMapping("/register")
+        public ResponseEntity<RegisterResponse> register(
+                @Valid @RequestBody RegisterRequest request) {
 
-        RegisterResponse response =
-                authService.register(request);
+                RegisterResponse response =
+                        authService.register(request);
 
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(response);
-    }
+                return ResponseEntity
+                        .status(HttpStatus.CREATED)
+                        .body(response);
+        }
+
+        @PostMapping("/login")
+        public ResponseEntity<LoginResponse> login(
+                @Valid @RequestBody LoginRequest request) {
+
+        LoginResponse response =
+                authService.login(request);
+
+        return ResponseEntity.ok(response);
+        }
 }
