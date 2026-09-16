@@ -13,7 +13,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -56,11 +58,20 @@ public class CourtScheduleService {
             );
         }
 
+        Set<Integer> seenDays = new HashSet<>();
+
         for (CourtScheduleRequest req : requests) {
+
             if (!req.getOpenTime().isBefore(req.getCloseTime())) {
                 throw new ConflictException(
                         "openTime phải nhỏ hơn closeTime (dayOfWeek = "
                                 + req.getDayOfWeek() + ")"
+                );
+            }
+
+            if (!seenDays.add(req.getDayOfWeek())) {
+                throw new ConflictException(
+                        "dayOfWeek bị trùng: " + req.getDayOfWeek()
                 );
             }
         }

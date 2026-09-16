@@ -72,7 +72,8 @@ public class SecurityConfig {
                                 "/api/venues",
                                 "/api/venues/**",
                                 "/api/courts",
-                                "/api/courts/**"
+                                "/api/courts/**",
+                                "/api/time-slots"
                         ).permitAll()
 
                         .anyRequest().authenticated()
