@@ -30,7 +30,8 @@ public class CourtService {
     @Transactional(readOnly = true)
     public Page<CourtResponse> searchCourts(
             String keyword, Long sportId, Long venueId,
-            int page, int size, String sortBy, String direction) {
+            String status, int page, int size,
+            String sortBy, String direction) {
 
         Sort sort = direction.equalsIgnoreCase("asc")
                 ? Sort.by(sortBy).ascending()
@@ -38,14 +39,32 @@ public class CourtService {
 
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        return courtRepository.search(keyword, sportId, venueId, pageable)
+        return courtRepository
+                .search(keyword, sportId, venueId, status, pageable)
                 .map(this::toCourtResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<CourtSummaryDto> searchCourtSummaries(
+            String keyword, Long sportId, Long venueId,
+            String status, int page, int size,
+            String sortBy, String direction) {
+
+        Sort sort = direction.equalsIgnoreCase("asc")
+                ? Sort.by(sortBy).ascending()
+                : Sort.by(sortBy).descending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        return courtRepository
+                .search(keyword, sportId, venueId, status, pageable)
+                .map(this::toCourtSummaryDto);
     }
 
     @Transactional(readOnly = true)
     public Page<CourtResponse> searchCourtsByOwner(
             Long ownerId, String keyword, Long sportId,
-            Long venueId, int page, int size,
+            Long venueId, String status, int page, int size,
             String sortBy, String direction) {
 
         Sort sort = direction.equalsIgnoreCase("asc")
@@ -55,7 +74,8 @@ public class CourtService {
         Pageable pageable = PageRequest.of(page, size, sort);
 
         return courtRepository.searchByOwner(
-                        ownerId, keyword, sportId, venueId, pageable)
+                        ownerId, keyword, sportId, venueId,
+                        status, pageable)
                 .map(this::toCourtResponse);
     }
 

@@ -24,12 +24,19 @@ public class VenueService {
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
-    public Page<VenueResponse> getAllVenues(int page, int size) {
+    public Page<VenueResponse> searchVenues(
+            String keyword, String city, String district,
+            String status, int page, int size,
+            String sortBy, String direction) {
 
-        Pageable pageable = PageRequest.of(
-                page, size, Sort.by("id").descending());
+        Sort sort = direction.equalsIgnoreCase("asc")
+                ? Sort.by(sortBy).ascending()
+                : Sort.by(sortBy).descending();
 
-        return venueRepository.findAll(pageable)
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        return venueRepository
+                .search(keyword, city, district, status, pageable)
                 .map(this::toVenueResponse);
     }
 

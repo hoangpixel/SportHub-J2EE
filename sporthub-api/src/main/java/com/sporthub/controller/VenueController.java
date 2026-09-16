@@ -17,14 +17,35 @@ public class VenueController {
     @GetMapping
     public ResponseEntity<Page<VenueResponse>> getVenues(
 
+            @RequestParam(defaultValue = "")
+            String keyword,
+
+            @RequestParam(required = false)
+            String city,
+
+            @RequestParam(required = false)
+            String district,
+
+            @RequestParam(required = false)
+            String status,
+
             @RequestParam(defaultValue = "0")
             int page,
 
             @RequestParam(defaultValue = "10")
-            int size) {
+            int size,
+
+            @RequestParam(defaultValue = "id")
+            String sortBy,
+
+            @RequestParam(defaultValue = "desc")
+            String direction) {
 
         return ResponseEntity.ok(
-                venueService.getAllVenues(page, size)
+                venueService.searchVenues(
+                        keyword, city, district, status,
+                        page, size, sortBy, direction
+                )
         );
     }
 

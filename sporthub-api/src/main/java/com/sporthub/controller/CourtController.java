@@ -27,6 +27,9 @@ public class CourtController {
             @RequestParam(required = false)
             Long venueId,
 
+            @RequestParam(required = false)
+            String status,
+
             @RequestParam(defaultValue = "0")
             int page,
 
@@ -41,7 +44,42 @@ public class CourtController {
 
         return ResponseEntity.ok(
                 courtService.searchCourts(
-                        keyword, sportId, venueId,
+                        keyword, sportId, venueId, status,
+                        page, size, sortBy, direction
+                )
+        );
+    }
+
+    @GetMapping("/summaries")
+    public ResponseEntity<Page<CourtSummaryDto>> getCourtSummaries(
+
+            @RequestParam(defaultValue = "")
+            String keyword,
+
+            @RequestParam(required = false)
+            Long sportId,
+
+            @RequestParam(required = false)
+            Long venueId,
+
+            @RequestParam(required = false)
+            String status,
+
+            @RequestParam(defaultValue = "0")
+            int page,
+
+            @RequestParam(defaultValue = "10")
+            int size,
+
+            @RequestParam(defaultValue = "id")
+            String sortBy,
+
+            @RequestParam(defaultValue = "desc")
+            String direction) {
+
+        return ResponseEntity.ok(
+                courtService.searchCourtSummaries(
+                        keyword, sportId, venueId, status,
                         page, size, sortBy, direction
                 )
         );

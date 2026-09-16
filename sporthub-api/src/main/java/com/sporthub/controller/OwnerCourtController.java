@@ -1,6 +1,5 @@
 package com.sporthub.controller;
 
-import com.sporthub.constant.Permissions;
 import com.sporthub.dto.request.CourtPriceRequest;
 import com.sporthub.dto.request.CourtRequest;
 import com.sporthub.dto.request.CourtScheduleRequest;
@@ -98,6 +97,9 @@ public class OwnerCourtController {
             @RequestParam(required = false)
             Long venueId,
 
+            @RequestParam(required = false)
+            String status,
+
             @RequestParam(defaultValue = "0")
             int page,
 
@@ -115,7 +117,7 @@ public class OwnerCourtController {
         return ResponseEntity.ok(
                 courtService.searchCourtsByOwner(
                         ownerId, keyword, sportId, venueId,
-                        page, size, sortBy, direction
+                        status, page, size, sortBy, direction
                 )
         );
     }
