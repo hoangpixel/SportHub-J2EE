@@ -4,10 +4,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.security.authentication.DisabledException;
 
+import java.util.HashMap;
 import java.util.Map;
 
 @RestControllerAdvice
@@ -38,8 +40,8 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(ConflictException.class)
-        public ResponseEntity<Map<String, String>>
-        handleConflict(ConflictException ex) {
+    public ResponseEntity<Map<String, String>>
+    handleConflict(ConflictException ex) {
 
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
@@ -49,11 +51,11 @@ public class GlobalExceptionHandler {
                                 ex.getMessage()
                         )
                 );
-        }
+    }
 
-        @ExceptionHandler(ResourceNotFoundException.class)
-        public ResponseEntity<Map<String, String>> handleNotFound(
-                ResourceNotFoundException ex) {
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleNotFound(
+            ResourceNotFoundException ex) {
 
         return ResponseEntity
                 .status(HttpStatus.NOT_FOUND)
@@ -63,11 +65,25 @@ public class GlobalExceptionHandler {
                                 ex.getMessage()
                         )
                 );
-        }
+    }
 
-        @ExceptionHandler(DisabledException.class)
-        public ResponseEntity<Map<String, String>> handleDisabled(
-                DisabledException ex) {
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<Map<String, String>> handleForbidden(
+            ForbiddenException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(
+                        Map.of(
+                                "message",
+                                ex.getMessage()
+                        )
+                );
+    }
+
+    @ExceptionHandler(DisabledException.class)
+    public ResponseEntity<Map<String, String>> handleDisabled(
+            DisabledException ex) {
 
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
@@ -77,5 +93,27 @@ public class GlobalExceptionHandler {
                                 "Tài khoản hiện không thể đăng nhập"
                         )
                 );
-        }
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, Object>> handleValidation(
+            MethodArgumentNotValidException ex) {
+
+        Map<String, String> errors = new HashMap<>();
+
+        ex.getBindingResult().getFieldErrors().forEach(error ->
+                errors.put(
+                        error.getField(),
+                        error.getDefaultMessage()
+                )
+        );
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("message", "Dữ liệu không hợp lệ");
+        body.put("errors", errors);
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(body);
+    }
 }
