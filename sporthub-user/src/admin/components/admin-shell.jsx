@@ -3,6 +3,7 @@ import { Activity, BarChart3, Bell, CalendarDays, Check, ChevronDown, CircleDoll
 import { useState, useEffect } from 'react';
 import { notifications } from '@/services/mock-data';
 import { cn } from '@/services/utils';
+
 const operations = [
     { title: 'Tổng quan', href: '/admin', icon: Home },
     { title: 'Cơ sở & Sân', href: '/admin/venues', icon: Goal },
@@ -17,6 +18,7 @@ const operations = [
     { title: 'Phân quyền', href: '/admin/permissions', icon: KeyRound },
     { title: 'Đánh giá', href: '/admin/reviews', icon: Star },
 ];
+
 const topNav = [
     { label: 'TỔNG QUAN', href: '/admin' },
     { label: 'CƠ SỞ & SÂN', href: '/admin/venues' },
@@ -27,9 +29,14 @@ const topNav = [
     { label: 'ĐỘI THỂ THAO', href: '/admin/teams' },
     { label: 'THANH TOÁN', href: '/admin/payments' },
 ];
+
 function activePath(pathname, href) {
-    return href === '/' ? pathname === '/admin' : pathname.startsWith(href);
+    if (href === '/admin' || href === '/') {
+        return pathname === '/admin';
+    }
+    return pathname.startsWith(href);
 }
+
 export function AdminShell({ children }) {
     const { pathname } = useLocation();
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -162,7 +169,9 @@ export function AdminShell({ children }) {
       </div>
     </div>);
 }
+
 export function SportsSectionIcon({ icon: Icon, label }) {
     return <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground"><Icon className="size-4"/>{label}</span>;
 }
+
 export const sportsIcons = { Activity, BarChart3, Gamepad2, MessageCircle, Newspaper, Shield, Sparkles, Volleyball, Zap };
