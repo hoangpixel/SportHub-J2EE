@@ -1,33 +1,28 @@
 package com.sporthub.exception;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
+import com.sporthub.dto.response.ErrorResponse;
+import jakarta.validation.ConstraintViolationException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.security.access.AccessDeniedException;
 
-import com.sporthub.dto.response.ErrorResponse;
-
-import jakarta.validation.ConstraintViolationException;
-import lombok.extern.slf4j.Slf4j;
-
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    // =========================
     // 401 - LOGIN SAI
-    // =========================
     @ExceptionHandler({
             BadCredentialsException.class,
             UsernameNotFoundException.class
@@ -41,9 +36,7 @@ public class GlobalExceptionHandler {
                 ));
     }
 
-    // =========================
     // 401 - ACCOUNT DISABLED
-    // =========================
     @ExceptionHandler(DisabledException.class)
     public ResponseEntity<ErrorResponse> handleDisabled(DisabledException ex) {
         return ResponseEntity
@@ -54,9 +47,7 @@ public class GlobalExceptionHandler {
                 ));
     }
 
-    // =========================
     // 400 - @Valid
-    // =========================
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new LinkedHashMap<>();
@@ -77,9 +68,7 @@ public class GlobalExceptionHandler {
                 ));
     }
 
-    // =========================
     // 400 - REQUEST PARAM / PATH VARIABLE
-    // =========================
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
         Map<String, String> errors = new LinkedHashMap<>();
@@ -99,22 +88,18 @@ public class GlobalExceptionHandler {
                 ));
     }
 
-    // =========================
-    // 400 - JSON SAI FORMAT
-    // =========================
+    // 400 - JSON PARSE ERROR
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleInvalidJson(HttpMessageNotReadableException ex) {
+    public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(HttpMessageNotReadableException ex) {
         return ResponseEntity
                 .badRequest()
                 .body(new ErrorResponse(
                         HttpStatus.BAD_REQUEST.value(),
-                        "Dữ liệu JSON không hợp lệ"
+                        "Dữ liệu JSON gửi lên không đúng định dạng"
                 ));
     }
 
-    // =========================
     // 400 - BUSINESS INPUT
-    // =========================
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
         return ResponseEntity
@@ -125,9 +110,18 @@ public class GlobalExceptionHandler {
                 ));
     }
 
-    // =========================
+    // 403 - FORBIDDEN EXCEPTION
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ErrorResponse> handleForbiddenCustom(ForbiddenException ex) {
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(new ErrorResponse(
+                        HttpStatus.FORBIDDEN.value(),
+                        ex.getMessage()
+                ));
+    }
+
     // 403 - METHOD SECURITY
-    // =========================
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
         return ResponseEntity
@@ -136,11 +130,9 @@ public class GlobalExceptionHandler {
                         HttpStatus.FORBIDDEN.value(),
                         "Bạn không có quyền thực hiện chức năng này"
                 ));
-     }
+    }
 
-    // =========================
     // 404
-    // =========================
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
         return ResponseEntity
@@ -151,9 +143,7 @@ public class GlobalExceptionHandler {
                 ));
     }
 
-    // =========================
     // 409
-    // =========================
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {
         return ResponseEntity
@@ -164,9 +154,7 @@ public class GlobalExceptionHandler {
                 ));
     }
 
-    // =========================
     // 409 - DATABASE CONSTRAINT
-    // =========================
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
         return ResponseEntity
@@ -177,9 +165,7 @@ public class GlobalExceptionHandler {
                 ));
     }
 
-    // =========================
     // 500 - UNEXPECTED ERROR
-    // =========================
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
         log.error("Unhandled exception", ex);

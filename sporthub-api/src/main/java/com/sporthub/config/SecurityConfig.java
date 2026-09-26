@@ -1,15 +1,15 @@
 package com.sporthub.config;
 
+import com.sporthub.dto.response.ErrorResponse;
 import com.sporthub.security.CustomUserDetailsService;
 import com.sporthub.security.JwtAuthenticationFilter;
-import jakarta.servlet.http.HttpServletResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
-
-import java.util.List;
-
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -23,13 +23,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import tools.jackson.databind.ObjectMapper;
-import com.sporthub.dto.response.ErrorResponse;
-
 import java.nio.charset.StandardCharsets;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
+import java.util.List;
 
 @Configuration
 @EnableMethodSecurity
@@ -43,7 +38,8 @@ public class SecurityConfig {
 
     @Bean
     public DaoAuthenticationProvider authenticationProvider() {
-        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
+        provider.setUserDetailsService(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
         return provider;
     }
@@ -80,11 +76,16 @@ public class SecurityConfig {
                                 "/v3/api-docs/**"
                         ).permitAll()
 
-                        // Sport GET public
+                        // Public GET endpoints
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/sports",
-                                "/api/sports/**"
+                                "/api/sports/**",
+                                "/api/venues",
+                                "/api/venues/**",
+                                "/api/courts",
+                                "/api/courts/**",
+                                "/api/time-slots"
                         ).permitAll()
 
                         .anyRequest().authenticated()
