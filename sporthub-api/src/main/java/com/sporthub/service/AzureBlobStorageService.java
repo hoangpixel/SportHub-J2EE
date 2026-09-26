@@ -1,57 +1,48 @@
 package com.sporthub.service;
 
+import com.azure.storage.blob.BlobClient;
+import com.azure.storage.blob.BlobContainerClient;
+import com.azure.storage.blob.models.BlobHttpHeaders;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
 import java.io.IOException;
 import java.util.Set;
 import java.util.UUID;
 
-import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
-
-import com.azure.storage.blob.BlobClient;
-import com.azure.storage.blob.BlobContainerClient;
-import com.azure.storage.blob.models.BlobHttpHeaders;
-
-import lombok.RequiredArgsConstructor;
-
 @Service
-@RequiredArgsConstructor
 public class AzureBlobStorageService {
 
     private final BlobContainerClient blobContainerClient;
 
-    private static final long MAX_FILE_SIZE =
-            5 * 1024 * 1024;
+    @Autowired
+    public AzureBlobStorageService(@Autowired(required = false) BlobContainerClient blobContainerClient) {
+        this.blobContainerClient = blobContainerClient;
+    }
 
-    private static final Set<String> ALLOWED_TYPES =
-            Set.of(
-                    "image/jpeg",
-                    "image/png",
-                    "image/webp"
-            );
+    private static final long MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-    public String uploadImage(
-            MultipartFile file,
-            String folder) {
+    private static final Set<String> ALLOWED_TYPES = Set.of(
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+    );
+
+    public String uploadImage(MultipartFile file, String folder) {
+        if (blobContainerClient == null) {
+            throw new IllegalStateException("Azure Storage connection string chưa được cấu hình.");
+        }
 
         validateImage(file);
 
-        String extension =
-                getExtension(
-                        file.getOriginalFilename()
-                );
+        String extension = getExtension(file.getOriginalFilename());
 
-        String blobName =
-                folder
-                + "/"
-                + UUID.randomUUID()
-                + extension;
+        String blobName = folder + "/" + UUID.randomUUID() + extension;
 
-        BlobClient blobClient =
-                blobContainerClient
-                        .getBlobClient(blobName);
+        BlobClient blobClient = blobContainerClient.getBlobClient(blobName);
 
         try {
-
             blobClient.upload(
                     file.getInputStream(),
                     file.getSize(),
@@ -59,62 +50,36 @@ public class AzureBlobStorageService {
             );
 
             blobClient.setHttpHeaders(
-                    new BlobHttpHeaders()
-                            .setContentType(
-                                    file.getContentType()
-                            )
+                    new BlobHttpHeaders().setContentType(file.getContentType())
             );
-
         } catch (IOException e) {
-
-            throw new IllegalArgumentException(
-                    "Không thể upload hình ảnh"
-            );
+            throw new IllegalArgumentException("Không thể upload hình ảnh");
         }
 
         return blobClient.getBlobUrl();
     }
 
-    private void validateImage(
-            MultipartFile file) {
-
+    private void validateImage(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-
-            throw new IllegalArgumentException(
-                    "Hình ảnh không được để trống"
-            );
+            throw new IllegalArgumentException("Hình ảnh không được để trống");
         }
 
         if (file.getSize() > MAX_FILE_SIZE) {
-
-            throw new IllegalArgumentException(
-                    "Hình ảnh không được vượt quá 5MB"
-            );
+            throw new IllegalArgumentException("Hình ảnh không được vượt quá 5MB");
         }
 
-        String contentType =
-                file.getContentType();
+        String contentType = file.getContentType();
 
-        if (contentType == null
-                || !ALLOWED_TYPES.contains(contentType)) {
-
-            throw new IllegalArgumentException(
-                    "Chỉ hỗ trợ JPG, PNG hoặc WEBP"
-            );
+        if (contentType == null || !ALLOWED_TYPES.contains(contentType)) {
+            throw new IllegalArgumentException("Chỉ hỗ trợ JPG, PNG hoặc WEBP");
         }
     }
 
-    private String getExtension(
-            String filename) {
-
-        if (filename == null
-                || !filename.contains(".")) {
-
+    private String getExtension(String filename) {
+        if (filename == null || !filename.contains(".")) {
             return "";
         }
 
-        return filename.substring(
-                filename.lastIndexOf('.')
-        ).toLowerCase();
+        return filename.substring(filename.lastIndexOf('.')).toLowerCase();
     }
 }
