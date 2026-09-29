@@ -127,44 +127,51 @@ public class DevelopmentSeeder {
         seedSport(
                 "Football",
                 "Môn bóng đá",
-                "/images/sports/football.png"
+                "/images/sports/football.png",
+                90
         );
 
         seedSport(
                 "Badminton",
                 "Môn cầu lông",
-                "/images/sports/badminton.png"
+                "/images/sports/badminton.png",
+                60
         );
 
         seedSport(
                 "Tennis",
                 "Môn quần vợt",
-                "/images/sports/tennis.png"
+                "/images/sports/tennis.png",
+                60
         );
 
         seedSport(
                 "Basketball",
                 "Môn bóng rổ",
-                "/images/sports/basketball.png"
+                "/images/sports/basketball.png",
+                90
         );
 
         seedSport(
                 "Volleyball",
                 "Môn bóng chuyền",
-                "/images/sports/volleyball.png"
+                "/images/sports/volleyball.png",
+                90
         );
 
         seedSport(
                 "Pickleball",
                 "Môn Pickleball",
-                "/images/sports/pickleball.png"
+                "/images/sports/pickleball.png",
+                15
         );
         }
 
         private void seedSport(
                 String name,
                 String description,
-                String iconUrl) {
+                String iconUrl,
+                Integer defaultMatchDurationMinutes) {
 
         if (sportRepository.existsByNameIgnoreCase(name)) {
                 return;
@@ -175,6 +182,7 @@ public class DevelopmentSeeder {
         sport.setName(name);
         sport.setDescription(description);
         sport.setIconUrl(iconUrl);
+        sport.setDefaultMatchDurationMinutes(defaultMatchDurationMinutes);
 
         sportRepository.save(sport);
         }

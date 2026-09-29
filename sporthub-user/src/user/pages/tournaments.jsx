@@ -236,7 +236,7 @@ export default function UserTournamentsPage() {
                       <span>Thời gian diễn ra: <strong className="font-mono">{tournament.dateRangeText}</strong></span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Clock className="size-4 text-primary" />
+                      {/* <Clock className="size-4 text-primary" /> */}
                       <span>Hạn đăng ký: <strong className="font-mono">{tournament.registrationDeadline}</strong></span>
                     </div>
                     <div className="flex items-center gap-2">

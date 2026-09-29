@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/services/utils';
 import { users } from '@/services/mock-data';
+import { jwtDecode } from "jwt-decode";
+import axiosClient from '@/config/axiosClient';
 
 const navLinks = [
   { title: 'Khám phá', href: '/' },
@@ -27,6 +29,10 @@ export function UserLayout({ children }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [chatWidgetOpen, setChatWidgetOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
+  
+  // State lưu thông tin User và Avatar trên Header
+  const [userProfile, setUserProfile] = useState(null);
+
   const [widgetMessages, setWidgetMessages] = useState([
     { id: 1, sender: 'admin', text: 'Xin chào Minh Huy! SportHub có thể hỗ trợ gì cho bạn?', time: '14:20' },
     { id: 2, sender: 'user', text: 'Chào bạn, mình cần hỗ trợ thông tin đơn đặt sân ạ.', time: '14:22' },
@@ -43,7 +49,57 @@ export function UserLayout({ children }) {
     return false;
   });
 
-  const currentUser = users.find((u) => u.roles.includes('customer')) || { fullName: 'Minh Huy' };
+  // 1. Giải mã token để lấy thông tin cơ bản
+  const token = localStorage.getItem("accessToken");
+  const isAuthenticated = Boolean(token && token !== "undefined" && token !== "null");
+  let username = "";
+  let email = "";
+  let role = []; // 👉 1. Khai báo biến role ở đây
+
+  if (token && typeof token === "string" && token !== "undefined" && token !== "null") {
+    try {
+      const decode = jwtDecode(token);
+      username = decode.sub || "";
+      email = decode.email || "";
+      role = decode.roles || []; // 👉 2. Lấy mảng roles từ claims của token ra
+    } catch (error) {
+      console.error("Token không hợp lệ:", error);
+    }
+  }
+
+  // Giờ role đã là mảng nên hàm .some() sẽ chạy ngon lành
+  const canAccessAdmin = role?.some((r) =>
+    ['ROLE_ADMIN', 'ROLE_OWNER', 'ADMIN', 'OWNER'].includes(r)
+  );
+
+  // 2. Tải thông tin Profile từ API và lắng nghe cập nhật realtime từ ProfilePage
+  useEffect(() => {
+    if (!token) return;
+
+    // Lấy thông tin người dùng từ backend khi vừa vào trang
+    const fetchUserHeader = async () => {
+      try {
+        const response = await axiosClient.get("/users/me");
+        setUserProfile(response.data);
+      } catch (err) {
+        console.error("Không thể tải avatar trên header:", err);
+      }
+    };
+    fetchUserHeader();
+
+    // Lắng nghe sự kiện cập nhật profile từ ProfilePage
+    const handleProfileUpdated = (e) => {
+      if (e.detail) {
+        setUserProfile(e.detail);
+      }
+    };
+
+    window.addEventListener('userProfileUpdated', handleProfileUpdated);
+
+    return () => {
+      window.removeEventListener('userProfileUpdated', handleProfileUpdated);
+    };
+  }, [token]);
 
   useEffect(() => {
     if (isDark) {
@@ -59,6 +115,11 @@ export function UserLayout({ children }) {
     setMobileOpen(false);
     setUserMenuOpen(false);
   }, [pathname]);
+
+  const handleLogout = () => {
+    localStorage.removeItem("accessToken");
+    navigate("/");
+  };
 
   const handleSendWidgetMsg = (e) => {
     e.preventDefault();
@@ -86,6 +147,9 @@ export function UserLayout({ children }) {
       ]);
     }, 1000);
   };
+
+  const currentDisplayName = userProfile?.fullName || userProfile?.username || username || "Thành viên";
+  const avatarUrl = userProfile?.avatarUrl;
 
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-[#0f1115] text-foreground font-sans flex flex-col">
@@ -144,78 +208,101 @@ export function UserLayout({ children }) {
               {isDark ? <Sun className="size-5 text-amber-400" /> : <Moon className="size-5" />}
             </button>
 
-            {/* Support Chat shortcut */}
+{isAuthenticated ? (
+  /* --- ĐÃ ĐĂNG NHẬP: HIỂN THỊ DROPDOWN AVATAR --- */
+  <div className="relative">
+    <button
+      onClick={() => setUserMenuOpen((v) => !v)}
+      className="flex items-center gap-2 rounded-full p-1 hover:bg-muted transition-colors cursor-pointer border border-border/60"
+    >
+      {/* Hiển thị Avatar hoặc chữ cái đầu */}
+      {avatarUrl ? (
+        <img
+          src={avatarUrl}
+          alt="Avatar"
+          className="size-7 rounded-full object-cover border border-border"
+        />
+      ) : (
+        <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+          {username?.charAt(0)?.toUpperCase() || "A"}
+        </div>
+      )}
+
+      <span className="text-xs font-bold hidden sm:inline-block max-w-[120px] truncate">
+        {currentDisplayName}
+      </span>
+      <ChevronDown className="size-3.5 text-muted-foreground mr-1" />
+    </button>
+
+    {userMenuOpen && (
+      <>
+        <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} />
+        <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-card p-2 shadow-xl border border-border z-50 text-foreground animate-in fade-in zoom-in-95 duration-100">
+          <div className="px-3 py-2 border-b border-border mb-1">
+            <p className="text-xs font-bold truncate">{currentDisplayName}</p>
+            <p className="text-[11px] text-muted-foreground truncate">{userProfile?.email || email}</p>
+          </div>
+
+          <button 
+            onClick={() => navigate('/profile')} 
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer w-full text-left"
+          >
+            <User className="size-4 text-primary" /> Hồ sơ cá nhân
+          </button>
+
+          <Link
+            to="/change-password"
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
+          >
+            <KeyRound className="size-4 text-primary" /> Đổi mật khẩu
+          </Link>
+
+          <Link
+            to="/my-bookings"
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
+          >
+            <CalendarDays className="size-4 text-primary" /> Lịch đặt của tôi
+          </Link>
+
+          <Link
+            to="/my-teams"
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
+          >
+            <Users className="size-4 text-primary" /> Đội của tôi
+          </Link>
+
+          <div className="my-1 border-t border-border" />
+
+          {canAccessAdmin && (
             <Link
-              to="/chat-support"
-              className="relative flex size-9 items-center justify-center rounded-full hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
-              title="Hỗ trợ trực tuyến"
+              to="/admin"
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-amber-600 dark:text-amber-400 cursor-pointer"
             >
-              <Bell className="size-5" />
-              <span className="absolute top-1.5 right-1.5 flex size-2 rounded-full bg-primary" />
+              <Shield className="size-4" /> Trang Quản trị (Admin)
             </Link>
+          )}
 
-            {/* User Dropdown */}
-            <div className="relative">
-              <button
-                onClick={() => setUserMenuOpen((v) => !v)}
-                className="flex items-center gap-2 rounded-full p-1 hover:bg-muted transition-colors cursor-pointer border border-border/60"
-              >
-                <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                  MH
-                </div>
-                <span className="text-xs font-bold hidden sm:inline-block">Minh Huy</span>
-                <ChevronDown className="size-3.5 text-muted-foreground mr-1" />
-              </button>
-
-              {userMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} />
-                  <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-card p-2 shadow-xl border border-border z-50 text-foreground animate-in fade-in zoom-in-95 duration-100">
-                    <div className="px-3 py-2 border-b border-border mb-1">
-                      <p className="text-xs font-bold">{currentUser.fullName}</p>
-                      <p className="text-[11px] text-muted-foreground">minhhuy@email.com</p>
-                    </div>
-                    <Link
-                      to="/profile"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
-                    >
-                      <User className="size-4 text-primary" /> Hồ sơ cá nhân
-                    </Link>
-                    <Link
-                      to="/change-password"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
-                    >
-                      <KeyRound className="size-4 text-primary" /> Đổi mật khẩu
-                    </Link>
-                    <Link
-                      to="/my-bookings"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
-                    >
-                      <CalendarDays className="size-4 text-primary" /> Lịch đặt của tôi
-                    </Link>
-                    <Link
-                      to="/my-teams"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
-                    >
-                      <Users className="size-4 text-primary" /> Đội của tôi
-                    </Link>
-                    <div className="my-1 border-t border-border" />
-                    <Link
-                      to="/admin"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-amber-600 dark:text-amber-400 cursor-pointer"
-                    >
-                      <Shield className="size-4" /> Trang Quản trị (Admin)
-                    </Link>
-                    <Link
-                      to="/login"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-destructive/10 text-destructive cursor-pointer"
-                    >
-                      <LogOut className="size-4" /> Đăng xuất
-                    </Link>
-                  </div>
-                </>
-              )}
-            </div>
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-destructive/10 text-destructive cursor-pointer w-full text-left"
+          >
+            <LogOut className="size-4" /> Đăng xuất
+          </button>
+        </div>
+      </>
+    )}
+  </div>
+) : (
+  /* --- CHƯA ĐĂNG NHẬP: HIỂN THỊ NÚT ĐĂNG NHẬP --- */
+  <div className="flex items-center gap-2">
+    <Link
+      to="/login"
+      className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm hover:brightness-110 transition-all cursor-pointer"
+    >
+      Đăng nhập
+    </Link>
+  </div>
+)}
 
             {/* Mobile Hamburger */}
             <button
@@ -261,11 +348,16 @@ export function UserLayout({ children }) {
                 })}
               </nav>
             </div>
-            <div className="border-t pt-4">
-              <Link to="/admin" className="flex items-center gap-2 text-xs font-semibold text-amber-600 mb-2">
-                <Shield className="size-4" /> Chuyển sang Admin Portal
-              </Link>
-            </div>
+              {canAccessAdmin && (
+                <div className="border-t pt-4">
+                  <Link 
+                    to="/admin" 
+                    className="flex items-center gap-2 text-xs font-semibold text-amber-600 mb-2"
+                  >
+                    <Shield className="size-4" /> Chuyển sang Admin Portal
+                  </Link>
+                </div>
+              )}
           </aside>
         </div>
       )}
@@ -278,11 +370,10 @@ export function UserLayout({ children }) {
       {/* FLOATING CHAT WIDGET POPUP OVERLAY */}
       {chatWidgetOpen && (
         <div className="fixed bottom-20 right-6 z-50 w-80 sm:w-96 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden flex flex-col h-[480px] animate-in fade-in slide-in-from-bottom-5 duration-200">
-          {/* Header */}
           <div className="p-3.5 bg-primary text-primary-foreground flex items-center justify-between shrink-0 shadow-sm">
             <div className="flex items-center gap-2.5">
               <div className="flex size-8 items-center justify-center rounded-full bg-white/20 font-bold text-white text-xs border border-white/30">
-                S
+                AD
               </div>
               <div>
                 <h4 className="font-bold text-xs leading-tight text-white">Admin SportHub</h4>
@@ -309,7 +400,6 @@ export function UserLayout({ children }) {
             </div>
           </div>
 
-          {/* Body Messages */}
           <div className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-muted/20 text-xs">
             {widgetMessages.map((m) => {
               const isUser = m.sender === 'user';
@@ -331,7 +421,6 @@ export function UserLayout({ children }) {
             })}
           </div>
 
-          {/* Quick Suggestions */}
           <div className="px-3 py-1.5 bg-card border-t border-border/50 flex gap-1.5 overflow-x-auto text-[10px] shrink-0">
             <button
               onClick={() => setChatInput('Hỗ trợ đổi lịch sân bóng')}
@@ -347,7 +436,6 @@ export function UserLayout({ children }) {
             </button>
           </div>
 
-          {/* Footer Input Form */}
           <form onSubmit={handleSendWidgetMsg} className="p-2.5 border-t border-border bg-card flex items-center gap-1.5 shrink-0">
             <input
               type="text"

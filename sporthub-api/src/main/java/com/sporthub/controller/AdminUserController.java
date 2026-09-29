@@ -18,74 +18,38 @@ public class AdminUserController {
 
     private final UserService userService;
 
+    // Lấy danh sách người dùng (tìm kiếm và phân trang)
     @GetMapping
-    @PreAuthorize(
-        "hasAuthority(T(com.sporthub.constant.Permissions).VIEW_USERS)"
-    )
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_USERS)")
     public ResponseEntity<Page<UserResponse>> getUsers(
-
-            @RequestParam(defaultValue = "")
-            String keyword,
-
-            @RequestParam(defaultValue = "0")
-            int page,
-
-            @RequestParam(defaultValue = "10")
-            int size) {
-
-        return ResponseEntity.ok(
-                userService.getUsers(
-                        keyword,
-                        page,
-                        size
-                )
-        );
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(userService.getUsers(keyword, page, size));
     }
 
+    // Lấy chi tiết thông tin người dùng theo ID
     @GetMapping("/{id}")
-    @PreAuthorize(
-        "hasAuthority(T(com.sporthub.constant.Permissions).VIEW_USERS)"
-    )
-    public ResponseEntity<UserResponse> getUserById(
-            @PathVariable Long id) {
-
-        return ResponseEntity.ok(
-                userService.getUserById(id)
-        );
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_USERS)")
+    public ResponseEntity<UserResponse> getUserById(@PathVariable Long id) {
+        return ResponseEntity.ok(userService.getUserById(id));
     }
 
+    // Cập nhật trạng thái tài khoản người dùng
     @PutMapping("/{id}/status")
-    @PreAuthorize(
-        "hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_USER_STATUS)"
-    )
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_USER_STATUS)")
     public ResponseEntity<UserResponse> updateStatus(
-
             @PathVariable Long id,
-
-            @Valid
-            @RequestBody UpdateUserStatusRequest request) {
-
-        return ResponseEntity.ok(
-                userService.updateStatus(
-                        id,
-                        request
-                )
-        );
+            @Valid @RequestBody UpdateUserStatusRequest request) {
+        return ResponseEntity.ok(userService.updateStatus(id, request));
     }
 
+    // Cập nhật danh sách vai trò (roles) của người dùng
     @PutMapping("/{id}/roles")
-    @PreAuthorize(
-        "hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_USER_ROLES)"
-    )
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_USER_ROLES)")
     public ResponseEntity<UserResponse> updateRoles(
             @PathVariable Long id,
             @Valid @RequestBody UpdateUserRolesRequest request) {
-
-        return ResponseEntity.ok(
-                userService.updateRoles(
-                        id,
-                        request
-                )
-        );
+        return ResponseEntity.ok(userService.updateRoles(id, request));
     }
 }

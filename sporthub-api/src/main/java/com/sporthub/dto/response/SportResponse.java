@@ -19,6 +19,8 @@ public class SportResponse {
 
     private String iconUrl;
 
+    private Integer defaultMatchDurationMinutes;
+
     private SportStatus status;
 
     private LocalDateTime createdAt;

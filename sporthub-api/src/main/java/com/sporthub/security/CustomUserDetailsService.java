@@ -64,11 +64,13 @@ public class CustomUserDetailsService
             );
         }
 
-        return org.springframework.security.core.userdetails.User
-                .withUsername(user.getUsername())
-                .password(user.getPasswordHash())
-                .authorities(authorities)
-                .disabled(user.getStatus() != UserStatus.ACTIVE)
-                .build();
+        return new CustomUserDetails(
+                user.getId(),
+                user.getUsername(),
+                user.getEmail(),
+                user.getPasswordHash(),
+                user.getStatus() == UserStatus.ACTIVE,
+                authorities
+        );
     }
 }

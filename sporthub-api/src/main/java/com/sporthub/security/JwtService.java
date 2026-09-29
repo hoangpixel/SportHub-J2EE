@@ -25,40 +25,27 @@ public class JwtService {
     // ==============================
     // TẠO JWT
     // ==============================
-        public String generateToken(
-                UserDetails userDetails,
-                Long userId) {
-
+        public String generateToken(UserDetails userDetails, Long userId, String email) {
         Date now = new Date();
+        Date expiration = new Date(now.getTime() + jwtExpiration);
 
-        Date expiration =
-                new Date(
-                        now.getTime() + jwtExpiration
-                );
+        List<String> authorities = userDetails.getAuthorities()
+                .stream()
+                .map(GrantedAuthority::getAuthority)
+                .toList();
 
-        List<String> authorities =
-                userDetails.getAuthorities()
-                        .stream()
-                        .map(GrantedAuthority::getAuthority)
-                        .toList();
+        List<String> roles = authorities.stream()
+                .filter(a -> a.startsWith("ROLE_"))
+                .toList();
 
-        List<String> roles =
-                authorities.stream()
-                        .filter(a ->
-                                a.startsWith("ROLE_")
-                        )
-                        .toList();
-
-        List<String> permissions =
-                authorities.stream()
-                        .filter(a ->
-                                !a.startsWith("ROLE_")
-                        )
-                        .toList();
+        List<String> permissions = authorities.stream()
+                .filter(a -> !a.startsWith("ROLE_"))
+                .toList();
 
         return Jwts.builder()
                 .subject(userDetails.getUsername())
                 .claim("userId", userId)
+                .claim("email", email)
                 .claim("roles", roles)
                 .claim("permissions", permissions)
                 .issuedAt(now)

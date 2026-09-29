@@ -1,20 +1,77 @@
 ﻿import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import Swal from 'sweetalert2';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import axiosClient from '@/config/axiosClient';
 
 export default function UserLoginPage() {
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState('minhhuy@email.com');
-  const [password, setPassword] = useState('12345678');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    navigate('/');
+
+    try {
+      setIsSubmitting(true);
+      const response = await axiosClient.post('/auth/login', {
+        username,
+        password
+      });
+
+      const { accessToken, username: loggedUsername, roles, permissions } = response.data;
+
+      // Lưu accessToken vào LocalStorage
+      localStorage.setItem('accessToken', accessToken);
+
+      console.log('User:', loggedUsername);
+      console.log('Roles:', roles);
+      console.log('Permissions:', permissions);
+
+      // Popup đăng nhập thành công
+      await Swal.fire({
+        icon: 'success',
+        title: 'Đăng nhập thành công!',
+        text: `Chào mừng ${loggedUsername || 'bạn'} trở lại với SportHub.`,
+        timer: 1500,
+        showConfirmButton: false,
+      });
+
+      navigate('/');
+
+    } catch (error) {
+      console.error('Lỗi đăng nhập:', error);
+
+      // Lấy câu thông báo lỗi từ server nếu có
+      const errorMsg =
+        error.response?.data?.message ||
+        (typeof error.response?.data === 'string' ? error.response.data : null) ||
+        'Tài khoản hoặc mật khẩu không chính xác!';
+
+      Swal.fire({
+        icon: 'error',
+        title: 'Đăng nhập thất bại',
+        text: errorMsg,
+        confirmButtonColor: '#ef4444',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleForgotPassword = (e) => {
+    e.preventDefault();
+    Swal.fire({
+      icon: 'info',
+      title: 'Quên mật khẩu?',
+      text: 'Tính năng gửi email lấy lại mật khẩu tự động đang được bảo trì. Bạn vui lòng liên hệ Admin qua khung chat hỗ trợ nhé!',
+      confirmButtonColor: '#10b981',
+    });
   };
 
   return (
@@ -58,15 +115,15 @@ export default function UserLoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="email" className="text-xs font-semibold">Email</Label>
+              <Label htmlFor="username" className="text-xs font-semibold">Tài khoản</Label>
               <div className="relative">
                 <Input
-                  id="email"
-                  type="email"
-                  placeholder="nhap@email.com"
+                  id="username"
+                  type="text"
+                  placeholder="Nhập tài khoản"
                   className="bg-background text-sm"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                   required
                 />
               </div>
@@ -75,7 +132,11 @@ export default function UserLoginPage() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password" className="text-xs font-semibold">Mật khẩu</Label>
-                <a href="#" onClick={(e) => { e.preventDefault(); alert('Vui lòng kiểm tra email khôi phục mật khẩu!'); }} className="text-xs text-primary font-medium hover:underline">
+                <a 
+                  href="#" 
+                  onClick={handleForgotPassword} 
+                  className="text-xs text-primary font-medium hover:underline"
+                >
                   Quên mật khẩu?
                 </a>
               </div>
@@ -92,15 +153,22 @@ export default function UserLoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
             </div>
 
-            <Button type="submit" className="w-full font-bold size-10 text-sm shadow-md mt-2">
-              Đăng nhập
+            <Button type="submit" disabled={isSubmitting} className="w-full font-bold">
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 size-4 animate-spin" />
+                  Đang đăng nhập...
+                </>
+              ) : (
+                'Đăng nhập'
+              )}
             </Button>
           </form>
 

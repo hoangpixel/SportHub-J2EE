@@ -24,88 +24,34 @@ public class AdminSportController {
 
     private final SportService sportService;
 
-    // =========================
-    // CREATE SPORT
-    // =========================
+    // Thêm mới môn thể thao
     @PostMapping
-    @PreAuthorize(
-        "hasAuthority(T(com.sporthub.constant.Permissions).CREATE_SPORT)"
-    )
-    public ResponseEntity<SportResponse>
-    createSport(
-            @Valid
-            @RequestBody SportRequest request) {
-
-        SportResponse response =
-                sportService.createSport(request);
-
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(response);
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).CREATE_SPORT)")
+    public ResponseEntity<SportResponse> createSport(@Valid @RequestBody SportRequest request) {
+        SportResponse response = sportService.createSport(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // =========================
-    // UPDATE SPORT
-    // =========================
+    // Cập nhật thông tin môn thể thao
     @PutMapping("/{id}")
-    @PreAuthorize(
-        "hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_SPORT)"
-    )
-    public ResponseEntity<SportResponse>
-    updateSport(
-            @PathVariable Long id,
-            @Valid
-            @RequestBody SportRequest request) {
-
-        SportResponse response =
-                sportService.updateSport(
-                        id,
-                        request
-                );
-
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_SPORT)")
+    public ResponseEntity<SportResponse> updateSport(@PathVariable Long id, @Valid @RequestBody SportRequest request) {
+        SportResponse response = sportService.updateSport(id, request);
         return ResponseEntity.ok(response);
     }
 
-    @PutMapping(
-        value = "/{id}/icon",
-        consumes = MediaType.MULTIPART_FORM_DATA_VALUE
-        )
-        @PreAuthorize(
-                "hasAuthority("
-                + "T(com.sporthub.constant.Permissions)"
-                + ".UPDATE_SPORT)"
-        )
-        public ResponseEntity<SportResponse> updateIcon(
-                @PathVariable Long id,
-                @RequestPart("file")
-                MultipartFile file) {
+    // Cập nhật icon môn thể thao
+    @PutMapping(value = "/{id}/icon", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_SPORT)")
+    public ResponseEntity<SportResponse> updateIcon(@PathVariable Long id, @RequestPart("file") MultipartFile file) {
+        return ResponseEntity.ok(sportService.updateIcon(id, file));
+    }
 
-        return ResponseEntity.ok(
-                sportService.updateIcon(
-                        id,
-                        file
-                )
-        );
-        }
-
-    // =========================
-    // DELETE SPORT
-    // =========================
+    // Xóa môn thể thao
     @DeleteMapping("/{id}")
-    @PreAuthorize(
-        "hasAuthority(T(com.sporthub.constant.Permissions).DELETE_SPORT)"
-    )
-    public ResponseEntity<Map<String, String>>
-    deleteSport(
-            @PathVariable Long id) {
-
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).DELETE_SPORT)")
+    public ResponseEntity<Map<String, String>> deleteSport(@PathVariable Long id) {
         sportService.deleteSport(id);
-
-        return ResponseEntity.ok(
-                Map.of(
-                        "message",
-                        "Xóa môn thể thao thành công"
-                )
-        );
+        return ResponseEntity.ok(Map.of("message", "Xóa môn thể thao thành công"));
     }
 }

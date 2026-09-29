@@ -152,9 +152,10 @@ class AuthServiceTest {
         User user = new User();
         user.setId(3L);
         user.setUsername("admin01");
+        user.setEmail("admin01@example.com");
 
         when(userRepository.findByUsername("admin01")).thenReturn(Optional.of(user));
-        when(jwtService.generateToken(userDetails, 3L)).thenReturn("fake-jwt-token");
+        when(jwtService.generateToken(userDetails, 3L, "admin01@example.com")).thenReturn("fake-jwt-token");
 
         LoginResponse response = authService.login(request);
 
@@ -179,7 +180,7 @@ class AuthServiceTest {
 
         assertThrows(BadCredentialsException.class, () -> authService.login(request));
 
-        verify(jwtService, never()).generateToken(any(), any());
+        verify(jwtService, never()).generateToken(any(), any(), any());
     }
 
     private RegisterRequest createRegisterRequest() {
