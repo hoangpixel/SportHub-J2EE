@@ -2,7 +2,7 @@ import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import {
   Search, Bell, User, Menu, X, Moon, Sun, ChevronDown, Send, Paperclip,
-  LogOut, Shield, KeyRound, CalendarDays, Users, Trophy, Maximize2, CheckCheck
+  LogOut, Shield, KeyRound, CalendarDays, Users, Trophy
 } from 'lucide-react';
 import { cn } from '@/services/utils';
 import { users } from '@/services/mock-data';
@@ -34,9 +34,9 @@ export function UserLayout({ children }) {
   const [userProfile, setUserProfile] = useState(null);
 
   const [widgetMessages, setWidgetMessages] = useState([
-    { id: 1, sender: 'admin', text: 'Xin chào Minh Huy! SportHub có thể hỗ trợ gì cho bạn?', time: '14:20' },
+    { id: 1, sender: 'admin', senderName: 'Admin SportHub', senderPhone: '1900 1234', text: 'Xin chào Minh Huy! SportHub có thể hỗ trợ gì cho bạn?', time: '14:20' },
     { id: 2, sender: 'user', text: 'Chào bạn, mình cần hỗ trợ thông tin đơn đặt sân ạ.', time: '14:22' },
-    { id: 3, sender: 'admin', text: 'Dạ, bạn vui lòng cho mình xin mã đơn hoặc số điện thoại nhé!', time: '14:23' },
+    { id: 3, sender: 'admin', senderName: 'Admin SportHub', senderPhone: '1900 1234', text: 'Dạ, bạn vui lòng cho mình xin mã đơn hoặc số điện thoại nhé!', time: '14:23' },
   ]);
 
   const [isDark, setIsDark] = useState(() => {
@@ -141,6 +141,8 @@ export function UserLayout({ children }) {
         {
           id: Date.now() + 1,
           sender: 'admin',
+          senderName: 'Admin SportHub',
+          senderPhone: '1900 1234',
           text: 'Cảm ơn bạn! Đội ngũ Admin SportHub đang kiểm tra và sẽ hỗ trợ ngay.',
           time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
         },
@@ -383,15 +385,8 @@ export function UserLayout({ children }) {
               </div>
             </div>
             <div className="flex items-center gap-1">
-              <button
-                onClick={() => { setChatWidgetOpen(false); navigate('/chat-support'); }}
-                className="p-1 rounded-md hover:bg-white/10 text-white/90 hover:text-white transition cursor-pointer"
-                title="Mở toàn màn hình"
-              >
-                <Maximize2 className="size-3.5" />
-              </button>
-              <button
-                onClick={() => setChatWidgetOpen(false)}
+            <button
+              onClick={() => setChatWidgetOpen(false)}
                 className="p-1 rounded-md hover:bg-white/10 text-white/90 hover:text-white transition cursor-pointer"
                 title="Đóng"
               >
@@ -415,6 +410,11 @@ export function UserLayout({ children }) {
                   >
                     {m.text}
                   </div>
+                  {m.sender === 'admin' && (
+                    <span className="text-[10px] text-muted-foreground mt-1 px-1">
+                      {m.senderName || 'Admin SportHub'} - {m.senderPhone || 'Chưa cập nhật'}
+                    </span>
+                  )}
                   <span className="text-[9px] text-muted-foreground font-mono mt-0.5 px-1">{m.time}</span>
                 </div>
               );

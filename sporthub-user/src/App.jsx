@@ -27,7 +27,6 @@ import UserBookingConfirmPage from '@/user/pages/booking-confirm';
 import UserPaymentPage from '@/user/pages/payment';
 import UserMyBookingsPage from '@/user/pages/my-bookings';
 import UserReviewPage from '@/user/pages/reviews';
-import UserChatSupportPage from '@/user/pages/chat-support';
 import UserProfilePage from '@/user/pages/profile';
 import UserChangePasswordPage from '@/user/pages/change-password';
 import UserMyTeamsPage from '@/user/pages/my-teams';
@@ -51,7 +50,6 @@ export default function App() {
       <Route path="/payment" element={<UserLayout><UserPaymentPage /></UserLayout>} />
       <Route path="/my-bookings" element={<UserLayout><UserMyBookingsPage /></UserLayout>} />
       <Route path="/review-court" element={<UserLayout><UserReviewPage /></UserLayout>} />
-      <Route path="/chat-support" element={<UserLayout><UserChatSupportPage /></UserLayout>} />
       <Route path="/profile" element={<UserLayout><UserProfilePage /></UserLayout>} />
       <Route path="/change-password" element={<UserLayout><UserChangePasswordPage /></UserLayout>} />
       <Route path="/my-teams" element={<UserLayout><UserMyTeamsPage /></UserLayout>} />

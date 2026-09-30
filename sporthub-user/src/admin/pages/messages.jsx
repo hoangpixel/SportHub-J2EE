@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CheckCheck, Clock3, MoreHorizontal, Paperclip, Phone, Search, Send, Smile, UserRound, Video, } from 'lucide-react';
 import { PageHeader } from '@/components/shared';
+import axiosClient from '@/config/axiosClient';
 import { users } from '@/services/mock-data';
 const conversations = [
     { id: 6, preview: 'Mình muốn đổi giờ sân sang 19:00 được không ạ?', time: '2 phút', unread: 2, online: true, tag: 'Đặt sân' },
@@ -25,7 +26,27 @@ export default function MessagesPage() {
     const [query, setQuery] = useState('');
     const [draft, setDraft] = useState('');
     const [messages, setMessages] = useState(initialMessages);
+    const [operator, setOperator] = useState(null);
     const selected = users.find((user) => user.id === selectedId) ?? users[0] ?? { fullName: 'Khách hàng', email: 'khach@sporthub.vn', phone: '0901234567', joinedAt: '2024-01-01', bookings: 1 };
+
+    useEffect(() => {
+        let isMounted = true;
+
+        axiosClient.get('/users/me')
+            .then(({ data }) => {
+                if (isMounted) {
+                    setOperator({ fullName: data.fullName, phone: data.phone });
+                }
+            })
+            .catch((error) => {
+                console.error('Không thể tải thông tin nhân viên đang đăng nhập:', error);
+            });
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
+
     const filtered = useMemo(() => conversations.filter((conversation) => {
         const user = users.find((item) => item.id === conversation.id) ?? { fullName: 'Khách hàng', email: 'khach@sporthub.vn' };
         const name = user?.fullName || 'Khách hàng';
@@ -35,7 +56,14 @@ export default function MessagesPage() {
         const text = draft.trim();
         if (!text)
             return;
-        setMessages((current) => [...current, { id: Date.now(), from: 'admin', text, time: 'Bây giờ' }]);
+        setMessages((current) => [...current, {
+            id: Date.now(),
+            from: 'admin',
+            text,
+            time: 'Bây giờ',
+            senderName: operator?.fullName,
+            senderPhone: operator?.phone,
+        }]);
         setDraft('');
     }
     return (<div className="flex flex-col gap-6">
@@ -59,7 +87,12 @@ export default function MessagesPage() {
 
         <section className="flex min-h-[650px] flex-col">
           <header className="flex items-center justify-between border-b border-border px-5 py-4"><div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-full bg-primary/15 text-sm font-bold text-primary">{initials(selected.fullName)}</span><div><h3 className="font-bold">{selected.fullName}</h3><p className="flex items-center gap-1 text-xs text-muted-foreground"><span className="size-1.5 rounded-full bg-success"/> Khách hàng · {selected.email}</p></div></div><div className="flex items-center gap-1"><button className="rounded-lg p-2 text-muted-foreground hover:bg-muted" aria-label="Gọi điện"><Phone className="size-4"/></button><button className="rounded-lg p-2 text-muted-foreground hover:bg-muted" aria-label="Gọi video"><Video className="size-4"/></button><button className="rounded-lg p-2 text-muted-foreground hover:bg-muted" aria-label="Thêm"><MoreHorizontal className="size-4"/></button></div></header>
-          <div className="flex-1 space-y-4 overflow-y-auto bg-muted/20 p-5">{messages.map((message) => <div key={message.id} className={`flex ${message.from === 'admin' ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[78%] rounded-2xl px-4 py-3 text-sm ${message.from === 'admin' ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md bg-card shadow-sm'}`}><p>{message.text}</p><div className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${message.from === 'admin' ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}><span>{message.time}</span>{message.from === 'admin' && <CheckCheck className="size-3"/>}</div></div></div>)}</div>
+          <div className="flex-1 space-y-4 overflow-y-auto bg-muted/20 p-5">{messages.map((message) => {
+            const isAdminMessage = message.from === 'admin';
+            const senderName = message.senderName || (isAdminMessage ? operator?.fullName : selected.fullName);
+            const senderPhone = message.senderPhone || (isAdminMessage ? operator?.phone : selected.phone);
+            return <div key={message.id} className={`flex flex-col ${isAdminMessage ? 'items-end' : 'items-start'}`}><div className={`max-w-[78%] rounded-2xl px-4 py-3 text-sm ${isAdminMessage ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md bg-card shadow-sm'}`}><p>{message.text}</p><div className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${isAdminMessage ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}><span>{message.time}</span>{isAdminMessage && <CheckCheck className="size-3"/>}</div></div><span className="mt-1 px-1 text-[10px] text-muted-foreground">Họ tên: {senderName || 'Chưa có họ tên'} · SĐT: {senderPhone || 'Chưa cập nhật'}</span></div>;
+          })}</div>
           <div className="border-t border-border bg-card p-4"><div className="mb-2 flex gap-2"><button className="rounded-full border border-border px-3 py-1 text-[11px] text-muted-foreground hover:bg-muted" onClick={() => setDraft('Mình đã kiểm tra và sẽ hỗ trợ bạn ngay nhé.')}>Mẫu trả lời nhanh</button><button className="rounded-full border border-border px-3 py-1 text-[11px] text-muted-foreground hover:bg-muted" onClick={() => setDraft('Bạn vui lòng gửi thêm thông tin giúp mình nhé.')}>Xin thêm thông tin</button></div><div className="flex items-end gap-2 rounded-xl border border-input bg-muted/30 p-2"><button className="rounded-lg p-2 text-muted-foreground hover:bg-muted" aria-label="Đính kèm"><Paperclip className="size-4"/></button><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
         event.preventDefault();
         sendMessage();
