@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState, useRef } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { User, KeyRound, CalendarDays, Users, LogOut, Camera, Loader2 } from 'lucide-react';
+import { User, KeyRound, CalendarDays, Users, LogOut, Camera, Loader2, Trophy } from 'lucide-react';
 import Swal from 'sweetalert2'; // Import SweetAlert2
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,20 @@ export function ProfileSidebar({ activeTab }) {
         <KeyRound className="size-4" />
         Đổi mật khẩu
       </Link>
+
+        <Link
+          to="/match-history"
+          className={cn(
+            'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
+            activeTab === 'match-history'
+              ? 'bg-primary/10 text-primary'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          )}
+        >
+          <Trophy className="size-4" />
+          Lịch sử thi đấu
+        </Link>
+
       <Link
         to="/my-bookings"
         className={cn(

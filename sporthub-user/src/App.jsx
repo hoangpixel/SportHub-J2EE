@@ -37,6 +37,8 @@ import UserRegisterPage from '@/user/pages/register';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import RoleRoute from '@/components/auth/RoleRoute';
 
+import UserMatchHistoryPage from '@/user/pages/match-history';
+
 export default function App() {
   return (
     <Routes>
@@ -58,6 +60,16 @@ export default function App() {
       <Route path="/my-teams" element={<ProtectedRoute><UserLayout><UserMyTeamsPage /></UserLayout></ProtectedRoute>} />
       <Route path="/tournaments" element={<UserLayout><UserTournamentsPage /></UserLayout>} />
       <Route path="/tournaments/:id" element={<UserLayout><UserTournamentsPage /></UserLayout>} />
+      <Route
+        path="/match-history"
+        element={
+          <ProtectedRoute>
+            <UserLayout>
+              <UserMatchHistoryPage />
+            </UserLayout>
+          </ProtectedRoute>
+        }
+      />
 
       {/* ===== Admin Routes ===== */}
       <Route path="/admin" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><DashboardPage /></AdminShell></RoleRoute>} />
