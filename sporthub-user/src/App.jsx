@@ -34,6 +34,9 @@ import UserTournamentsPage from '@/user/pages/tournaments';
 import UserLoginPage from '@/user/pages/login';
 import UserRegisterPage from '@/user/pages/register';
 
+import ProtectedRoute from '@/components/auth/ProtectedRoute';
+import RoleRoute from '@/components/auth/RoleRoute';
+
 export default function App() {
   return (
     <Routes>
@@ -46,28 +49,28 @@ export default function App() {
       <Route path="/venues" element={<UserLayout><UserVenuesPage /></UserLayout>} />
       <Route path="/venues/:id" element={<UserLayout><UserVenueDetailPage /></UserLayout>} />
       <Route path="/court-booking/:courtId" element={<UserLayout><UserCourtBookingPage /></UserLayout>} />
-      <Route path="/booking-confirm" element={<UserLayout><UserBookingConfirmPage /></UserLayout>} />
-      <Route path="/payment" element={<UserLayout><UserPaymentPage /></UserLayout>} />
-      <Route path="/my-bookings" element={<UserLayout><UserMyBookingsPage /></UserLayout>} />
+      <Route path="/booking-confirm" element={<ProtectedRoute><UserLayout><UserBookingConfirmPage /></UserLayout></ProtectedRoute>} />
+      <Route path="/payment" element={<ProtectedRoute><UserLayout><UserPaymentPage /></UserLayout></ProtectedRoute>} />
+      <Route path="/my-bookings" element={<ProtectedRoute><UserLayout><UserMyBookingsPage /></UserLayout></ProtectedRoute>} />
       <Route path="/review-court" element={<UserLayout><UserReviewPage /></UserLayout>} />
-      <Route path="/profile" element={<UserLayout><UserProfilePage /></UserLayout>} />
-      <Route path="/change-password" element={<UserLayout><UserChangePasswordPage /></UserLayout>} />
-      <Route path="/my-teams" element={<UserLayout><UserMyTeamsPage /></UserLayout>} />
+      <Route path="/profile" element={<ProtectedRoute><UserLayout><UserProfilePage /></UserLayout></ProtectedRoute>}/>
+      <Route path="/change-password" element={<ProtectedRoute><UserLayout><UserChangePasswordPage /></UserLayout></ProtectedRoute>} />
+      <Route path="/my-teams" element={<ProtectedRoute><UserLayout><UserMyTeamsPage /></UserLayout></ProtectedRoute>} />
       <Route path="/tournaments" element={<UserLayout><UserTournamentsPage /></UserLayout>} />
       <Route path="/tournaments/:id" element={<UserLayout><UserTournamentsPage /></UserLayout>} />
 
       {/* ===== Admin Routes ===== */}
-      <Route path="/admin" element={<AdminShell><DashboardPage /></AdminShell>} />
-      <Route path="/admin/bookings" element={<AdminShell><BookingsPage /></AdminShell>} />
-      <Route path="/admin/messages" element={<AdminShell><MessagesPage /></AdminShell>} />
-      <Route path="/admin/permissions" element={<AdminShell><PermissionsPage /></AdminShell>} />
-      <Route path="/admin/payments" element={<AdminShell><PaymentsPage /></AdminShell>} />
-      <Route path="/admin/reviews" element={<AdminShell><ReviewsPage /></AdminShell>} />
-      <Route path="/admin/schedule" element={<AdminShell><SchedulePage /></AdminShell>} />
-      <Route path="/admin/teams" element={<AdminShell><TeamsPage /></AdminShell>} />
-      <Route path="/admin/tournaments" element={<AdminShell><TournamentsPage /></AdminShell>} />
-      <Route path="/admin/tournaments/:id" element={<AdminShell><TournamentDetailPage /></AdminShell>} />
-      <Route path="/admin/users" element={<AdminShell><UsersPage /></AdminShell>} />
+      <Route path="/admin" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><DashboardPage /></AdminShell></RoleRoute>} />
+      <Route path="/admin/bookings" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><BookingsPage /></AdminShell></RoleRoute>} />
+      <Route path="/admin/messages" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><MessagesPage /></AdminShell></RoleRoute>} />
+      <Route path="/admin/permissions" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><PermissionsPage /></AdminShell></RoleRoute>} />
+      <Route path="/admin/payments" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><PaymentsPage /></AdminShell></RoleRoute>} />
+      <Route path="/admin/reviews" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><ReviewsPage /></AdminShell></RoleRoute>} />
+      <Route path="/admin/schedule" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><SchedulePage /></AdminShell></RoleRoute>} />
+      <Route path="/admin/teams" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><TeamsPage /></AdminShell></RoleRoute>} />
+      <Route path="/admin/tournaments" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><TournamentsPage /></AdminShell></RoleRoute>} />
+      <Route path="/admin/tournaments/:id" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><TournamentDetailPage /></AdminShell></RoleRoute>} />
+      <Route path="/admin/users" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><UsersPage /></AdminShell></RoleRoute>} />
       <Route path="/admin/venues" element={<AdminShell><VenuesPage /></AdminShell>} />
       <Route path="/admin/venues/:id" element={<AdminShell><VenueDetailPage /></AdminShell>} />
       <Route path="/admin/vouchers" element={<AdminShell><VouchersPage /></AdminShell>} />
