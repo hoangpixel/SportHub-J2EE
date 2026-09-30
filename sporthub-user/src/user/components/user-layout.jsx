@@ -1,13 +1,16 @@
 import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Search, Bell, User, Menu, X, Moon, Sun, ChevronDown, Send, Paperclip,
   LogOut, Shield, KeyRound, CalendarDays, Users, Trophy
 } from 'lucide-react';
 import { cn } from '@/services/utils';
-import { users } from '@/services/mock-data';
 import { jwtDecode } from "jwt-decode";
 import axiosClient from '@/config/axiosClient';
+
+import { getMySupportConversations, createSupportConversation, getSupportMessages, sendSupportMessage } from '@/services/supportService';
+
+import { createSupportSocket, subscribeSupportConversation } from '@/services/supportSocket';
 
 const navLinks = [
   { title: 'Khám phá', href: '/' },
@@ -25,19 +28,159 @@ function activePath(pathname, href) {
 export function UserLayout({ children }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [chatWidgetOpen, setChatWidgetOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
-  
-  // State lưu thông tin User và Avatar trên Header
   const [userProfile, setUserProfile] = useState(null);
 
-  const [widgetMessages, setWidgetMessages] = useState([
-    { id: 1, sender: 'admin', senderName: 'Admin SportHub', senderPhone: '1900 1234', text: 'Xin chào Minh Huy! SportHub có thể hỗ trợ gì cho bạn?', time: '14:20' },
-    { id: 2, sender: 'user', text: 'Chào bạn, mình cần hỗ trợ thông tin đơn đặt sân ạ.', time: '14:22' },
-    { id: 3, sender: 'admin', senderName: 'Admin SportHub', senderPhone: '1900 1234', text: 'Dạ, bạn vui lòng cho mình xin mã đơn hoặc số điện thoại nhé!', time: '14:23' },
-  ]);
+  const [widgetMessages, setWidgetMessages] = useState([]);
+  const [supportConversations, setSupportConversations] = useState([]);
+  const [supportConversationId, setSupportConversationId] = useState(null);
+  const [supportLoading, setSupportLoading] = useState(false);
+  const [newSupportMode, setNewSupportMode] = useState(false);
+  const [supportSubject, setSupportSubject] = useState('Đặt sân');
+
+  const supportClientRef = useRef(null);
+  const supportSubscriptionRef = useRef(null);
+  const activeConversationIdRef = useRef(null);
+
+  const token = localStorage.getItem('accessToken');
+  const isAuthenticated = Boolean(token && token !== 'undefined' && token !== 'null');
+
+  let username = '';
+  let email = '';
+  let role = [];
+
+  if (isAuthenticated) {
+    try {
+      const decoded = jwtDecode(token);
+      username = decoded.sub || '';
+      email = decoded.email || '';
+      role = decoded.roles || [];
+    } catch (error) {
+      console.error('Token không hợp lệ:', error);
+    }
+  }
+
+  const activeConversation = supportConversations.find((item) => item.id === supportConversationId) || null;
+
+  const appendSupportMessage = (message) => {
+    setWidgetMessages((prev) => prev.some((item) => item.id === message.id) ? prev : [...prev, message]);
+  };
+
+  const loadSupportMessages = async (conversationId) => {
+    if (!conversationId) {
+      setWidgetMessages([]);
+      return;
+    }
+
+    const response = await getSupportMessages(conversationId, 0, 30);
+    setWidgetMessages([...(response.data.content || [])].reverse());
+  };
+
+  const loadSupportConversations = async () => {
+    try {
+      setSupportLoading(true);
+
+      const response = await getMySupportConversations(0, 20);
+      const items = response.data.content || [];
+
+      setSupportConversations(items);
+
+      if (!items.length) {
+        setSupportConversationId(null);
+        setWidgetMessages([]);
+        setNewSupportMode(true);
+        return;
+      }
+
+      const current = items.find((item) => item.id === supportConversationId);
+      const selected = current || items.find((item) => item.status !== 'CLOSED') || items[0];
+
+      setSupportConversationId(selected.id);
+      setNewSupportMode(false);
+
+      await loadSupportMessages(selected.id);
+    } catch (error) {
+      console.error('Không thể tải support chat:', error);
+    } finally {
+      setSupportLoading(false);
+    }
+  };
+
+  const handleSelectSupportConversation = async (conversationId) => {
+  const id = Number(conversationId);
+
+  setSupportConversationId(id);
+  setNewSupportMode(false);
+
+  await loadSupportMessages(id);
+};
+
+const handleNewSupportConversation = () => {
+  setSupportConversationId(null);
+  setWidgetMessages([]);
+  setNewSupportMode(true);
+  setSupportSubject('Đặt sân');
+};
+
+const getSupportRoleLabel = (roles = []) => {
+  if (roles.includes('ADMIN') || roles.includes('ROLE_ADMIN')) return 'Admin';
+  if (roles.includes('STAFF') || roles.includes('ROLE_STAFF')) return 'Nhân viên hỗ trợ';
+  if (roles.includes('OWNER') || roles.includes('ROLE_OWNER')) return 'Chủ sân';
+
+  return 'Thành viên';
+};
+
+  // ===== WEBSOCKET =====
+
+  const subscribeCurrentConversation = () => {
+    supportSubscriptionRef.current?.unsubscribe();
+
+    const client = supportClientRef.current;
+    const conversationId = activeConversationIdRef.current;
+
+    if (!client?.connected || !conversationId) return;
+
+    supportSubscriptionRef.current = subscribeSupportConversation(client, conversationId, appendSupportMessage);
+  };
+
+  useEffect(() => {
+    if (!chatWidgetOpen || !isAuthenticated) return;
+
+    loadSupportConversations();
+  }, [chatWidgetOpen, isAuthenticated]);
+
+  useEffect(() => {
+    activeConversationIdRef.current = supportConversationId;
+
+    if (supportClientRef.current?.connected) {
+      subscribeCurrentConversation();
+    }
+  }, [supportConversationId]);
+
+  useEffect(() => {
+    if (!chatWidgetOpen || !isAuthenticated) return;
+
+    const client = createSupportSocket(
+      token,
+      () => subscribeCurrentConversation(),
+      (error) => console.error('Support WebSocket error:', error)
+    );
+
+    supportClientRef.current = client;
+    client.activate();
+
+    return () => {
+      supportSubscriptionRef.current?.unsubscribe();
+      supportSubscriptionRef.current = null;
+
+      client.deactivate();
+      supportClientRef.current = null;
+    };
+  }, [chatWidgetOpen, isAuthenticated]);
 
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -49,28 +192,19 @@ export function UserLayout({ children }) {
     return false;
   });
 
-  // 1. Giải mã token để lấy thông tin cơ bản
-  const token = localStorage.getItem("accessToken");
-  const isAuthenticated = Boolean(token && token !== "undefined" && token !== "null");
-  let username = "";
-  let email = "";
-  let role = []; // 👉 1. Khai báo biến role ở đây
-
-  if (token && typeof token === "string" && token !== "undefined" && token !== "null") {
-    try {
-      const decode = jwtDecode(token);
-      username = decode.sub || "";
-      email = decode.email || "";
-      role = decode.roles || []; // 👉 2. Lấy mảng roles từ claims của token ra
-    } catch (error) {
-      console.error("Token không hợp lệ:", error);
-    }
-  }
-
   // Giờ role đã là mảng nên hàm .some() sẽ chạy ngon lành
   const canAccessAdmin = role?.some((r) =>
     ['ROLE_ADMIN', 'ROLE_OWNER', 'ADMIN', 'OWNER'].includes(r)
   );
+
+  const handleOpenSupportChat = () => {
+  if (!isAuthenticated) {
+    navigate('/login');
+    return;
+  }
+
+  setChatWidgetOpen((v) => !v);
+};
 
   // 2. Tải thông tin Profile từ API và lắng nghe cập nhật realtime từ ProfilePage
   useEffect(() => {
@@ -121,34 +255,39 @@ export function UserLayout({ children }) {
     navigate("/");
   };
 
-  const handleSendWidgetMsg = (e) => {
-    e.preventDefault();
-    if (!chatInput.trim()) return;
+const handleSendWidgetMsg = async (e) => {
+  e.preventDefault();
 
-    const newMsg = {
-      id: Date.now(),
-      sender: 'user',
-      text: chatInput,
-      time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-    };
+  const content = chatInput.trim();
+  if (!content) return;
 
-    setWidgetMessages((prev) => [...prev, newMsg]);
+  try {
+    let conversationId = supportConversationId;
+
+    if (!conversationId) {
+      const conversationResponse = await createSupportConversation(supportSubject);
+      const conversation = conversationResponse.data;
+
+      conversationId = conversation.id;
+
+      setSupportConversationId(conversationId);
+      setSupportConversations((prev) => [conversation, ...prev]);
+      setNewSupportMode(false);
+    }
+
+    const response = await sendSupportMessage(conversationId, content);
+
+    appendSupportMessage(response.data);
     setChatInput('');
 
-    setTimeout(() => {
-      setWidgetMessages((prev) => [
-        ...prev,
-        {
-          id: Date.now() + 1,
-          sender: 'admin',
-          senderName: 'Admin SportHub',
-          senderPhone: '1900 1234',
-          text: 'Cảm ơn bạn! Đội ngũ Admin SportHub đang kiểm tra và sẽ hỗ trợ ngay.',
-          time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
-    }, 1000);
-  };
+  } catch (error) {
+    console.error('Không thể gửi tin nhắn hỗ trợ:', error);
+
+    if (error.response?.status === 409) {
+      await loadSupportConversations();
+    }
+  }
+};
 
   const currentDisplayName = userProfile?.fullName || userProfile?.username || username || "Thành viên";
   const avatarUrl = userProfile?.avatarUrl;
@@ -374,48 +513,61 @@ export function UserLayout({ children }) {
         <div className="fixed bottom-20 right-6 z-50 w-80 sm:w-96 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden flex flex-col h-[480px] animate-in fade-in slide-in-from-bottom-5 duration-200">
           <div className="p-3.5 bg-primary text-primary-foreground flex items-center justify-between shrink-0 shadow-sm">
             <div className="flex items-center gap-2.5">
-              <div className="flex size-8 items-center justify-center rounded-full bg-white/20 font-bold text-white text-xs border border-white/30">
-                AD
-              </div>
+              <div className="flex size-8 items-center justify-center rounded-full bg-white/20 font-bold text-white text-xs border border-white/30">AD</div>
               <div>
-                <h4 className="font-bold text-xs leading-tight text-white">Admin SportHub</h4>
-                <p className="text-[10px] text-white/80 flex items-center gap-1 font-medium">
-                  <span className="size-1.5 rounded-full bg-emerald-400" /> Trực tuyến hỗ trợ
-                </p>
+                <h4 className="font-bold text-xs leading-tight text-white">SportHub Support</h4>
+                <p className="text-[10px] text-white/80 flex items-center gap-1 font-medium"><span className="size-1.5 rounded-full bg-emerald-400" /> Trực tuyến hỗ trợ</p>
               </div>
             </div>
-            <div className="flex items-center gap-1">
-            <button
-              onClick={() => setChatWidgetOpen(false)}
-                className="p-1 rounded-md hover:bg-white/10 text-white/90 hover:text-white transition cursor-pointer"
-                title="Đóng"
-              >
-                <X className="size-4" />
+
+            <button onClick={() => setChatWidgetOpen(false)} className="p-1 rounded-md hover:bg-white/10 text-white/90 hover:text-white transition cursor-pointer" title="Đóng">
+              <X className="size-4" />
+            </button>
+          </div>
+
+          <div className="border-b border-border bg-card p-2.5">
+            <div className="flex gap-2">
+              <select value={supportConversationId || ''} onChange={(e) => handleSelectSupportConversation(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-[11px]">
+                <option value="" disabled>Chọn yêu cầu hỗ trợ</option>
+
+                {supportConversations.map((conversation) => (
+                  <option key={conversation.id} value={conversation.id}>
+                    #{conversation.id} - {conversation.subject} - {conversation.status}
+                  </option>
+                ))}
+              </select>
+
+              <button type="button" onClick={handleNewSupportConversation} className="rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-bold text-primary-foreground">
+                + Mới
               </button>
             </div>
+
+            {newSupportMode && (
+              <select value={supportSubject} onChange={(e) => setSupportSubject(e.target.value)} className="mt-2 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[11px]">
+                <option value="Đặt sân">Đặt sân</option>
+                <option value="Thanh toán">Thanh toán</option>
+                <option value="Mã giảm giá">Mã giảm giá</option>
+                <option value="Giải đấu">Giải đấu</option>
+                <option value="Tài khoản">Tài khoản</option>
+                <option value="Khác">Khác</option>
+              </select>
+            )}
           </div>
 
           <div className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-muted/20 text-xs">
             {widgetMessages.map((m) => {
-              const isUser = m.sender === 'user';
+              const isUser = m.sender?.username === username;
+              const senderName = m.sender?.fullName || m.sender?.username || 'SportHub';
+
               return (
                 <div key={m.id} className={cn('flex flex-col', isUser ? 'items-end' : 'items-start')}>
-                  <div
-                    className={cn(
-                      'max-w-[82%] rounded-2xl px-3.5 py-2 text-xs shadow-sm leading-relaxed',
-                      isUser
-                        ? 'bg-primary text-primary-foreground rounded-br-none'
-                        : 'bg-card border border-border text-foreground rounded-bl-none'
+                  <div className={cn('max-w-[82%] rounded-2xl px-3.5 py-2 text-xs shadow-sm leading-relaxed', isUser ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-card border border-border text-foreground rounded-bl-none')}>{m.content}</div>
+                    {!isUser && (
+                      <span className="text-[10px] text-muted-foreground mt-1 px-1">
+                        {senderName} - {m.sender?.phone || 'Chưa cập nhật SĐT'} - {getSupportRoleLabel(m.sender?.roles)}
+                      </span>
                     )}
-                  >
-                    {m.text}
-                  </div>
-                  {m.sender === 'admin' && (
-                    <span className="text-[10px] text-muted-foreground mt-1 px-1">
-                      {m.senderName || 'Admin SportHub'} - {m.senderPhone || 'Chưa cập nhật'}
-                    </span>
-                  )}
-                  <span className="text-[9px] text-muted-foreground font-mono mt-0.5 px-1">{m.time}</span>
+                  <span className="text-[9px] text-muted-foreground font-mono mt-0.5 px-1">{m.sentAt ? new Date(m.sentAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : ''}</span>
                 </div>
               );
             })}
@@ -436,27 +588,27 @@ export function UserLayout({ children }) {
             </button>
           </div>
 
-          <form onSubmit={handleSendWidgetMsg} className="p-2.5 border-t border-border bg-card flex items-center gap-1.5 shrink-0">
-            <input
-              type="text"
-              placeholder="Nhập tin nhắn..."
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              className="flex-1 bg-muted/50 border border-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary text-foreground"
-            />
-            <button
-              type="submit"
-              className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:brightness-110 transition shrink-0 cursor-pointer shadow-sm"
-            >
-              <Send className="size-3.5" />
-            </button>
-          </form>
+          {activeConversation?.status === 'CLOSED' && !newSupportMode ? (
+            <div className="border-t border-border bg-card p-3 text-center">
+              <p className="text-xs text-muted-foreground">Yêu cầu này đã được đóng.</p>
+              <button type="button" onClick={handleNewSupportConversation} className="mt-2 text-xs font-bold text-primary hover:underline">
+                Tạo yêu cầu hỗ trợ mới
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSendWidgetMsg} className="p-2.5 border-t border-border bg-card flex items-center gap-1.5 shrink-0">
+              <input type="text" placeholder={newSupportMode ? `Nhập nội dung về ${supportSubject}...` : 'Nhập tin nhắn...'} value={chatInput} onChange={(e) => setChatInput(e.target.value)} className="flex-1 bg-muted/50 border border-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary text-foreground" />
+              <button type="submit" className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:brightness-110 transition shrink-0 cursor-pointer shadow-sm">
+                <Send className="size-3.5" />
+              </button>
+            </form>
+          )}
         </div>
       )}
 
       {/* Floating Messenger / Chat Button Trigger */}
       <button
-        onClick={() => setChatWidgetOpen((v) => !v)}
+        onClick={handleOpenSupportChat}
         className="fixed bottom-6 right-6 z-40 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-110 transition-transform cursor-pointer"
         title="Chat hỗ trợ nhanh"
       >

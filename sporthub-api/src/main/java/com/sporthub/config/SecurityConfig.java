@@ -87,6 +87,8 @@ public class SecurityConfig {
                                 "/api/courts/**",
                                 "/api/time-slots"
                         ).permitAll()
+                        
+                        .requestMatchers("/ws-support", "/ws-support/**").permitAll()
 
                         .anyRequest().authenticated()
                 )

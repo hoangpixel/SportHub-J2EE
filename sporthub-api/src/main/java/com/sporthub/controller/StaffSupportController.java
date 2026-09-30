@@ -1,0 +1,44 @@
+package com.sporthub.controller;
+
+import com.sporthub.dto.request.AssignSupportConversationRequest;
+import com.sporthub.dto.request.SendSupportMessageRequest;
+import com.sporthub.dto.request.UpdateSupportConversationStatusRequest;
+import com.sporthub.dto.response.SupportConversationResponse;
+import com.sporthub.dto.response.SupportMessageResponse;
+import com.sporthub.enums.SupportStatus;
+import com.sporthub.service.SupportService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/staff/support/conversations")
+@RequiredArgsConstructor
+public class StaffSupportController {
+
+    private final SupportService supportService;
+
+    @GetMapping
+    public ResponseEntity<Page<SupportConversationResponse>> getConversations(Authentication authentication, @RequestParam(required = false) SupportStatus status, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(supportService.getStaffConversations(authentication.getName(), status, page, size));
+    }
+
+    @PutMapping("/{conversationId}/assign")
+    public ResponseEntity<SupportConversationResponse> assignConversation(Authentication authentication, @PathVariable Long conversationId, @Valid @RequestBody AssignSupportConversationRequest request) {
+        return ResponseEntity.ok(supportService.assignConversation(authentication.getName(), conversationId, request));
+    }
+
+    @PostMapping("/{conversationId}/messages")
+    public ResponseEntity<SupportMessageResponse> sendMessage(Authentication authentication, @PathVariable Long conversationId, @Valid @RequestBody SendSupportMessageRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(supportService.sendMessage(authentication.getName(), conversationId, request));
+    }
+
+    @PutMapping("/{conversationId}/status")
+    public ResponseEntity<SupportConversationResponse> updateStatus(Authentication authentication, @PathVariable Long conversationId, @Valid @RequestBody UpdateSupportConversationStatusRequest request) {
+        return ResponseEntity.ok(supportService.updateStatus(authentication.getName(), conversationId, request));
+    }
+}

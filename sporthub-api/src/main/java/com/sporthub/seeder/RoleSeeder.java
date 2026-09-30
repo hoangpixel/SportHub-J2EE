@@ -17,6 +17,7 @@ public class RoleSeeder {
         createIfNotExists(Roles.USER);
         createIfNotExists(Roles.OWNER);
         createIfNotExists(Roles.ADMIN);
+        createIfNotExists(Roles.STAFF);
     }
 
     private void createIfNotExists(String roleName) {

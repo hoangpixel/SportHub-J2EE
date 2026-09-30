@@ -62,7 +62,7 @@ export default function App() {
       {/* ===== Admin Routes ===== */}
       <Route path="/admin" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><DashboardPage /></AdminShell></RoleRoute>} />
       <Route path="/admin/bookings" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><BookingsPage /></AdminShell></RoleRoute>} />
-      <Route path="/admin/messages" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><MessagesPage /></AdminShell></RoleRoute>} />
+      <Route path="/admin/messages" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><MessagesPage /></AdminShell></RoleRoute>} />
       <Route path="/admin/permissions" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><PermissionsPage /></AdminShell></RoleRoute>} />
       <Route path="/admin/payments" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><PaymentsPage /></AdminShell></RoleRoute>} />
       <Route path="/admin/reviews" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><ReviewsPage /></AdminShell></RoleRoute>} />
