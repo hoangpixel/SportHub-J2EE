@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/services/utils';
 import { getMyMatchHistory } from '@/services/matchHistoryService';
+import { ProfileSidebar } from './profile';
 
 function getResultConfig(result) {
   if (result === 'WIN') {
@@ -97,20 +98,26 @@ export default function MatchHistoryPage() {
     loadMatchHistory();
   }, [page]);
 
-  return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-6">
-        <div className="flex items-center gap-2">
-          <Trophy className="size-6 text-primary" />
+return (
+  <div className="py-8">
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div className="flex flex-col gap-8 md:flex-row">
 
-          <h1 className="text-2xl font-extrabold tracking-tight">
-            Lịch sử thi đấu
-          </h1>
-        </div>
+        <ProfileSidebar activeTab="match-history" />
 
-        <p className="mt-1 text-sm text-muted-foreground">
-          Theo dõi kết quả trận đấu và thay đổi xếp hạng của bạn.
-        </p>
+        <div className="min-w-0 flex-1">
+          <div className="mb-6">
+            <div className="flex items-center gap-2">
+              <Trophy className="size-6 text-primary" />
+
+              <h1 className="text-2xl font-extrabold tracking-tight">
+                Lịch sử thi đấu
+              </h1>
+            </div>
+
+            <p className="mt-1 text-sm text-muted-foreground">
+              Theo dõi kết quả trận đấu và thay đổi xếp hạng của bạn.
+            </p>
 
         {!loading && !error && (
           <p className="mt-2 text-xs text-muted-foreground">
@@ -289,6 +296,9 @@ export default function MatchHistoryPage() {
           )}
         </div>
       )}
+    </div>
+    </div>
+    </div>
     </div>
   );
 }
