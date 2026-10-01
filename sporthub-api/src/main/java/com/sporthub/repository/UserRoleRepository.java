@@ -15,5 +15,8 @@ public interface UserRoleRepository
             Long userId,
             Long roleId
     );
-        void deleteByUser_Id(Long userId);
+
+    void deleteByUser_Id(Long userId);
+
+    long countByRole_Id(Long roleId);
 }

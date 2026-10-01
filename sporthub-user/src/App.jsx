@@ -39,6 +39,8 @@ import RoleRoute from '@/components/auth/RoleRoute';
 
 import UserMatchHistoryPage from '@/user/pages/match-history';
 
+import SportsPage from '@/admin/pages/sports';
+
 export default function App() {
   return (
     <Routes>
@@ -83,6 +85,16 @@ export default function App() {
       <Route path="/admin/tournaments" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><TournamentsPage /></AdminShell></RoleRoute>} />
       <Route path="/admin/tournaments/:id" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><TournamentDetailPage /></AdminShell></RoleRoute>} />
       <Route path="/admin/users" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><UsersPage /></AdminShell></RoleRoute>} />
+      <Route
+        path="/admin/sports"
+        element={
+          <RoleRoute allowedRoles={['ROLE_ADMIN']}>
+            <AdminShell>
+              <SportsPage />
+            </AdminShell>
+          </RoleRoute>
+        }
+      />
       <Route path="/admin/venues" element={<AdminShell><VenuesPage /></AdminShell>} />
       <Route path="/admin/venues/:id" element={<AdminShell><VenueDetailPage /></AdminShell>} />
       <Route path="/admin/vouchers" element={<AdminShell><VouchersPage /></AdminShell>} />

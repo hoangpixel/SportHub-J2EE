@@ -1,6 +1,8 @@
 package com.sporthub.service;
 
 import com.sporthub.dto.request.ChangePasswordRequest;
+import com.sporthub.dto.request.CreateAdminUserRequest;
+import com.sporthub.dto.request.UpdateAdminUserRequest;
 import com.sporthub.dto.request.UpdateProfileRequest;
 import com.sporthub.dto.request.UpdateUserRolesRequest;
 import com.sporthub.dto.request.UpdateUserStatusRequest;
@@ -10,12 +12,13 @@ import com.sporthub.entity.User;
 import com.sporthub.entity.UserProfile;
 import com.sporthub.entity.UserRole;
 import com.sporthub.entity.UserRoleId;
+import com.sporthub.enums.UserStatus;
+import com.sporthub.exception.ConflictException;
 import com.sporthub.exception.ResourceNotFoundException;
 import com.sporthub.repository.PermissionRepository;
 import com.sporthub.repository.RoleRepository;
 import com.sporthub.repository.UserRepository;
 import com.sporthub.repository.UserRoleRepository;
-
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -39,6 +42,7 @@ public class UserService {
     private final PermissionRepository permissionRepository;
     private final AzureBlobStorageService azureBlobStorageService;
 
+    // Lấy danh sách người dùng (tìm kiếm và phân trang)
     @Transactional(readOnly = true)
     public Page<UserResponse> getUsers(String keyword, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
@@ -50,6 +54,7 @@ public class UserService {
         return users.map(this::toUserResponse);
     }
 
+    // Lấy chi tiết thông tin người dùng theo ID
     @Transactional(readOnly = true)
     public UserResponse getUserById(Long id) {
         User user = userRepository.findById(id)
@@ -58,6 +63,7 @@ public class UserService {
         return toUserResponse(user);
     }
 
+    // Cập nhật trạng thái người dùng (ACTIVE / INACTIVE)
     @Transactional
     public UserResponse updateStatus(Long id, UpdateUserStatusRequest request) {
         User user = userRepository.findById(id)
@@ -69,6 +75,7 @@ public class UserService {
         return toUserResponse(user);
     }
 
+    // Chuyển đổi Entity User sang UserResponse DTO
     private UserResponse toUserResponse(User user) {
         List<String> roles = user.getUserRoles().stream()
                 .map(UserRole::getRole)
@@ -98,6 +105,7 @@ public class UserService {
         );
     }
 
+    // Cập nhật danh sách vai trò (roles) của người dùng
     @Transactional
     public UserResponse updateRoles(Long id, UpdateUserRolesRequest request) {
         User user = userRepository.findById(id)
@@ -125,6 +133,7 @@ public class UserService {
         return toUserResponse(updatedUser);
     }
 
+    // Lấy thông tin người dùng đang đăng nhập
     @Transactional(readOnly = true)
     public UserResponse getCurrentUser(String username) {
         User user = userRepository.findWithRolesByUsername(username)
@@ -133,6 +142,7 @@ public class UserService {
         return toUserResponse(user);
     }
 
+    // Cập nhật thông tin hồ sơ cá nhân
     @Transactional
     public UserResponse updateProfile(String username, UpdateProfileRequest request) {
         User user = userRepository.findWithRolesByUsername(username)
@@ -152,7 +162,6 @@ public class UserService {
         profile.setAddress(request.getAddress());
         profile.setCity(request.getCity());
 
-        // Chỉ cập nhật avatar nếu request có gửi link mới (tránh bị null ghi đè mất ảnh)
         if (request.getAvatarUrl() != null && !request.getAvatarUrl().isBlank()) {
             profile.setAvatarUrl(request.getAvatarUrl());
         }
@@ -161,6 +170,7 @@ public class UserService {
         return toUserResponse(user);
     }
 
+    // Đổi mật khẩu người dùng
     @Transactional
     public void changePassword(String username, ChangePasswordRequest request) {
         User user = userRepository.findByUsername(username)
@@ -182,6 +192,7 @@ public class UserService {
         userRepository.save(user);
     }
 
+    // Cập nhật ảnh đại diện người dùng lên Azure Blob Storage
     @Transactional
     public UserResponse updateAvatar(String username, MultipartFile file) {
         User user = userRepository.findByUsername(username)
@@ -197,6 +208,131 @@ public class UserService {
         }
 
         profile.setAvatarUrl(imageUrl);
+        userRepository.save(user);
+
+        return toUserResponse(user);
+    }
+
+    // Quản trị viên tạo mới người dùng
+    @Transactional
+    public UserResponse createUser(CreateAdminUserRequest request) {
+        if (userRepository.existsByUsername(request.getUsername())) {
+            throw new ConflictException("Username đã tồn tại: " + request.getUsername());
+        }
+
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new ConflictException("Email đã tồn tại: " + request.getEmail());
+        }
+
+        List<Role> roles = request.getRoles().stream()
+                .map(roleName -> roleRepository.findByName(roleName)
+                        .orElseThrow(() -> new IllegalArgumentException("Role không tồn tại: " + roleName)))
+                .toList();
+
+        User user = new User();
+        user.setUsername(request.getUsername());
+        user.setEmail(request.getEmail());
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setStatus(request.getStatus() != null ? request.getStatus() : UserStatus.ACTIVE);
+
+        UserProfile profile = new UserProfile();
+        profile.setUser(user);
+        profile.setFullName(request.getFullName());
+        profile.setPhone(request.getPhone());
+        profile.setGender(request.getGender());
+        profile.setDateOfBirth(request.getDateOfBirth());
+        profile.setAddress(request.getAddress());
+        profile.setCity(request.getCity());
+        user.setProfile(profile);
+
+        user = userRepository.save(user);
+
+        for (Role role : roles) {
+            UserRole userRole = new UserRole();
+            userRole.setId(new UserRoleId(user.getId(), role.getId()));
+            userRole.setUser(user);
+            userRole.setRole(role);
+            userRoleRepository.save(userRole);
+        }
+
+        User createdUser = userRepository.findWithRolesById(user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy user vừa tạo"));
+
+        return toUserResponse(createdUser);
+    }
+
+    // Quản trị viên cập nhật thông tin người dùng
+    @Transactional
+    public UserResponse updateUser(Long id, UpdateAdminUserRequest request) {
+        User user = userRepository.findWithRolesById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy user có id = " + id));
+
+        if (request.getUsername() != null && !request.getUsername().equals(user.getUsername())) {
+            if (userRepository.existsByUsername(request.getUsername())) {
+                throw new ConflictException("Username đã tồn tại: " + request.getUsername());
+            }
+            user.setUsername(request.getUsername());
+        }
+
+        if (request.getEmail() != null && !request.getEmail().equalsIgnoreCase(user.getEmail())) {
+            if (userRepository.existsByEmail(request.getEmail())) {
+                throw new ConflictException("Email đã tồn tại: " + request.getEmail());
+            }
+            user.setEmail(request.getEmail());
+        }
+
+        UserProfile profile = user.getProfile();
+        if (profile == null) {
+            profile = new UserProfile();
+            profile.setUser(user);
+            user.setProfile(profile);
+        }
+
+        profile.setFullName(request.getFullName());
+        profile.setPhone(request.getPhone());
+        profile.setGender(request.getGender());
+        profile.setDateOfBirth(request.getDateOfBirth());
+        profile.setAddress(request.getAddress());
+        profile.setCity(request.getCity());
+
+        userRepository.save(user);
+        return toUserResponse(user);
+    }
+
+    // Quản trị viên vô hiệu hóa (xóa mềm) tài khoản người dùng
+    @Transactional
+    public void deactivateUser(Long id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy user có id = " + id));
+
+        user.setStatus(UserStatus.INACTIVE);
+        userRepository.save(user);
+    }
+
+    // Quản trị viên cập nhật ảnh đại diện (avatar) của người dùng
+    @Transactional
+    public UserResponse updateUserAvatar(Long id, MultipartFile file) {
+
+        User user = userRepository.findWithRolesById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Không tìm thấy user có id = " + id
+                        )
+                );
+
+        String imageUrl =
+                azureBlobStorageService.uploadImage(file, "avatars");
+
+        UserProfile profile = user.getProfile();
+
+        if (profile == null) {
+            profile = new UserProfile();
+            profile.setUser(user);
+            user.setProfile(profile);
+        }
+
+        profile.setAvatarUrl(imageUrl);
+
         userRepository.save(user);
 
         return toUserResponse(user);

@@ -7,64 +7,174 @@ public final class Permissions {
     private Permissions() {
     }
 
-    // USER / ADMIN USER MANAGEMENT
+    // ==============================
+    // DASHBOARD
+    // ==============================
+    public static final String VIEW_ADMIN_DASHBOARD = "VIEW_ADMIN_DASHBOARD";
+    public static final String VIEW_OWNER_DASHBOARD = "VIEW_OWNER_DASHBOARD";
+
+    // ==============================
+    // USER
+    // ==============================
     public static final String VIEW_USERS = "VIEW_USERS";
+    public static final String CREATE_USER = "CREATE_USER";
+    public static final String UPDATE_USER = "UPDATE_USER";
+    public static final String DELETE_USER = "DELETE_USER";
+
     public static final String UPDATE_USER_STATUS = "UPDATE_USER_STATUS";
     public static final String UPDATE_USER_ROLES = "UPDATE_USER_ROLES";
 
+    // ==============================
+    // ROLE / PERMISSION
+    // ==============================
+    public static final String VIEW_ROLES = "VIEW_ROLES";
+    public static final String VIEW_PERMISSIONS = "VIEW_PERMISSIONS";
+    public static final String MANAGE_ROLE_PERMISSIONS = "MANAGE_ROLE_PERMISSIONS";
+
+    // ==============================
     // SPORT
+    // ==============================
+    public static final String VIEW_SPORTS = "VIEW_SPORTS";
     public static final String CREATE_SPORT = "CREATE_SPORT";
     public static final String UPDATE_SPORT = "UPDATE_SPORT";
     public static final String DELETE_SPORT = "DELETE_SPORT";
 
-    // VENUE / COURT
+    // ==============================
+    // VENUE
+    // ==============================
+    public static final String VIEW_VENUES = "VIEW_VENUES";
     public static final String CREATE_VENUE = "CREATE_VENUE";
     public static final String UPDATE_OWN_VENUE = "UPDATE_OWN_VENUE";
+
+    // ==============================
+    // COURT
+    // ==============================
+    public static final String VIEW_COURTS = "VIEW_COURTS";
     public static final String MANAGE_OWN_COURTS = "MANAGE_OWN_COURTS";
 
+    // ==============================
     // BOOKING
+    // ==============================
     public static final String CREATE_BOOKING = "CREATE_BOOKING";
     public static final String VIEW_OWN_BOOKINGS = "VIEW_OWN_BOOKINGS";
     public static final String VIEW_OWNER_BOOKINGS = "VIEW_OWNER_BOOKINGS";
+    public static final String MANAGE_BOOKINGS = "MANAGE_BOOKINGS";
 
-    // TEAM / TOURNAMENT
+    // ==============================
+    // PAYMENT
+    // ==============================
+    public static final String VIEW_PAYMENTS = "VIEW_PAYMENTS";
+    public static final String REFUND_PAYMENT = "REFUND_PAYMENT";
+
+    // ==============================
+    // VOUCHER
+    // ==============================
+    public static final String VIEW_VOUCHERS = "VIEW_VOUCHERS";
+    public static final String MANAGE_VOUCHERS = "MANAGE_VOUCHERS";
+
+    // ==============================
+    // REVIEW
+    // ==============================
+    public static final String CREATE_REVIEW = "CREATE_REVIEW";
+    public static final String MODERATE_REVIEWS = "MODERATE_REVIEWS";
+
+    // ==============================
+    // TEAM
+    // ==============================
+    public static final String VIEW_TEAMS = "VIEW_TEAMS";
     public static final String CREATE_TEAM = "CREATE_TEAM";
+    public static final String MANAGE_TEAMS = "MANAGE_TEAMS";
+
+    // ==============================
+    // TOURNAMENT
+    // ==============================
+    public static final String VIEW_TOURNAMENTS = "VIEW_TOURNAMENTS";
     public static final String REGISTER_TOURNAMENT = "REGISTER_TOURNAMENT";
     public static final String MANAGE_TOURNAMENTS = "MANAGE_TOURNAMENTS";
 
-    // PAYMENT / REVIEW / VOUCHER
-    public static final String CREATE_REVIEW = "CREATE_REVIEW";
-    public static final String MANAGE_VOUCHERS = "MANAGE_VOUCHERS";
+    // ==============================
+    // MATCH
+    // ==============================
+    public static final String VIEW_MATCHES = "VIEW_MATCHES";
+    public static final String MANAGE_MATCHES = "MANAGE_MATCHES";
 
-    // DASHBOARD
-    public static final String VIEW_ADMIN_DASHBOARD = "VIEW_ADMIN_DASHBOARD";
-    public static final String VIEW_OWNER_DASHBOARD = "VIEW_OWNER_DASHBOARD";
+    // ==============================
+    // SUPPORT
+    // ==============================
+    public static final String VIEW_SUPPORT = "VIEW_SUPPORT";
+    public static final String MANAGE_SUPPORT = "MANAGE_SUPPORT";
 
+    // ==============================
+    // ALL PERMISSIONS
+    // ==============================
     public static final List<String> ALL = List.of(
+
+            // Dashboard
+            VIEW_ADMIN_DASHBOARD,
+            VIEW_OWNER_DASHBOARD,
+
+            // User
             VIEW_USERS,
+            CREATE_USER,
+            UPDATE_USER,
+            DELETE_USER,
             UPDATE_USER_STATUS,
             UPDATE_USER_ROLES,
 
+            // Role / Permission
+            VIEW_ROLES,
+            VIEW_PERMISSIONS,
+            MANAGE_ROLE_PERMISSIONS,
+
+            // Sport
+            VIEW_SPORTS,
             CREATE_SPORT,
             UPDATE_SPORT,
             DELETE_SPORT,
 
+            // Venue
+            VIEW_VENUES,
             CREATE_VENUE,
             UPDATE_OWN_VENUE,
+
+            // Court
+            VIEW_COURTS,
             MANAGE_OWN_COURTS,
 
+            // Booking
             CREATE_BOOKING,
             VIEW_OWN_BOOKINGS,
             VIEW_OWNER_BOOKINGS,
+            MANAGE_BOOKINGS,
 
+            // Payment
+            VIEW_PAYMENTS,
+            REFUND_PAYMENT,
+
+            // Voucher
+            VIEW_VOUCHERS,
+            MANAGE_VOUCHERS,
+
+            // Review
+            CREATE_REVIEW,
+            MODERATE_REVIEWS,
+
+            // Team
+            VIEW_TEAMS,
             CREATE_TEAM,
+            MANAGE_TEAMS,
+
+            // Tournament
+            VIEW_TOURNAMENTS,
             REGISTER_TOURNAMENT,
             MANAGE_TOURNAMENTS,
 
-            CREATE_REVIEW,
-            MANAGE_VOUCHERS,
+            // Match
+            VIEW_MATCHES,
+            MANAGE_MATCHES,
 
-            VIEW_ADMIN_DASHBOARD,
-            VIEW_OWNER_DASHBOARD
+            // Support
+            VIEW_SUPPORT,
+            MANAGE_SUPPORT
     );
 }
