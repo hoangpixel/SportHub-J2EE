@@ -164,15 +164,22 @@ public class AccessControlService {
     // ==========================================
     // MAP ROLE -> RESPONSE
     // ==========================================
-    private AdminRoleResponse toRoleResponse(Role role) {
+        private AdminRoleResponse toRoleResponse(Role role) {
 
-        List<String> permissions =
-                rolePermissionRepository
+        List<String> permissions;
+
+        // ADMIN luôn được xem là có toàn bộ quyền,
+        // kể cả DB role_permissions bị thiếu.
+        if (Roles.ADMIN.equals(role.getName())) {
+                permissions = Permissions.ALL;
+        } else {
+                permissions = rolePermissionRepository
                         .findByRole_Id(role.getId())
                         .stream()
                         .map(RolePermission::getPermission)
                         .map(Permission::getCode)
                         .toList();
+        }
 
         long userCount =
                 userRoleRepository.countByRole_Id(role.getId());
@@ -183,5 +190,5 @@ public class AccessControlService {
                 userCount,
                 permissions
         );
-    }
+        }
 }

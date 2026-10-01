@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { hasPermission } from '@/services/authz';
 import {
   Ban,
   Camera,
@@ -196,6 +197,12 @@ export default function UsersPage() {
     useState(false);
 
   const pageSize = 10;
+
+  const canCreateUser = hasPermission('CREATE_USER');
+  const canUpdateUser = hasPermission('UPDATE_USER');
+  const canDeleteUser = hasPermission('DELETE_USER');
+  const canUpdateUserStatus = hasPermission('UPDATE_USER_STATUS');
+  const canUpdateUserRoles = hasPermission('UPDATE_USER_ROLES');
 
   // ==========================================
   // LOAD ROLES
@@ -764,13 +771,12 @@ export default function UsersPage() {
         title="Người dùng"
         description="users · user_profiles · roles · user_roles"
       >
-        <Button
-          onClick={openCreate}
-        >
+      {canCreateUser && (
+        <Button onClick={openCreate}>
           <Plus className="size-4" />
-
           Thêm người dùng
         </Button>
+      )}
       </PageHeader>
 
       {/* ========================= */}
@@ -1022,59 +1028,38 @@ export default function UsersPage() {
                       {/* ACTION */}
                       <TableCell>
                         <div className="flex flex-wrap items-center justify-center gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              openEdit(
-                                user
-                              )
-                            }
-                          >
-                            <Pencil className="size-4" />
-                            Sửa
-                          </Button>
-
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              openRoleModal(
-                                user
-                              )
-                            }
-                          >
-                            <UserCog className="size-4" />
-                            Vai trò
-                          </Button>
-
-                          {user.status ===
-                          'ACTIVE' ? (
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() =>
-                                handleDeactivate(
-                                  user
-                                )
-                              }
-                            >
-                              <Ban className="size-4" />
-                              Khóa
+                          {canUpdateUser && (
+                            <Button size="sm" variant="outline" onClick={() => openEdit(user)}>
+                              <Pencil className="size-4" />
+                              Sửa
                             </Button>
+                          )}
+
+                          {canUpdateUserRoles && (
+                            <Button size="sm" variant="outline" onClick={() => openRoleModal(user)}>
+                              <UserCog className="size-4" />
+                              Vai trò
+                            </Button>
+                          )}
+
+                          {user.status === 'ACTIVE' ? (
+                            canDeleteUser && (
+                              <Button size="sm" variant="destructive" onClick={() => handleDeactivate(user)}>
+                                <Ban className="size-4" />
+                                Khóa
+                              </Button>
+                            )
                           ) : (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                handleActivate(
-                                  user
-                                )
-                              }
-                            >
-                              <RotateCcw className="size-4" />
-                              Kích hoạt
-                            </Button>
+                            canUpdateUserStatus && (
+                              <Button size="sm" variant="outline" onClick={() => handleActivate(user)}>
+                                <RotateCcw className="size-4" />
+                                Kích hoạt
+                              </Button>
+                            )
+                          )}
+
+                          {!canUpdateUser && !canUpdateUserRoles && !canDeleteUser && !canUpdateUserStatus && (
+                            <span className="text-xs text-muted-foreground">Chỉ xem</span>
                           )}
                         </div>
                       </TableCell>
@@ -1169,6 +1154,7 @@ export default function UsersPage() {
             {/* ================= */}
             {/* AVATAR */}
             {/* ================= */}
+            {canUpdateUser && (
             <div className="space-y-2">
               <Label>
                 Ảnh đại diện
@@ -1239,6 +1225,7 @@ export default function UsersPage() {
                 </div>
               </div>
             </div>
+            )}
 
             {/* ================= */}
             {/* USERNAME */}

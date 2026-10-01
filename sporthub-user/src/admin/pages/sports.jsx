@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { hasPermission } from '@/services/authz';
 import {
   ChevronLeft,
   ChevronRight,
@@ -89,6 +90,10 @@ export default function SportsPage() {
   const [deleting, setDeleting] = useState(false);
 
   const pageSize = 10;
+
+  const canCreateSport = hasPermission('CREATE_SPORT');
+  const canUpdateSport = hasPermission('UPDATE_SPORT');
+  const canDeleteSport = hasPermission('DELETE_SPORT');
 
   // ==========================================
   // LOAD SPORTS
@@ -344,10 +349,12 @@ export default function SportsPage() {
         title="Môn thể thao"
         description="Quản lý danh mục môn thể thao của SportHub"
       >
+      {canCreateSport && (
         <Button onClick={openCreate}>
           <Plus className="size-4" />
           Thêm môn thể thao
         </Button>
+      )}
       </PageHeader>
 
       {/* SUMMARY */}
@@ -531,27 +538,27 @@ export default function SportsPage() {
                     </TableCell>
 
                     {/* ACTION */}
-                    <TableCell>
+                  <TableCell>
                     <div className="flex flex-wrap items-center justify-center gap-2">
-                        <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openEdit(sport)}
-                        >
-                        <Pencil className="size-4" />
-                        Sửa
+                      {canUpdateSport && (
+                        <Button size="sm" variant="outline" onClick={() => openEdit(sport)}>
+                          <Pencil className="size-4" />
+                          Sửa
                         </Button>
+                      )}
 
-                        <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => setDeleteTarget(sport)}
-                        >
-                        <Trash2 className="size-4" />
-                        Xóa
+                      {canDeleteSport && (
+                        <Button size="sm" variant="destructive" onClick={() => setDeleteTarget(sport)}>
+                          <Trash2 className="size-4" />
+                          Xóa
                         </Button>
+                      )}
+
+                      {!canUpdateSport && !canDeleteSport && (
+                        <span className="text-xs text-muted-foreground">Chỉ xem</span>
+                      )}
                     </div>
-                    </TableCell>
+                  </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -700,47 +707,33 @@ export default function SportsPage() {
       </div>
 
       {/* ICON */}
-      <div className="space-y-2">
-        <Label htmlFor="sport-icon">
-          Icon môn thể thao
-        </Label>
+      {canUpdateSport && (
+        <div className="space-y-2">
+          <Label htmlFor="sport-icon">Icon môn thể thao</Label>
 
-        <div className="rounded-xl border bg-muted/20 p-4">
-          <div className="flex items-center gap-4">
-            {/* PREVIEW */}
-            <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-background">
-              {iconPreview ? (
-                <img
-                  src={iconPreview}
-                  alt="Xem trước icon"
-                  className="size-full object-cover"
-                />
-              ) : (
-                <Volleyball className="size-10 text-muted-foreground" />
-              )}
-            </div>
+          <div className="rounded-xl border bg-muted/20 p-4">
+            <div className="flex items-center gap-4">
+              <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-background">
+                {iconPreview ? (
+                  <img src={iconPreview} alt="Xem trước icon" className="size-full object-cover" />
+                ) : (
+                  <Volleyball className="size-10 text-muted-foreground" />
+                )}
+              </div>
 
-            <div className="space-y-2">
-              <Input
-                id="sport-icon"
-                type="file"
-                accept="image/*"
-                onChange={handleSelectIcon}
-              />
+              <div className="space-y-2">
+                <Input id="sport-icon" type="file" accept="image/*" onChange={handleSelectIcon} />
 
-              <p className="text-xs text-muted-foreground">
-                Chọn hình ảnh để xem trước trước khi lưu.
-              </p>
+                <p className="text-xs text-muted-foreground">Chọn hình ảnh để xem trước trước khi lưu.</p>
 
-              {iconFile && (
-                <p className="max-w-[300px] truncate text-xs font-medium">
-                  {iconFile.name}
-                </p>
-              )}
+                {iconFile && (
+                  <p className="max-w-[300px] truncate text-xs font-medium">{iconFile.name}</p>
+                )}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       <DialogFooter className="pt-4">
         <Button

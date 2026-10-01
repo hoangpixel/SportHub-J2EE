@@ -1,5 +1,7 @@
 package com.sporthub.security;
 
+import com.sporthub.constant.Permissions;
+import com.sporthub.constant.Roles;
 import com.sporthub.entity.Permission;
 import com.sporthub.entity.User;
 import com.sporthub.entity.UserRole;
@@ -19,49 +21,69 @@ import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
-public class CustomUserDetailsService
-        implements UserDetailsService {
+public class CustomUserDetailsService implements UserDetailsService {
 
     private final UserRepository userRepository;
     private final PermissionRepository permissionRepository;
 
     @Override
-    public UserDetails loadUserByUsername(String username)
-            throws UsernameNotFoundException {
+    public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
 
-        User user = userRepository
-                .findWithRolesByUsername(username)
+        User user = userRepository.findWithRolesByUsername(username)
                 .orElseThrow(() ->
                         new UsernameNotFoundException(
                                 "Không tìm thấy user: " + username
                         )
                 );
 
-        Set<GrantedAuthority> authorities =
-                new LinkedHashSet<>();
+        Set<GrantedAuthority> authorities = new LinkedHashSet<>();
 
+        boolean isAdmin = false;
+
+        // ==========================================
         // ROLE
-        user.getUserRoles()
-                .stream()
-                .map(UserRole::getRole)
-                .forEach(role ->
-                        authorities.add(
-                                new SimpleGrantedAuthority(
-                                        "ROLE_" + role.getName()
-                                )
-                        )
-                );
+        // ==========================================
+        for (UserRole userRole : user.getUserRoles()) {
 
-        // PERMISSION
-        for (Permission permission :
-                permissionRepository
-                        .findPermissionsByUsername(username)) {
+            String roleName = userRole.getRole().getName();
 
             authorities.add(
                     new SimpleGrantedAuthority(
-                            permission.getCode()
+                            "ROLE_" + roleName
                     )
             );
+
+            if (Roles.ADMIN.equals(roleName)) {
+                isAdmin = true;
+            }
+        }
+
+        // ==========================================
+        // PERMISSION
+        // ==========================================
+        if (isAdmin) {
+
+            // ADMIN luôn có toàn bộ quyền hệ thống,
+            // không phụ thuộc dữ liệu role_permissions.
+            for (String permissionCode : Permissions.ALL) {
+                authorities.add(
+                        new SimpleGrantedAuthority(
+                                permissionCode
+                        )
+                );
+            }
+
+        } else {
+
+            for (Permission permission :
+                    permissionRepository.findPermissionsByUsername(username)) {
+
+                authorities.add(
+                        new SimpleGrantedAuthority(
+                                permission.getCode()
+                        )
+                );
+            }
         }
 
         return new CustomUserDetails(

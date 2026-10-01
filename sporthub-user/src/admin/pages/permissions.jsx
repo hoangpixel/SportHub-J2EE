@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { hasPermission } from '@/services/authz';
 import {
   Check,
   ChevronDown,
@@ -109,6 +110,7 @@ const permissionGroups = [
 ];
 
 export default function PermissionsPage() {
+  const canManagePermissions = hasPermission('MANAGE_ROLE_PERMISSIONS');
   const [roles, setRoles] = useState([]);
   const [permissions, setPermissions] = useState([]);
 
@@ -167,6 +169,7 @@ export default function PermissionsPage() {
   );
 
   const isAdmin = activeRole?.name === 'ADMIN';
+  const canEditPermissions = canManagePermissions && !isAdmin;
 
   const groupedPermissions = useMemo(() => {
     return permissionGroups
@@ -209,7 +212,7 @@ export default function PermissionsPage() {
   };
 
   const togglePermission = (code) => {
-    if (isAdmin) {
+    if (!canEditPermissions) {
       return;
     }
 
@@ -224,8 +227,8 @@ export default function PermissionsPage() {
     setSelected(activeRole?.permissions || []);
   };
 
-    const handleSave = async () => {
-    if (!selectedRoleId || isAdmin) {
+  const handleSave = async () => {
+    if (!selectedRoleId || !canEditPermissions) {
         return;
     }
 
@@ -531,7 +534,7 @@ export default function PermissionsPage() {
                           >
                             <button
                               type="button"
-                              disabled={isAdmin}
+                              disabled={!canEditPermissions}
                               onClick={() =>
                                 togglePermission(permission.code)
                               }
@@ -540,12 +543,10 @@ export default function PermissionsPage() {
                                 granted
                                   ? 'border-primary bg-primary text-primary-foreground'
                                   : 'border-border bg-background',
-                                isAdmin &&
+                                !canEditPermissions &&
                                   'cursor-not-allowed opacity-70'
                               )}
-                              aria-label={`${
-                                granted ? 'Thu hồi' : 'Cấp'
-                              } quyền ${permission.code}`}
+                              aria-label={`${granted ? 'Thu hồi' : 'Cấp'} quyền ${permission.code}`}
                               aria-pressed={granted}
                             >
                               {granted && (
@@ -592,41 +593,43 @@ export default function PermissionsPage() {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-              <p className="text-xs text-muted-foreground">
-                {isAdmin
-                  ? 'ADMIN luôn có toàn bộ quyền và không thể chỉnh sửa.'
-                  : 'Thay đổi sẽ áp dụng cho người dùng đang gán vai trò này.'}
-              </p>
+                <p className="text-xs text-muted-foreground">
+                  {isAdmin
+                    ? 'ADMIN luôn có toàn bộ quyền và không thể chỉnh sửa.'
+                    : !canManagePermissions
+                      ? 'Bạn chỉ có quyền xem cấu hình phân quyền.'
+                      : 'Thay đổi sẽ áp dụng cho người dùng đang gán vai trò này.'}
+                </p>
 
-              {!isAdmin && (
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={handleCancel}
-                    disabled={saving}
-                  >
-                    <X className="size-4" />
-                    Hủy thay đổi
-                  </Button>
+                {canEditPermissions && (
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      onClick={handleCancel}
+                      disabled={saving}
+                    >
+                      <X className="size-4" />
+                      Hủy thay đổi
+                    </Button>
 
-                  <Button
-                    onClick={handleSave}
-                    disabled={saving}
-                  >
-                    {saving ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" />
-                        Đang lưu...
-                      </>
-                    ) : (
-                      <>
-                        <Check className="size-4" />
-                        Lưu phân quyền
-                      </>
-                    )}
-                  </Button>
-                </div>
-              )}
+                    <Button
+                      onClick={handleSave}
+                      disabled={saving}
+                    >
+                      {saving ? (
+                        <>
+                          <Loader2 className="size-4 animate-spin" />
+                          Đang lưu...
+                        </>
+                      ) : (
+                        <>
+                          <Check className="size-4" />
+                          Lưu phân quyền
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                )}
             </div>
           </CardContent>
         </Card>

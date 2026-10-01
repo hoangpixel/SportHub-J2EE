@@ -16,6 +16,7 @@ import UsersPage from '@/admin/pages/users';
 import VenuesPage from '@/admin/pages/venues';
 import VenueDetailPage from '@/admin/pages/venue-detail';
 import VouchersPage from '@/admin/pages/vouchers';
+import SportsPage from '@/admin/pages/sports';
 
 // User Layout & Pages
 import { UserLayout } from '@/user/components/user-layout';
@@ -33,17 +34,16 @@ import UserMyTeamsPage from '@/user/pages/my-teams';
 import UserTournamentsPage from '@/user/pages/tournaments';
 import UserLoginPage from '@/user/pages/login';
 import UserRegisterPage from '@/user/pages/register';
-
-import ProtectedRoute from '@/components/auth/ProtectedRoute';
-import RoleRoute from '@/components/auth/RoleRoute';
-
 import UserMatchHistoryPage from '@/user/pages/match-history';
 
-import SportsPage from '@/admin/pages/sports';
+// Auth
+import ProtectedRoute from '@/components/auth/ProtectedRoute';
+import AccessRoute from '@/components/auth/AccessRoute';
 
 export default function App() {
   return (
     <Routes>
+
       {/* ===== Auth standalone routes ===== */}
       <Route path="/login" element={<UserLoginPage />} />
       <Route path="/register" element={<UserRegisterPage />} />
@@ -57,50 +57,33 @@ export default function App() {
       <Route path="/payment" element={<ProtectedRoute><UserLayout><UserPaymentPage /></UserLayout></ProtectedRoute>} />
       <Route path="/my-bookings" element={<ProtectedRoute><UserLayout><UserMyBookingsPage /></UserLayout></ProtectedRoute>} />
       <Route path="/review-court" element={<UserLayout><UserReviewPage /></UserLayout>} />
-      <Route path="/profile" element={<ProtectedRoute><UserLayout><UserProfilePage /></UserLayout></ProtectedRoute>}/>
+      <Route path="/profile" element={<ProtectedRoute><UserLayout><UserProfilePage /></UserLayout></ProtectedRoute>} />
       <Route path="/change-password" element={<ProtectedRoute><UserLayout><UserChangePasswordPage /></UserLayout></ProtectedRoute>} />
       <Route path="/my-teams" element={<ProtectedRoute><UserLayout><UserMyTeamsPage /></UserLayout></ProtectedRoute>} />
       <Route path="/tournaments" element={<UserLayout><UserTournamentsPage /></UserLayout>} />
       <Route path="/tournaments/:id" element={<UserLayout><UserTournamentsPage /></UserLayout>} />
-      <Route
-        path="/match-history"
-        element={
-          <ProtectedRoute>
-            <UserLayout>
-              <UserMatchHistoryPage />
-            </UserLayout>
-          </ProtectedRoute>
-        }
-      />
+      <Route path="/match-history" element={<ProtectedRoute><UserLayout><UserMatchHistoryPage /></UserLayout></ProtectedRoute>} />
 
       {/* ===== Admin Routes ===== */}
-      <Route path="/admin" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><DashboardPage /></AdminShell></RoleRoute>} />
-      <Route path="/admin/bookings" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><BookingsPage /></AdminShell></RoleRoute>} />
-      <Route path="/admin/messages" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><MessagesPage /></AdminShell></RoleRoute>} />
-      <Route path="/admin/permissions" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><PermissionsPage /></AdminShell></RoleRoute>} />
-      <Route path="/admin/payments" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><PaymentsPage /></AdminShell></RoleRoute>} />
-      <Route path="/admin/reviews" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><ReviewsPage /></AdminShell></RoleRoute>} />
-      <Route path="/admin/schedule" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><SchedulePage /></AdminShell></RoleRoute>} />
-      <Route path="/admin/teams" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><TeamsPage /></AdminShell></RoleRoute>} />
-      <Route path="/admin/tournaments" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><TournamentsPage /></AdminShell></RoleRoute>} />
-      <Route path="/admin/tournaments/:id" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><TournamentDetailPage /></AdminShell></RoleRoute>} />
-      <Route path="/admin/users" element={<RoleRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER']}><AdminShell><UsersPage /></AdminShell></RoleRoute>} />
-      <Route
-        path="/admin/sports"
-        element={
-          <RoleRoute allowedRoles={['ROLE_ADMIN']}>
-            <AdminShell>
-              <SportsPage />
-            </AdminShell>
-          </RoleRoute>
-        }
-      />
-      <Route path="/admin/venues" element={<AdminShell><VenuesPage /></AdminShell>} />
-      <Route path="/admin/venues/:id" element={<AdminShell><VenueDetailPage /></AdminShell>} />
-      <Route path="/admin/vouchers" element={<AdminShell><VouchersPage /></AdminShell>} />
+      <Route path="/admin" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><DashboardPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/bookings" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS']}><AdminShell><BookingsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/messages" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_SUPPORT', 'MANAGE_SUPPORT']}><AdminShell><MessagesPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/permissions" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_ROLES', 'VIEW_PERMISSIONS']} requireAllPermissions><AdminShell><PermissionsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/payments" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_PAYMENTS']}><AdminShell><PaymentsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/reviews" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['MODERATE_REVIEWS']}><AdminShell><ReviewsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/schedule" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_COURTS']}><AdminShell><SchedulePage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/teams" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_TEAMS']}><AdminShell><TeamsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/tournaments" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_TOURNAMENTS']}><AdminShell><TournamentsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/tournaments/:id" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_TOURNAMENTS']}><AdminShell><TournamentDetailPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/users" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_USERS']}><AdminShell><UsersPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/sports" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_SPORTS']}><AdminShell><SportsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/venues" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_VENUES']}><AdminShell><VenuesPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/venues/:id" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_VENUES']}><AdminShell><VenueDetailPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/vouchers" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_VOUCHERS']}><AdminShell><VouchersPage /></AdminShell></AccessRoute>} />
 
-      {/* Fallback */}
+      {/* ===== Fallback ===== */}
       <Route path="*" element={<Navigate to="/" replace />} />
+
     </Routes>
   );
 }
