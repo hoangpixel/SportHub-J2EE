@@ -35,6 +35,7 @@ import UserTournamentsPage from '@/user/pages/tournaments';
 import UserLoginPage from '@/user/pages/login';
 import UserRegisterPage from '@/user/pages/register';
 import UserMatchHistoryPage from '@/user/pages/match-history';
+import UserOpenPlayPage from '@/user/pages/open-play';
 
 // Auth
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
@@ -51,6 +52,7 @@ export default function App() {
       {/* ===== User Facing Routes ===== */}
       <Route path="/" element={<UserLayout><UserHomePage /></UserLayout>} />
       <Route path="/venues" element={<UserLayout><UserVenuesPage /></UserLayout>} />
+      <Route path="/open-play" element={<UserLayout><UserOpenPlayPage /></UserLayout>} />
       <Route path="/venues/:id" element={<UserLayout><UserVenueDetailPage /></UserLayout>} />
       <Route path="/court-booking/:courtId" element={<UserLayout><UserCourtBookingPage /></UserLayout>} />
       <Route path="/booking-confirm" element={<ProtectedRoute><UserLayout><UserBookingConfirmPage /></UserLayout></ProtectedRoute>} />
