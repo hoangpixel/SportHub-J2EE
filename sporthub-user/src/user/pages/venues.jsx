@@ -26,6 +26,7 @@ export default function UserVenuesPage() {
     }
     if (selectedCity !== 'all' && !v.city.includes(selectedCity)) return false;
     if (selectedDistrict !== 'all' && !v.district.includes(selectedDistrict)) return false;
+    if (selectedWard && !v.address.includes(selectedWard)) return false;
     if (selectedSport !== 'all') {
       const venueCourts = courts.filter((c) => c.venueId === v.id);
       const hasSport = venueCourts.some((c) => {
@@ -40,6 +41,7 @@ export default function UserVenuesPage() {
   // Filter courts (Trang 08)
   const filteredCourts = courts.filter((c) => {
     const venue = venues.find((v) => v.id === c.venueId);
+    if (!filteredVenues.some((item) => item.id === c.venueId)) return false;
     if (search && !c.name.toLowerCase().includes(search.toLowerCase()) && !venue?.name.toLowerCase().includes(search.toLowerCase())) {
       return false;
     }
@@ -55,6 +57,8 @@ export default function UserVenuesPage() {
     setSelectedSport('all');
     setSelectedCity('all');
     setSelectedDistrict('all');
+    setSelectedWard('');
+    setSelectedDate('');
   };
 
   return (
@@ -108,6 +112,7 @@ export default function UserVenuesPage() {
           </div>
         </div>
 
+        {(selectedDate || selectedWard) && <p className="rounded-xl border border-border bg-card p-3 text-xs text-muted-foreground">{selectedWard && <span>Phường/xã: {selectedWard}. </span>}{selectedDate && <span>Ngày dự kiến: {selectedDate}. Dữ liệu sân hiện là mẫu; hãy kiểm tra lịch trống ở bước đặt sân.</span>}</p>}
         {/* Main Grid: Filter Sidebar + Content */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
           {/* Left Sidebar Filter (Exact Mockup) */}
@@ -126,12 +131,13 @@ export default function UserVenuesPage() {
                 {/* 1. Thành phố */}
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-muted-foreground uppercase">Thành phố</label>
-                  <Select value={selectedCity} onValueChange={setSelectedCity}>
+                  <Select value={selectedCity} onValueChange={(value) => { setSelectedCity(value); setSelectedDistrict('all'); setSelectedWard(''); }}>
                     <SelectTrigger className="bg-background text-xs">
                       <SelectValue placeholder="Tất cả thành phố" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">Tất cả thành phố</SelectItem>
+                      {selectedCity !== 'all' && !cities.some((city) => city.name === selectedCity) && <SelectItem value={selectedCity}>{selectedCity}</SelectItem>}
                       {cities.map((c) => (
                         <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
                       ))}
@@ -142,12 +148,13 @@ export default function UserVenuesPage() {
                 {/* 2. Quận / huyện */}
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-muted-foreground uppercase">Quận / huyện</label>
-                  <Select value={selectedDistrict} onValueChange={setSelectedDistrict}>
+                  <Select value={selectedDistrict} onValueChange={(value) => { setSelectedDistrict(value); setSelectedWard(''); }}>
                     <SelectTrigger className="bg-background text-xs">
                       <SelectValue placeholder="Tất cả quận / huyện" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">Tất cả quận / huyện</SelectItem>
+                      {selectedDistrict !== 'all' && !districts.some((district) => district.name === selectedDistrict) && <SelectItem value={selectedDistrict}>{selectedDistrict}</SelectItem>}
                       {districts.map((d) => (
                         <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>
                       ))}

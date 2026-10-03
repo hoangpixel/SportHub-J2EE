@@ -7,6 +7,7 @@ import {
 import { cn } from '@/services/utils';
 import { jwtDecode } from "jwt-decode";
 import axiosClient from '@/config/axiosClient';
+import { UserFooter } from './user-footer';
 
 import { getMySupportConversations, createSupportConversation, getSupportMessages, sendSupportMessage } from '@/services/supportService';
 
@@ -15,6 +16,7 @@ import { createSupportSocket, subscribeSupportConversation } from '@/services/su
 const navLinks = [
   { title: 'Khám phá', href: '/' },
   { title: 'Đặt sân', href: '/venues' },
+  { title: 'Tìm kèo', href: '/open-play' },
   { title: 'Giải đấu', href: '/tournaments' },
   { title: 'Đội của tôi', href: '/my-teams' },
   { title: 'Lịch đặt của tôi', href: '/my-bookings' },
@@ -308,7 +310,7 @@ const handleSendWidgetMsg = async (e) => {
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-6" aria-label="Menu chính">
+          <nav className="hidden xl:flex items-center gap-5" aria-label="Menu chính">
             {navLinks.map((item) => {
               const active = activePath(pathname, item.href);
               return (
@@ -447,7 +449,7 @@ const handleSendWidgetMsg = async (e) => {
 
             {/* Mobile Hamburger */}
             <button
-              className="flex size-9 items-center justify-center rounded-lg hover:bg-muted md:hidden cursor-pointer"
+              className="flex size-9 items-center justify-center rounded-lg hover:bg-muted xl:hidden cursor-pointer"
               onClick={() => setMobileOpen(true)}
               aria-label="Mở menu"
             >
@@ -459,7 +461,7 @@ const handleSendWidgetMsg = async (e) => {
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden">
+        <div className="fixed inset-0 z-50 xl:hidden">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
           <aside className="absolute right-0 top-0 h-full w-72 bg-card p-6 shadow-xl flex flex-col justify-between">
             <div>
@@ -507,6 +509,7 @@ const handleSendWidgetMsg = async (e) => {
       <main className="flex-1 w-full">
         {children}
       </main>
+      <UserFooter />
 
       {/* FLOATING CHAT WIDGET POPUP OVERLAY */}
       {chatWidgetOpen && (
