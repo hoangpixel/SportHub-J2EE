@@ -1,0 +1,1 @@
+const fs = require('fs'); let c = fs.readFileSync('sporthub-user/src/user/pages/home.jsx', 'utf8'); c = c.replace('venue.imageUrl || venue.image', 'venue.imageUrl || (venue.image ? venue.image : \'https://placehold.co/800x500?text=Chưa+có+ảnh\')'); fs.writeFileSync('sporthub-user/src/user/pages/home.jsx', c);

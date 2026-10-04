@@ -39,7 +39,7 @@ export default function DashboardPage() {
           <div className="league-ball"><Trophy className="size-12" strokeWidth={1.6}/><span className="league-plus">+</span></div>
           <p className="eyebrow">SPORTHUB ADMIN</p>
           <h1>Quản lý Sân &amp; Giải đấu</h1>
-          <button className={cn('follow-button', followed && 'follow-button-active')} onClick={() => setFollowed(!followed)}>{followed ? 'Đang theo dõi' : 'Theo dõi'}</button>
+          
         </div>
         <div className="hero-match-grid motion-reveal motion-delay-2">
           <LiveMatchCard home={liveHome?.name ?? 'FC Sài Gòn Xanh'} away={liveAway?.name ?? 'Thủ Đức United'} homeScore={live?.homeScore ?? 2} awayScore={live?.awayScore ?? 0} live/>

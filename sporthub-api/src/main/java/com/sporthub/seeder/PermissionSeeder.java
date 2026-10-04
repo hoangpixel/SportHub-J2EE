@@ -86,6 +86,7 @@ public class PermissionSeeder {
 
                 Permissions.CREATE_VENUE,
                 Permissions.UPDATE_OWN_VENUE,
+                Permissions.DELETE_OWN_VENUE,
                 Permissions.MANAGE_OWN_COURTS,
 
                 Permissions.VIEW_OWNER_BOOKINGS,
@@ -269,6 +270,9 @@ public class PermissionSeeder {
 
             case Permissions.UPDATE_OWN_VENUE ->
                     "Cập nhật cơ sở của mình";
+
+            case Permissions.DELETE_OWN_VENUE ->
+                    "Xóa cơ sở của mình";
 
             // Court
             case Permissions.VIEW_COURTS ->

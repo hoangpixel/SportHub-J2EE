@@ -203,6 +203,24 @@ public class CourtService {
         return toCourtResponse(court);
     }
 
+
+    @Transactional
+    public void deleteCourt(Long ownerId, Long courtId) {
+        Court court = courtRepository.findById(courtId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sân có id = " + courtId));
+
+        if (!court.getVenue().getOwner().getId().equals(ownerId)) {
+            throw new ForbiddenException("Bạn không có quyền xóa sân này");
+        }
+
+        try {
+            courtRepository.delete(court);
+            courtRepository.flush();
+        } catch (Exception e) {
+            throw new com.sporthub.exception.ConflictException("Không thể xóa sân này vì dữ liệu đã được liên kết (ví dụ: đã có lịch đặt hoặc giải đấu).");
+        }
+    }
+
     private CourtResponse toCourtResponse(Court court) {
 
         return new CourtResponse(

@@ -5,6 +5,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { LocationFilters, locationSelectClass } from '@/user/components/location-filters';
 import { sports, venues } from '@/services/mock-data';
+import { useEffect } from 'react';
+import { getVenues } from '@/services/venueService';
 import { cn } from '@/services/utils';
 
 export default function UserHomePage() {
@@ -14,7 +16,11 @@ export default function UserHomePage() {
   const [selectedDate, setSelectedDate] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
 
-  const featuredVenues = venues.slice(0, 3);
+  const [featuredVenues, setFeaturedVenues] = useState([]);
+  
+  useEffect(() => {
+    getVenues(0, 3).then(({ data }) => setFeaturedVenues(data.content)).catch(() => setFeaturedVenues(venues.slice(0, 3)));
+  }, []);
 
   const handleSearch = () => {
     const params = new URLSearchParams({ sport: selectedSport });
@@ -163,7 +169,7 @@ export default function UserHomePage() {
           {featuredVenues.map((venue) => (
             <Card key={venue.id} className="group overflow-hidden rounded-2xl border-border shadow-sm hover:shadow-md transition-shadow">
               <Link to={'/venues/' + venue.id} className="relative block aspect-[16/10] overflow-hidden">
-                <img src={venue.image} alt={venue.name} className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                <img src={venue.imageUrl || (venue.image ? venue.image : 'https://placehold.co/800x500?text=Chưa+có+ảnh')} alt={venue.name} className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
                 <div className="absolute top-3 left-3 bg-black/60 backdrop-blur rounded-lg px-2.5 py-1 text-[11px] font-bold text-white">
                   PLAY MOVE BELONG
                 </div>

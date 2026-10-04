@@ -1,0 +1,1 @@
+const fs = require('fs'); let c = fs.readFileSync('sporthub-user/src/admin/pages/venue-detail.jsx', 'utf8'); c = c.replace('Thêm sén', 'Thêm sân'); c = c.replace('Sữa', 'Sửa'); fs.writeFileSync('sporthub-user/src/admin/pages/venue-detail.jsx', c);

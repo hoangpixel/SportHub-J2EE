@@ -7,6 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { venues, courts, sports, cities, districts } from '@/services/mock-data';
 import { cn } from '@/services/utils';
+import { getVenues } from '@/services/venueService';
+import { getCourts } from '@/services/courtService';
+import { getSports } from '@/services/sportService';
+import { useEffect } from 'react';
 
 export default function UserVenuesPage() {
   const [searchParams] = useSearchParams();
@@ -17,40 +21,44 @@ export default function UserVenuesPage() {
   const [selectedCity, setSelectedCity] = useState('all');
   const [selectedDistrict, setSelectedDistrict] = useState('all');
   const [sortBy, setSortBy] = useState('name');
-  const [viewMode, setViewMode] = useState('venue'); // 'venue' (Trang 06) | 'court' (Trang 08)
+  const [viewMode, setViewMode] = useState('venue');
+  const [selectedWard, setSelectedWard] = useState('');
+  const [selectedDate, setSelectedDate] = useState(''); // 'venue' (Trang 06) | 'court' (Trang 08)
 
-  // Filter venues
-  const filteredVenues = venues.filter((v) => {
-    if (search && !v.name.toLowerCase().includes(search.toLowerCase()) && !v.address.toLowerCase().includes(search.toLowerCase())) {
-      return false;
-    }
-    if (selectedCity !== 'all' && !v.city.includes(selectedCity)) return false;
-    if (selectedDistrict !== 'all' && !v.district.includes(selectedDistrict)) return false;
-    if (selectedWard && !v.address.includes(selectedWard)) return false;
-    if (selectedSport !== 'all') {
-      const venueCourts = courts.filter((c) => c.venueId === v.id);
-      const hasSport = venueCourts.some((c) => {
-        const s = sports.find((sp) => sp.id === c.sportId);
-        return s?.code === selectedSport;
-      });
-      if (!hasSport) return false;
-    }
-    return true;
-  });
+  const [venuesData, setVenuesData] = useState({ content: [], totalElements: 0, totalPages: 0 });
+  const [courtsData, setCourtsData] = useState({ content: [], totalElements: 0, totalPages: 0 });
+  const [sportsData, setSportsData] = useState([]);
+  const [page, setPage] = useState(0);
+  const [loading, setLoading] = useState(false);
 
-  // Filter courts (Trang 08)
-  const filteredCourts = courts.filter((c) => {
-    const venue = venues.find((v) => v.id === c.venueId);
-    if (!filteredVenues.some((item) => item.id === c.venueId)) return false;
-    if (search && !c.name.toLowerCase().includes(search.toLowerCase()) && !venue?.name.toLowerCase().includes(search.toLowerCase())) {
-      return false;
+  useEffect(() => {
+    getSports().then(res => setSportsData(res.data?.content ?? res.data)).catch(console.error);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    if (viewMode === 'venue') {
+      getVenues({ keyword: search, city: selectedCity !== 'all' ? selectedCity : undefined, district: selectedDistrict !== 'all' ? selectedDistrict : undefined, status: 'ACTIVE', page, size: 9 }, controller.signal)
+        .then(res => { if (!controller.signal.aborted) setVenuesData(res.data); })
+        .catch(console.error)
+        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    } else {
+      let mappedSportId = undefined;
+      if (selectedSport !== 'all') {
+        const found = sportsData.find(s => s.code === selectedSport || s.id === Number(selectedSport) || s.name === selectedSport);
+        if (found) mappedSportId = found.id;
+      }
+      getCourts({ keyword: search, sportId: mappedSportId, status: 'ACTIVE', page, size: 9 }, controller.signal)
+        .then(res => { if (!controller.signal.aborted) setCourtsData(res.data); })
+        .catch(console.error)
+        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }
-    if (selectedSport !== 'all') {
-      const s = sports.find((sp) => sp.id === c.sportId);
-      if (s?.code !== selectedSport) return false;
-    }
-    return true;
-  });
+    return () => controller.abort();
+  }, [search, selectedCity, selectedDistrict, selectedWard, selectedSport, viewMode, page, sportsData]);
+
+  let filteredVenues = venuesData.content;
+  let filteredCourts = courtsData.content;
 
   const resetFilters = () => {
     setSearch('');
@@ -221,7 +229,7 @@ export default function UserVenuesPage() {
                 {filteredVenues.map((venue) => (
                   <Card key={venue.id} className="group overflow-hidden rounded-2xl border-border shadow-sm hover:shadow-md transition-shadow">
                     <Link to={`/venues/${venue.id}`} className="relative block aspect-[16/10] overflow-hidden">
-                      <img src={venue.image} alt={venue.name} className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                      <img src={venue.imageUrl} alt={venue.name} className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
                       <div className="absolute top-3 left-3 bg-black/60 backdrop-blur rounded-lg px-2.5 py-1 text-[10px] font-bold text-white">
                         PLAY MOVE BELONG
                       </div>
@@ -251,7 +259,7 @@ export default function UserVenuesPage() {
                     <Card key={court.id} className="rounded-2xl border-border shadow-sm overflow-hidden">
                       <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                         <div className="flex items-center gap-4 w-full sm:w-auto">
-                          <img src={court.image} alt={court.name} className="size-20 rounded-xl object-cover shrink-0" />
+                          <img src={court.imageUrl} alt={court.name} className="size-20 rounded-xl object-cover shrink-0" />
                           <div className="space-y-1">
                             <h3 className="font-bold text-base text-foreground">{court.name}</h3>
                             <p className="text-xs text-muted-foreground flex items-center gap-1">

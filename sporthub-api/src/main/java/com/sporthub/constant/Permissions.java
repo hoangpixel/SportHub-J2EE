@@ -45,6 +45,7 @@ public final class Permissions {
     public static final String VIEW_VENUES = "VIEW_VENUES";
     public static final String CREATE_VENUE = "CREATE_VENUE";
     public static final String UPDATE_OWN_VENUE = "UPDATE_OWN_VENUE";
+    public static final String DELETE_OWN_VENUE = "DELETE_OWN_VENUE";
 
     // ==============================
     // COURT
@@ -136,6 +137,7 @@ public final class Permissions {
             VIEW_VENUES,
             CREATE_VENUE,
             UPDATE_OWN_VENUE,
+            DELETE_OWN_VENUE,
 
             // Court
             VIEW_COURTS,

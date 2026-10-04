@@ -3,12 +3,13 @@
 /**
  * Fetch list of all 63 Vietnam provinces & cities with districts
  */
-export async function getVietnamProvinces() {
+export async function getVietnamProvinces({ strict = false } = {}) {
   if (cachedProvinces) return cachedProvinces;
   try {
-    const response = await fetch('https://provinces.open-api.vn/api/?depth=2');
+    const response = await fetch('https://provinces.open-api.vn/api/v1/?depth=2');
     if (!response.ok) throw new Error('Failed to fetch provinces');
     const data = await response.json();
+    if (!Array.isArray(data) || !data.length) throw new Error('Invalid province data');
     cachedProvinces = data.map((p) => ({
       code: p.code,
       name: p.name,
@@ -19,6 +20,7 @@ export async function getVietnamProvinces() {
     }));
     return cachedProvinces;
   } catch (error) {
+    if (strict) throw error;
     console.error('Error loading Vietnam provinces:', error);
     // Fallback data if offline or API error
     return [
@@ -54,4 +56,20 @@ export async function getVietnamProvinces() {
       },
     ];
   }
+}
+
+const cachedWards = new Map();
+
+export async function getVietnamWards(districtCode, signal) {
+  if (!Number.isInteger(Number(districtCode)) || Number(districtCode) <= 0) {
+    throw new Error('Invalid district code');
+  }
+  if (cachedWards.has(districtCode)) return cachedWards.get(districtCode);
+  const response = await fetch(`https://provinces.open-api.vn/api/v1/d/${districtCode}?depth=2`, { signal });
+  if (!response.ok) throw new Error('Failed to fetch wards');
+  const data = await response.json();
+  if (!Array.isArray(data.wards)) throw new Error('Invalid ward data');
+  const wards = data.wards.map((ward) => ({ code: ward.code, name: ward.name }));
+  cachedWards.set(districtCode, wards);
+  return wards;
 }

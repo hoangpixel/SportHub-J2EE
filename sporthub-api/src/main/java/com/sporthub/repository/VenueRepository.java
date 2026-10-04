@@ -14,6 +14,12 @@ public interface VenueRepository
 
     boolean existsByIdAndOwnerId(Long id, Long ownerId);
 
+    @Query("SELECT COUNT(c) FROM Court c WHERE c.venue.id = :venueId")
+    long countCourts(@Param("venueId") Long venueId);
+
+    @Query("SELECT COUNT(t) FROM Tournament t WHERE t.venue.id = :venueId")
+    long countTournaments(@Param("venueId") Long venueId);
+
     @Query("""
             SELECT v FROM Venue v
             JOIN FETCH v.owner

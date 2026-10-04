@@ -82,6 +82,13 @@ public class OwnerCourtController {
         );
     }
 
+    @DeleteMapping("/venues/{id}")
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).DELETE_OWN_VENUE)")
+    public ResponseEntity<Void> deleteVenue(@PathVariable Long id) {
+        venueService.deleteVenue(authHelper.getCurrentUserId(), id);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/courts")
     @PreAuthorize(
         "hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)"
@@ -149,6 +156,14 @@ public class OwnerCourtController {
         return ResponseEntity.ok(
                 courtService.updateCourt(ownerId, id, request)
         );
+    }
+
+
+    @DeleteMapping("/courts/{id}")
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)")
+    public ResponseEntity<Void> deleteCourt(@PathVariable Long id) {
+        courtService.deleteCourt(authHelper.getCurrentUserId(), id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/courts/{id}/schedule")

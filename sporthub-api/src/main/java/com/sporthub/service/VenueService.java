@@ -5,6 +5,7 @@ import com.sporthub.dto.response.VenueResponse;
 import com.sporthub.entity.User;
 import com.sporthub.entity.Venue;
 import com.sporthub.exception.ForbiddenException;
+import com.sporthub.exception.ConflictException;
 import com.sporthub.exception.ResourceNotFoundException;
 import com.sporthub.repository.UserRepository;
 import com.sporthub.repository.VenueRepository;
@@ -129,6 +130,25 @@ public class VenueService {
         venue = venueRepository.save(venue);
 
         return toVenueResponse(venue);
+    }
+
+    @Transactional
+    public void deleteVenue(Long ownerId, Long venueId) {
+        Venue venue = venueRepository.findById(venueId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy cơ sở có id = " + venueId));
+
+        if (!venue.getOwner().getId().equals(ownerId)) {
+            throw new ForbiddenException("Bạn không có quyền xóa cơ sở này");
+        }
+        if (venueRepository.countCourts(venueId) > 0) {
+            throw new ConflictException("Không thể xóa cơ sở đang có sân. Hãy xử lý các sân trước.");
+        }
+        if (venueRepository.countTournaments(venueId) > 0) {
+            throw new ConflictException("Không thể xóa cơ sở đang được sử dụng trong giải đấu.");
+        }
+
+        venueRepository.delete(venue);
+        venueRepository.flush();
     }
 
     private VenueResponse toVenueResponse(Venue venue) {
