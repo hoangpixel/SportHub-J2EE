@@ -1,1 +1,0 @@
-const fs = require('fs'); let c = fs.readFileSync('sporthub-user/src/admin/pages/venues.jsx', 'utf8'); c = c.replace('<div className=\"mx-auto w-full max-w-7xl space-y-6\">', '<div className=\"space-y-6\">'); fs.writeFileSync('sporthub-user/src/admin/pages/venues.jsx', c);
