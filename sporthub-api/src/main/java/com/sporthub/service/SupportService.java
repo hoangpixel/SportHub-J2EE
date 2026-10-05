@@ -144,6 +144,18 @@ public class SupportService {
         return toConversationResponse(conversationRepository.save(conversation));
     }
 
+    @Transactional
+    public SupportConversationResponse reopenConversation(String username, Long conversationId) {
+        User currentUser = findUserWithRolesByUsername(username);
+        SupportConversation conversation = findConversationById(conversationId);
+
+        checkCanViewConversation(currentUser, conversation);
+
+        conversation.setStatus(SupportStatus.OPEN);
+        conversation.setLastMessageAt(LocalDateTime.now());
+        return toConversationResponse(conversationRepository.save(conversation));
+    }
+
     private User findUserByUsername(String username) {
         return userRepository.findByUsername(username).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
     }
@@ -166,7 +178,13 @@ public class SupportService {
     }
 
     private void checkCanSendMessage(User sender, SupportConversation conversation) {
-        if (conversation.getStatus() == SupportStatus.CLOSED) throw new ConflictException("Cuộc hội thoại đã đóng");
+        if (conversation.getStatus() == SupportStatus.CLOSED) {
+            if (conversation.getCustomerUser().getId().equals(sender.getId())) {
+                conversation.setStatus(SupportStatus.OPEN);
+                return;
+            }
+            throw new ConflictException("Cuộc hội thoại đã đóng");
+        }
 
         if (conversation.getCustomerUser().getId().equals(sender.getId())) return;
 

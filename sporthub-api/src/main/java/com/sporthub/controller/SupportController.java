@@ -40,4 +40,9 @@ public class SupportController {
     public ResponseEntity<SupportMessageResponse> sendMessage(Authentication authentication, @PathVariable Long conversationId, @Valid @RequestBody SendSupportMessageRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(supportService.sendMessage(authentication.getName(), conversationId, request));
     }
+
+    @PutMapping("/{conversationId}/reopen")
+    public ResponseEntity<SupportConversationResponse> reopenConversation(Authentication authentication, @PathVariable Long conversationId) {
+        return ResponseEntity.ok(supportService.reopenConversation(authentication.getName(), conversationId));
+    }
 }

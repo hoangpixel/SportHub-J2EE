@@ -8,3 +8,4 @@ export const getStaffSupportConversations = (status, page = 0, size = 20) => axi
 export const assignSupportConversation = (conversationId, staffId) => axiosClient.put(`/staff/support/conversations/${conversationId}/assign`, { staffId });
 export const sendStaffSupportMessage = (conversationId, content) => axiosClient.post(`/staff/support/conversations/${conversationId}/messages`, { content });
 export const updateSupportConversationStatus = (conversationId, status) => axiosClient.put(`/staff/support/conversations/${conversationId}/status`, { status });
+export const reopenSupportConversation = (conversationId) => axiosClient.put(`/support/conversations/${conversationId}/reopen`);

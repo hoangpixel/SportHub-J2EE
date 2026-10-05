@@ -9,7 +9,7 @@ import { jwtDecode } from "jwt-decode";
 import axiosClient from '@/config/axiosClient';
 import { UserFooter } from './user-footer';
 
-import { getMySupportConversations, createSupportConversation, getSupportMessages, sendSupportMessage } from '@/services/supportService';
+import { getMySupportConversations, createSupportConversation, getSupportMessages, sendSupportMessage, reopenSupportConversation } from '@/services/supportService';
 
 import { createSupportSocket, subscribeSupportConversation } from '@/services/supportSocket';
 
@@ -119,6 +119,22 @@ export function UserLayout({ children }) {
   setNewSupportMode(false);
 
   await loadSupportMessages(id);
+};
+
+const handleReopenSupportConversation = async (conversationId) => {
+  if (!conversationId) return;
+  try {
+    setSupportLoading(true);
+    const response = await reopenSupportConversation(conversationId);
+    const updated = response.data;
+    setSupportConversations((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item))
+    );
+  } catch (error) {
+    console.error('Không thể mở lại cuộc hội thoại:', error);
+  } finally {
+    setSupportLoading(false);
+  }
 };
 
 const handleNewSupportConversation = () => {
@@ -281,6 +297,9 @@ const handleSendWidgetMsg = async (e) => {
 
     appendSupportMessage(response.data);
     setChatInput('');
+    setSupportConversations((prev) =>
+      prev.map((item) => (item.id === conversationId ? { ...item, status: 'OPEN', lastMessageAt: response.data.sentAt } : item))
+    );
 
   } catch (error) {
     console.error('Không thể gửi tin nhắn hỗ trợ:', error);
@@ -592,11 +611,24 @@ const handleSendWidgetMsg = async (e) => {
           </div>
 
           {activeConversation?.status === 'CLOSED' && !newSupportMode ? (
-            <div className="border-t border-border bg-card p-3 text-center">
-              <p className="text-xs text-muted-foreground">Yêu cầu này đã được đóng.</p>
-              <button type="button" onClick={handleNewSupportConversation} className="mt-2 text-xs font-bold text-primary hover:underline">
-                Tạo yêu cầu hỗ trợ mới
-              </button>
+            <div className="border-t border-border bg-card p-3 text-center space-y-2">
+              <p className="text-xs text-muted-foreground">Cuộc hội thoại này đã được đóng.</p>
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleReopenSupportConversation(activeConversation.id)}
+                  className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:brightness-110 transition cursor-pointer"
+                >
+                  Mở lại cuộc hội thoại
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNewSupportConversation}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted transition cursor-pointer"
+                >
+                  Tạo yêu cầu mới
+                </button>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSendWidgetMsg} className="p-2.5 border-t border-border bg-card flex items-center gap-1.5 shrink-0">
