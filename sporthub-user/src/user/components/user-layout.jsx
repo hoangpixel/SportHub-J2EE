@@ -1,29 +1,38 @@
-import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { useState, useEffect, useRef } from 'react';
+import SupportWidget from "./support-widget";
+import { useLocation, Link, useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
 import {
-  Search, Bell, User, Menu, X, Moon, Sun, ChevronDown, Send, Paperclip,
-  LogOut, Shield, KeyRound, CalendarDays, Users, Trophy
-} from 'lucide-react';
-import { cn } from '@/services/utils';
+  Search,
+  Bell,
+  User,
+  Menu,
+  X,
+  Moon,
+  Sun,
+  ChevronDown,
+  LogOut,
+  Shield,
+  KeyRound,
+  CalendarDays,
+  Users,
+  Trophy,
+} from "lucide-react";
+import { cn } from "@/services/utils";
 import { jwtDecode } from "jwt-decode";
-import axiosClient from '@/config/axiosClient';
-import { UserFooter } from './user-footer';
-
-import { getMySupportConversations, createSupportConversation, getSupportMessages, sendSupportMessage, reopenSupportConversation } from '@/services/supportService';
-
-import { createSupportSocket, subscribeSupportConversation } from '@/services/supportSocket';
+import axiosClient from "@/config/axiosClient";
+import { UserFooter } from "./user-footer";
 
 const navLinks = [
-  { title: 'Khám phá', href: '/' },
-  { title: 'Đặt sân', href: '/venues' },
-  { title: 'Tìm kèo', href: '/open-play' },
-  { title: 'Giải đấu', href: '/tournaments' },
-  { title: 'Đội của tôi', href: '/my-teams' },
-  { title: 'Lịch đặt của tôi', href: '/my-bookings' },
+  { title: "Khám phá", href: "/" },
+  { title: "Đặt sân", href: "/venues" },
+  { title: "Tìm kèo", href: "/open-play" },
+  { title: "Giải đấu", href: "/tournaments" },
+  { title: "Đội của tôi", href: "/my-teams" },
+  { title: "Lịch đặt của tôi", href: "/my-bookings" },
 ];
 
 function activePath(pathname, href) {
-  if (href === '/') return pathname === '/';
+  if (href === "/") return pathname === "/";
   return pathname.startsWith(href);
 }
 
@@ -34,177 +43,30 @@ export function UserLayout({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [chatWidgetOpen, setChatWidgetOpen] = useState(false);
-  const [chatInput, setChatInput] = useState('');
   const [userProfile, setUserProfile] = useState(null);
-
-  const [widgetMessages, setWidgetMessages] = useState([]);
-  const [supportConversations, setSupportConversations] = useState([]);
-  const [supportConversationId, setSupportConversationId] = useState(null);
-  const [supportLoading, setSupportLoading] = useState(false);
-  const [newSupportMode, setNewSupportMode] = useState(false);
-  const [supportSubject, setSupportSubject] = useState('Đặt sân');
-
-  const supportClientRef = useRef(null);
-  const supportSubscriptionRef = useRef(null);
-  const activeConversationIdRef = useRef(null);
-
-  const token = localStorage.getItem('accessToken');
-  const isAuthenticated = Boolean(token && token !== 'undefined' && token !== 'null');
-
-  let username = '';
-  let email = '';
-  let role = [];
-
+  const token = localStorage.getItem("accessToken");
+  const isAuthenticated = Boolean(
+    token && token !== "undefined" && token !== "null",
+  );
+  let username = "",
+    email = "",
+    role = [];
   if (isAuthenticated) {
     try {
       const decoded = jwtDecode(token);
-      username = decoded.sub || '';
-      email = decoded.email || '';
+      username = decoded.sub || "";
+      email = decoded.email || "";
       role = decoded.roles || [];
-    } catch (error) {
-      console.error('Token không hợp lệ:', error);
+    } catch {
+      /* invalid token is rejected by API */
     }
   }
-
-  const activeConversation = supportConversations.find((item) => item.id === supportConversationId) || null;
-
-  const appendSupportMessage = (message) => {
-    setWidgetMessages((prev) => prev.some((item) => item.id === message.id) ? prev : [...prev, message]);
-  };
-
-  const loadSupportMessages = async (conversationId) => {
-    if (!conversationId) {
-      setWidgetMessages([]);
-      return;
-    }
-
-    const response = await getSupportMessages(conversationId, 0, 30);
-    setWidgetMessages([...(response.data.content || [])].reverse());
-  };
-
-  const loadSupportConversations = async () => {
-    try {
-      setSupportLoading(true);
-
-      const response = await getMySupportConversations(0, 20);
-      const items = response.data.content || [];
-
-      setSupportConversations(items);
-
-      if (!items.length) {
-        setSupportConversationId(null);
-        setWidgetMessages([]);
-        setNewSupportMode(true);
-        return;
-      }
-
-      const current = items.find((item) => item.id === supportConversationId);
-      const selected = current || items.find((item) => item.status !== 'CLOSED') || items[0];
-
-      setSupportConversationId(selected.id);
-      setNewSupportMode(false);
-
-      await loadSupportMessages(selected.id);
-    } catch (error) {
-      console.error('Không thể tải support chat:', error);
-    } finally {
-      setSupportLoading(false);
-    }
-  };
-
-  const handleSelectSupportConversation = async (conversationId) => {
-  const id = Number(conversationId);
-
-  setSupportConversationId(id);
-  setNewSupportMode(false);
-
-  await loadSupportMessages(id);
-};
-
-const handleReopenSupportConversation = async (conversationId) => {
-  if (!conversationId) return;
-  try {
-    setSupportLoading(true);
-    const response = await reopenSupportConversation(conversationId);
-    const updated = response.data;
-    setSupportConversations((prev) =>
-      prev.map((item) => (item.id === updated.id ? updated : item))
-    );
-  } catch (error) {
-    console.error('Không thể mở lại cuộc hội thoại:', error);
-  } finally {
-    setSupportLoading(false);
-  }
-};
-
-const handleNewSupportConversation = () => {
-  setSupportConversationId(null);
-  setWidgetMessages([]);
-  setNewSupportMode(true);
-  setSupportSubject('Đặt sân');
-};
-
-const getSupportRoleLabel = (roles = []) => {
-  if (roles.includes('ADMIN') || roles.includes('ROLE_ADMIN')) return 'Admin';
-  if (roles.includes('STAFF') || roles.includes('ROLE_STAFF')) return 'Nhân viên hỗ trợ';
-  if (roles.includes('OWNER') || roles.includes('ROLE_OWNER')) return 'Chủ sân';
-
-  return 'Thành viên';
-};
-
-  // ===== WEBSOCKET =====
-
-  const subscribeCurrentConversation = () => {
-    supportSubscriptionRef.current?.unsubscribe();
-
-    const client = supportClientRef.current;
-    const conversationId = activeConversationIdRef.current;
-
-    if (!client?.connected || !conversationId) return;
-
-    supportSubscriptionRef.current = subscribeSupportConversation(client, conversationId, appendSupportMessage);
-  };
-
-  useEffect(() => {
-    if (!chatWidgetOpen || !isAuthenticated) return;
-
-    loadSupportConversations();
-  }, [chatWidgetOpen, isAuthenticated]);
-
-  useEffect(() => {
-    activeConversationIdRef.current = supportConversationId;
-
-    if (supportClientRef.current?.connected) {
-      subscribeCurrentConversation();
-    }
-  }, [supportConversationId]);
-
-  useEffect(() => {
-    if (!chatWidgetOpen || !isAuthenticated) return;
-
-    const client = createSupportSocket(
-      token,
-      () => subscribeCurrentConversation(),
-      (error) => console.error('Support WebSocket error:', error)
-    );
-
-    supportClientRef.current = client;
-    client.activate();
-
-    return () => {
-      supportSubscriptionRef.current?.unsubscribe();
-      supportSubscriptionRef.current = null;
-
-      client.deactivate();
-      supportClientRef.current = null;
-    };
-  }, [chatWidgetOpen, isAuthenticated]);
 
   const [isDark, setIsDark] = useState(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== "undefined") {
       return (
-        document.documentElement.classList.contains('dark') ||
-        localStorage.getItem('theme') === 'dark'
+        document.documentElement.classList.contains("dark") ||
+        localStorage.getItem("theme") === "dark"
       );
     }
     return false;
@@ -212,17 +74,24 @@ const getSupportRoleLabel = (roles = []) => {
 
   // Giờ role đã là mảng nên hàm .some() sẽ chạy ngon lành
   const canAccessAdmin = role?.some((r) =>
-    ['ROLE_ADMIN', 'ROLE_OWNER', 'ADMIN', 'OWNER'].includes(r)
+    [
+      "ROLE_ADMIN",
+      "ROLE_OWNER",
+      "ROLE_STAFF",
+      "ADMIN",
+      "OWNER",
+      "STAFF",
+    ].includes(r),
   );
 
   const handleOpenSupportChat = () => {
-  if (!isAuthenticated) {
-    navigate('/login');
-    return;
-  }
+    if (!isAuthenticated) {
+      navigate("/login");
+      return;
+    }
 
-  setChatWidgetOpen((v) => !v);
-};
+    setChatWidgetOpen((v) => !v);
+  };
 
   // 2. Tải thông tin Profile từ API và lắng nghe cập nhật realtime từ ProfilePage
   useEffect(() => {
@@ -246,20 +115,20 @@ const getSupportRoleLabel = (roles = []) => {
       }
     };
 
-    window.addEventListener('userProfileUpdated', handleProfileUpdated);
+    window.addEventListener("userProfileUpdated", handleProfileUpdated);
 
     return () => {
-      window.removeEventListener('userProfileUpdated', handleProfileUpdated);
+      window.removeEventListener("userProfileUpdated", handleProfileUpdated);
     };
   }, [token]);
 
   useEffect(() => {
     if (isDark) {
-      document.documentElement.classList.add('dark');
-      localStorage.setItem('theme', 'dark');
+      document.documentElement.classList.add("dark");
+      localStorage.setItem("theme", "dark");
     } else {
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('theme', 'light');
+      document.documentElement.classList.remove("dark");
+      localStorage.setItem("theme", "light");
     }
   }, [isDark]);
 
@@ -273,44 +142,8 @@ const getSupportRoleLabel = (roles = []) => {
     navigate("/");
   };
 
-const handleSendWidgetMsg = async (e) => {
-  e.preventDefault();
-
-  const content = chatInput.trim();
-  if (!content) return;
-
-  try {
-    let conversationId = supportConversationId;
-
-    if (!conversationId) {
-      const conversationResponse = await createSupportConversation(supportSubject);
-      const conversation = conversationResponse.data;
-
-      conversationId = conversation.id;
-
-      setSupportConversationId(conversationId);
-      setSupportConversations((prev) => [conversation, ...prev]);
-      setNewSupportMode(false);
-    }
-
-    const response = await sendSupportMessage(conversationId, content);
-
-    appendSupportMessage(response.data);
-    setChatInput('');
-    setSupportConversations((prev) =>
-      prev.map((item) => (item.id === conversationId ? { ...item, status: 'OPEN', lastMessageAt: response.data.sentAt } : item))
-    );
-
-  } catch (error) {
-    console.error('Không thể gửi tin nhắn hỗ trợ:', error);
-
-    if (error.response?.status === 409) {
-      await loadSupportConversations();
-    }
-  }
-};
-
-  const currentDisplayName = userProfile?.fullName || userProfile?.username || username || "Thành viên";
+  const currentDisplayName =
+    userProfile?.fullName || userProfile?.username || username || "Thành viên";
   const avatarUrl = userProfile?.avatarUrl;
 
   return (
@@ -318,18 +151,31 @@ const handleSendWidgetMsg = async (e) => {
       {/* Top Navbar */}
       <header className="sticky top-0 z-50 border-b border-border/80 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85 shadow-sm">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-2 text-xl font-extrabold tracking-tight shrink-0">
-            <img src="/cr72.png" alt="SportHub" className="size-8 object-contain dark:hidden" />
-            <img src="/cr7-dark.png" alt="SportHub" className="size-8 object-contain hidden dark:block" />
+          <Link
+            to="/"
+            className="flex items-center gap-2 text-xl font-extrabold tracking-tight shrink-0"
+          >
+            <img
+              src="/cr72.png"
+              alt="SportHub"
+              className="size-8 object-contain dark:hidden"
+            />
+            <img
+              src="/cr7-dark.png"
+              alt="SportHub"
+              className="size-8 object-contain hidden dark:block"
+            />
             <span className="text-foreground">
               Sport<span className="text-primary">Hub</span>
             </span>
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden xl:flex items-center gap-5" aria-label="Menu chính">
+          <nav
+            className="hidden xl:flex items-center gap-5"
+            aria-label="Menu chính"
+          >
             {navLinks.map((item) => {
               const active = activePath(pathname, item.href);
               return (
@@ -337,10 +183,10 @@ const handleSendWidgetMsg = async (e) => {
                   key={item.href}
                   to={item.href}
                   className={cn(
-                    'text-sm font-semibold transition-colors relative py-1',
+                    "text-sm font-semibold transition-colors relative py-1",
                     active
-                      ? 'text-primary font-bold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-primary after:rounded-full'
-                      : 'text-muted-foreground hover:text-foreground'
+                      ? "text-primary font-bold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-primary after:rounded-full"
+                      : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {item.title}
@@ -353,7 +199,7 @@ const handleSendWidgetMsg = async (e) => {
           <div className="flex items-center gap-3">
             {/* Search Icon */}
             <button
-              onClick={() => navigate('/venues')}
+              onClick={() => navigate("/venues")}
               className="flex size-9 items-center justify-center rounded-full hover:bg-muted transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
               aria-label="Tìm kiếm"
               title="Tìm kiếm"
@@ -365,106 +211,119 @@ const handleSendWidgetMsg = async (e) => {
             <button
               onClick={() => setIsDark((v) => !v)}
               className="flex size-9 items-center justify-center rounded-full hover:bg-muted transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
-              aria-label={isDark ? 'Chế độ sáng' : 'Chế độ tối'}
+              aria-label={isDark ? "Chế độ sáng" : "Chế độ tối"}
             >
-              {isDark ? <Sun className="size-5 text-amber-400" /> : <Moon className="size-5" />}
+              {isDark ? (
+                <Sun className="size-5 text-amber-400" />
+              ) : (
+                <Moon className="size-5" />
+              )}
             </button>
 
-{isAuthenticated ? (
-  /* --- ĐÃ ĐĂNG NHẬP: HIỂN THỊ DROPDOWN AVATAR --- */
-  <div className="relative">
-    <button
-      onClick={() => setUserMenuOpen((v) => !v)}
-      className="flex items-center gap-2 rounded-full p-1 hover:bg-muted transition-colors cursor-pointer border border-border/60"
-    >
-      {/* Hiển thị Avatar hoặc chữ cái đầu */}
-      {avatarUrl ? (
-        <img
-          src={avatarUrl}
-          alt="Avatar"
-          className="size-7 rounded-full object-cover border border-border"
-        />
-      ) : (
-        <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-          {username?.charAt(0)?.toUpperCase() || "A"}
-        </div>
-      )}
+            {isAuthenticated ? (
+              /* --- ĐÃ ĐĂNG NHẬP: HIỂN THỊ DROPDOWN AVATAR --- */
+              <div className="relative">
+                <button
+                  onClick={() => setUserMenuOpen((v) => !v)}
+                  className="flex items-center gap-2 rounded-full p-1 hover:bg-muted transition-colors cursor-pointer border border-border/60"
+                >
+                  {/* Hiển thị Avatar hoặc chữ cái đầu */}
+                  {avatarUrl ? (
+                    <img
+                      src={avatarUrl}
+                      alt="Avatar"
+                      className="size-7 rounded-full object-cover border border-border"
+                    />
+                  ) : (
+                    <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                      {username?.charAt(0)?.toUpperCase() || "A"}
+                    </div>
+                  )}
 
-      <span className="text-xs font-bold hidden sm:inline-block max-w-[120px] truncate">
-        {currentDisplayName}
-      </span>
-      <ChevronDown className="size-3.5 text-muted-foreground mr-1" />
-    </button>
+                  <span className="text-xs font-bold hidden sm:inline-block max-w-[120px] truncate">
+                    {currentDisplayName}
+                  </span>
+                  <ChevronDown className="size-3.5 text-muted-foreground mr-1" />
+                </button>
 
-    {userMenuOpen && (
-      <>
-        <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} />
-        <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-card p-2 shadow-xl border border-border z-50 text-foreground animate-in fade-in zoom-in-95 duration-100">
-          <div className="px-3 py-2 border-b border-border mb-1">
-            <p className="text-xs font-bold truncate">{currentDisplayName}</p>
-            <p className="text-[11px] text-muted-foreground truncate">{userProfile?.email || email}</p>
-          </div>
+                {userMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setUserMenuOpen(false)}
+                    />
+                    <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-card p-2 shadow-xl border border-border z-50 text-foreground animate-in fade-in zoom-in-95 duration-100">
+                      <div className="px-3 py-2 border-b border-border mb-1">
+                        <p className="text-xs font-bold truncate">
+                          {currentDisplayName}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {userProfile?.email || email}
+                        </p>
+                      </div>
 
-          <button 
-            onClick={() => navigate('/profile')} 
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer w-full text-left"
-          >
-            <User className="size-4 text-primary" /> Hồ sơ cá nhân
-          </button>
+                      <button
+                        onClick={() => navigate("/profile")}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer w-full text-left"
+                      >
+                        <User className="size-4 text-primary" /> Hồ sơ cá nhân
+                      </button>
 
-          <Link
-            to="/change-password"
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
-          >
-            <KeyRound className="size-4 text-primary" /> Đổi mật khẩu
-          </Link>
+                      <Link
+                        to="/change-password"
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
+                      >
+                        <KeyRound className="size-4 text-primary" /> Đổi mật
+                        khẩu
+                      </Link>
 
-          <Link
-            to="/my-bookings"
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
-          >
-            <CalendarDays className="size-4 text-primary" /> Lịch đặt của tôi
-          </Link>
+                      <Link
+                        to="/my-bookings"
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
+                      >
+                        <CalendarDays className="size-4 text-primary" /> Lịch
+                        đặt của tôi
+                      </Link>
 
-          <Link
-            to="/my-teams"
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
-          >
-            <Users className="size-4 text-primary" /> Đội của tôi
-          </Link>
+                      <Link
+                        to="/my-teams"
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
+                      >
+                        <Users className="size-4 text-primary" /> Đội của tôi
+                      </Link>
 
-          <div className="my-1 border-t border-border" />
+                      <div className="my-1 border-t border-border" />
 
-          {canAccessAdmin && (
-            <Link
-              to="/admin"
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-amber-600 dark:text-amber-400 cursor-pointer"
-            >
-              <Shield className="size-4" /> Trang Quản trị (Admin)
-            </Link>
-          )}
+                      {canAccessAdmin && (
+                        <Link
+                          to="/admin"
+                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-amber-600 dark:text-amber-400 cursor-pointer"
+                        >
+                          <Shield className="size-4" /> Trang Quản trị (Admin)
+                        </Link>
+                      )}
 
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-destructive/10 text-destructive cursor-pointer w-full text-left"
-          >
-            <LogOut className="size-4" /> Đăng xuất
-          </button>
-        </div>
-      </>
-    )}
-  </div>
-) : (
-  /* --- CHƯA ĐĂNG NHẬP: HIỂN THỊ NÚT ĐĂNG NHẬP --- */
-  <div className="flex items-center gap-2">
-    <Link
-      to="/login"
-      className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm hover:brightness-110 transition-all cursor-pointer"
-    >
-      Đăng nhập
-    </Link>
-  </div>
-)}
+                      <button
+                        onClick={handleLogout}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-destructive/10 text-destructive cursor-pointer w-full text-left"
+                      >
+                        <LogOut className="size-4" /> Đăng xuất
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              /* --- CHƯA ĐĂNG NHẬP: HIỂN THỊ NÚT ĐĂNG NHẬP --- */
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/login"
+                  className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                >
+                  Đăng nhập
+                </Link>
+              </div>
+            )}
 
             {/* Mobile Hamburger */}
             <button
@@ -481,7 +340,10 @@ const handleSendWidgetMsg = async (e) => {
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 xl:hidden">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+          <div
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={() => setMobileOpen(false)}
+          />
           <aside className="absolute right-0 top-0 h-full w-72 bg-card p-6 shadow-xl flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-6">
@@ -498,10 +360,10 @@ const handleSendWidgetMsg = async (e) => {
                       key={item.href}
                       to={item.href}
                       className={cn(
-                        'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors',
+                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors",
                         active
-                          ? 'bg-primary/10 text-primary'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                          ? "bg-primary/10 text-primary"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
                       )}
                     >
                       {item.title}
@@ -510,135 +372,30 @@ const handleSendWidgetMsg = async (e) => {
                 })}
               </nav>
             </div>
-              {canAccessAdmin && (
-                <div className="border-t pt-4">
-                  <Link 
-                    to="/admin" 
-                    className="flex items-center gap-2 text-xs font-semibold text-amber-600 mb-2"
-                  >
-                    <Shield className="size-4" /> Chuyển sang Admin Portal
-                  </Link>
-                </div>
-              )}
+            {canAccessAdmin && (
+              <div className="border-t pt-4">
+                <Link
+                  to="/admin"
+                  className="flex items-center gap-2 text-xs font-semibold text-amber-600 mb-2"
+                >
+                  <Shield className="size-4" /> Chuyển sang Admin Portal
+                </Link>
+              </div>
+            )}
           </aside>
         </div>
       )}
 
       {/* Main Body */}
-      <main className="flex-1 w-full">
-        {children}
-      </main>
+      <main className="flex-1 w-full">{children}</main>
       <UserFooter />
 
       {/* FLOATING CHAT WIDGET POPUP OVERLAY */}
-      {chatWidgetOpen && (
-        <div className="fixed bottom-20 right-6 z-50 w-80 sm:w-96 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden flex flex-col h-[480px] animate-in fade-in slide-in-from-bottom-5 duration-200">
-          <div className="p-3.5 bg-primary text-primary-foreground flex items-center justify-between shrink-0 shadow-sm">
-            <div className="flex items-center gap-2.5">
-              <div className="flex size-8 items-center justify-center rounded-full bg-white/20 font-bold text-white text-xs border border-white/30">AD</div>
-              <div>
-                <h4 className="font-bold text-xs leading-tight text-white">SportHub Support</h4>
-                <p className="text-[10px] text-white/80 flex items-center gap-1 font-medium"><span className="size-1.5 rounded-full bg-emerald-400" /> Trực tuyến hỗ trợ</p>
-              </div>
-            </div>
-
-            <button onClick={() => setChatWidgetOpen(false)} className="p-1 rounded-md hover:bg-white/10 text-white/90 hover:text-white transition cursor-pointer" title="Đóng">
-              <X className="size-4" />
-            </button>
-          </div>
-
-          <div className="border-b border-border bg-card p-2.5">
-            <div className="flex gap-2">
-              <select value={supportConversationId || ''} onChange={(e) => handleSelectSupportConversation(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-[11px]">
-                <option value="" disabled>Chọn yêu cầu hỗ trợ</option>
-
-                {supportConversations.map((conversation) => (
-                  <option key={conversation.id} value={conversation.id}>
-                    #{conversation.id} - {conversation.subject} - {conversation.status}
-                  </option>
-                ))}
-              </select>
-
-              <button type="button" onClick={handleNewSupportConversation} className="rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-bold text-primary-foreground">
-                + Mới
-              </button>
-            </div>
-
-            {newSupportMode && (
-              <select value={supportSubject} onChange={(e) => setSupportSubject(e.target.value)} className="mt-2 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[11px]">
-                <option value="Đặt sân">Đặt sân</option>
-                <option value="Thanh toán">Thanh toán</option>
-                <option value="Mã giảm giá">Mã giảm giá</option>
-                <option value="Giải đấu">Giải đấu</option>
-                <option value="Tài khoản">Tài khoản</option>
-                <option value="Khác">Khác</option>
-              </select>
-            )}
-          </div>
-
-          <div className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-muted/20 text-xs">
-            {widgetMessages.map((m) => {
-              const isUser = m.sender?.username === username;
-              const senderName = m.sender?.fullName || m.sender?.username || 'SportHub';
-
-              return (
-                <div key={m.id} className={cn('flex flex-col', isUser ? 'items-end' : 'items-start')}>
-                  <div className={cn('max-w-[82%] rounded-2xl px-3.5 py-2 text-xs shadow-sm leading-relaxed', isUser ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-card border border-border text-foreground rounded-bl-none')}>{m.content}</div>
-                    {!isUser && (
-                      <span className="text-[10px] text-muted-foreground mt-1 px-1">
-                        {senderName} - {m.sender?.phone || 'Chưa cập nhật SĐT'} - {getSupportRoleLabel(m.sender?.roles)}
-                      </span>
-                    )}
-                  <span className="text-[9px] text-muted-foreground font-mono mt-0.5 px-1">{m.sentAt ? new Date(m.sentAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : ''}</span>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="px-3 py-1.5 bg-card border-t border-border/50 flex gap-1.5 overflow-x-auto text-[10px] shrink-0">
-            <button
-              onClick={() => setChatInput('Hỗ trợ đổi lịch sân bóng')}
-              className="px-2.5 py-1 rounded-full bg-muted hover:bg-primary/10 hover:text-primary transition shrink-0 font-medium cursor-pointer"
-            >
-              Hỏi đặt sân
-            </button>
-            <button
-              onClick={() => setChatInput('Kiểm tra thanh toán đơn SH20092601')}
-              className="px-2.5 py-1 rounded-full bg-muted hover:bg-primary/10 hover:text-primary transition shrink-0 font-medium cursor-pointer"
-            >
-              Hỗ trợ thanh toán
-            </button>
-          </div>
-
-          {activeConversation?.status === 'CLOSED' && !newSupportMode ? (
-            <div className="border-t border-border bg-card p-3 text-center space-y-2">
-              <p className="text-xs text-muted-foreground">Cuộc hội thoại này đã được đóng.</p>
-              <div className="flex items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleReopenSupportConversation(activeConversation.id)}
-                  className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:brightness-110 transition cursor-pointer"
-                >
-                  Mở lại cuộc hội thoại
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNewSupportConversation}
-                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted transition cursor-pointer"
-                >
-                  Tạo yêu cầu mới
-                </button>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleSendWidgetMsg} className="p-2.5 border-t border-border bg-card flex items-center gap-1.5 shrink-0">
-              <input type="text" placeholder={newSupportMode ? `Nhập nội dung về ${supportSubject}...` : 'Nhập tin nhắn...'} value={chatInput} onChange={(e) => setChatInput(e.target.value)} className="flex-1 bg-muted/50 border border-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary text-foreground" />
-              <button type="submit" className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:brightness-110 transition shrink-0 cursor-pointer shadow-sm">
-                <Send className="size-3.5" />
-              </button>
-            </form>
-          )}
-        </div>
+      {chatWidgetOpen && isAuthenticated && (
+        <SupportWidget
+          username={username}
+          onClose={() => setChatWidgetOpen(false)}
+        />
       )}
 
       {/* Floating Messenger / Chat Button Trigger */}

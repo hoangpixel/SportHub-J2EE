@@ -7,7 +7,7 @@ Table users {
 
   username varchar(100) [not null, unique]
   email varchar(150) [not null, unique]
-  password_hash varchar(255) [not null]
+  password_hash varchar(255) // NULL cho tài khoản chỉ đăng nhập Google
 
   status varchar(30) [not null, default: 'ACTIVE']
 
@@ -818,6 +818,14 @@ Table support_conversations {
   created_at datetime [not null]
   updated_at datetime
 
+  venue_id int [ref: > venues.id]
+  tournament_id int [ref: > tournaments.id]
+  initiated_by_user_id int
+  assigned_at datetime
+  resolved_at datetime
+  closed_at datetime
+  version bigint [not null, default: 0]
+
   indexes {
     customer_user_id
     assigned_staff_id
@@ -975,3 +983,41 @@ Ref: support_messages.sender_id > users.id
 
 
 Ref: "support_conversations"."id" ?<? "support_conversations"."last_message_at"
+// Google identity and explicit support contact authorization.
+// This DBML uses logical int IDs; Hibernate/MySQL physical IDs are signed BIGINT.
+Table user_auth_providers {
+ id int [pk, increment]
+ user_id int [not null, ref: > users.id]
+ provider varchar(20) [not null]
+ provider_subject varchar(255) [not null]
+ created_at datetime [not null]
+ indexes {
+  (provider, provider_subject) [unique]
+  (user_id, provider) [unique]
+ }
+}
+Table support_conversation_events {
+ id int [pk, increment]
+ conversation_id int [not null, ref: > support_conversations.id]
+ actor_user_id int [not null, ref: > users.id]
+ event_type varchar(30) [not null]
+ old_status varchar(30)
+ new_status varchar(30)
+ old_assignee_id int
+ new_assignee_id int
+ note varchar(500)
+ created_at datetime [not null]
+ indexes { (conversation_id, id) }
+}
+Table support_contact_grants {
+ id int [pk, increment]
+ operator_id int [not null, ref: > users.id]
+ customer_id int [not null, ref: > users.id]
+ granted_by int [not null, ref: > users.id]
+ venue_id int [ref: > venues.id]
+ tournament_id int [ref: > tournaments.id]
+ reason varchar(500) [not null]
+ created_at datetime [not null]
+ indexes { (operator_id, customer_id) [unique] }
+}
+Ref: support_conversations.initiated_by_user_id > users.id

@@ -2,6 +2,8 @@ package com.sporthub.exception;
 
 import com.sporthub.dto.response.ErrorResponse;
 import jakarta.validation.ConstraintViolationException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -15,166 +17,143 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    // 401 - LOGIN SAI
-    @ExceptionHandler({
-            BadCredentialsException.class,
-            UsernameNotFoundException.class
-    })
-    public ResponseEntity<ErrorResponse> handleBadCredentials(Exception ex) {
-        return ResponseEntity
-                .status(HttpStatus.UNAUTHORIZED)
-                .body(new ErrorResponse(
-                        HttpStatus.UNAUTHORIZED.value(),
-                        "Username hoặc mật khẩu không chính xác"
-                ));
-    }
+  @ExceptionHandler(GoogleAuthenticationException.class)
+  public ResponseEntity<ErrorResponse> googleAuthentication(GoogleAuthenticationException ex) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .body(new ErrorResponse(401, ex.getMessage()));
+  }
 
-    // 401 - ACCOUNT DISABLED
-    @ExceptionHandler(DisabledException.class)
-    public ResponseEntity<ErrorResponse> handleDisabled(DisabledException ex) {
-        return ResponseEntity
-                .status(HttpStatus.UNAUTHORIZED)
-                .body(new ErrorResponse(
-                        HttpStatus.UNAUTHORIZED.value(),
-                        "Tài khoản hiện không thể đăng nhập"
-                ));
-    }
+  @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+  public ResponseEntity<ErrorResponse> responseStatus(
+      org.springframework.web.server.ResponseStatusException ex) {
+    return ResponseEntity.status(ex.getStatusCode())
+        .body(new ErrorResponse(ex.getStatusCode().value(), ex.getReason()));
+  }
 
-    // 400 - @Valid
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
-        Map<String, String> errors = new LinkedHashMap<>();
+  // 401 - LOGIN SAI
+  @ExceptionHandler({BadCredentialsException.class, UsernameNotFoundException.class})
+  public ResponseEntity<ErrorResponse> handleBadCredentials(Exception ex) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .body(
+            new ErrorResponse(
+                HttpStatus.UNAUTHORIZED.value(), "Username hoặc mật khẩu không chính xác"));
+  }
 
-        ex.getBindingResult()
-                .getFieldErrors()
-                .forEach(error -> errors.put(
-                        error.getField(),
-                        error.getDefaultMessage()
-                ));
+  // 401 - ACCOUNT DISABLED
+  @ExceptionHandler(DisabledException.class)
+  public ResponseEntity<ErrorResponse> handleDisabled(DisabledException ex) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .body(
+            new ErrorResponse(
+                HttpStatus.UNAUTHORIZED.value(), "Tài khoản hiện không thể đăng nhập"));
+  }
 
-        return ResponseEntity
-                .badRequest()
-                .body(new ErrorResponse(
-                        HttpStatus.BAD_REQUEST.value(),
-                        "Dữ liệu không hợp lệ",
-                        errors
-                ));
-    }
+  // 400 - @Valid
+  @ExceptionHandler(MethodArgumentNotValidException.class)
+  public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
+    Map<String, String> errors = new LinkedHashMap<>();
 
-    // 400 - REQUEST PARAM / PATH VARIABLE
-    @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
-        Map<String, String> errors = new LinkedHashMap<>();
+    ex.getBindingResult()
+        .getFieldErrors()
+        .forEach(error -> errors.put(error.getField(), error.getDefaultMessage()));
 
-        ex.getConstraintViolations().forEach(violation -> {
-            String path = violation.getPropertyPath().toString();
-            String field = path.substring(path.lastIndexOf('.') + 1);
-            errors.put(field, violation.getMessage());
-        });
+    return ResponseEntity.badRequest()
+        .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), "Dữ liệu không hợp lệ", errors));
+  }
 
-        return ResponseEntity
-                .badRequest()
-                .body(new ErrorResponse(
-                        HttpStatus.BAD_REQUEST.value(),
-                        "Dữ liệu không hợp lệ",
-                        errors
-                ));
-    }
+  // 400 - REQUEST PARAM / PATH VARIABLE
+  @ExceptionHandler(ConstraintViolationException.class)
+  public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
+    Map<String, String> errors = new LinkedHashMap<>();
 
-    // 400 - JSON PARSE ERROR
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(HttpMessageNotReadableException ex) {
-        return ResponseEntity
-                .badRequest()
-                .body(new ErrorResponse(
-                        HttpStatus.BAD_REQUEST.value(),
-                        "Dữ liệu JSON gửi lên không đúng định dạng"
-                ));
-    }
+    ex.getConstraintViolations()
+        .forEach(
+            violation -> {
+              String path = violation.getPropertyPath().toString();
+              String field = path.substring(path.lastIndexOf('.') + 1);
+              errors.put(field, violation.getMessage());
+            });
 
-    // 400 - BUSINESS INPUT
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
-        return ResponseEntity
-                .badRequest()
-                .body(new ErrorResponse(
-                        HttpStatus.BAD_REQUEST.value(),
-                        ex.getMessage()
-                ));
-    }
+    return ResponseEntity.badRequest()
+        .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), "Dữ liệu không hợp lệ", errors));
+  }
 
-    // 403 - FORBIDDEN EXCEPTION
-    @ExceptionHandler(ForbiddenException.class)
-    public ResponseEntity<ErrorResponse> handleForbiddenCustom(ForbiddenException ex) {
-        return ResponseEntity
-                .status(HttpStatus.FORBIDDEN)
-                .body(new ErrorResponse(
-                        HttpStatus.FORBIDDEN.value(),
-                        ex.getMessage()
-                ));
-    }
+  // 400 - JSON PARSE ERROR
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(
+      HttpMessageNotReadableException ex) {
+    return ResponseEntity.badRequest()
+        .body(
+            new ErrorResponse(
+                HttpStatus.BAD_REQUEST.value(), "Dữ liệu JSON gửi lên không đúng định dạng"));
+  }
 
-    // 403 - METHOD SECURITY
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
-        return ResponseEntity
-                .status(HttpStatus.FORBIDDEN)
-                .body(new ErrorResponse(
-                        HttpStatus.FORBIDDEN.value(),
-                        "Bạn không có quyền thực hiện chức năng này"
-                ));
-    }
+  // 400 - BUSINESS INPUT
+  @ExceptionHandler(IllegalArgumentException.class)
+  public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
+    return ResponseEntity.badRequest()
+        .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), ex.getMessage()));
+  }
 
-    // 404
-    @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
-        return ResponseEntity
-                .status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponse(
-                        HttpStatus.NOT_FOUND.value(),
-                        ex.getMessage()
-                ));
-    }
+  // 403 - FORBIDDEN EXCEPTION
+  @ExceptionHandler(ForbiddenException.class)
+  public ResponseEntity<ErrorResponse> handleForbiddenCustom(ForbiddenException ex) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .body(new ErrorResponse(HttpStatus.FORBIDDEN.value(), ex.getMessage()));
+  }
 
-    // 409
-    @ExceptionHandler(ConflictException.class)
-    public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {
-        return ResponseEntity
-                .status(HttpStatus.CONFLICT)
-                .body(new ErrorResponse(
-                        HttpStatus.CONFLICT.value(),
-                        ex.getMessage()
-                ));
-    }
+  // 403 - METHOD SECURITY
+  @ExceptionHandler(AccessDeniedException.class)
+  public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .body(
+            new ErrorResponse(
+                HttpStatus.FORBIDDEN.value(), "Bạn không có quyền thực hiện chức năng này"));
+  }
 
-    // 409 - DATABASE CONSTRAINT
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
-        return ResponseEntity
-                .status(HttpStatus.CONFLICT)
-                .body(new ErrorResponse(
-                        HttpStatus.CONFLICT.value(),
-                        "Dữ liệu đang được sử dụng hoặc vi phạm ràng buộc"
-                ));
-    }
+  // 404
+  @ExceptionHandler(ResourceNotFoundException.class)
+  public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(new ErrorResponse(HttpStatus.NOT_FOUND.value(), ex.getMessage()));
+  }
 
-    // 500 - UNEXPECTED ERROR
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
-        log.error("Unhandled exception", ex);
+  // 409
+  @ExceptionHandler(ConflictException.class)
+  public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(new ErrorResponse(HttpStatus.CONFLICT.value(), ex.getMessage()));
+  }
 
-        return ResponseEntity
-                .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse(
-                        HttpStatus.INTERNAL_SERVER_ERROR.value(),
-                        "Đã xảy ra lỗi hệ thống"
-                ));
-    }
+  @ExceptionHandler({
+    org.springframework.orm.ObjectOptimisticLockingFailureException.class,
+    org.springframework.dao.PessimisticLockingFailureException.class
+  })
+  public ResponseEntity<ErrorResponse> concurrentChange(Exception ex) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(new ErrorResponse(409, "Hội thoại vừa được cập nhật. Hãy tải lại."));
+  }
+
+  // 409 - DATABASE CONSTRAINT
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            new ErrorResponse(
+                HttpStatus.CONFLICT.value(), "Dữ liệu đang được sử dụng hoặc vi phạm ràng buộc"));
+  }
+
+  // 500 - UNEXPECTED ERROR
+  @ExceptionHandler(Exception.class)
+  public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
+    log.error("Unhandled exception", ex);
+
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .body(
+            new ErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR.value(), "Đã xảy ra lỗi hệ thống"));
+  }
 }
