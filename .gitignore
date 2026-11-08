@@ -1,0 +1,23 @@
+# Temp patch/fix scripts
+fix-*.js
+patch-*.js
+patch.js
+patch2.js
+patch4.js
+patch5.js
+run.js
+runpatch3.js
+
+# pnpm store
+.pnpm-store/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
