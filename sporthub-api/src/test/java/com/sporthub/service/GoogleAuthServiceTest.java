@@ -28,6 +28,8 @@ class GoogleAuthServiceTest {
   @Mock CustomUserDetailsService details;
   @Mock JwtService jwt;
   @Mock PasswordEncoder encoder;
+  @Mock UserProfileRepository profiles;
+  @Mock jakarta.persistence.EntityManager em;
   @InjectMocks GoogleAuthService service;
   GoogleIdToken.Payload claims;
   User user;
@@ -163,5 +165,24 @@ class GoogleAuthServiceTest {
         .thenReturn(Optional.of(p));
     assertThrows(ConflictException.class, () -> service.link("customer", "token", "password"));
     verify(providers, never()).saveAndFlush(any());
+  }
+
+  @Test void invalidOrOversizedPictureIsNotStoredAsABrokenTruncatedUrl() {
+    var identity = new UserAuthProvider(); identity.setUser(user);
+    when(providers.findByProviderAndProviderSubject("GOOGLE", "google-sub")).thenReturn(Optional.of(identity));
+    token(); session();
+    for (String value : List.of("http://lh3.googleusercontent.com/a", "https://googleusercontent.com.evil.invalid/a", "https://lh3.googleusercontent.com/" + "x".repeat(260))) {
+      claims.set("picture", value); assertNull(service.login("token").getAvatarUrl());
+    }
+  }
+
+  @Test void refreshUnderLockPreservesCustomAvatarCommittedAfterAccountLoad() {
+    var p = new UserProfile(); p.setId(10L); p.setUser(user); p.setAvatarUrl("https://lh3.googleusercontent.com/old"); user.setProfile(p);
+    var identity = new UserAuthProvider(); identity.setUser(user);
+    when(providers.findByProviderAndProviderSubject("GOOGLE", "google-sub")).thenReturn(Optional.of(identity));
+    when(profiles.findLockedByUserId(7L)).thenReturn(Optional.of(p));
+    doAnswer(i -> { p.setAvatarUrl("https://fixture.blob.core.windows.net/avatars/new.png"); return null; }).when(em).refresh(p, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    token(); session(); claims.set("picture", "https://lh3.googleusercontent.com/new");
+    assertEquals("https://fixture.blob.core.windows.net/avatars/new.png", service.login("token").getAvatarUrl());
   }
 }

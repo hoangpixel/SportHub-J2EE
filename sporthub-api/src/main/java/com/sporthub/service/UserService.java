@@ -44,15 +44,32 @@ public class UserService {
   // Lấy danh sách người dùng (tìm kiếm và phân trang)
   @Transactional(readOnly = true)
   public Page<UserResponse> getUsers(String keyword, int page, int size) {
-    Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
+    return getUsers(keyword, page, size, null, null, "id", "desc");
+  }
 
-    Page<User> users =
-        (keyword == null || keyword.isBlank())
-            ? userRepository.findAll(pageable)
-            : userRepository.findByUsernameContainingIgnoreCaseOrEmailContainingIgnoreCase(
-                keyword, keyword, pageable);
-
-    return users.map(this::toUserResponse);
+  @Transactional(readOnly = true)
+  public Page<UserResponse> getUsers(String keyword, int page, int size, UserStatus status,
+      String role, String sortBy, String direction) {
+    if (!java.util.Set.of("id", "username", "email", "status").contains(sortBy))
+      throw new IllegalArgumentException("Unsupported user sort field");
+    if (!java.util.Set.of("asc", "desc").contains(direction)) throw new IllegalArgumentException("Invalid sort direction");
+    Sort sort = Sort.by(Sort.Direction.fromString(direction), sortBy);
+    if (!"id".equals(sortBy)) sort = sort.and(Sort.by("id"));
+    Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)), sort);
+    org.springframework.data.jpa.domain.Specification<User> spec = (root, query, cb) -> {
+      var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
+      if (keyword != null && !keyword.isBlank()) {
+        String pattern = "%" + keyword.trim().toLowerCase(java.util.Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        predicates.add(cb.or(cb.like(cb.lower(root.get("username")), pattern, '!'), cb.like(cb.lower(root.get("email")), pattern, '!')));
+      }
+      if (status != null) predicates.add(cb.equal(root.get("status"), status));
+      if (role != null && !role.isBlank()) {
+        query.distinct(true);
+        predicates.add(cb.equal(root.join("userRoles").get("role").get("name"), role));
+      }
+      return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+    };
+    return userRepository.findAll(spec, pageable).map(this::toUserResponse);
   }
 
   // Lấy chi tiết thông tin người dùng theo ID
@@ -114,7 +131,7 @@ public class UserService {
   public UserResponse updateRoles(Long id, UpdateUserRolesRequest request) {
     User user =
         userRepository
-            .findById(id)
+            .findLockedById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy user có id = " + id));
 
     // Kiểm tra tất cả role mới trước khi xóa role cũ
@@ -128,14 +145,17 @@ public class UserService {
                             () -> new IllegalArgumentException("Role không tồn tại: " + roleName)))
             .toList();
 
-    userRoleRepository.deleteByUser_Id(id);
-
+    // Keep both sides of the relationship current; preserve unchanged composite IDs.
+    java.util.Set<Long> requestedIds = roles.stream().map(Role::getId).collect(java.util.stream.Collectors.toSet());
+    user.getUserRoles().removeIf(link -> !requestedIds.contains(link.getRole().getId()));
+    java.util.Set<Long> existingIds = user.getUserRoles().stream().map(link -> link.getRole().getId()).collect(java.util.stream.Collectors.toSet());
     for (Role role : roles) {
+      if (existingIds.contains(role.getId())) continue;
       UserRole userRole = new UserRole();
       userRole.setId(new UserRoleId(user.getId(), role.getId()));
       userRole.setUser(user);
       userRole.setRole(role);
-      userRoleRepository.save(userRole);
+      user.getUserRoles().add(userRole);
     }
 
     User updatedUser =
@@ -290,7 +310,8 @@ public class UserService {
       userRole.setId(new UserRoleId(user.getId(), role.getId()));
       userRole.setUser(user);
       userRole.setRole(role);
-      userRoleRepository.save(userRole);
+      UserRole savedRole = userRoleRepository.save(userRole);
+      user.getUserRoles().add(savedRole);
     }
 
     User createdUser =

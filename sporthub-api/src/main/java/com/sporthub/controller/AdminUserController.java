@@ -28,8 +28,12 @@ public class AdminUserController {
     public ResponseEntity<Page<UserResponse>> getUsers(
             @RequestParam(defaultValue = "") String keyword,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return ResponseEntity.ok(userService.getUsers(keyword, page, size));
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) com.sporthub.enums.UserStatus status,
+            @RequestParam(required = false) String role,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction) {
+        return ResponseEntity.ok(userService.getUsers(keyword, page, size, status, role, sortBy, direction));
     }
 
     // Lấy chi tiết thông tin người dùng theo ID

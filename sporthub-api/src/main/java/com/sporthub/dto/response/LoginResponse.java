@@ -21,6 +21,12 @@ public class LoginResponse {
   private List<String> permissions;
 
   private String fullName;
+  private String avatarUrl;
+
+  public LoginResponse(String accessToken, String tokenType, Long userId, String username,
+      List<String> roles, List<String> permissions, String fullName) {
+    this(accessToken, tokenType, userId, username, roles, permissions, fullName, null);
+  }
 
   public LoginResponse(
       String accessToken,

@@ -21,6 +21,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+  @ExceptionHandler({org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+      org.springframework.web.bind.MissingServletRequestParameterException.class})
+  public ResponseEntity<ErrorResponse> invalidParameter(Exception ex) {
+    return ResponseEntity.badRequest().body(new ErrorResponse(400, "Tham số yêu cầu không hợp lệ"));
+  }
+
   @ExceptionHandler(GoogleAuthenticationException.class)
   public ResponseEntity<ErrorResponse> googleAuthentication(GoogleAuthenticationException ex) {
     return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -135,7 +141,7 @@ public class GlobalExceptionHandler {
   })
   public ResponseEntity<ErrorResponse> concurrentChange(Exception ex) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
-        .body(new ErrorResponse(409, "Hội thoại vừa được cập nhật. Hãy tải lại."));
+        .body(new ErrorResponse(409, "Dữ liệu vừa được cập nhật. Hãy tải lại."));
   }
 
   // 409 - DATABASE CONSTRAINT

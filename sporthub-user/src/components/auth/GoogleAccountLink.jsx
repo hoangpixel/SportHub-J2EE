@@ -1,5 +1,7 @@
 import { useState } from "react";
 import GoogleSignIn from "./GoogleSignIn";
+import { userService } from '@/services/userService';
+import { publishCurrentUserProfile } from '@/services/currentUserProfile';
 export default function GoogleAccountLink() {
   const [password, setPassword] = useState("");
   const [linked, setLinked] = useState(false);
@@ -29,9 +31,10 @@ export default function GoogleAccountLink() {
           <GoogleSignIn
             linking
             currentPassword={password}
-            onSuccess={() => {
+            onSuccess={async () => {
               setPassword("");
               setLinked(true);
+              try { publishCurrentUserProfile(await userService.getProfile()); } catch { /* Refresh on the next page load. */ }
             }}
           />
         </>

@@ -78,9 +78,13 @@ public class AuthService {
 
   @Transactional(readOnly = true)
   public LoginResponse login(LoginRequest request) {
+    String identifier = request.getUsername().trim();
+    String loginUsername = identifier.contains("@")
+        ? userRepository.findByEmailIgnoreCase(identifier).map(User::getUsername).orElse(identifier)
+        : identifier;
     Authentication authentication =
         authenticationManager.authenticate(
-            new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword()));
+            new UsernamePasswordAuthenticationToken(loginUsername, request.getPassword()));
 
     UserDetails userDetails = (UserDetails) authentication.getPrincipal();
 
@@ -104,6 +108,7 @@ public class AuthService {
         userDetails.getUsername(),
         roles,
         permissions,
-        user.getProfile() == null ? null : user.getProfile().getFullName());
+        user.getProfile() == null ? null : user.getProfile().getFullName(),
+        user.getProfile() == null ? null : user.getProfile().getAvatarUrl());
   }
 }

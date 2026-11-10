@@ -1,11 +1,12 @@
 import axiosClient from '@/config/axiosClient';
 
-export const getAdminUsers = (keyword = '', page = 0, size = 10) => {
+export const getAdminUsers = (keyword = '', page = 0, size = 10, filters = {}) => {
   return axiosClient.get('/admin/users', {
     params: {
       keyword: keyword || undefined,
       page,
       size,
+      ...filters,
     },
   });
 };

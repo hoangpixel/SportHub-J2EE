@@ -80,7 +80,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
 
         } catch (JwtException
-                 | IllegalArgumentException e) {
+                 | IllegalArgumentException
+                 | org.springframework.security.core.AuthenticationException e) {
 
             SecurityContextHolder.clearContext();
         }

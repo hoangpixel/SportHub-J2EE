@@ -69,6 +69,7 @@ class GoogleAuthIntegrationTest {
   @Autowired UserAuthProviderRepository providers;
   @Autowired JwtService jwt;
   @Autowired CustomUserDetailsService details;
+  @Autowired jakarta.persistence.EntityManager em;
   @MockBean GoogleTokenVerifier verifier;
 
   @BeforeEach
@@ -105,6 +106,15 @@ class GoogleAuthIntegrationTest {
     var again = google.login("token");
     assertEquals(login.getUserId(), again.getUserId());
     assertEquals(1, providers.count());
+  }
+
+  @Test
+  void localLoginAcceptsEmailAndRejectsWrongPassword() {
+    var register = new RegisterRequest(); register.setUsername("emailLogin"); register.setEmail("email-login@example.invalid");
+    register.setFullName("Email Login"); register.setPassword("Password123!"); auth.register(register);
+    var request = new LoginRequest(); request.setUsername("EMAIL-LOGIN@example.invalid"); request.setPassword("Password123!");
+    assertEquals("emailLogin", auth.login(request).getUsername());
+    request.setPassword("wrong"); assertThrows(BadCredentialsException.class, () -> auth.login(request));
   }
 
   @Test
@@ -168,5 +178,49 @@ class GoogleAuthIntegrationTest {
     userService.changePassword(username, request);
     passwordLogin.setPassword(request.getNewPassword());
     assertEquals(googleLogin.getUserId(), auth.login(passwordLogin).getUserId());
+  }
+
+  @Test
+  void googleAvatarSurvivesProfileReloadAndRefreshesOnLaterLogin() {
+    var payload = claims("avatar@example.invalid");
+    payload.set("picture", "https://lh3.googleusercontent.com/profile-old=s96-c");
+    when(verifier.verify("token")).thenReturn(payload);
+    var login = google.login("token");
+    assertEquals(payload.get("picture"), login.getAvatarUrl());
+    users.flush(); em.clear();
+    assertEquals(payload.get("picture"), userService.getCurrentUser(login.getUsername()).getAvatarUrl());
+    payload.set("picture", "https://lh3.googleusercontent.com/profile-new=s96-c");
+    assertEquals(payload.get("picture"), google.login("token").getAvatarUrl());
+    users.flush(); em.clear();
+    assertEquals(payload.get("picture"), userService.getCurrentUser(login.getUsername()).getAvatarUrl());
+  }
+
+  @Test
+  void customAvatarIsNeverReplacedByGoogleLoginOrLink() {
+    var payload = claims("custom-avatar@example.invalid"); payload.set("picture", "https://lh3.googleusercontent.com/provider=s96-c");
+    when(verifier.verify("token")).thenReturn(payload);
+    var login = google.login("token");
+    String custom = "https://fixture.blob.core.windows.net/avatars/custom.png";
+    users.findById(login.getUserId()).orElseThrow().getProfile().setAvatarUrl(custom);
+    users.flush(); em.clear();
+    assertEquals(custom, google.login("token").getAvatarUrl());
+    assertEquals(custom, userService.getCurrentUser(login.getUsername()).getAvatarUrl());
+    var request = new ChangePasswordRequest(); request.setNewPassword("FixturePassword123!"); request.setConfirmPassword("FixturePassword123!");
+    userService.changePassword(login.getUsername(), request);
+    google.link(login.getUsername(), "token", request.getNewPassword());
+    assertEquals(custom, userService.getCurrentUser(login.getUsername()).getAvatarUrl());
+    var passwordLogin = new LoginRequest(); passwordLogin.setUsername(login.getUsername()); passwordLogin.setPassword(request.getNewPassword());
+    assertEquals(custom, auth.login(passwordLogin).getAvatarUrl());
+  }
+
+  @Test
+  void linkingGoogleFillsOnlyAnEmptyAvatar() {
+    var r = new RegisterRequest(); r.setUsername("linkAvatar"); r.setEmail("link-avatar@example.invalid");
+    r.setPassword("FixturePassword123!"); r.setFullName("Link Avatar"); auth.register(r);
+    var payload = claims(r.getEmail()); payload.set("picture", "https://lh3.googleusercontent.com/linked=s96-c");
+    when(verifier.verify("token")).thenReturn(payload);
+    google.link(r.getUsername(), "token", r.getPassword()); users.flush(); em.clear();
+    assertEquals(payload.get("picture"), userService.getCurrentUser(r.getUsername()).getAvatarUrl());
+    assertEquals(1, providers.count());
   }
 }

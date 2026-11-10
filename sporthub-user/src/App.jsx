@@ -40,6 +40,9 @@ import UserMatchHistoryPage from '@/user/pages/match-history';
 // Auth
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AccessRoute from '@/components/auth/AccessRoute';
+import RanksPage from '@/user/pages/ranks';
+import MatchesPage from '@/admin/pages/matches';
+import AccountLinksPage from '@/user/pages/account-links';
 
 export default function App() {
   return (
@@ -50,6 +53,9 @@ export default function App() {
       <Route path="/register" element={<UserRegisterPage />} />
 
       {/* ===== User Facing Routes ===== */}
+      <Route path="/account-links" element={<ProtectedRoute><UserLayout><AccountLinksPage /></UserLayout></ProtectedRoute>} />
+      <Route path="/ranks" element={<ProtectedRoute><UserLayout><RanksPage /></UserLayout></ProtectedRoute>} />
+      <Route path="/admin/matches" element={<AccessRoute allowedPermissions={['MANAGE_MATCHES']}><AdminShell><MatchesPage /></AdminShell></AccessRoute>} />
       <Route path="/" element={<UserLayout><UserHomePage /></UserLayout>} />
       <Route path="/venues" element={<UserLayout><UserVenuesPage /></UserLayout>} />
       <Route path="/venues/:id" element={<UserLayout><UserVenueDetailPage /></UserLayout>} />

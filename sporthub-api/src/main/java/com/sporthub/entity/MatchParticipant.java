@@ -31,12 +31,24 @@ public class MatchParticipant {
     @Column(name = "match_id", nullable = false)
     private Long matchId;
 
+    // Scalar IDs remain the write contract used by History/Result services.
+    // Read-only associations also declare the physical FKs for newly created schemas.
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "match_id", nullable = false, insertable = false, updatable = false,
+        foreignKey = @ForeignKey(name = "fk_match_participants_match"))
+    private Match match;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
     @Column(name = "tournament_team_id", nullable = false)
     private Long tournamentTeamId;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "tournament_team_id", nullable = false, insertable = false, updatable = false,
+        foreignKey = @ForeignKey(name = "fk_match_participants_tournament_team"))
+    private TournamentTeam tournamentTeam;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

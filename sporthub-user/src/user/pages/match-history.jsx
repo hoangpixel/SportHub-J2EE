@@ -69,6 +69,7 @@ export default function MatchHistoryPage() {
   const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [resultFilter, setResultFilter] = useState('');
 
   const pageSize = 10;
 
@@ -78,7 +79,7 @@ export default function MatchHistoryPage() {
         setLoading(true);
         setError('');
 
-        const response = await getMyMatchHistory(page, pageSize);
+        const response = await getMyMatchHistory(page, pageSize, { result: resultFilter || undefined });
 
         setMatches(response.data.content || []);
         setTotalPages(response.data.totalPages || 0);
@@ -96,7 +97,7 @@ export default function MatchHistoryPage() {
     };
 
     loadMatchHistory();
-  }, [page]);
+  }, [page, resultFilter]);
 
 return (
   <div className="py-8">
@@ -126,6 +127,7 @@ return (
         )}
       </div>
 
+      <label>Kết quả <select aria-label="Lọc kết quả" value={resultFilter} onChange={e => { setResultFilter(e.target.value); setPage(0); }} className="border rounded p-2 mb-4 bg-background"><option value="">Tất cả</option><option value="WIN">Thắng</option><option value="LOSS">Thua</option></select></label>
       {loading ? (
         <div className="flex min-h-64 items-center justify-center gap-2 text-muted-foreground">
           <Loader2 className="size-6 animate-spin text-primary" />

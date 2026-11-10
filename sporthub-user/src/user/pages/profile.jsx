@@ -10,6 +10,9 @@ import { userService } from '@/services/userService';
 import { authService } from '@/services/authService';
 import { showToast, showErrorAlert } from '@/services/toast';
 import { cn } from '@/services/utils';
+import RankPanel from '../components/rank-panel';
+import UserAvatar from '@/components/auth/UserAvatar';
+import { publishCurrentUserProfile } from '@/services/currentUserProfile';
 
 export function ProfileSidebar({ activeTab }) {
   const navigate = useNavigate();
@@ -20,6 +23,8 @@ export function ProfileSidebar({ activeTab }) {
 
   return (
     <div className="flex flex-col gap-1 w-full md:w-64 shrink-0">
+      <Link to="/ranks" className="rounded-xl px-4 py-3 text-sm font-semibold">Bảng xếp hạng</Link>
+      <Link to="/account-links" className="rounded-xl px-4 py-3 text-sm font-semibold">Liên kết đăng nhập</Link>
       <Link
         to="/profile"
         className={cn(
@@ -102,6 +107,7 @@ export default function UserProfilePage() {
   // Selected new avatar file (pending save)
   const [selectedAvatarFile, setSelectedAvatarFile] = useState(null);
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState('');
+  useEffect(() => () => { if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl); }, [avatarPreviewUrl]);
 
   useEffect(() => {
     fetchProfile();
@@ -176,6 +182,10 @@ export default function UserProfilePage() {
       if (selectedAvatarFile) {
         const avatarRes = await userService.updateAvatar(selectedAvatarFile);
         latestAvatarUrl = avatarRes.avatarUrl;
+        setProfile(current => ({ ...current, avatarUrl: latestAvatarUrl }));
+        setSelectedAvatarFile(null);
+        setAvatarPreviewUrl('');
+        publishCurrentUserProfile(avatarRes);
       }
 
       // 2. Cập nhật các trường thông tin cá nhân
@@ -216,13 +226,7 @@ export default function UserProfilePage() {
       }
 
       // Cập nhật thông tin toàn cục để Header navbar tự động đổi tên/avatar
-      window.dispatchEvent(new CustomEvent('userProfileUpdated', { detail: updated }));
-
-      // Cập nhật localStorage
-      try {
-        const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
-        localStorage.setItem('user', JSON.stringify({ ...storedUser, ...updated }));
-      } catch {}
+      publishCurrentUserProfile({ ...updated, avatarUrl: updated.avatarUrl || latestAvatarUrl });
 
       showToast('Cập nhật thông tin cá nhân thành công!', 'success');
     } catch (error) {
@@ -244,7 +248,7 @@ export default function UserProfilePage() {
         <div className="flex flex-col md:flex-row gap-8">
           <ProfileSidebar activeTab="profile" />
 
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <div className="mb-6">
               <h1 className="text-2xl font-bold tracking-tight text-foreground">Hồ sơ cá nhân</h1>
               <p className="text-xs text-muted-foreground mt-1">
@@ -252,6 +256,7 @@ export default function UserProfilePage() {
               </p>
             </div>
 
+            <div className="mb-5 min-w-0"><RankPanel variant="compact" /></div>
             <Card className="rounded-2xl border-border shadow-sm">
               <CardContent className="p-6 sm:p-8">
                 {isLoading ? (
@@ -264,20 +269,8 @@ export default function UserProfilePage() {
                     {/* User Avatar Header */}
                     <div className="flex items-center gap-4 mb-8 pb-6 border-b border-border">
                       <div className="relative">
-                        {displayAvatar ? (
-                          <img
-                            src={displayAvatar}
-                            alt={displayName}
-                            className={cn(
-                              "size-20 rounded-full object-cover border-2",
-                              selectedAvatarFile ? "border-amber-500 ring-2 ring-amber-500/20" : "border-primary/30"
-                            )}
-                          />
-                        ) : (
-                          <div className="flex size-20 items-center justify-center rounded-full bg-primary/10 text-2xl font-bold text-primary">
-                            {displayName.charAt(0).toUpperCase()}
-                          </div>
-                        )}
+                        <UserAvatar src={displayAvatar} name={displayName} className={cn('size-20 border-2 text-2xl',
+                          selectedAvatarFile ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-primary/30')} />
                         <input
                           type="file"
                           ref={fileInputRef}

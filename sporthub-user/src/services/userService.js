@@ -32,10 +32,9 @@ export const userService = {
    */
   async changePassword(data) {
     const response = await axiosClient.put('/users/me/password', {
-      oldPassword: data.oldPassword,
+      ...(data.oldPassword !== undefined ? { oldPassword: data.oldPassword } : {}),
       newPassword: data.newPassword,
       confirmPassword: data.confirmPassword || data.confirmNewPassword,
-      confirmNewPassword: data.confirmNewPassword || data.confirmPassword,
     });
     return response.data;
   },

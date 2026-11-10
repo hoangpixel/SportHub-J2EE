@@ -26,6 +26,8 @@ public class GoogleAuthService {
   private final CustomUserDetailsService detailsService;
   private final JwtService jwt;
   private final PasswordEncoder encoder;
+  private final UserProfileRepository profiles;
+  private final jakarta.persistence.EntityManager em;
 
   @Transactional
   public LoginResponse login(String idToken) {
@@ -47,7 +49,7 @@ public class GoogleAuthService {
       var profile = new UserProfile();
       profile.setUser(user);
       profile.setFullName(limit((String) claims.get("name"), 100));
-      profile.setAvatarUrl(limit((String) claims.get("picture"), 255));
+      profile.setAvatarUrl(googlePicture(claims.get("picture")));
       user.setProfile(profile);
       user = users.save(user);
       Role role =
@@ -63,6 +65,7 @@ public class GoogleAuthService {
       linkIdentity(user, claims.getSubject());
     }
     if (user.getStatus() != UserStatus.ACTIVE) throw new DisabledException("Tài khoản đã bị khóa");
+    if (identity.isPresent()) syncGoogleAvatar(user, claims.get("picture"));
     var details = detailsService.loadUserByUsername(user.getUsername());
     var authorities =
         details.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
@@ -73,7 +76,8 @@ public class GoogleAuthService {
         user.getUsername(),
         authorities.stream().filter(a -> a.startsWith("ROLE_")).toList(),
         authorities.stream().filter(a -> !a.startsWith("ROLE_")).toList(),
-        user.getProfile() == null ? null : user.getProfile().getFullName());
+        user.getProfile() == null ? null : user.getProfile().getFullName(),
+        user.getProfile() == null ? null : user.getProfile().getAvatarUrl());
   }
 
   @Transactional
@@ -90,11 +94,45 @@ public class GoogleAuthService {
     if (identity.isPresent()) {
       if (!identity.get().getUser().getId().equals(user.getId()))
         throw new ConflictException("Google đã liên kết tài khoản khác");
+      syncGoogleAvatar(user, claims.get("picture"));
       return;
     }
     if (providers.findByUser_IdAndProvider(user.getId(), "GOOGLE").isPresent())
       throw new ConflictException("Tài khoản đã liên kết một Google khác");
     linkIdentity(user, claims.getSubject());
+    syncGoogleAvatar(user, claims.get("picture"));
+  }
+
+  private void syncGoogleAvatar(User user, Object picture) {
+    String url = googlePicture(picture);
+    if (url == null) return;
+    UserProfile profile = user.getProfile();
+    if (profile != null && profile.getId() != null) {
+      profile = profiles.findLockedByUserId(user.getId()).orElse(profile);
+      // The account may have been loaded before a custom upload committed.
+      em.refresh(profile, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
+    if (profile == null) {
+      profile = new UserProfile(); profile.setUser(user); user.setProfile(profile);
+    }
+    String existing = profile.getAvatarUrl();
+    // Uploads are stored by AzureBlobStorageService; refresh only a missing/provider image.
+    if (existing == null || existing.isBlank() || existing.matches("(?i)^https://(?:[a-z0-9-]+\\.)*(?:googleusercontent\\.com|ggpht\\.com)(?::443)?(?:[/?].*)?$")) profile.setAvatarUrl(url);
+  }
+
+  private String googlePicture(Object picture) {
+    if (!(picture instanceof String value)) return null;
+    String url = value.trim();
+    // Match the existing VARCHAR(255). Never truncate a signed URL into a broken image.
+    if (url.isEmpty() || url.length() > 255) return null;
+    try {
+      var uri = java.net.URI.create(url);
+      String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.ROOT);
+      boolean googleHost = host.equals("googleusercontent.com") || host.endsWith(".googleusercontent.com")
+          || host.equals("ggpht.com") || host.endsWith(".ggpht.com");
+      return "https".equalsIgnoreCase(uri.getScheme()) && googleHost && uri.getRawUserInfo() == null
+          && uri.getFragment() == null && (uri.getPort() == -1 || uri.getPort() == 443) ? url : null;
+    } catch (IllegalArgumentException ex) { return null; }
   }
 
   private void linkIdentity(User user, String subject) {

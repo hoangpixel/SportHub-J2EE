@@ -44,11 +44,11 @@ public class Match {
     private Court court;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "team1_tournament_team_id")
+    @JoinColumn(name = "tournament_team1_id")
     private TournamentTeam team1TournamentTeam;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "team2_tournament_team_id")
+    @JoinColumn(name = "tournament_team2_id")
     private TournamentTeam team2TournamentTeam;
 
     @Column(name = "match_number", nullable = false)
@@ -87,10 +87,10 @@ public class Match {
     private String status = "SCHEDULED";
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "result_entered_by")
+    @JoinColumn(name = "result_recorded_by")
     private User resultEnteredBy;
 
-    @Column(name = "result_entered_at")
+    @Column(name = "result_recorded_at")
     private LocalDateTime resultEnteredAt;
 
     @Column(name = "rating_processed_at")
