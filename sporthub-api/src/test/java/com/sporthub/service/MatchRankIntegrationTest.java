@@ -71,6 +71,13 @@ class MatchRankIntegrationTest {
     Match match(TournamentRound round) {
         Match m = new Match(); m.setTournament(tournament); m.setRound(round); m.setMatchNumber(1); m.setStatus("CREATED"); return save(m);
     }
+    @Test void seasonBoundResultFailsClosedUntilPhaseThreeWithoutUpdatingLegacyRank() {
+        tx(() -> { var s=new RankSeason(); s.setSport(sport);s.setSeasonNumber(1);s.setName("SHSEASONP2 Guard");s.setStartAt(LocalDateTime.of(2030,1,1,0,0));s.setEndAt(s.getStartAt().plusDays(1));em.persist(s);
+            var m=em.find(Match.class,match.getId());m.setStatus("IN_PROGRESS");m.setRankSeason(s);return null; });
+        assertThrows(ConflictException.class,() -> service.complete(match.getId(),new MatchResultRequest(11,7,List.of(a.getId()),List.of(b.getId())),recorder.getUsername()));
+        tx(() -> { var m=em.find(Match.class,match.getId());assertEquals("IN_PROGRESS",m.getStatus());assertNull(m.getRatingProcessedAt());assertNull(m.getResultEnteredAt());
+            assertEquals(0L,em.createQuery("select count(p) from MatchParticipant p where p.matchId=:id",Long.class).setParameter("id",m.getId()).getSingleResult());return null; });
+    }
     @BeforeEach void setup() {
         auth("MANAGE_MATCHES", "MANAGE_TOURNAMENTS", "VIEW_MATCHES");
         tx(() -> {

@@ -15,4 +15,8 @@ public interface UserSportRankRepository extends JpaRepository<UserSportRank, Lo
         @org.springframework.data.repository.query.Param("sportId") Long sportId);
     @EntityGraph(attributePaths = {"user", "user.profile", "sport"})
     Page<UserSportRank> findBySport_Id(Long sportId, Pageable pageable);
+
+    long countBySport_Id(Long sportId);
+    @Query("select r.user.id from UserSportRank r where r.sport.id=:sportId order by r.user.id")
+    java.util.List<Long> findUserIdsBySport(@org.springframework.data.repository.query.Param("sportId") Long sportId);
 }

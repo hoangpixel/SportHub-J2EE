@@ -15,6 +15,7 @@ import org.springframework.data.domain.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 @Service @RequiredArgsConstructor
 public class MatchLifecycleService {
@@ -26,6 +27,8 @@ public class MatchLifecycleService {
     private final TournamentRosterGateway rosters;
     private final EntityManager em;
     private final ObjectProvider<MatchSchedulePolicy> scheduling;
+    private final RankSeasonRepository seasons;
+    private final ObjectProvider<SeasonMatchIntegration> seasonIntegration;
 
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('VIEW_MATCHES') or hasAuthority('MANAGE_MATCHES')")
@@ -40,22 +43,25 @@ public class MatchLifecycleService {
         required(TournamentTeam.class, teamId); return rosters.rosterUserIds(teamId);
     }
 
-    @Transactional
+    @Transactional(isolation=Isolation.READ_COMMITTED)
     @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
     public MatchDto start(Long id) {
-        Match m = locked(id);
+        var access = coordinatedMatch(id);Match m=access.match();
         if (!"SCHEDULED".equals(m.getStatus())) throw new ConflictException("Match must be SCHEDULED");
         teams(m);
         if (m.getCourt() == null || m.getScheduledStartAt() == null || m.getScheduledEndAt() == null
             || !m.getScheduledEndAt().isAfter(m.getScheduledStartAt())) throw new ConflictException("Match is not scheduled completely");
-        m.setStatus("IN_PROGRESS"); m.setActualStartAt(LocalDateTime.now());
+        if(!m.getCourt().getSport().getId().equals(m.getTournament().getSport().getId()))throw new ConflictException("Tournament/court sport changed after scheduling");
+        var integration=seasonIntegration.getIfAvailable();
+        LocalDateTime admittedAt=integration==null?null:integration.start(m,access.managed());
+        m.setStatus("IN_PROGRESS"); m.setActualStartAt(admittedAt==null?LocalDateTime.now():admittedAt);
         return dto(m);
     }
 
-    @Transactional
+    @Transactional(isolation=Isolation.READ_COMMITTED)
     @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
     public MatchDto complete(Long id, MatchResultRequest request, String username) {
-        Match m = locked(id);
+        var access=coordinatedMatch(id);Match m=access.match();
         if (!"IN_PROGRESS".equals(m.getStatus()) || m.getRatingProcessedAt() != null || m.getResultEnteredAt() != null)
             throw new ConflictException("Match result has already been recorded or match is not IN_PROGRESS");
         teams(m);
@@ -65,10 +71,13 @@ public class MatchLifecycleService {
         List<Long> b = players(request.team2PlayerIds(), m.getTeam2TournamentTeam(), m.getTournament());
         Set<Long> all = new TreeSet<>(a);
         for (Long player : b) if (!all.add(player)) throw new IllegalArgumentException("Player cannot play on both teams");
+        var integration=seasonIntegration.getIfAvailable();
+        RankSeason season=integration==null?null:integration.prepareResult(m,access.managed());
+        LocalDateTime now = season==null?LocalDateTime.now():integration.now();
+        if(season!=null&&now.isBefore(m.getActualStartAt()))throw new ConflictException("Result clock is before START");
         boolean aWins = request.team1Score() > request.team2Score();
         TournamentTeam winner = aWins ? m.getTeam1TournamentTeam() : m.getTeam2TournamentTeam();
         advance(m, winner);
-        LocalDateTime now = LocalDateTime.now();
         m.setTeam1Score(request.team1Score()); m.setTeam2Score(request.team2Score()); m.setWinnerTournamentTeam(winner);
         m.setStatus("COMPLETED"); m.setActualEndAt(now); m.setResultEnteredAt(now);
         m.setResultEnteredBy(users.findByUsername(username).orElseThrow(() -> new ResourceNotFoundException("Recorder not found")));
@@ -91,6 +100,7 @@ public class MatchLifecycleService {
                     before, after - before, after, tierBefore, tierAfter));
             }
             m.setRatingProcessedAt(now);
+            if(season!=null)integration.receipt(m,season,a,b,now);
         }
         return dto(m);
     }
@@ -113,7 +123,7 @@ public class MatchLifecycleService {
         validateTeam(m.getTeam1TournamentTeam(), m.getTournament()); validateTeam(m.getTeam2TournamentTeam(), m.getTournament());
     }
     private void validateTeam(TournamentTeam team, Tournament tournament) {
-        if (!team.getTournament().getId().equals(tournament.getId()) || !"APPROVED".equals(team.getRegistrationStatus()))
+        if (!team.getTournament().getId().equals(tournament.getId()) || !team.getTeam().getSport().getId().equals(tournament.getSport().getId()) || !"APPROVED".equals(team.getRegistrationStatus()))
             throw new ConflictException("Match teams must be approved in the same tournament");
     }
 
@@ -178,6 +188,24 @@ public class MatchLifecycleService {
         // A bracket target may already be initialized in this persistence context before waiting.
         em.refresh(match, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         return match;
+    }
+    // Result/start acquire Sport before Season/Match/User/Rank, never after a Match lock.
+    // Until Phase 3B binds results, a sport that has entered Seasons cannot accept legacy rated writes.
+    private record MatchAccess(Match match,List<RankSeason> managed) {}
+    private MatchAccess coordinatedMatch(Long id) {
+        Long sportId = matches.findSportId(id).orElseThrow(() -> new ResourceNotFoundException("Match not found"));
+        Long tournamentId=matches.findTournamentId(id).orElseThrow(()->new ResourceNotFoundException("Match not found"));
+        ranks.lockSport(sportId);
+        var managed=seasons.findManagedForUpdate(sportId);for(var s:managed)em.refresh(s,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        // Parent read lock BEFORE Match: block tournament sport/ranked mutation during admission/result.
+        var tournament=em.find(Tournament.class,tournamentId,jakarta.persistence.LockModeType.PESSIMISTIC_READ);
+        if(tournament==null)throw new ResourceNotFoundException("Tournament not found");em.refresh(tournament,jakarta.persistence.LockModeType.PESSIMISTIC_READ);
+        if(!sportId.equals(tournament.getSport().getId()))throw new ConflictException("Tournament sport changed; retry");
+        Match m = locked(id);
+        if (!tournamentId.equals(m.getTournament().getId())||!sportId.equals(m.getTournament().getSport().getId())) throw new ConflictException("Match sport changed; retry");
+        if (seasonIntegration.getIfAvailable()==null&&(m.getRankSeason()!=null||!managed.isEmpty()&&Boolean.TRUE.equals(m.getTournament().getRanked())))
+            throw new ConflictException("Season-aware Match start/result binding is not enabled (Phase 3B)");
+        return new MatchAccess(m,managed);
     }
     private <T> T required(Class<T> type, Long id) {
         if (id == null) throw new IllegalArgumentException("Missing " + type.getSimpleName() + " ID");

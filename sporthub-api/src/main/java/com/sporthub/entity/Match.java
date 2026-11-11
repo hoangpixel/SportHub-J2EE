@@ -19,7 +19,9 @@ import java.time.LocalDateTime;
         @Index(name = "idx_matches_court_schedule", columnList = "court_id, scheduled_start_at, scheduled_end_at"),
         @Index(name = "idx_matches_tournament", columnList = "tournament_id"),
         @Index(name = "idx_matches_round", columnList = "round_id"),
-        @Index(name = "idx_matches_next_match", columnList = "next_match_id")
+        @Index(name = "idx_matches_next_match", columnList = "next_match_id"),
+        @Index(name = "idx_matches_rank_season", columnList = "rank_season_id"),
+        @Index(name = "idx_matches_start_sport", columnList = "start_sport_id")
     }
 )
 @Getter
@@ -38,6 +40,18 @@ public class Match {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "round_id", nullable = false)
     private TournamentRound round;
+
+    // Written once by START. NULL on existing legacy/unranked matches is never backfilled.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "rank_season_id", foreignKey = @ForeignKey(name = "fk_match_rank_season"))
+    private RankSeason rankSeason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "start_sport_id", foreignKey = @ForeignKey(name = "fk_match_start_sport"))
+    private Sport startSport;
+
+    @Column(name = "ranked_at_start")
+    private Boolean rankedAtStart;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "court_id")

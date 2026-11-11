@@ -147,6 +147,8 @@ Table user_sport_ranks {
   user_id int [not null]
   sport_id int [not null]
 
+  rank_season_id bigint [null, note: 'Current or last CLOSED Season ownership. NULL preserves legacy; new zero ranks created between seasons remain NULL until verified activation.']
+
   rating_points int [not null, default: 0]
   rank_tier varchar(30) [not null, default: 'IRON']
 
@@ -162,6 +164,7 @@ Table user_sport_ranks {
     (user_id, sport_id) [unique]
     sport_id
     rank_tier
+    rank_season_id [name: 'idx_rank_current_season']
   }
 }
 
@@ -704,6 +707,11 @@ Table matches {
 
   court_id int
 
+  // NULL for legacy/unranked. No automatic backfill; immutable binding policy is Phase 3.
+  rank_season_id bigint [null]
+  start_sport_id bigint [null, note: 'Captured once at START; legacy rows remain NULL, never backfilled.']
+  ranked_at_start boolean [null, note: 'Captured at START; detects Tournament.is_ranked drift.']
+
   // Trận đấu phải tham chiếu đội ĐÃ ĐĂNG KÝ giải, không tham chiếu trực tiếp teams.
   // Nhờ vậy seed, roster snapshot và tư cách tham gia của đúng giải được giữ nhất quán.
   tournament_team1_id int
@@ -757,6 +765,8 @@ Table matches {
     tournament_team2_id
     winner_tournament_team_id
     next_match_id
+    rank_season_id [name: 'idx_matches_rank_season']
+    start_sport_id [name: 'idx_matches_start_sport']
     status
   }
 }
@@ -1021,3 +1031,98 @@ Table support_contact_grants {
  indexes { (operator_id, customer_id) [unique] }
 }
 Ref: support_conversations.initiated_by_user_id > users.id
+
+// =======================================================
+// RANK SEASONS — PHASE 0–2 (physical types for the new schema)
+// Legacy tables above retain their logical INT IDs; physical JPA/MySQL IDs are signed BIGINT.
+// Each sport has independent seasons, schedule and live slot; never a global season.
+// Soft reset policy (NOT executed by schema): floor(final_rating * 0.50), tier via EloService.tier().
+// Archive first, then set new-season wins/losses/draws/ranked_matches to 0 in a future close transaction.
+// Never reset/backfill legacy ranks or Match History during migration.
+// =======================================================
+Table rank_seasons {
+  id bigint [pk, increment, not null]
+  sport_id bigint [not null]
+  season_number int [not null]
+  name varchar(150) [not null]
+  start_at datetime(6) [not null, note: 'UTC representation proposed for new Season API; half-open interval [start_at,end_at).']
+  end_at datetime(6) [not null]
+  status varchar(20) [not null, default: 'UPCOMING', note: 'UPCOMING / ACTIVE / CLOSING / CLOSED']
+  reset_ratio decimal(3,2) [not null, default: 0.50, note: 'MVP fixed at 50%; not an arbitrary admin setting.']
+  closed_at datetime(6) [null]
+  created_at datetime(6) [not null]
+  updated_at datetime(6) [not null]
+  version bigint [not null, default: 0]
+  active_sport_id bigint [null, note: 'GENERATED ALWAYS AS (CASE WHEN status IN (ACTIVE,CLOSING) THEN sport_id ELSE NULL END) VIRTUAL; read-only. Unique permits only one ACTIVE/CLOSING per sport.']
+  indexes {
+    (sport_id, season_number) [unique, name: 'uk_season_sport_number']
+    active_sport_id [unique, name: 'uk_season_live_sport']
+    (sport_id, start_at, end_at) [name: 'idx_season_sport_window']
+    (status, start_at, end_at) [name: 'idx_season_status_window']
+  }
+  checks {
+    `season_number > 0 AND start_at < end_at AND reset_ratio = 0.50 AND version >= 0 AND status IN ('UPCOMING','ACTIVE','CLOSING','CLOSED') AND ((status = 'CLOSED' AND closed_at IS NOT NULL) OR (status <> 'CLOSED' AND closed_at IS NULL))` [name: 'ck_rank_season_definition']
+  }
+  Note: 'Independent per sport. Overlap across rows requires Sport lock then current-read interval query in the future writer; UNIQUE live slot alone does not exclude overlapping UPCOMING windows. No activation/rollover is enabled in Phase 0–2.'
+}
+
+Table user_season_rank_results {
+  id bigint [pk, increment, not null]
+  season_id bigint [not null]
+  user_id bigint [not null]
+  final_rating int [not null]
+  final_tier varchar(30) [not null]
+  final_position int [not null, note: 'Persisted position; tie-break policy must be confirmed before snapshot writer.']
+  ranked_matches int [not null, default: 0]
+  wins int [not null, default: 0]
+  losses int [not null, default: 0]
+  draws int [not null, default: 0]
+  next_season_initial_rating int [not null]
+  archived_at datetime(6) [not null]
+  indexes {
+    (season_id, user_id) [unique, name: 'uk_season_result_user']
+    (season_id, final_position, user_id) [name: 'idx_season_result_position']
+    (user_id, season_id) [name: 'idx_season_result_user']
+  }
+  checks {
+    `final_rating >= 0 AND final_position > 0 AND ranked_matches >= 0 AND wins >= 0 AND losses >= 0 AND draws >= 0 AND ranked_matches = wins + losses + draws AND next_season_initial_rating = floor(final_rating * 0.50)` [name: 'ck_season_result_values']
+  }
+  Note: 'Final immutable ORM snapshot; changing current Rank must not overwrite this archive. FK RESTRICT/no cascade. No SQL cleanup/reset of archived results in migration.'
+}
+
+Ref fk_rank_season_sport: rank_seasons.sport_id > sports.id [delete: restrict, update: restrict]
+Ref fk_season_result_season: user_season_rank_results.season_id > rank_seasons.id [delete: restrict, update: restrict]
+Ref fk_season_result_user: user_season_rank_results.user_id > users.id [delete: restrict, update: restrict]
+Ref fk_match_rank_season: matches.rank_season_id > rank_seasons.id [delete: restrict, update: restrict]
+
+// PHASE 3B1: insert-only receipts provide stable Elo replay order and exact actual players.
+// Identity order is serialized per sport by Sport lock; rollback gaps are allowed.
+// No legacy backfill or change to 50% reset / Elo K=32.
+Table rank_season_match_results {
+  id bigint [pk, increment, not null]
+  match_id bigint [not null]
+  season_id bigint [not null]
+  team1_tournament_team_id bigint [not null]
+  team2_tournament_team_id bigint [not null]
+  team1_score int [not null]
+  team2_score int [not null]
+  team1_player_ids json [not null, note: 'Sorted actual user IDs; production verifier requires 1..100 unique IDs per side, disjoint across sides, exact match to History.']
+  team2_player_ids json [not null]
+  recorded_at datetime(6) [not null]
+  indexes {
+    match_id [unique, name: 'uk_season_match_receipt']
+    (season_id, id) [name: 'idx_season_match_replay']
+    team1_tournament_team_id [name: 'idx_season_receipt_team1']
+    team2_tournament_team_id [name: 'idx_season_receipt_team2']
+  }
+  checks {
+    `team1_tournament_team_id <> team2_tournament_team_id AND team1_score >= 0 AND team2_score >= 0 AND team1_score <> team2_score` [name: 'ck_season_match_score']
+  }
+  Note: 'Immutable ORM receipt written atomically with Match, Elo and History. Replay begins at zero or previous CLOSED snapshot carry-in and validates every receipt/player/change/counter before reset.'
+}
+Ref fk_rank_current_season: user_sport_ranks.rank_season_id > rank_seasons.id [delete: restrict, update: restrict]
+Ref fk_match_start_sport: matches.start_sport_id > sports.id [delete: restrict, update: restrict]
+Ref fk_season_receipt_match: rank_season_match_results.match_id > matches.id [delete: restrict, update: restrict]
+Ref fk_season_receipt_season: rank_season_match_results.season_id > rank_seasons.id [delete: restrict, update: restrict]
+Ref fk_season_receipt_team1: rank_season_match_results.team1_tournament_team_id > tournament_teams.id [delete: restrict, update: restrict]
+Ref fk_season_receipt_team2: rank_season_match_results.team2_tournament_team_id > tournament_teams.id [delete: restrict, update: restrict]
