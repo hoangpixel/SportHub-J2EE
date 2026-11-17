@@ -1,0 +1,87 @@
+package com.sporthub.repository;
+
+import com.sporthub.entity.Payment;
+import com.sporthub.dto.response.MonthlyRevenueResponse;
+import com.sporthub.enums.PaymentStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+public interface PaymentRepository extends JpaRepository<Payment, Long> {
+    boolean existsByBookingId(Long bookingId);
+    boolean existsByBookingIdAndStatus(Long bookingId, PaymentStatus status);
+    Optional<Payment> findByBookingIdAndStatus(Long bookingId, PaymentStatus status);
+    Page<Payment> findByUserId(Long userId, Pageable pageable);
+
+    @Query("""
+            select distinct p.booking.id from Payment p where p.booking.id in :bookingIds
+            and p.status in (com.sporthub.enums.PaymentStatus.COMPLETED,
+                com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED, com.sporthub.enums.PaymentStatus.REFUNDED)
+            """)
+    java.util.Set<Long> findConsumedBookingIds(@Param("bookingIds") java.util.Collection<Long> bookingIds);
+
+    @Query("""
+            select payment from Payment payment
+            where exists (select detail.id from BookingDetail detail
+                where detail.booking = payment.booking and detail.court.venue.owner.id = :ownerId)
+            and not exists (select detail.id from BookingDetail detail
+                where detail.booking = payment.booking and detail.court.venue.owner.id <> :ownerId)
+            """)
+    Page<Payment> findByCourtOwnerId(@Param("ownerId") Long ownerId, Pageable pageable);
+
+    @Query("""
+            select sum(payment.amount - payment.refundedAmount) from Payment payment
+            where payment.status in (com.sporthub.enums.PaymentStatus.COMPLETED,
+                com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED, com.sporthub.enums.PaymentStatus.REFUNDED)
+            and (:ownerId is null or exists (select detail.id from BookingDetail detail
+                 where detail.booking = payment.booking and detail.court.venue.owner.id = :ownerId)
+                 and not exists (select detail.id from BookingDetail detail
+                 where detail.booking = payment.booking and detail.court.venue.owner.id <> :ownerId))
+            """)
+    BigDecimal revenueForDashboard(@Param("ownerId") Long ownerId);
+
+    @Query("""
+            select sum(payment.amount) from Payment payment
+            where payment.status in (com.sporthub.enums.PaymentStatus.COMPLETED,
+                com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED, com.sporthub.enums.PaymentStatus.REFUNDED)
+            and (:ownerId is null or exists (select detail.id from BookingDetail detail
+                 where detail.booking = payment.booking and detail.court.venue.owner.id = :ownerId)
+                 and not exists (select detail.id from BookingDetail detail
+                 where detail.booking = payment.booking and detail.court.venue.owner.id <> :ownerId))
+            """)
+    BigDecimal grossRevenueForDashboard(@Param("ownerId") Long ownerId);
+
+    @Query("""
+            select sum(payment.refundedAmount) from Payment payment
+            where payment.status in (com.sporthub.enums.PaymentStatus.COMPLETED,
+                com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED, com.sporthub.enums.PaymentStatus.REFUNDED)
+            and (:ownerId is null or exists (select detail.id from BookingDetail detail
+                 where detail.booking = payment.booking and detail.court.venue.owner.id = :ownerId)
+                 and not exists (select detail.id from BookingDetail detail
+                 where detail.booking = payment.booking and detail.court.venue.owner.id <> :ownerId))
+            """)
+    BigDecimal refundedForDashboard(@Param("ownerId") Long ownerId);
+
+    @Query("""
+            select new com.sporthub.dto.response.MonthlyRevenueResponse(
+                year(payment.paidAt), month(payment.paidAt), sum(payment.amount - payment.refundedAmount),
+                count(payment), sum(payment.amount), sum(payment.refundedAmount))
+            from Payment payment
+            where payment.status in (com.sporthub.enums.PaymentStatus.COMPLETED,
+                com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED, com.sporthub.enums.PaymentStatus.REFUNDED)
+            and payment.paidAt is not null
+            and (:ownerId is null or exists (select detail.id from BookingDetail detail
+                 where detail.booking = payment.booking and detail.court.venue.owner.id = :ownerId)
+                 and not exists (select detail.id from BookingDetail detail
+                 where detail.booking = payment.booking and detail.court.venue.owner.id <> :ownerId))
+            group by year(payment.paidAt), month(payment.paidAt)
+            order by year(payment.paidAt) desc, month(payment.paidAt) desc
+            """)
+    List<MonthlyRevenueResponse> monthlyRevenueForDashboard(@Param("ownerId") Long ownerId, Pageable pageable);
+}

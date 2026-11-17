@@ -7,6 +7,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
@@ -21,6 +23,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
+    private final AccountStatusUserDetailsChecker accountStatusChecker = new AccountStatusUserDetailsChecker();
 
     @Override
     protected void doFilterInternal(
@@ -42,16 +45,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         // Bỏ chữ "Bearer "
         String jwt = authHeader.substring(7);
+        SecurityContextHolder.clearContext();
 
         try {
 
             String username =
                     jwtService.extractUsername(jwt);
 
-            if (username != null
-                    && SecurityContextHolder
-                    .getContext()
-                    .getAuthentication() == null) {
+            if (username != null) {
 
                 UserDetails userDetails =
                         userDetailsService
@@ -60,6 +61,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (jwtService.isTokenValid(
                         jwt,
                         userDetails)) {
+
+                    accountStatusChecker.check(userDetails);
 
                     UsernamePasswordAuthenticationToken authToken =
                             new UsernamePasswordAuthenticationToken(
@@ -80,7 +83,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
 
         } catch (JwtException
-                 | IllegalArgumentException e) {
+                 | IllegalArgumentException
+                 | AuthenticationException e) {
 
             SecurityContextHolder.clearContext();
         }

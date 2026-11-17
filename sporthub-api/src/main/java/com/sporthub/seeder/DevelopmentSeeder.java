@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "sporthub.seed.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class DevelopmentSeeder {
 

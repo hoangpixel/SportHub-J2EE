@@ -1,5 +1,5 @@
 ﻿import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import {
   Activity,
@@ -34,6 +34,7 @@ import {
 import { jwtDecode } from 'jwt-decode';
 
 import axiosClient from '@/config/axiosClient';
+import { adminPaymentApi, paymentSessionToken, subscribePaymentSession } from '@/services/adminPaymentService';
 import { cn } from '@/services/utils';
 
 import {
@@ -142,6 +143,7 @@ const operations = [
     icon: Ticket,
     permissions: [
       'VIEW_VOUCHERS',
+      'MANAGE_VOUCHERS',
     ],
   },
 
@@ -170,6 +172,7 @@ const operations = [
     icon: Star,
     permissions: [
       'MODERATE_REVIEWS',
+      'VIEW_OWNER_DASHBOARD',
     ],
   },
 ];
@@ -266,6 +269,8 @@ function activePath(pathname, href) {
 // ADMIN SHELL
 // ======================================================
 
+const noSessionSubscription = () => () => {};
+
 export function AdminShell({ children }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -280,7 +285,7 @@ export function AdminShell({ children }) {
   ] = useState(false);
 
   const [
-    adminProfile,
+    profileState,
     setAdminProfile,
   ] = useState(null);
 
@@ -341,10 +346,9 @@ export function AdminShell({ children }) {
   // JWT
   // ====================================================
 
-  const token =
-    localStorage.getItem(
-      'accessToken'
-    );
+  const sessionScoped = ['/admin', '/admin/bookings', '/admin/payments', '/admin/reviews', '/admin/vouchers'].includes(pathname);
+  const token = useSyncExternalStore(sessionScoped ? subscribePaymentSession : noSessionSubscription, paymentSessionToken);
+  const adminProfile = sessionScoped && profileState?.sessionToken !== token ? null : profileState;
 
   const isAuthenticated =
     Boolean(
@@ -528,18 +532,17 @@ export function AdminShell({ children }) {
       return;
     }
 
-    axiosClient
-      .get('/users/me')
-      .then(({ data }) =>
-        setAdminProfile(data)
-      )
-      .catch((error) =>
-        console.error(
-          'Không thể tải thông tin người dùng quản trị:',
-          error
-        )
-      );
-  }, [token]);
+    let active = true;
+    if (sessionScoped) setAdminProfile(null);
+    const request = sessionScoped ? adminPaymentApi.profile(token).then((data) => ({ data })) : axiosClient.get('/users/me');
+    request.then(({ data }) => {
+      if (active && token === paymentSessionToken()) setAdminProfile(sessionScoped ? { ...data, sessionToken: token } : data);
+    }).catch((error) => {
+      if (active && sessionScoped) setAdminProfile(null);
+      console.error('Không thể tải thông tin người dùng quản trị:', error);
+    });
+    return () => { active = false; };
+  }, [token, sessionScoped, pathname]);
 
   // ====================================================
   // LOAD SUPPORT COUNT
