@@ -5,6 +5,7 @@ import com.sporthub.dto.response.*;
 import com.sporthub.entity.*;
 import com.sporthub.enums.*;
 import com.sporthub.event.SupportChangedEvent;
+import com.sporthub.event.SupportEmailNotificationEvent;
 import com.sporthub.exception.*;
 import com.sporthub.repository.*;
 import java.time.LocalDateTime;
@@ -98,8 +99,10 @@ public class SupportService {
     audit(c, actor, "CREATED", null, null, "Đã tạo cuộc hội thoại.");
     if (staff)
       audit(c, actor, "ASSIGNED", null, null, display(actor) + " đã nhận xử lý yêu cầu của bạn.");
-    saveMessage(actor, c, r.getInitialMessage());
+    var firstMessage = saveMessage(actor, c, r.getInitialMessage());
     changed(c);
+    if (!staff) eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+        SupportEmailNotificationEvent.Kind.REQUEST_RECEIVED, c.getId(), firstMessage.getId()));
     return toConversationResponse(c);
   }
 
@@ -182,6 +185,9 @@ public class SupportService {
     }
     var result = saveMessage(sender, c, r.getContent());
     changed(c);
+    if (!sender.getId().equals(c.getCustomerUser().getId()))
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.PUBLIC_REPLY_RECEIVED, c.getId(), result.getId()));
     return result;
   }
 

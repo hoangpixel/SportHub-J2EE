@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(
     name = "users",
     uniqueConstraints = {
@@ -33,6 +34,9 @@ public class User {
   // Google-only accounts have no password. Existing database compatibility is handled at startup.
   @Column(name = "password_hash", nullable = true, length = 255)
   private String passwordHash;
+
+  @Column(name = "credential_version", nullable = false, columnDefinition = "bigint default 0")
+  private long credentialVersion;
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 20)

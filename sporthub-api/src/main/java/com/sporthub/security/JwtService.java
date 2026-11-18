@@ -41,6 +41,7 @@ public class JwtService {
         .claim("email", email)
         .claim("roles", roles)
         .claim("permissions", permissions)
+        .claim("cv", userDetails instanceof CustomUserDetails details ? details.getCredentialVersion() : 0L)
         .issuedAt(now)
         .expiration(expiration)
         .signWith(getSigningKey())
@@ -63,7 +64,16 @@ public class JwtService {
 
     return username.equals(userDetails.getUsername())
         && userDetails.isEnabled()
+        && (!(userDetails instanceof CustomUserDetails details) ||
+            java.util.Objects.equals(extractAllClaims(token).get("userId", Long.class), details.getId()))
+        && credentialVersion(token) == (userDetails instanceof CustomUserDetails details ? details.getCredentialVersion() : 0L)
         && !isTokenExpired(token);
+  }
+
+  private long credentialVersion(String token) {
+    Object value = extractAllClaims(token).get("cv");
+    if (value == null) return 0; // Legacy JWTs remain valid only for credentials still at version zero.
+    return value instanceof Number number ? number.longValue() : -1;
   }
 
   // ==============================

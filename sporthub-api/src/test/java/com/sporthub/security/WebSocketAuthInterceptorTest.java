@@ -15,6 +15,25 @@ class WebSocketAuthInterceptorTest {
   WebSocketAuthInterceptor interceptor =
       new WebSocketAuthInterceptor(mock(JwtService.class), details);
 
+  @Test
+  void existingSocketStopsReceivingPrivateFramesAfterCredentialVersionChanges() {
+    var jwt = mock(JwtService.class);
+    var guard = new WebSocketAuthInterceptor(jwt, details);
+    var issued = new CustomUserDetails(1L,"customer","p@example.invalid","",true,List.of(),0);
+    when(jwt.extractUsername("synthetic-token")).thenReturn("customer");
+    when(jwt.isTokenValid("synthetic-token",issued)).thenReturn(true);
+    when(details.loadUserByUsername("customer")).thenReturn(issued);
+    var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
+    connect.setLeaveMutable(true);
+    connect.setSessionId("session-1");connect.setNativeHeader("Authorization","Bearer synthetic-token");
+    guard.preSend(MessageBuilder.createMessage(new byte[0],connect.getMessageHeaders()),null);
+    var frame = StompHeaderAccessor.create(StompCommand.MESSAGE);frame.setSessionId("session-1");
+    var message = MessageBuilder.createMessage(new byte[0],frame.getMessageHeaders());
+    assertNotNull(guard.filterOutbound(message));
+    when(details.loadUserByUsername("customer")).thenReturn(new CustomUserDetails(1L,"customer","p@example.invalid","",true,List.of(),1));
+    assertNull(guard.filterOutbound(message));
+  }
+
   void subscribe(String destination) {
     var a = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
     a.setDestination(destination);

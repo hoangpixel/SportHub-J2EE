@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { authService } from '@/services/authService';
 import GoogleSignIn from '@/components/auth/GoogleSignIn';
+import ForgotPassword from '@/components/auth/ForgotPassword';
 import { finishLogin } from '@/services/loginSession';
 import { showToast, showSuccessAlert, showErrorAlert } from '@/services/toast';
 
@@ -28,6 +29,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [forgotPassword, setForgotPassword] = useState(false);
 
   useEffect(() => {
     setIsActive(initialSignUp);
@@ -97,7 +99,6 @@ export function ModernAuthSlider({ initialSignUp = false }) {
         navigate('/', { replace: true });
       }
     } catch (error) {
-      console.error('Sign In error:', error);
       const msg =
         error.response?.data?.message ||
         error.response?.data?.title ||
@@ -150,7 +151,6 @@ export function ModernAuthSlider({ initialSignUp = false }) {
       setSignInPassword('');
       handleToggleSignIn();
     } catch (error) {
-      console.error('Sign Up error:', error);
       const msg =
         error.response?.data?.message ||
         error.response?.data?.title ||
@@ -168,8 +168,11 @@ export function ModernAuthSlider({ initialSignUp = false }) {
 
   const handleForgotPassword = (e) => {
     e.preventDefault();
-    showToast('Vui lòng liên hệ ban quản trị SportHub để được hỗ trợ cấp lại mật khẩu!', 'info');
+    setSignInPassword('');
+    setForgotPassword(true);
   };
+
+  if (forgotPassword) return <ForgotPassword initialEmail={signInEmail} onBack={() => setForgotPassword(false)} />;
 
   return (
     <div className="auth-page-wrapper">

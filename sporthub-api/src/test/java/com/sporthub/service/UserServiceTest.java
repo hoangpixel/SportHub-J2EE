@@ -34,6 +34,7 @@ public class UserServiceTest {
   @Mock private AzureBlobStorageService azureBlobStorageService;
 
   @Mock private PermissionRepository permissionRepository;
+  @Mock private jakarta.persistence.EntityManager entityManager;
 
   private UserService userService;
 
@@ -46,7 +47,8 @@ public class UserServiceTest {
             null,
             passwordEncoder,
             permissionRepository,
-            azureBlobStorageService);
+            azureBlobStorageService,
+            entityManager);
   }
 
   private User createUser() {
