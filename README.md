@@ -1,10 +1,10 @@
 # SportHub-J2EE — hướng dẫn chạy dự án cho nhóm
 
-> Checkpoint 18/11/2026: Support Email Phase 1 đã DONE offline (backend 245 PASS/3 skipped); Forgot Password frontend 66 PASS, browser mock QA 32 PASS. Xem [Support report](docs/audits/support-email-notifications-phase1-report.md) và [browser QA](docs/audits/email-password-reset-browser-qa-20261118.md). Các mục tiến độ cũ bên dưới được giữ theo lịch sử. Stage C2 vẫn BLOCKED/tạm hoãn; giữ cả PASSWORD_RESET_ENABLED và SUPPORT_EMAIL_ENABLED=false. Không khởi động backend/seeders để thử schema. Local evidence, backup/schema snapshots và C2 controller experiment không nằm trong checkpoint source; thiếu các link evidence local không có nghĩa đã nghiệm thu MySQL/Gmail.
+> Cập nhật 19/11/2026: hướng dẫn hiện hành là [Flyway + development seeder](docs/local-flyway.md). Owner đã báo manual MySQL/Gmail OTP và Support hai chiều thành công; audit C2 cũ là lịch sử. Fan-out mới được kiểm thử offline riêng.
 
 Backend Java 21 / Spring Boot 3.2.5, MySQL và frontend React/Vite. Hướng dẫn dành cho Windows PowerShell 5.1 + VS Code, nhánh `feat/email-notifications`.
 
-**Trước khi chạy:** database và `.env` của mỗi máy phải được chủ máy xác minh. Hiện Forgot Password đã có code/tests, nhưng MySQL acceptance và Gmail OTP end-to-end chưa hoàn tất. Không trỏ nhánh Email vào database Rank Seasons rồi mặc định chúng tương thích. Không khởi động backend để “thử schema”: startup seeders có thể ghi dữ liệu.
+**Trước khi chạy:** xác nhận DB_URL là database J2EE riêng, không phải .NET/legacy. Schema có bảng nhưng chưa có history phải onboarding riêng; không auto baseline.
 
 ## 1. Chuẩn bị môi trường
 
@@ -73,8 +73,8 @@ if (Test-Path -LiteralPath .env) {
 
 | Biến | Mức cần thiết | Ý nghĩa/hành vi thật |
 |---|---|---|
-| `DB_URL` | REQUIRED cho setup đã review | JDBC URL của schema được owner duyệt. Source có fallback local `sporthub_hoang_rank_history_dev`, **không có nghĩa đó là database testing an toàn hoặc runtime hiện tại** |
-| `DB_USERNAME` | REQUIRED cho DB connection | Tài khoản MySQL có quyền phù hợp; source default `root`, nhóm có thể dùng user development riêng |
+| `DB_URL` | REQUIRED | JDBC URL của database J2EE riêng đã tạo; không có fallback database cũ |
+| `DB_USERNAME` | REQUIRED | Tài khoản MySQL, ưu tiên quyền giới hạn trong database J2EE đã chọn |
 | `DB_PASSWORD` | REQUIRED để resolve cấu hình | Không có default trong properties; điền theo tài khoản DB đã được cấp, không chia sẻ password |
 | `JWT_SECRET` | REQUIRED cho Auth | Base64 key ngẫu nhiên, decode tối thiểu 32 bytes; xem mục 4 |
 | `JWT_EXPIRATION` | OPTIONAL | Mặc định `86400000` **milliseconds**, tương đương 24 giờ |
@@ -190,53 +190,24 @@ App Password khác mật khẩu đăng nhập Gmail; không chia sẻ qua chat n
 
 Mail có thể vào Spam; server chấp nhận thư không bảo đảm Inbox delivery. [Smoke test Phase 1](docs/audits/email-notifications-phase1-report.md#6-smoke-test-gmail-thủ-công--chỉ-khi-owner-chủ-động-opt-in) chỉ chạy khi owner chủ động opt-in và kiểm soát địa chỉ nhận. Default tests không gửi mail thật; không bật smoke flags trong CI.
 
-## 7. Database: cài mới và nâng cấp khác nhau
+## 7. Database mới và nâng cấp
 
-### Tình trạng và lựa chọn test schema
+Tạo database rỗng riêng với utf8mb4/utf8mb4_0900_ai_ci, cấu hình DB_URL/DB_USERNAME/DB_PASSWORD. Flyway V1 tạo core, V2 bổ sung Password Reset; không import baseline thủ công. Thêm migration V3/V4 khi Entity/schema thay đổi, không sửa version đã chạy. Database legacy không có history bị từ chối, không clean/reset/repair để vượt lỗi. Xem [runbook hiện hành](docs/local-flyway.md).
 
-Owner đã chọn **`sporthub_j2ee_email_testing`** riêng cho Email/Password Reset để tránh ghi vào database `sporthub_j2ee_testing` đã dùng Rank Seasons. **Stage A đã import core vào schema Email hiện hữu trên localhost:3306/MySQL 8.0.46 sau approval cuối**: 24 bảng/220 cột/47 FK, cả 24 bảng có 0 dòng; không CREATE DATABASE. Xem [audit/evidence Stage A](docs/audits/email-notifications-schema-baseline-report.md) và [kế hoạch các bước tiếp theo cần duyệt](docs/plans/email-password-reset-mysql-acceptance-plan.md). **Chưa chạy Password Reset migration; Stage B1/B2 đã nghiệm thu, xem trạng thái dưới**, không tự đổi DB_URL.
+## 8. Chạy backend development
 
-[Stage B](docs/audits/email-notifications-stage-b-readiness-report.md) đã DONE/PASS: backup schema-only và restore vào schema cô lập đã kiểm chứng, restoreVerified=true chỉ cho 24 bảng core rỗng. Không suy ra dữ liệu người dùng hoặc Password Reset hoạt động từ kết quả này.
-
-Migration [20261116_password_reset.sql](docs/database/migrations/20261116_password_reset.sql) đã được chuẩn bị lại ở **Stage C1**, chỉ nhận exact Email target, UUID và baseline rỗng; không có target Rank Seasons trong guard. Chỉ có một artifact canonical, kèm diff/provenance. **C2 đã được phê duyệt có điều kiện nhưng đang BLOCKED trước DDL:** preflight và stop-on-error PASS, chưa chứng minh auto-reconnect-disabled ở client. [Báo cáo C2 mục 10](docs/audits/email-notifications-stage-c-readiness-report.md) ghi evidence và gate client còn thiếu. Chưa đặt ACK/chạy migration; không tự sửa artifact hoặc repair/rerun để vượt gate.
-
-Core baseline đã được đối chiếu offline và **nghiệm thu import live Stage A** với 2.948 semantic definition checks không mismatch. Vẫn thiếu credential_version và hai bảng reset cho current mapping; Support/Rank historical drift được giữ nguyên. **Chưa chạy whole-app Hibernate validate hoặc Password Reset MySQL acceptance**; không chạy lại artifact lên schema đã có object. DBML là logical ERD, không thay physical schema evidence. Các migration Rank/History cũ vẫn bị xóa có chủ ý; đừng tự khôi phục hoặc bỏ qua lỗi để boot. Không copy dữ liệu người dùng thật/Rank Seasons để tạo demo.
-
-### Quy trình cài mới
-
-1. Cùng maintainer chọn exact server/schema riêng được duyệt và baseline core phù hợp branch. Việc tạo database/clone/import cần approval riêng, không phải bước mặc định được cấp quyền bởi README.
-2. Owner có thể export **Dump Structure Only** trong Workbench từ nguồn đã được phép. Review file trước import: tên schema/USE, DROP, constraints/types và không có INSERT/data. Không import nhầm default target; không coi export DBML là baseline đã kiểm chứng.
-3. Chỉ import vào target trống đã duyệt, không ghi đè schema/data đang có. Đối chiếu Entity physical schema và lịch sử migration, rồi đi qua quy trình nâng cấp bên dưới. Nếu không có baseline, dừng và báo maintainer thay vì `ddl-auto=create/update`.
-
-### Quy trình nâng cấp schema hiện hữu
-
-1. Trong Workbench chọn schema bằng UI và chạy [preflight chỉ đọc](docs/database/migrations/20261116_password_reset_preflight_readonly.sql). Kiểm tra `DATABASE()`, server/port, version, engine, core tables, column types, PK/FK/index/CHECK, active sessions/transactions. Không post password hashes/data rows hoặc secrets.
-2. Xác minh core + Auth/Support schema trước Password Reset. [20261104_google_support.sql](docs/database/migrations/20261104_google_support.sql) là script **một lần**, cần users/support/venues/tournaments core và bổ sung user_auth_providers/support fields/tables; không chạy lại mù nếu đã có. [20261104_google_password_nullable.sql](docs/database/migrations/20261104_google_password_nullable.sql) chỉ sửa nullability của password_hash khi cần. Dừng nếu metadata khác, không chỉnh migration lịch sử để ép pass.
-3. Password Reset cần users PK signed BIGINT, password_hash VARCHAR(255) nullable, core schema tương thích toàn bộ Entity. Đọc [runbook Password Reset](docs/database/migrations/20261116_password_reset_README.md), xác minh target guard trước khi lập kế hoạch apply.
-4. **Trước DDL/DML:** owner duyệt exact source/target/tác động, dừng writers/ddl-auto; backup + checksum + restore rehearsal trên clone được duyệt; ghi baseline counts/digests an toàn. Không dùng acknowledgment string thay bằng chứng restore thật. Không tạo clone/restore/migrate khi chưa được phép.
-5. Sau migration đã được phê duyệt: đối chiếu SHOW CREATE/full CHECK expressions/ENFORCED, UNIQUE/FK/index/default/nullability, users/password/provider preservation; kiểm tra controlled refusal khi rerun; native fixture constraints/concurrency cần approval DML/runtime riêng với ownership rõ ràng.
-6. Khởi tạo **Hibernate-only validate** đã kiểm soát, không gọi main/seeders để giả kiểm tra read-only. Main chỉ khởi động sau các gates vì seeders có thể ghi. Metadata match không thay thế constraint DML/concurrency tests. MySQL acceptance hiện vẫn pending.
-
-`spring.jpa.hibernate.ddl-auto=validate` phát hiện thiếu/sai schema thay vì tự ALTER. Nó không tạo các tables reset ngay cả khi feature false; schema phải đầy đủ trước startup. Không đổi thành update/create để che mismatch. Không chạy SQL DROP/TRUNCATE/reset dữ liệu như một bước setup. Recovery/partial DDL và việc không hạ credential version được mô tả trong runbook.
-
-## 8. Chạy backend
-
-Chỉ thực hiện startup sau khi schema và connection đã duyệt. **Startup có seeders** cho roles/permissions/demo/admin/time slots; không khởi động trên production/shared Rank Seasons để dò schema. Seeders legacy có account demo/credential mặc định và log, chỉ phù hợp môi trường development được kiểm soát; chưa harden deployment production trong lượt docs này.
-
-Terminal ở `SportHub-J2EE/sporthub-api`:
+Trong sporthub-api:
 
 ```powershell
-mvn -B -ntp clean verify
 mvn spring-boot:run
 ```
 
-Nếu cần về đúng thư mục từ root: `cd sporthub-api`. Trong VS Code Run/Debug, chọn `SporthubApiApplication` và đặt working directory đúng thư mục API. Đừng vừa chạy Maven server vừa chạy IDE server trùng port.
+Profile mặc định là `dev`, khai báo duy nhất trong application.properties chung. Đặt `SPRING_PROFILES_ACTIVE=prod` hoặc `production` khi triển khai production để thay thế default dev: không chạy development seeder, migration vẫn cần production opt-in riêng. Không đặt spring.profiles.default trong file profile-specific.
 
-Backend mặc định port **8080**, Swagger tại `http://localhost:8080/swagger-ui/index.html` và OpenAPI tại `http://localhost:8080/v3/api-docs`. Đây là URL theo cấu hình mặc định, không phải evidence server đang chạy trên máy bạn. `mvn clean verify` dùng H2/mock theo suite hiện có, SMTP smoke/MySQL tests opt-in không bật mặc định; tests không tự dùng main để load real `.env`.
-
-Nếu sandbox/IDE lỗi JDK ZipFS AccessDenied, ghi log đã che thông tin và chạy lại Maven trên terminal máy owner với JDK 21, không bỏ tests. Nếu Maven tìm local repo sai, kiểm tra Maven user settings/JAVA_HOME, không hardcode thư mục của một thành viên vào project.
-
+Flyway → Hibernate validate → seed roles/permissions/sports/time slots → backend localhost:8080. Demo accounts cần opt-in riêng và private password đủ mạnh; dữ liệu nền vẫn tự seed, không ghi đè account hiện hữu. Profile local-e2e là alias development. Không cần UUID/schema allowlist/cờ seed. Production không seed và mặc định chặn migration nếu chưa có deployment opt-in.
 ## 9. Chạy frontend
+
+Demo accounts mặc định OFF: cần đồng thời profile dev, DEMO_ACCOUNTS_ENABLED=true và DEMO_DEFAULT_PASSWORD riêng đủ mạnh. Không có password fallback công khai. Xem [Demo opt-in và production](docs/local-flyway.md#tài-khoản-demo-opt-in-và-private-password). Image mặc định production; Compose chỉ dành local với --profile dev, không dùng làm deployment.
 
 Terminal mới từ root `SportHub-J2EE`:
 
@@ -311,12 +282,12 @@ Ví dụ lỗi an toàn để gửi nhóm: `Hibernate validation: missing column
 - [ ] Java 21/Maven/Node/npm/Git được nhận diện; kiểm tra runtime dependencies.
 - [ ] Copy backend `.env.example` nếu chưa có; không overwrite `.env` cũ.
 - [ ] Tự sinh JWT_SECRET và HMAC_SECRET độc lập bằng PowerShell 5.1, kiểm tra hình thức kín.
-- [ ] Owner chốt DB target/baseline, backup/restore/preflight và migration order; chưa có approval thì dừng thao tác DB.
-- [ ] Apply migrations đã duyệt, đối soát constraints/data và Hibernate validate; không dùng update/create làm bootstrap.
+- [ ] Tạo database rỗng riêng cho J2EE; legacy cần onboarding riêng.
+- [ ] Chạy profile dev để Flyway migrate và Hibernate validate; không dùng update/create để bootstrap.
 - [ ] Nếu được phép gửi thử, cấu hình Gmail App Password; giữ reset flag false cho tới gates đạt.
 - [ ] Cấu hình public frontend variables, npm ci, kiểm tra CORS/URL.
 - [ ] Chạy backend/frontend từ đúng thư mục, hiểu startup seeders có ghi dữ liệu.
 - [ ] Maven clean verify, frontend tests/build; phân biệt PASS/SKIPPED/BLOCKED.
 - [ ] Test Auth/Google Login và Forgot Password trên account/mailbox test phù hợp, không chia sẻ secrets.
 
-Trạng thái MySQL/deployment mới nhất: [audit Phase 2.5](docs/audits/email-notifications-phase2-5-report.md). **Chưa bắt đầu Phase 3 Support Email Notification.**
+Hướng dẫn hiện hành: [local-flyway.md](docs/local-flyway.md). Báo cáo trong docs/audits giữ theo lịch sử; không chạy canonical C2 vào schema khác.
