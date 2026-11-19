@@ -93,12 +93,12 @@ export function UserLayout({ children }) {
 
       {/* 2. Top Navbar */}
       <header className="sticky top-0 z-50 border-b border-border/70 bg-card/90 backdrop-blur-md supports-[backdrop-filter]:bg-card/80">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 sm:gap-4 px-4 sm:px-6 lg:px-8">
 
-          <Link to="/" className="flex items-center gap-2.5 text-xl font-black tracking-tight shrink-0 group">
+          <Link to="/" aria-label="SportHub — Trang chủ" className="flex items-center gap-2.5 text-xl font-black tracking-tight shrink-0 group">
             <img src="/cr72.png" alt="SportHub" className="size-8 object-contain dark:hidden transition-transform group-hover:scale-105" />
             <img src="/cr7-dark.png" alt="SportHub" className="size-8 object-contain hidden dark:block transition-transform group-hover:scale-105" />
-            <span className="text-foreground tracking-tighter text-lg font-black">
+            <span className="hidden min-[360px]:inline text-foreground tracking-tighter text-lg font-black">
               SPORT<span className="text-primary font-black">HUB</span>
             </span>
           </Link>
@@ -123,7 +123,7 @@ export function UserLayout({ children }) {
             })}
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-3">
             <button
               onClick={() => navigate('/venues')}
               className="flex size-9 items-center justify-center rounded-full hover:bg-muted transition-colors cursor-pointer text-muted-foreground hover:text-foreground"

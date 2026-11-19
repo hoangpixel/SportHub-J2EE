@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createStaffSupportConversation } from "@/services/supportService";
 export default function CreateSupportDialog({ onClose, onCreated }) {
   const ref = useRef(null);
+  const returnFocus = useRef(document.activeElement);
   const [customer, setCustomer] = useState(null);
   const [topic, setTopic] = useState("Đặt sân"),
     [title, setTitle] = useState(""),
@@ -11,7 +12,17 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
     [busy, setBusy] = useState(false);
   useEffect(() => {
     ref.current.showModal();
+    return () => {
+      const trigger = returnFocus.current;
+      if (trigger?.isConnected && trigger.getClientRects().length && !trigger.disabled)
+        trigger.focus({ preventScroll: true });
+    };
   }, []);
+  const dismiss = () => {
+    if (busy) return;
+    ref.current.close();
+    onClose();
+  };
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
@@ -27,6 +38,7 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
         subject: title.trim() ? topic + " · " + title.trim() : topic,
         initialMessage: text.trim(),
       });
+      ref.current.close();
       onCreated(data);
     } catch (e) {
       setError(e.response?.data?.message || "Không thể tạo hội thoại.");
@@ -39,7 +51,7 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) onClose();
+        dismiss();
       }}
       aria-labelledby="create-support-title"
       className="m-auto w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card p-6 text-foreground shadow-xl backdrop:bg-black/50"
@@ -97,7 +109,7 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
           <button
             type="button"
             disabled={busy}
-            onClick={onClose}
+            onClick={dismiss}
             className="rounded-lg border border-border px-4 py-2 text-sm hover:bg-muted"
           >
             Hủy

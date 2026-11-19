@@ -363,6 +363,12 @@ export default function MessagesPage() {
       selectedConversation.status !== "CLOSED" &&
       (isAdmin || operator?.permissions?.includes("MANAGE_SUPPORT")),
   );
+  // Lists/details are already scoped by the server. No grant/ownership map is
+  // exposed by this DTO; these capabilities are presentation, never authorization.
+  const canCreate = Boolean(isAdmin || operator?.permissions?.includes("MANAGE_SUPPORT"));
+  const canChangeStatus = Boolean(selectedConversation &&
+    (isManager || (operator?.permissions?.includes("MANAGE_SUPPORT") &&
+      selectedConversation.assignedStaff?.id === operator?.id)));
 
   const updateConversationInState = (updated) => {
     setSelectedConversation((current) =>
@@ -374,7 +380,9 @@ export default function MessagesPage() {
   };
 
   const handleStatusChange = async (status) => {
-    if (!selectedConversation) return;
+    if (!selectedConversation || !canChangeStatus ||
+        (status === "OPEN" && !isManager) ||
+        (status !== "OPEN" && selectedConversation.status === "CLOSED")) return;
     try {
       let reason;
       if (status === "OPEN") {
@@ -546,22 +554,27 @@ export default function MessagesPage() {
       <div className="mt-6 grid min-h-[650px] overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:grid-cols-[320px_minmax(0,1fr)_260px]">
         <aside className="border-b border-border lg:border-b-0 lg:border-r">
           <div className="space-y-3 border-b border-border p-4">
+            <label htmlFor="staff-support-search" className="block text-xs font-semibold">Tìm hội thoại</label>
             <div className="relative">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <input
+                id="staff-support-search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Tìm khách hàng / chủ đề..."
                 className="h-10 w-full rounded-lg border border-input bg-muted/50 pl-9 pr-3 text-sm outline-none ring-primary focus:ring-2"
               />
             </div>
-            <button
+            {canCreate && <button
               onClick={() => setCreateOpen(true)}
               className="w-full rounded-lg bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground hover:brightness-95 focus-visible:outline-2"
             >
               + Tạo cuộc hội thoại
-            </button>
+            </button>}
+            {!canCreate && <p className="text-xs text-muted-foreground">Chế độ chỉ xem: bạn không có quyền tạo hội thoại.</p>}
+            <label htmlFor="staff-support-status" className="block text-xs font-semibold">Lọc trạng thái</label>
             <select
+              id="staff-support-status"
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value)}
               className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs outline-none focus:ring-2 focus:ring-primary"
@@ -644,7 +657,7 @@ export default function MessagesPage() {
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {selectedConversation.status === "OPEN" && (
+                  {canChangeStatus && selectedConversation.status === "OPEN" && (
                     <button
                       onClick={() => handleStatusChange("RESOLVED")}
                       className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-muted"
@@ -652,7 +665,7 @@ export default function MessagesPage() {
                       Đã xử lý
                     </button>
                   )}
-                  {selectedConversation.status !== "CLOSED" && (
+                  {canChangeStatus && selectedConversation.status !== "CLOSED" && (
                     <button
                       onClick={() => handleStatusChange("CLOSED")}
                       className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10"
@@ -754,7 +767,7 @@ export default function MessagesPage() {
                         className={`flex flex-col ${isCustomerMessage ? "items-start" : "items-end"}`}
                       >
                         <div
-                          className={`max-w-[78%] rounded-2xl px-4 py-3 text-sm ${isCustomerMessage ? "rounded-bl-md bg-card shadow-sm" : "rounded-br-md bg-primary text-primary-foreground"}`}
+                          className={`min-w-0 max-w-[78%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl px-4 py-3 text-sm ${isCustomerMessage ? "rounded-bl-md bg-card shadow-sm" : "rounded-br-md bg-primary text-primary-foreground"}`}
                         >
                           <p>{message.content}</p>
                           <div
@@ -810,8 +823,12 @@ export default function MessagesPage() {
                         Xin thêm thông tin
                       </button>
                     </div>
+                    <label htmlFor="staff-support-reply" className="block text-xs font-semibold">Phản hồi công khai</label>
+                    <p id="staff-support-reply-help" className="text-xs text-muted-foreground">Enter để gửi, Shift+Enter để xuống dòng.</p>
                     <div className="flex items-end gap-2 rounded-xl border border-input bg-muted/30 p-2">
                       <textarea
+                        id="staff-support-reply"
+                        aria-describedby="staff-support-reply-help"
                         value={draft}
                         onChange={(event) => setDraft(event.target.value)}
                         onKeyDown={(event) => {
