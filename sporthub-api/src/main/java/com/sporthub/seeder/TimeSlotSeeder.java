@@ -10,26 +10,24 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalTime;
 
+@org.springframework.context.annotation.Profile({"dev", "local-e2e"})
 @Component
 @Order(3)
 @RequiredArgsConstructor
 @Slf4j
 public class TimeSlotSeeder implements CommandLineRunner {
+    private final com.sporthub.config.FreshE2eGuard freshE2eGuard;
 
     private final TimeSlotRepository timeSlotRepository;
 
+    @org.springframework.transaction.annotation.Transactional
     @Override
     public void run(String... args) {
-
-        if (timeSlotRepository.count() > 0) {
-            log.info("TimeSlots already seeded, skipping.");
-            return;
-        }
-
-        log.info("Seeding standard time slots...");
+        freshE2eGuard.verify(true);
 
         for (int hour = 6; hour < 23; hour++) {
 
+            if (timeSlotRepository.findByStartTimeAndEndTime(LocalTime.of(hour, 0), LocalTime.of(hour + 1, 0)).isPresent()) continue;
             TimeSlot slot = new TimeSlot();
             slot.setStartTime(LocalTime.of(hour, 0));
             slot.setEndTime(LocalTime.of(hour + 1, 0));
