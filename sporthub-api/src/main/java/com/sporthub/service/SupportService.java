@@ -101,8 +101,12 @@ public class SupportService {
       audit(c, actor, "ASSIGNED", null, null, display(actor) + " đã nhận xử lý yêu cầu của bạn.");
     var firstMessage = saveMessage(actor, c, r.getInitialMessage());
     changed(c);
-    if (!staff) eventPublisher.publishEvent(new SupportEmailNotificationEvent(
-        SupportEmailNotificationEvent.Kind.REQUEST_RECEIVED, c.getId(), firstMessage.getId()));
+    if (!staff) {
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.REQUEST_RECEIVED, c.getId(), firstMessage.getId()));
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.CUSTOMER_MESSAGE_RECEIVED, c.getId(), firstMessage.getId()));
+    }
     return toConversationResponse(c);
   }
 
@@ -188,6 +192,9 @@ public class SupportService {
     if (!sender.getId().equals(c.getCustomerUser().getId()))
       eventPublisher.publishEvent(new SupportEmailNotificationEvent(
           SupportEmailNotificationEvent.Kind.PUBLIC_REPLY_RECEIVED, c.getId(), result.getId()));
+    else
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.CUSTOMER_MESSAGE_RECEIVED, c.getId(), result.getId()));
     return result;
   }
 

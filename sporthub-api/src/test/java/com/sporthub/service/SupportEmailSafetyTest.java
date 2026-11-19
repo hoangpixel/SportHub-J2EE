@@ -26,7 +26,8 @@ class SupportEmailSafetyTest {
     var executor = mock(Executor.class); var resolver = mock(SupportEmailRecipientResolver.class);
     var mail = mock(MailService.class); var dedupe = mock(SupportEmailDeduplicator.class);
     var listener = new SupportEmailNotificationListener(false, executor, dedupe, resolver, mail);
-    listener.afterCommit(event(1));
+    for (var kind : SupportEmailNotificationEvent.Kind.values())
+      listener.afterCommit(new SupportEmailNotificationEvent(kind, 1L, 1L));
     verifyNoInteractions(executor, resolver, mail, dedupe);
   }
 

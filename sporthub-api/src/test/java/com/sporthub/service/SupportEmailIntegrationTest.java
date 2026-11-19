@@ -69,6 +69,7 @@ class SupportEmailIntegrationTest {
     @Bean Capture capture() { return new Capture(); }
   }
   @Autowired SupportService support;
+  @Autowired SupportEmailRecipientResolver resolver;
   @Autowired UserRepository users;
   @Autowired RoleRepository roles;
   @Autowired UserRoleRepository userRoles;
@@ -139,7 +140,7 @@ class SupportEmailIntegrationTest {
     var c = outer.execute(status -> {
       var created = create(); assertTrue(queue.tasks.isEmpty()); verifyNoInteractions(mail); return created;
     });
-    assertEquals(1, queue.tasks.size()); verifyNoInteractions(mail); queue.drain();
+    assertEquals(2, queue.tasks.size()); verifyNoInteractions(mail); queue.drain();
     verify(mail).sendText(eq(customer.getEmail()), eq("SportHub - Đã tiếp nhận yêu cầu hỗ trợ"), argThat(body ->
         body.contains("#" + c.getId()) && body.contains("đăng nhập SportHub")
         && !body.contains("private-") && !body.contains(customer.getEmail())));
@@ -156,7 +157,7 @@ class SupportEmailIntegrationTest {
   @Test void rollbackOfCreateDiscardsNotificationEvenWhenIntentWasPublished() {
     long before = conversations.count();
     new TransactionTemplate(manager).executeWithoutResult(status -> { create(); status.setRollbackOnly(); });
-    assertEquals(1, capture.events.size()); assertEquals(before, conversations.count());
+    assertEquals(2, capture.events.size()); assertEquals(before, conversations.count());
     assertTrue(queue.tasks.isEmpty()); queue.drain(); verifyNoInteractions(mail);
   }
 
@@ -171,7 +172,7 @@ class SupportEmailIntegrationTest {
     doThrow(new IllegalStateException("private-provider-credential-and-body")).when(mail).sendText(anyString(), anyString(), anyString());
     var c = create(); var event = capture.events.get(0);
     assertDoesNotThrow(queue::drain); assertTrue(conversations.existsById(c.getId())); assertEquals(1, messages.count());
-    republish(event); queue.drain(); verify(mail, times(1)).sendText(anyString(), anyString(), anyString());
+    republish(event); queue.drain(); verify(mail, times(2)).sendText(anyString(), anyString(), anyString());
     assertFalse(output.getAll().contains("private-provider-credential-and-body"));
     assertFalse(output.getAll().contains(customer.getEmail()));
   }
@@ -190,8 +191,8 @@ class SupportEmailIntegrationTest {
       var futures = new ArrayList<Future<?>>();
       for (int i = 0; i < 16; i++) futures.add(pool.submit(() -> republish(event)));
       for (var future : futures) future.get(10, TimeUnit.SECONDS);
-      assertEquals(1, queue.tasks.size()); queue.drain();
-      republish(event); queue.drain(); verify(mail, times(1)).sendText(anyString(), anyString(), anyString());
+      assertEquals(2, queue.tasks.size()); queue.drain();
+      republish(event); queue.drain(); verify(mail, times(2)).sendText(anyString(), anyString(), anyString());
     } finally { pool.shutdownNow(); assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS)); }
   }
 
@@ -203,7 +204,7 @@ class SupportEmailIntegrationTest {
   @ParameterizedTest @ValueSource(strings = {"", "invalid", "One <one@example.invalid>", "one@example.invalid,two@example.invalid", "one@example.invalid\r\nBcc:other@example.invalid"})
   void malformedPersistedRecipientIsSkippedBeforeCallingMailService(String address) {
     create(); tx(() -> { users.findById(customer.getId()).orElseThrow().setEmail(address); return null; });
-    queue.drain(); verifyNoInteractions(mail);
+    queue.drain(); verify(mail).sendText(eq(admin.getEmail()), anyString(), anyString()); verifyNoMoreInteractions(mail);
   }
 
   @Test void inactiveCustomerIsSkippedAtDispatch() {
@@ -249,20 +250,23 @@ class SupportEmailIntegrationTest {
     queue.drain(); verifyNoInteractions(mail);
   }
 
-  @Test void customerFollowupAndInternalStatusAssignmentAndAuditEventsDoNotEmail() {
+  @Test void customerFollowupNotifiesAuthorizedOperatorsButInternalEventsDoNotEmail() {
     grant(); var c = acknowledged();
     var assignment = new AssignSupportConversationRequest(); assignment.setStaffId(staff.getId());
     support.assignConversation(admin.getUsername(), c.getId(), assignment);
     var status = new UpdateSupportConversationStatusRequest(); status.setStatus(SupportStatus.RESOLVED); status.setReason("private-internal-note");
     support.updateStatus(admin.getUsername(), c.getId(), status);
     support.reopenConversation(customer.getUsername(), c.getId());
-    Long followup = reply(customer, c.getId());
     assertTrue(capture.events.isEmpty());
+    Long followup = reply(customer, c.getId());
+    assertEquals(SupportEmailNotificationEvent.Kind.CUSTOMER_MESSAGE_RECEIVED, capture.events.get(0).kind());
     tx(() -> { publisher.publishEvent(new SupportChangedEvent(c.getId(), List.of(customer.getUsername())));
       publisher.publishEvent(new SupportMessageCreatedEvent(c.getId(), null)); return null; });
     republish(new SupportEmailNotificationEvent(SupportEmailNotificationEvent.Kind.PUBLIC_REPLY_RECEIVED, c.getId(), followup));
     republish(new SupportEmailNotificationEvent(SupportEmailNotificationEvent.Kind.REQUEST_RECEIVED, c.getId(), followup));
-    queue.drain(); verifyNoInteractions(mail);
+    queue.drain(); verify(mail).sendText(eq(staff.getEmail()), anyString(), argThat(b -> !b.contains("private-")));
+    verify(mail).sendText(eq(admin.getEmail()), anyString(), anyString());
+    verify(mail, never()).sendText(eq(customer.getEmail()), anyString(), anyString());
   }
 
   @Test void proactiveStaffCreationIsNeitherCustomerReceiptNorReply() {
@@ -286,4 +290,80 @@ class SupportEmailIntegrationTest {
     publisher.publishEvent(new SupportEmailNotificationEvent(SupportEmailNotificationEvent.Kind.PUBLIC_REPLY_RECEIVED, c.getId(), id));
     assertEquals(1, capture.events.size()); assertTrue(queue.tasks.isEmpty()); verifyNoInteractions(mail);
   }
+
+  @Test void newRequestFansOutToEveryAuthorizedAdminAndScopedStaff() {
+    User second=user("ADMIN"); grant(); create(); queue.drain();
+    for (User u:List.of(customer,admin,second,staff)) verify(mail).sendText(eq(u.getEmail()),anyString(),argThat(b -> !b.contains("private-")));
+    verifyNoMoreInteractions(mail);
+  }
+  @Test void unscopedStaffAndOwnerWithoutSupportPermissionAreExcluded() {
+    var owner=user("OWNER"); when(permissions.findPermissionsByUsername(owner.getUsername())).thenReturn(List.of());
+    create(); queue.drain();
+    verify(mail).sendText(eq(customer.getEmail()),anyString(),anyString());
+    verify(mail).sendText(eq(admin.getEmail()),anyString(),anyString()); verifyNoMoreInteractions(mail);
+  }
+  @Test void followupsFanOutRegardlessOfAssignee() {
+    grant(); var c=acknowledged(); assign(c.getId(),staff); reply(customer,c.getId()); reply(customer,c.getId()); queue.drain();
+    verify(mail,times(2)).sendText(eq(staff.getEmail()),anyString(),anyString());
+    verify(mail,times(2)).sendText(eq(admin.getEmail()),anyString(),anyString()); verifyNoMoreInteractions(mail);
+  }
+  @Test void viewOnlyScopedStaffMayReceiveButUserOnlyMayNot() {
+    grant(); var view=new Permission(); view.setCode("VIEW_SUPPORT");
+    when(permissions.findPermissionsByUsername(staff.getUsername())).thenReturn(List.of(view));
+    User other=user("USER"); create(); queue.drain();
+    verify(mail).sendText(eq(staff.getEmail()),anyString(),anyString());
+    verify(mail,never()).sendText(eq(other.getEmail()),anyString(),anyString());
+  }
+  @Test void multipleRolesDoNotDuplicateRecipient() {
+    tx(() -> {var r=roles.findByName("STAFF").orElseThrow(); var link=new UserRole();
+      link.setId(new UserRoleId(admin.getId(),r.getId())); link.setUser(users.findById(admin.getId()).orElseThrow());
+      link.setRole(r); userRoles.saveAndFlush(link); return null;});
+    create(); queue.drain(); verify(mail,times(1)).sendText(eq(admin.getEmail()),anyString(),anyString());
+  }
+  @Test void revokedScopeBeforeDispatchExcludesStaffButNotAdmins() {
+    Long contact=grant(); var c=acknowledged(); reply(customer,c.getId()); support.revokeContact(admin.getUsername(),contact);
+    queue.drain(); verify(mail).sendText(eq(admin.getEmail()),anyString(),anyString()); verifyNoMoreInteractions(mail);
+  }
+  @Test void removedPermissionExcludesStaffButNotAdmins() {
+    grant(); var c=acknowledged(); reply(customer,c.getId());
+    when(permissions.findPermissionsByUsername(staff.getUsername())).thenReturn(List.of());
+    queue.drain(); verify(mail).sendText(eq(admin.getEmail()),anyString(),anyString()); verifyNoMoreInteractions(mail);
+  }
+  @Test void inactiveOrInvalidRecipientsDoNotBlockOthers() {
+    grant(); User inactive=user("ADMIN"); var c=acknowledged(); reply(customer,c.getId());
+    tx(() -> {users.findById(inactive.getId()).orElseThrow().setStatus(UserStatus.INACTIVE);
+      users.findById(staff.getId()).orElseThrow().setEmail("One <one@example.invalid>"); return null;});
+    queue.drain(); verify(mail).sendText(eq(admin.getEmail()),anyString(),anyString()); verifyNoMoreInteractions(mail);
+  }
+  @Test void failureOfOneMailboxDoesNotBlockOthersOrLoseMessage() {
+    User second=user("ADMIN"); var c=acknowledged();
+    doThrow(new IllegalStateException("synthetic-smtp-failure")).when(mail).sendText(eq(admin.getEmail()),anyString(),anyString());
+    Long id=reply(customer,c.getId()); var event=capture.events.get(0); assertDoesNotThrow(queue::drain);
+    assertTrue(messages.existsById(id)); verify(mail).sendText(eq(second.getEmail()),anyString(),anyString());
+    republish(event); queue.drain(); verify(mail,times(1)).sendText(eq(admin.getEmail()),anyString(),anyString());
+    verify(mail,times(1)).sendText(eq(second.getEmail()),anyString(),anyString());
+  }
+  @Test void rollbackCustomerMessageDoesNotSendToAnyone() {
+    grant(); var c=acknowledged(); long before=messages.count();
+    new TransactionTemplate(manager).executeWithoutResult(status -> {reply(customer,c.getId()); status.setRollbackOnly();});
+    assertEquals(before,messages.count()); assertTrue(queue.tasks.isEmpty()); verifyNoInteractions(mail);
+  }
+  @Test void concurrentReplayFansOutOncePerRecipient() throws Exception {
+    grant(); var c=acknowledged(); reply(customer,c.getId()); var event=capture.events.get(0);
+    var pool=Executors.newFixedThreadPool(4);
+    try {var jobs=new ArrayList<Future<?>>();
+      for(int i=0;i<12;i++)jobs.add(pool.submit(() -> republish(event)));
+      for(var job:jobs)job.get(10,TimeUnit.SECONDS);
+      assertEquals(1,queue.tasks.size()); queue.drain();
+      verify(mail).sendText(eq(staff.getEmail()),anyString(),anyString());
+      verify(mail).sendText(eq(admin.getEmail()),anyString(),anyString()); verifyNoMoreInteractions(mail);
+    } finally {pool.shutdownNow(); assertTrue(pool.awaitTermination(5,TimeUnit.SECONDS));}
+  }
+
+  void assign(Long conversationId, User assignee) {
+    var r = new AssignSupportConversationRequest(); r.setStaffId(assignee.getId());
+    r.setReason("synthetic-private-handover-reason");
+    support.assignConversation(admin.getUsername(), conversationId, r);
+  }
+
 }

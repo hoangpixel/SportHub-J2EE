@@ -8,6 +8,7 @@ public final class SupportEmailTemplate {
 
   public static String subject(Kind kind) {
     return switch (kind) {
+      case CUSTOMER_MESSAGE_RECEIVED -> "SportHub - Có tin nhắn hỗ trợ mới từ khách hàng";
       case REQUEST_RECEIVED -> "SportHub - Đã tiếp nhận yêu cầu hỗ trợ";
       case PUBLIC_REPLY_RECEIVED -> "SportHub - Yêu cầu hỗ trợ có phản hồi mới";
     };
@@ -15,6 +16,7 @@ public final class SupportEmailTemplate {
 
   public static String body(Kind kind, long conversationId) {
     String notice = switch (kind) {
+      case CUSTOMER_MESSAGE_RECEIVED -> "Một khách hàng vừa gửi tin nhắn trong hội thoại hỗ trợ cần bạn xử lý.";
       case REQUEST_RECEIVED -> "SportHub đã tiếp nhận yêu cầu hỗ trợ của bạn.";
       case PUBLIC_REPLY_RECEIVED -> "Yêu cầu hỗ trợ của bạn có phản hồi mới từ bộ phận hỗ trợ.";
     };

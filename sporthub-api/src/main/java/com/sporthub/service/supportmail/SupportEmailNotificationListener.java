@@ -45,12 +45,15 @@ public class SupportEmailNotificationListener {
 
   private void deliver(SupportEmailNotificationEvent event) {
     try {
-      var delivery = resolver.resolve(event);
-      if (delivery.isPresent()) {
-        var value = delivery.get();
+      for (var value : resolver.resolve(event)) {
         // Resolver's new read-only transaction has ended before any SMTP I/O.
-        mail.sendText(value.recipient(), SupportEmailTemplate.subject(event.kind()),
-            SupportEmailTemplate.body(event.kind(), value.conversationId()));
+        try {
+          mail.sendText(value.recipient(), SupportEmailTemplate.subject(event.kind()),
+              SupportEmailTemplate.body(event.kind(), value.conversationId()));
+        } catch (RuntimeException ignored) {
+          // One mailbox failure must not prevent the remaining authorized deliveries.
+          log.warn("Support email delivery failed; continuing without automatic retry");
+        }
       }
     } catch (RuntimeException ignored) {
       log.warn("Support email dispatch failed; no automatic retry");
