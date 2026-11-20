@@ -1,6 +1,7 @@
 import { Component, useMemo, useRef, useState } from 'react';
 import { Search, X, MapPin, ChevronDown, Check, LoaderCircle } from 'lucide-react';
 import { VenueExplorerMap } from './venue-explorer-map';
+import { MapAttribution } from '@/components/shared/venue-map';
 import { publicVenueAreas, publicVenueMapData, searchPublicVenues } from '@/services/public-venue-map.mjs';
 import { venuePosition } from '@/services/venue-map.mjs';
 import './venue-explorer-map.css';
@@ -90,5 +91,6 @@ export function VenueAreaMap({ venues, loading = false, error = '', area }) {
             <div role="status" aria-live="polite" className="venue-map-summary"><strong>{data.markers.length}</strong> cơ sở có vị trí · {data.missingCoordinates} chưa có tọa độ hợp lệ</div>
           </>}
     </div>
+    {!loading && !error && <MapAttribution />}
   </section>;
 }

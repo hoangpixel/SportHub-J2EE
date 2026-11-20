@@ -91,7 +91,7 @@ function MapContents({ markers, venues, focused, fitRequest }) {
 
 export function VenueExplorerMap({ markers, venues, focused, fitRequest, onFit }) {
   return <>
-    <MapContainer center={VIETNAM_CENTER} zoom={6} zoomControl={false} scrollWheelZoom={false}
+    <MapContainer attributionControl={false} center={VIETNAM_CENTER} zoom={6} zoomControl={false} scrollWheelZoom={false}
       className="venue-explorer__canvas" aria-label="Bản đồ cơ sở SportHub">
       <MapContents markers={markers} venues={venues} focused={focused} fitRequest={fitRequest} />
     </MapContainer>
