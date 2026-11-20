@@ -26,6 +26,10 @@ public class VenueController {
             @RequestParam(required = false)
             String district,
 
+            @RequestParam(required = false) String ward,
+
+            @RequestParam(required = false) Long sportId,
+
             @RequestParam(required = false)
             String status,
 
@@ -43,7 +47,7 @@ public class VenueController {
 
         return ResponseEntity.ok(
                 venueService.searchVenues(
-                        keyword, city, district, status,
+                        keyword, city, district, ward, sportId, status,
                         page, size, sortBy, direction
                 )
         );

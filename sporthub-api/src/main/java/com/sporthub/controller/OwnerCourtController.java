@@ -4,6 +4,8 @@ import com.sporthub.dto.request.CourtPriceRequest;
 import com.sporthub.dto.request.CourtRequest;
 import com.sporthub.dto.request.CourtScheduleRequest;
 import com.sporthub.dto.request.VenueRequest;
+import com.sporthub.dto.request.CatalogStatusRequest;
+import com.sporthub.dto.request.GenerateCourtPricesRequest;
 import com.sporthub.dto.response.CourtPriceResponse;
 import com.sporthub.dto.response.CourtResponse;
 import com.sporthub.dto.response.CourtScheduleResponse;
@@ -33,6 +35,27 @@ public class OwnerCourtController {
     private final CourtScheduleService scheduleService;
     private final CourtPriceService priceService;
     private final AuthHelper authHelper;
+
+    @PutMapping("/venues/{id}/status")
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_OWN_VENUE)")
+    public ResponseEntity<VenueResponse> updateVenueStatus(@PathVariable Long id,
+            @Valid @RequestBody CatalogStatusRequest request) {
+        return ResponseEntity.ok(venueService.updateStatus(authHelper.getCurrentUserId(), id, request.getStatus()));
+    }
+
+    @PutMapping("/courts/{id}/status")
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)")
+    public ResponseEntity<CourtResponse> updateCourtStatus(@PathVariable Long id,
+            @Valid @RequestBody CatalogStatusRequest request) {
+        return ResponseEntity.ok(courtService.updateStatus(authHelper.getCurrentUserId(), id, request.getStatus()));
+    }
+
+    @PostMapping("/courts/{id}/auto-generate-prices")
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)")
+    public ResponseEntity<List<CourtPriceResponse>> generatePrices(@PathVariable Long id,
+            @Valid @RequestBody GenerateCourtPricesRequest request) {
+        return ResponseEntity.ok(priceService.generatePrices(authHelper.getCurrentUserId(), id, request));
+    }
 
     @GetMapping("/venues")
     @PreAuthorize(
@@ -184,7 +207,7 @@ public class OwnerCourtController {
     )
     public ResponseEntity<List<CourtScheduleResponse>> updateSchedule(
             @PathVariable Long id,
-            @Valid @RequestBody List<CourtScheduleRequest> requests) {
+            @RequestBody List<@Valid CourtScheduleRequest> requests) {
 
         Long ownerId = authHelper.getCurrentUserId();
 
@@ -211,7 +234,7 @@ public class OwnerCourtController {
     )
     public ResponseEntity<List<CourtPriceResponse>> updatePrices(
             @PathVariable Long id,
-            @Valid @RequestBody List<CourtPriceRequest> requests) {
+            @RequestBody List<@Valid CourtPriceRequest> requests) {
 
         Long ownerId = authHelper.getCurrentUserId();
 

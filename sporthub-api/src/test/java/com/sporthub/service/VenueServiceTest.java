@@ -22,6 +22,23 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class VenueServiceTest {
 
+    @Test
+    void invalidVenueHoursAreRejectedBeforeSave() {
+        var request = new com.sporthub.dto.request.VenueRequest();
+        request.setOpenTime(java.time.LocalTime.of(22, 0));
+        request.setCloseTime(java.time.LocalTime.of(6, 0));
+        assertThrows(IllegalArgumentException.class, () -> service.createVenue(7L, request));
+        verifyNoInteractions(userRepository, venueRepository);
+    }
+
+    @Test
+    void partialVenueHoursAreRejectedBeforeSave() {
+        var request = new com.sporthub.dto.request.VenueRequest();
+        request.setOpenTime(java.time.LocalTime.of(6, 0));
+        assertThrows(IllegalArgumentException.class, () -> service.createVenue(7L, request));
+        verifyNoInteractions(userRepository, venueRepository);
+    }
+
     @Mock
     private VenueRepository venueRepository;
 

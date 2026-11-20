@@ -11,9 +11,12 @@ import com.sporthub.service.CourtPriceService;
 import com.sporthub.service.CourtScheduleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Comparator;
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api")
@@ -47,11 +50,12 @@ public class PublicCourtDataController {
     public ResponseEntity<List<AvailableSlotResponse>> getAvailability(
             @PathVariable Long id,
 
-            @RequestParam
-            Integer dayOfWeek) {
+            @RequestParam(required = false) Integer dayOfWeek,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
 
         return ResponseEntity.ok(
-                availabilityService.getAvailableSlots(id, dayOfWeek)
+                availabilityService.getAvailableSlots(id, dayOfWeek, date)
         );
     }
 
@@ -60,6 +64,8 @@ public class PublicCourtDataController {
 
         List<TimeSlotResponse> slots = timeSlotRepository.findAll()
                 .stream()
+                .filter(slot -> "ACTIVE".equals(slot.getStatus()))
+                .sorted(Comparator.comparing(TimeSlot::getStartTime))
                 .map(this::toTimeSlotResponse)
                 .toList();
 

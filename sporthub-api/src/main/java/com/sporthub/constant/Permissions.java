@@ -52,6 +52,7 @@ public final class Permissions {
     // ==============================
     public static final String VIEW_COURTS = "VIEW_COURTS";
     public static final String MANAGE_OWN_COURTS = "MANAGE_OWN_COURTS";
+    public static final String OPERATE_COURTS = "OPERATE_COURTS";
 
     // ==============================
     // BOOKING
@@ -142,6 +143,7 @@ public final class Permissions {
             // Court
             VIEW_COURTS,
             MANAGE_OWN_COURTS,
+            OPERATE_COURTS,
 
             // Booking
             CREATE_BOOKING,

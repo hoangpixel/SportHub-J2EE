@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
+import { VenueAreaMapResource } from '@/user/components/venue-area-map-resource';
 import { useState, useEffect } from 'react';
 import {
   Search,
@@ -28,7 +29,11 @@ import {
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { sports, venues, tournaments } from '@/services/mock-data';
+import { tournaments } from '@/services/mock-data';
+import { useVenueDirectory, useSportDirectory } from '@/services/use-venue-directory';
+import { venueSummary } from '@/services/venue-directory.mjs';
+import { DirectoryStatus } from '@/components/shared/directory-status';
+import { SportImage } from '@/components/shared/sport-image';
 import { cn } from '@/services/utils';
 import AddressFilters from '@/components/shared/AddressFilters';
 import {
@@ -67,7 +72,12 @@ export default function UserHomePage() {
   const [activeCategory, setActiveCategory] = useState('all');
   const [openFaqIndex, setOpenFaqIndex] = useState(-1);
 
+  const venueResource = useVenueDirectory();
+  const sportResource = useSportDirectory();
+  const venues = venueResource.data;
+  const sports = sportResource.data.map(sport => ({ ...sport, code: String(sport.id) }));
   const featuredVenues = venues.slice(0, 3);
+  const summary = venueSummary(venues);
   const featuredTournament = tournaments[0] || null;
 
   const handleSearch = (overrideSport = null, overrideDistrict = null) => {
@@ -86,90 +96,16 @@ export default function UserHomePage() {
     setSelectedSport(sportCode);
   };
 
-  // Khu vực sân chơi phổ biến tại TP. HCM
-  const popularDistricts = [
-    { name: 'Quận 7', count: '48 cụm sân', desc: 'Pickleball & Cầu lông mới' },
-    { name: 'Bình Thạnh', count: '36 cụm sân', desc: 'Bóng đá & Tennis ven sông' },
-    { name: 'TP. Thủ Đức', count: '65 cụm sân', desc: 'Khu thể thao liên hợp An Phú' },
-    { name: 'Tân Bình', count: '32 cụm sân', desc: 'Sân cầu lông thảm chuẩn BWF' },
-    { name: 'Quận 10 & 11', count: '28 cụm sân', desc: 'Kỳ Hòa, Phú Thọ truyền thống' },
-  ];
-
-  // Danh sách môn thể thao nổi bật với 5 ảnh thật từ folder logo_sport
-  const sportHighlights = [
-    {
-      code: 'badminton',
-      name: 'Cầu lông',
-      icon: '🏸',
-      count: '120+ sân',
-      image: '/images/logo_sport/badminton.jpg',
-      desc: 'Mặt thảm PVC tiêu chuẩn BWF, đèn chống lóa, trần cao thoáng mát.',
-    },
-    {
-      code: 'football',
-      name: 'Bóng đá',
-      icon: '⚽',
-      count: '95+ sân',
-      image: '/images/logo_sport/football.jpg',
-      desc: 'Sân cỏ nhân tạo 5 - 7 người, hệ thống thoát nước chuẩn, có áo pitch.',
-    },
-    {
-      code: 'pickleball',
-      name: 'Pickleball',
-      icon: '🏓',
-      count: '48+ cụm sân',
-      image: '/images/logo_sport/pickleball.jpg',
-      desc: 'Bộ môn thể thao bùng nổ, mặt sân Acrylic cao cấp, có vợt & bóng sẵn.',
-    },
-    {
-      code: 'tennis',
-      name: 'Tennis',
-      icon: '🎾',
-      count: '35+ cụm sân',
-      image: '/images/logo_sport/tennis.jpg',
-      desc: 'Sân cứng Hard Court tiêu chuẩn, dàn đèn đêm thi đấu, có nhặt bóng.',
-    },
-    {
-      code: 'basketball',
-      name: 'Bóng rổ',
-      icon: '🏀',
-      count: '25+ cụm sân',
-      image: '/images/logo_sport/basketball.jpg',
-      desc: 'Sân trong nhà sàn gỗ & ngoài trời, bảng rổ kính lực tiêu chuẩn FIBA.',
-    },
-  ];
-
-  // Thống kê nền tảng ấn tượng
+  const sportHighlights = sports.map(sport => ({
+    code: String(sport.id), name: sport.name, image: sport.iconUrl, desc: sport.description,
+  }));
   const platformStats = [
-    {
-      to: 350,
-      suffix: '+',
-      label: 'Cụm sân đối tác',
-      desc: 'Cầu lông, Pickleball, Đá bóng & Tennis',
-      icon: MapPin,
-    },
-    {
-      to: 25000,
-      suffix: '+',
-      label: 'Lượt đặt thành công',
-      desc: 'Người chơi đặt sân hàng tháng',
-      icon: Activity,
-    },
-    {
-      to: 98.5,
-      decimals: 1,
-      suffix: '%',
-      label: 'Đánh giá hài lòng',
-      desc: 'Từ hơn 12.000 hội viên hoạt động',
-      icon: Star,
-    },
-    {
-      to: 100,
-      suffix: '%',
-      label: 'Giữ chỗ tức thì',
-      desc: 'Không trùng lịch, cập nhật theo thời gian thực',
-      icon: ShieldCheck,
-    },
+    { to: venueResource.loading || venueResource.error ? null : summary.active,
+      label: 'Cụm sân đang hoạt động', desc: 'Theo dữ liệu cơ sở hiện tại', icon: MapPin },
+    { to: venueResource.loading || venueResource.error ? null : summary.cities,
+      label: 'Tỉnh / thành phố', desc: 'Có cơ sở đang hoạt động', icon: Compass },
+    { to: sportResource.loading || sportResource.error ? null : sports.length,
+      label: 'Môn thể thao', desc: 'Đang cung cấp trên hệ thống', icon: Activity },
   ];
 
   // Quy trình 3 bước đặt sân & thi đấu
@@ -324,7 +260,7 @@ export default function UserHomePage() {
             <ScrollReveal animation="fade-down" delay={60} duration={600}>
               <div className="inline-flex items-center gap-2 rounded-full bg-muted/80 border border-border px-3 py-1 text-muted-foreground text-xs font-semibold shadow-2xs">
                 <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-                TP. Hồ Chí Minh & Hà Nội · Hơn 350+ sân hoạt động
+                Khám phá các cụm sân trên SportHub
               </div>
             </ScrollReveal>
 
@@ -337,7 +273,7 @@ export default function UserHomePage() {
 
             <ScrollReveal animation="fade-up" delay={220} duration={650}>
               <p className="text-xs sm:text-base text-muted-foreground max-w-xl leading-relaxed">
-                Xem trực tiếp lịch trống theo thời gian thực tại hơn 350 cụm sân cầu lông, bóng đá, pickleball, tennis. Đặt trực tuyến, không lo bị trùng giờ hay chủ sân quên ghi sổ.
+                Khám phá cơ sở thể thao, xem thông tin sân, lịch và bảng giá được cập nhật trên SportHub.
               </p>
             </ScrollReveal>
 
@@ -467,13 +403,13 @@ export default function UserHomePage() {
                       <Icon className="size-4 text-foreground" />
                     </div>
                     <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-foreground">
-                      <AnimatedCounter
+                      {stat.to === null ? '—' : <AnimatedCounter
                         to={stat.to}
                         suffix={stat.suffix}
                         decimals={stat.decimals || 0}
                         duration={1600}
                         delay={idx * 120}
-                      />
+                      />}
                     </span>
                   </div>
                   <h4 className="text-xs sm:text-sm font-bold text-foreground">
@@ -491,41 +427,7 @@ export default function UserHomePage() {
 
       {/* 3. KHU VỰC SÂN SÔI ĐỘNG NHẤT (Quick District Discovery with Staggered Fade Up) */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <ScrollReveal animation="fade-up" duration={600}>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
-                <Compass className="size-5 text-muted-foreground" /> Khám phá sân theo khu vực sôi động
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Chọn nhanh quận bạn muốn thi đấu để lọc các cụm sân có khung giờ trống gần bạn
-              </p>
-            </div>
-          </div>
-        </ScrollReveal>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {popularDistricts.map((dist, idx) => (
-            <ScrollReveal
-              key={dist.name}
-              animation="fade-up"
-              delay={idx * 80}
-              duration={550}
-            >
-              <div
-                onClick={() => handleSearch(null, dist.name)}
-                className="p-3.5 rounded-2xl border border-border bg-card hover:border-foreground/40 hover:shadow-xs transition-all cursor-pointer space-y-1 group hover:-translate-y-1 duration-200"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm text-foreground group-hover:underline">{dist.name}</span>
-                  <ArrowRight className="size-3 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
-                </div>
-                <p className="text-[11px] font-mono font-semibold text-foreground/80">{dist.count}</p>
-                <p className="text-[10px] text-muted-foreground truncate">{dist.desc}</p>
-              </div>
-            </ScrollReveal>
-          ))}
-        </div>
+        <VenueAreaMapResource />
       </section>
 
       {/* 4. KÈO ĐẤU OPEN PLAY ĐANG CẦN NGƯỜI (Cộng đồng thật, sôi động) */}
@@ -537,10 +439,10 @@ export default function UserHomePage() {
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
             <div>
               <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-                Cụm sân được đặt nhiều nhất
+                Khám phá cụm sân
               </h2>
               <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                Mặt sân đạt chuẩn, đèn chiếu sáng tốt và tiện nghi đầy đủ được cộng đồng đánh giá cao
+                Thông tin cơ sở đang hoạt động từ hệ thống SportHub
               </p>
             </div>
             <Link
@@ -552,6 +454,7 @@ export default function UserHomePage() {
           </div>
         </ScrollReveal>
 
+        <DirectoryStatus resource={venueResource} emptyMessage="Chưa có cơ sở đang hoạt động." />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {featuredVenues.map((venue, idx) => (
             <ScrollReveal
@@ -563,18 +466,15 @@ export default function UserHomePage() {
               <Card className="group overflow-hidden rounded-2xl border-border bg-card shadow-xs hover:border-foreground/30 hover:shadow-md transition-all duration-300 h-full flex flex-col justify-between hover:-translate-y-1">
                 <div>
                   <Link to={'/venues/' + venue.id} className="relative block aspect-[16/10] overflow-hidden bg-muted">
-                    <img
-                      src={venue.image}
+                    {venue.imageUrl ? <img
+                      src={venue.imageUrl}
                       alt={venue.name}
                       className="size-full object-cover transition-transform duration-500 group-hover:scale-108"
-                    />
+                    /> : <span className="flex h-full items-center justify-center text-muted-foreground">Chưa có ảnh cơ sở</span>}
                     <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white border border-white/20">
                       PLAY MOVE BELONG
                     </div>
-                    <div className="absolute top-3 right-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white flex items-center gap-1 border border-white/20">
-                      <Star className="size-3 fill-amber-400 text-amber-400" />
-                      <span>{venue.rating}</span>
-                    </div>
+
                   </Link>
 
                   <CardContent className="p-5 space-y-3">
@@ -590,25 +490,16 @@ export default function UserHomePage() {
                       <span>{venue.address}</span>
                     </p>
 
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      <span className="text-[10px] font-semibold bg-muted px-2.5 py-0.5 rounded-full text-foreground/80 border border-border">
-                        Bãi xe rộng
-                      </span>
-                      <span className="text-[10px] font-semibold bg-muted px-2.5 py-0.5 rounded-full text-foreground/80 border border-border">
-                        Đèn thi đấu
-                      </span>
-                      <span className="text-[10px] font-semibold bg-muted px-2.5 py-0.5 rounded-full text-foreground/80 border border-border">
-                        Phòng thay đồ
-                      </span>
-                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Giờ mở cửa: {venue.openTime?.slice(0, 5) || 'Chưa cập nhật'} – {venue.closeTime?.slice(0, 5) || 'Chưa cập nhật'}
+                    </p>
                   </CardContent>
                 </div>
 
                 <div className="p-5 pt-0">
                   <div className="flex items-center justify-between pt-3 border-t border-border text-xs">
                     <div>
-                      <span className="text-muted-foreground text-[10px] uppercase font-semibold">Giá chỉ từ</span>
-                      <p className="text-foreground font-mono font-black text-base">80.000đ<span className="text-xs font-normal text-muted-foreground">/giờ</span></p>
+                      <span className="text-muted-foreground text-xs">Xem bảng giá tại chi tiết cơ sở</span>
                     </div>
                     <Link
                       to={'/venues/' + venue.id}
@@ -639,6 +530,7 @@ export default function UserHomePage() {
           </div>
         </ScrollReveal>
 
+        <DirectoryStatus resource={sportResource} emptyMessage="Chưa có môn thể thao đang hoạt động." />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {sportHighlights.map((item, idx) => (
             <ScrollReveal
@@ -652,7 +544,7 @@ export default function UserHomePage() {
                 className="group relative rounded-2xl overflow-hidden cursor-pointer border border-border shadow-xs hover:border-foreground/40 hover:shadow-md transition-all duration-300 bg-card hover:-translate-y-1.5"
               >
                 <div className="aspect-[4/5] w-full overflow-hidden relative bg-muted">
-                  <img
+                  <SportImage
                     src={item.image}
                     alt={item.name}
                     className="size-full object-cover transition-transform duration-500 group-hover:scale-110"
@@ -660,12 +552,12 @@ export default function UserHomePage() {
                   <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
                   
                   <div className="absolute top-3 left-3 size-8 rounded-full bg-black/60 backdrop-blur-md border border-white/20 flex items-center justify-center text-sm shadow-xs transition-transform duration-300 group-hover:scale-110">
-                    {item.icon}
+                    <Activity className="size-4" />
                   </div>
 
                   <div className="absolute bottom-4 left-4 right-4 text-white space-y-1">
                     <span className="text-[10px] font-mono font-bold tracking-wider text-amber-300 bg-black/60 border border-white/20 px-2 py-0.5 rounded-full inline-block backdrop-blur-xs">
-                      {item.count}
+                      Xem các sân
                     </span>
                     <h3 className="text-base font-extrabold tracking-tight">{item.name}</h3>
                     <p className="text-[11px] text-white/80 line-clamp-2 leading-relaxed">

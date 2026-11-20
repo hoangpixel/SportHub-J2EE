@@ -2,14 +2,13 @@ import { useRef, useState } from 'react';
 import Swal from 'sweetalert2';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { getAuthClaims, hasPermission } from '@/services/authz';
+import { canManageVenue } from '@/services/authz';
 import { deleteVenue, venueError } from '@/services/venueService';
 import { showToast } from '@/services/toast';
 
-export default function VenueDeleteButton({ venue, onDeleted, className }) {
+export default function VenueDeleteButton({ venue, onDeleted, className, iconOnly = false }) {
   const [deleting, setDeleting] = useState(false);
   const pending = useRef(false);
-  const { username } = getAuthClaims();
 
   const handleDelete = async () => {
     if (pending.current) return;
@@ -38,9 +37,9 @@ export default function VenueDeleteButton({ venue, onDeleted, className }) {
     }
   };
 
-  if (!hasPermission('DELETE_OWN_VENUE') || venue.ownerUsername !== username) return null;
+  if (!canManageVenue(venue, 'DELETE_OWN_VENUE')) return null;
 
-  return <Button size="sm" variant="destructive" disabled={deleting} onClick={handleDelete} className={className}>
-    <Trash2 className="size-4 mr-1" />{deleting ? 'Đang xóa...' : 'Xóa'}
+  return <Button size={iconOnly ? 'icon-sm' : 'sm'} variant={iconOnly ? 'ghost' : 'destructive'} disabled={deleting} onClick={handleDelete} className={iconOnly ? `venue-icon-button venue-icon-button-danger ${className || ''}` : className} aria-label={`Xóa cơ sở ${venue.name}`} title="Xóa cơ sở">
+    <Trash2 className="size-4" />{!iconOnly && (deleting ? 'Đang xóa...' : 'Xóa')}
   </Button>;
 }

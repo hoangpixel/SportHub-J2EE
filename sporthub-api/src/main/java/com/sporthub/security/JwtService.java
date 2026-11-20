@@ -72,7 +72,7 @@ public class JwtService {
         String username =
                 extractUsername(token);
 
-        return username.equals(
+        return userDetails.isEnabled() && username.equals(
                 userDetails.getUsername()
         ) && !isTokenExpired(token);
     }

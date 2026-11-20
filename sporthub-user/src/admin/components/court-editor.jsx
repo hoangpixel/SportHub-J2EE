@@ -7,6 +7,8 @@ import { uploadVenueImage } from '@/services/venueService';
 import { getSports } from '@/services/sportService';
 import { showToast } from '@/services/toast';
 import ImageCropper from '@/admin/components/image-cropper';
+import { Upload } from 'lucide-react';
+import { VenueImage } from './venue-ui';
 
 export default function CourtEditor({ venueId, court, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
@@ -18,6 +20,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
   const [imagePreview, setImagePreview] = useState('');
   const [croppingFile, setCroppingFile] = useState(null);
   const [imageError, setImageError] = useState('');
+  const [imageUrl, setImageUrl] = useState(court?.imageUrl || '');
   const [sports, setSports] = useState([]);
   const [loadingSports, setLoadingSports] = useState(true);
 
@@ -62,14 +65,19 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
 
   const submit = async (event) => {
     event.preventDefault();
-    if (submitting.current) return;
+    if (submitting.current || imageError) return;
     const form = new FormData(event.target);
     const data = {
       venueId,
       name: form.get('name').trim(),
       sportId: Number(form.get('sportId')),
       courtType: form.get('courtType')?.trim() || null,
+      imageUrl: imageUrl.trim() || null,
       capacity: form.get('capacity') ? Number(form.get('capacity')) : null,
+      pricePerHour: Number(form.get('pricePerHour')),
+      peakPricePerHour: Number(form.get('peakPricePerHour')),
+      peakStartTime: `${form.get('peakStartTime')}:00`,
+      peakEndTime: `${form.get('peakEndTime')}:00`,
       description: form.get('description')?.trim() || null
     };
 
@@ -78,7 +86,17 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
       return;
     }
 
+    if (['pricePerHour', 'peakPricePerHour'].some((field) => !form.get(field)?.trim() || !Number.isFinite(data[field]) || data[field] < 0 || data[field] > 9999999999.99)) {
+      setError('Vui lòng nhập đủ giá giờ thường và giờ cao điểm, không âm và tối đa 9.999.999.999,99 đồng.');
+      return;
+    }
+
     submitting.current = true;
+    if (data.peakStartTime >= data.peakEndTime) {
+      submitting.current = false;
+      setError('Giờ cao điểm bắt đầu phải trước giờ kết thúc.');
+      return;
+    }
     setSaving(true);
     setError('');
 
@@ -87,7 +105,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
         const imageRes = await uploadVenueImage(imageFile);
         uploadedImage.current = imageRes.data.imageUrl;
       }
-      if (uploadedImage.current) data.image = uploadedImage.current;
+      if (uploadedImage.current) data.imageUrl = uploadedImage.current;
 
       const response = court ? await updateCourt(court.id, data) : await createCourt(data);
       showToast(court ? 'Đã cập nhật sân.' : 'Đã tạo sân.', 'success');
@@ -103,67 +121,52 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
   if (croppingFile) {
     return (
       <Dialog open onOpenChange={(open) => { if (!open) { setCroppingFile(null); if (imageInput.current) imageInput.current.value = ''; } }}>
-        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="venue-dialog venue-dialog-wide">
+          <DialogHeader><DialogTitle>Căn chỉnh ảnh sân</DialogTitle><DialogDescription>Chọn vùng ảnh muốn hiển thị.</DialogDescription></DialogHeader>
+          <div className="venue-dialog-scroll">
           <ImageCropper 
             file={croppingFile} 
             onCrop={(cropped, preview) => { setImageFile(cropped); setImagePreview(preview); setCroppingFile(null); }} 
             onCancel={() => { setCroppingFile(null); if (imageInput.current) imageInput.current.value = ''; }} 
           />
+          </div>
         </DialogContent>
       </Dialog>
     );
   }
 
-  return (
-    <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto" showCloseButton={!saving}>
-        <DialogHeader>
-          <DialogTitle>{court ? 'Sửa sân' : 'Thêm sân'}</DialogTitle>
-          <DialogDescription>Nhập thông tin chi tiết cho sân tại cơ sở.</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={submit} className="space-y-4">
-          <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1 text-sm sm:col-span-2">
-              <span>Tên sân *</span>
-              <Input name="name" defaultValue={court?.name ?? ''} required maxLength={200} />
-            </label>
-            <label className="space-y-1 text-sm">
-              <span>Môn thể thao *</span>
-              <select
-                name="sportId"
-                defaultValue={court?.sportId ?? ''}
-                required
-                className="h-9 w-full rounded-md border bg-background px-2 text-sm disabled:opacity-50"
-              >
-                <option value="" disabled>{loadingSports ? 'Đang tải...' : 'Chọn môn thể thao'}</option>
-                {sports.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </label>
-            <label className="space-y-1 text-sm">
-              <span>Loại sân (Ví dụ: 5 người, Sân đất nện...)</span>
-              <Input name="courtType" defaultValue={court?.courtType ?? ''} maxLength={100} />
-            </label>
-            <label className="space-y-1 text-sm">
-              <span>Sức chứa</span>
-              <Input type="number" name="capacity" defaultValue={court?.capacity ?? ''} min={1} />
-            </label>
-            <div className="space-y-2 text-sm sm:col-span-2">
-              <label htmlFor="court-image" className="block">Ảnh sân</label>
-              <Input id="court-image" ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={selectImage} aria-describedby="court-image-help" />
-              <p id="court-image-help" className="text-xs text-muted-foreground">Chọn ảnh JPG, PNG hoặc WEBP, tối đa 5 MB. Căn chỉnh ảnh 16:9 sau khi chọn.</p>
-              {(imagePreview || court?.imageUrl || court?.image) && <img src={imagePreview || court?.imageUrl || court?.image} alt="Ảnh xem trước của sân" className="aspect-[16/10] w-full rounded-md border object-cover" />}
-              {imageFile && <p className="break-all text-xs">Ảnh đã chọn: {imageFile.name}</p>}
-              {imageError && <p role="alert" className="text-destructive">{imageError}</p>}
-              {(imageFile || imageError) && <Button type="button" variant="outline" onClick={cancelImage}>Hủy chọn ảnh mới</Button>}
-            </div>
-          </fieldset>
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Hủy</Button>
-            <Button type="submit" disabled={saving || Boolean(imageError)}>{saving ? 'Đang lưu...' : 'Lưu sân'}</Button>
+  return <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
+    <DialogContent className="venue-dialog venue-editor-dialog" showCloseButton={!saving}>
+      <DialogHeader><DialogTitle>{court ? 'Chỉnh sửa sân thể thao' : 'Thêm sân thể thao mới'}</DialogTitle><DialogDescription>Thông tin sân thuộc cơ sở. Lịch và bảng giá được cấu hình riêng sau khi lưu.</DialogDescription></DialogHeader>
+      <form onSubmit={submit} className="venue-editor-form">
+        <div className="venue-editor-body" role="region" aria-label="Thông tin sân">
+        <fieldset disabled={saving} className="venue-editor-fields">
+          <label className="venue-field"><span>Tên sân <b>*</b></span><Input name="name" defaultValue={court?.name || ''} required maxLength={200} placeholder="Nhập tên sân..." /></label>
+          <label className="venue-field"><span>Môn thể thao <b>*</b></span><select name="sportId" defaultValue={court?.sportId || ''} required disabled={loadingSports}><option value="" disabled>{loadingSports ? 'Đang tải...' : 'Chọn môn thể thao...'}</option>{sports.map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}</select></label>
+          <label className="venue-field"><span>Loại sân</span><Input name="courtType" defaultValue={court?.courtType || ''} maxLength={100} placeholder="VD: Sân 5 người, sân trong nhà..." /></label>
+          <label className="venue-field"><span>Sức chứa</span><Input name="capacity" type="number" min={1} step={1} defaultValue={court?.capacity || ''} placeholder="Số người tối đa" /></label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="venue-field"><span>Giá giờ thường (VNĐ/giờ) <b>*</b></span><Input name="pricePerHour" type="number" min={0} max="9999999999.99" step="0.01" defaultValue={court?.pricePerHour ?? ''} required placeholder="VD: 100000" /></label>
+            <label className="venue-field"><span>Giá giờ cao điểm (VNĐ/giờ) <b>*</b></span><Input name="peakPricePerHour" type="number" min={0} max="9999999999.99" step="0.01" defaultValue={court?.peakPricePerHour ?? ''} required placeholder="VD: 150000" /></label>
           </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="venue-field">Cao điểm từ<Input name="peakStartTime" type="time" required defaultValue={court?.peakStartTime?.slice(0, 5) || '17:00'} /></label>
+            <label className="venue-field">Cao điểm đến<Input name="peakEndTime" type="time" required defaultValue={court?.peakEndTime?.slice(0, 5) || '21:00'} /></label>
+          </div>
+          <p className="venue-field-help">Giá và giờ cao điểm lưu theo sân. Để áp dụng cho lịch, mở bảng giá và xác nhận Áp dụng bảng giá; sửa sân không tự thay thế bảng giá đã có.</p>
+          <label className="venue-field"><span>Mô tả chi tiết</span><textarea name="description" rows={3} defaultValue={court?.description || ''} placeholder="Thông tin mặt sân, kích thước..." /></label>
+          <div className="venue-field"><label htmlFor="court-image-url">Hình ảnh sân</label>
+            <div className="venue-upload-row"><div className="venue-upload-preview"><VenueImage src={imagePreview || imageUrl} name="Ảnh xem trước sân" /></div><Input id="court-image-url" type="url" placeholder="Nhập link ảnh sân hoặc tải lên..." value={imageUrl} disabled={Boolean(imageFile)} onChange={(event) => setImageUrl(event.target.value)} /><Button type="button" variant="outline" size="icon" aria-label="Tải ảnh sân" onClick={() => imageInput.current?.click()}><Upload size={16} /></Button></div>
+            <input ref={imageInput} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={selectImage} />
+            <small>JPG, PNG hoặc WEBP tối đa 5 MB. Căn chỉnh ảnh sau khi chọn.</small>
+            {imageFile && <small>Ảnh đã chọn: {imageFile.name}</small>}{imageError && <p role="alert" className="text-destructive">{imageError}</p>}{(imageFile || imageError) && <Button type="button" variant="outline" onClick={cancelImage}>Hủy chọn ảnh mới</Button>}
+          </div>
+          <label className="venue-field"><span>Trạng thái</span><select disabled value={court?.status || 'AVAILABLE'}><option value="AVAILABLE">Hoạt động</option><option value="MAINTENANCE">Bảo trì</option><option value="INACTIVE">Tạm ngưng</option></select><small>Đổi trạng thái bằng mục Quản lý trạng thái sân tại trang chi tiết cơ sở.</small></label>
+          {error && <p role="alert" className="venue-error">{error}</p>}
+        </fieldset>
+        </div>
+        <footer className="venue-editor-footer"><Button type="button" variant="outline" disabled={saving} onClick={onClose}>Hủy</Button><Button type="submit" disabled={saving || loadingSports || Boolean(imageError)}>{saving ? 'Đang lưu...' : court ? 'Lưu thay đổi' : 'Tạo mới'}</Button></footer>
+      </form>
+    </DialogContent>
+  </Dialog>;
 }

@@ -27,10 +27,10 @@ export function getAuthClaims() {
 
     // 1. User ID
     userId =
-      decoded.sub ||
-      decoded.nameid ||
       decoded.userId ||
+      decoded.nameid ||
       decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'] ||
+      decoded.sub ||
       null;
 
     // 2. Username
@@ -39,6 +39,7 @@ export function getAuthClaims() {
       decoded.name ||
       decoded.username ||
       decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] ||
+      (decoded.userId != null ? decoded.sub : '') ||
       '';
 
     // 3. Email
@@ -148,7 +149,8 @@ export function hasRole(allowedRoles = []) {
  */
 export function hasPermission(requiredPermissions = [], requireAll = false) {
   if (!requiredPermissions || requiredPermissions.length === 0) return true;
-  const { permissions } = getAuthClaims();
+  const { roles, permissions, isAuthenticated } = getAuthClaims();
+  if (isAuthenticated && roles.includes('ROLE_ADMIN')) return true;
   const perms = Array.isArray(requiredPermissions) ? requiredPermissions : [requiredPermissions];
   if (requireAll) {
     return perms.every((p) => permissions.includes(p.toUpperCase()));
@@ -166,4 +168,9 @@ export function getCurrentUser() {
   } catch {
     return null;
   }
+}
+
+export function canManageVenue(venue, permission) {
+  const { username } = getAuthClaims();
+  return hasPermission(permission) && (hasRole(['ADMIN']) || Boolean(username && venue?.ownerUsername === username));
 }

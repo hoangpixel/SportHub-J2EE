@@ -91,6 +91,7 @@ public class PermissionSeeder {
 
                 Permissions.VIEW_OWNER_BOOKINGS,
                 Permissions.MANAGE_BOOKINGS,
+                Permissions.OPERATE_COURTS,
 
                 Permissions.VIEW_PAYMENTS
         );
@@ -106,6 +107,7 @@ public class PermissionSeeder {
                 Permissions.VIEW_COURTS,
 
                 Permissions.MANAGE_BOOKINGS,
+                Permissions.OPERATE_COURTS,
 
                 Permissions.VIEW_PAYMENTS,
 
@@ -280,6 +282,9 @@ public class PermissionSeeder {
 
             case Permissions.MANAGE_OWN_COURTS ->
                     "Quản lý sân của mình";
+
+            case Permissions.OPERATE_COURTS ->
+                    "Vận hành sân tại cơ sở được phân công";
 
             // Booking
             case Permissions.CREATE_BOOKING ->
