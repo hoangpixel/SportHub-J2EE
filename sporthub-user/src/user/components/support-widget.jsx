@@ -1,5 +1,5 @@
 import SupportHistorySelect from "./support-history-select";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X, Send } from "lucide-react";
 import {
   getMySupportConversations,
@@ -35,7 +35,18 @@ export default function SupportWidget({ onClose, username }) {
     newRef = useRef(false),
     mounted = useRef(true),
     sending = useRef(false);
-  const detailRequestRef = useRef(0);
+  const detailRequestRef = useRef(0), listRequestRef = useRef(0), eventRequestRef = useRef(0);
+  const [listLoading, setListLoading] = useState(true), [detailLoading, setDetailLoading] = useState(false);
+  const [readErrors, setReadErrors] = useState({});
+  const listLoaded = useRef(false), detailLoaded = useRef(null);
+  const paneRef = useRef(null), headingRef = useRef(null), composerRef = useRef(null);
+  const returnFocus = useRef(document.activeElement);
+  const followBottom = useRef(true), prependHeight = useRef(null);
+  const readError = (key, value) => setReadErrors(old => ({ ...old, [key]: value }));
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+    return () => { const target = returnFocus.current; if (target?.isConnected && target.getClientRects().length) target.focus({ preventScroll: true }); };
+  }, []);
   const merge = (old, add) =>
     [...new Map([...old, ...add].map((x) => [x.id, x])).values()].sort(
       (a, b) => a.id - b.id,
@@ -43,47 +54,64 @@ export default function SupportWidget({ onClose, username }) {
   const loadDetails = async (id, older = false) => {
     if (!id) return;
     const request = ++detailRequestRef.current;
+    const eventRequest = ++eventRequestRef.current;
     const page = older ? messagePage + 1 : 0;
-    const [detail, msg, ev] = await Promise.all([
-      getSupportConversation(id),
-      getSupportMessages(id, page, 30),
-      getSupportEvents(id, 0, 30),
+    const viewport = older && paneRef.current
+      ? { height: paneRef.current.scrollHeight, top: paneRef.current.scrollTop }
+      : null;
+    if (detailLoaded.current !== id || older) setDetailLoading(true);
+    const [detail, msg, ev] = await Promise.allSettled([
+      getSupportConversation(id), getSupportMessages(id, page, 30), getSupportEvents(id, 0, 30),
     ]);
-    if (
-      !mounted.current ||
-      idRef.current !== id ||
-      request !== detailRequestRef.current
-    )
-      return;
-    setSelected(detail.data);
-    setMessages((prev) => merge(prev, msg.data.content || []));
-    if (older) setMessagePage(page);
-    if (older || messagePage === 0) setMessageMore(!msg.data.last);
-    setEvents((prev) => merge(prev, ev.data.content || []));
-    if (eventPage === 0) setEventMore(!ev.data.last);
+    if (!mounted.current || idRef.current !== id || request !== detailRequestRef.current) return;
+    if (detail.status === 'fulfilled') { setSelected(detail.value.data); readError('detail', ''); }
+    else readError('detail', 'Không thể tải hội thoại.');
+    if (msg.status === 'fulfilled') {
+      if (older) prependHeight.current = viewport;
+      setMessages(prev => merge(prev, msg.value.data.content || []));
+      if (older) setMessagePage(page);
+      if (older || messagePage === 0) setMessageMore(!msg.value.data.last);
+      detailLoaded.current = id;
+      readError('messages', '');
+    } else readError('messages', 'Không thể tải tin nhắn.');
+    if (eventRequest === eventRequestRef.current) {
+      if (ev.status === 'fulfilled') {
+        setEvents(prev => merge(prev, ev.value.data.content || []));
+        if (eventPage === 0) setEventMore(!ev.value.data.last);
+        readError('events', '');
+      } else readError('events', 'Không thể tải lịch sử xử lý. Tin nhắn vẫn có thể xem.');
+    }
+    setDetailLoading(false);
   };
   const loadList = async (page = 0) => {
-    const { data } = await getMySupportConversations(page, 20);
-    if (!mounted.current) return;
-    setItems((prev) =>
-      merge(prev, data.content).sort(
-        (a, b) => new Date(b.lastMessageAt) - new Date(a.lastMessageAt),
-      ),
-    );
-    if (page > 0 || historyPage === 0) {
-      setHistoryPage(page);
-      setHistoryMore(!data.last);
-    }
-    if (!idRef.current && !newRef.current) {
-      const c = data.content?.[0];
-      if (c) select(c);
-      else {
-        newRef.current = true;
-        setNewMode(true);
+    const request = ++listRequestRef.current;
+    if (!listLoaded.current) setListLoading(true);
+    try {
+      const { data } = await getMySupportConversations(page, 20);
+      if (!mounted.current || request !== listRequestRef.current) return;
+      setItems(prev => merge(prev, data.content || []).sort((a,b) => new Date(b.lastMessageAt)-new Date(a.lastMessageAt)));
+      listLoaded.current = true;
+      readError('list', '');
+      if (page > 0 || historyPage === 0) { setHistoryPage(page); setHistoryMore(!data.last); }
+      if (!idRef.current && !newRef.current) {
+        const c = data.content?.[0];
+        if (c) select(c);
+        else { newRef.current = true; setNewMode(true); }
       }
+    } catch {
+      if (mounted.current && request === listRequestRef.current) readError('list', 'Không thể tải danh sách hội thoại.');
+    } finally {
+      if (mounted.current && request === listRequestRef.current) setListLoading(false);
     }
   };
   const select = (c) => {
+    ++detailRequestRef.current;
+    ++eventRequestRef.current;
+    detailLoaded.current = null;
+    followBottom.current = true;
+    prependHeight.current = null;
+    setDetailLoading(true);
+    setReadErrors(old => ({ list: old.list }));
     idRef.current = c.id;
     newRef.current = false;
     setSelected(c);
@@ -133,7 +161,7 @@ export default function SupportWidget({ onClose, username }) {
     if (
       !draft.trim() ||
       sending.current ||
-      (!newMode && selected?.status === "CLOSED")
+      (!newMode && (!selected || detailLoaded.current !== selected.id || readErrors.detail || selected.status === "CLOSED"))
     )
       return;
     sending.current = true;
@@ -142,52 +170,80 @@ export default function SupportWidget({ onClose, username }) {
     try {
       if (newMode) {
         const { data } = await createSupportConversation(subject, draft.trim());
+        if (!mounted.current) return;
         select(data);
         await loadList();
         await loadDetails(data.id);
+        if (mounted.current && idRef.current === data.id) composerRef.current?.focus({ preventScroll: true });
       } else {
         const id = idRef.current;
         const { data } = await sendSupportMessage(id, draft.trim());
+        if (!mounted.current) return;
         if (idRef.current === id) {
+          followBottom.current = true;
           setMessages((prev) => merge(prev, [data]));
           setDraft("");
         }
         await refresh();
+        if (mounted.current && idRef.current === id) composerRef.current?.focus({ preventScroll: true });
       }
     } catch (e) {
+      if (!mounted.current) return;
       setError(e.response?.data?.message || "Không thể gửi tin nhắn.");
+      composerRef.current?.focus({ preventScroll: true });
       await refresh().catch(() => {});
     } finally {
       sending.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
   const olderEvents = async () => {
+    const id = idRef.current;
+    const request = ++eventRequestRef.current;
+    const viewport = paneRef.current
+      ? { height: paneRef.current.scrollHeight, top: paneRef.current.scrollTop }
+      : null;
     try {
-      const id = idRef.current;
       const page = eventPage + 1;
       const { data } = await getSupportEvents(id, page, 30);
-      if (id === idRef.current) {
+      if (mounted.current && id === idRef.current && request === eventRequestRef.current) {
+        prependHeight.current = viewport;
+        readError("events", "");
         setEvents((prev) => merge(prev, data.content));
         setEventPage(page);
         setEventMore(!data.last);
       }
     } catch {
-      setError("Không thể tải lịch sử xử lý.");
+      if (mounted.current && id === idRef.current && request === eventRequestRef.current)
+        readError("events", "Không thể tải lịch sử xử lý.");
     }
   };
   const timeline = [
     ...messages.map((m) => ({ ...m, kind: "message", at: m.sentAt })),
     ...events.map((e) => ({ ...e, kind: "event", at: e.createdAt })),
   ].sort((a, b) => new Date(a.at) - new Date(b.at) || a.id - b.id);
+  const timelineVersion = JSON.stringify(timeline.map(m => [m.kind, m.id, m.content, m.note]));
+  useLayoutEffect(() => {
+    const pane = paneRef.current;
+    if (!pane) return;
+    if (prependHeight.current !== null) {
+      pane.scrollTop = prependHeight.current.top + pane.scrollHeight - prependHeight.current.height;
+      prependHeight.current = null;
+    } else if (followBottom.current) pane.scrollTop = pane.scrollHeight;
+  }, [timelineVersion, detailLoading, messagePage, eventPage]);
   return (
     <section
       aria-label="SportHub Support"
+      onKeyDown={e => {
+        if (e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('[role="combobox"], [role="listbox"]') && !document.querySelector('[role="listbox"]')) {
+          e.preventDefault(); onClose();
+        }
+      }}
       className="fixed bottom-20 right-3 z-50 flex h-[min(620px,80vh)] w-[calc(100vw-24px)] max-w-96 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl sm:right-6"
     >
       <header className="flex items-center justify-between bg-primary p-3 text-primary-foreground">
         <div>
-          <h4 className="text-sm font-bold">SportHub Support</h4>
+          <h4 ref={headingRef} tabIndex={-1} className="text-sm font-bold focus-visible:outline-2">SportHub Support</h4>
           <span className="text-xs">
             {newMode
               ? "Yêu cầu mới"
@@ -204,10 +260,14 @@ export default function SupportWidget({ onClose, username }) {
             Lịch sử hội thoại
           </label>
           <button
-            disabled={busy}
+            disabled={busy || listLoading || !listLoaded.current}
             onClick={() => {
               idRef.current = null;
               newRef.current = true;
+              ++detailRequestRef.current;
+              ++eventRequestRef.current;
+              setDetailLoading(false);
+              setReadErrors(old => ({ list: old.list }));
               setNewMode(true);
               setSelected(null);
               setMessages([]);
@@ -223,7 +283,7 @@ export default function SupportWidget({ onClose, username }) {
           items={items}
           value={newMode ? null : selected}
           newMode={newMode}
-          disabled={busy}
+          disabled={busy || listLoading}
           onChange={(c) => {
             if (c.id !== selected?.id || newMode) select(c);
           }}
@@ -257,11 +317,21 @@ export default function SupportWidget({ onClose, username }) {
         )}
       </div>
       <div
-        className="flex-1 overflow-y-auto space-y-3 bg-muted/20 p-3"
+        ref={paneRef}
+        style={{ overflowAnchor: 'none' }}
+        aria-label="Nội dung hội thoại"
+        aria-busy={listLoading || detailLoading}
+        onScroll={e => { const p = e.currentTarget; followBottom.current = p.scrollHeight - p.scrollTop - p.clientHeight < 80; }}
+        className="min-h-0 flex-1 overflow-y-auto space-y-3 bg-muted/20 p-3"
         aria-live="polite"
       >
+        {listLoading && <p role="status">Đang tải danh sách hội thoại...</p>}
+        {detailLoading && <p role="status">Đang tải hội thoại...</p>}
+        {!listLoading && newMode && items.length === 0 && <p>Chưa có hội thoại. Bạn có thể tạo yêu cầu mới.</p>}
+        {!detailLoading && selected && !messages.length && !readErrors.messages && <p>Chưa có tin nhắn.</p>}
         {messageMore && (
           <button
+            disabled={detailLoading}
             onClick={() =>
               loadDetails(selected.id, true).catch(() =>
                 setError("Không thể tải tin cũ."),
@@ -318,6 +388,13 @@ export default function SupportWidget({ onClose, username }) {
           </p>
         )}
       </div>
+      {Object.entries(readErrors).filter(([,value]) => value).map(([key,value]) => <div key={key} className="px-3 py-2 text-xs">
+        <p role="alert" className="text-red-700 dark:text-red-300">{value}</p>
+        <button type="button" disabled={listLoading || detailLoading} className="underline focus-visible:outline-2" onClick={() => {
+          if (key === 'list') loadList();
+          else { setDetailLoading(true); loadDetails(idRef.current); }
+        }}>Thử lại {key === 'list' ? 'danh sách' : 'hội thoại'}</button>
+      </div>)}
       {error && (
         <p role="alert" className="px-3 py-2 text-xs text-destructive">
           {error}
@@ -349,6 +426,7 @@ export default function SupportWidget({ onClose, username }) {
             className="flex gap-2 border-t border-border p-3"
           >
             <textarea
+              ref={composerRef}
               aria-label="Nội dung tin nhắn"
               rows={2}
               maxLength={10000}
@@ -362,7 +440,7 @@ export default function SupportWidget({ onClose, username }) {
               className="min-w-0 flex-1 resize-none rounded-lg border border-input bg-background p-2 text-xs"
             />
             <button
-              disabled={busy || !draft.trim() || (!selected && !newMode)}
+              disabled={busy || listLoading || !draft.trim() || (!newMode && (!selected || detailLoaded.current !== selected.id || !!readErrors.detail))}
               aria-label="Gửi tin nhắn"
               className="rounded-lg bg-primary px-3 text-primary-foreground disabled:opacity-50"
             >

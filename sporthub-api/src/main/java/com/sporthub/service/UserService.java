@@ -40,6 +40,7 @@ public class UserService {
   private final PasswordEncoder passwordEncoder;
   private final PermissionRepository permissionRepository;
   private final AzureBlobStorageService azureBlobStorageService;
+  private final jakarta.persistence.EntityManager entityManager;
 
   // Lấy danh sách người dùng (tìm kiếm và phân trang)
   @Transactional(readOnly = true)
@@ -214,6 +215,8 @@ public class UserService {
         userRepository
             .findLockedByUsername(username)
             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy user"));
+    // A caller may have loaded this entity before waiting for another credential writer.
+    entityManager.refresh(user, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
 
     boolean hasPassword = user.getPasswordHash() != null;
     if (hasPassword) {
@@ -240,6 +243,7 @@ public class UserService {
     }
 
     user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+    user.setCredentialVersion(Math.addExact(user.getCredentialVersion(), 1));
     userRepository.save(user);
   }
 

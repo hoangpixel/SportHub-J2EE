@@ -348,6 +348,8 @@ public class PermissionSeeder {
                     "Quản lý trận đấu và kết quả";
 
             // Support
+            case Permissions.VIEW_GENERAL_SUPPORT -> "Xem hỗ trợ chung SportHub (cấp tường minh)";
+            case Permissions.MANAGE_GENERAL_SUPPORT -> "Xử lý hỗ trợ chung SportHub (cấp tường minh)";
             case Permissions.VIEW_SUPPORT ->
                     "Xem yêu cầu hỗ trợ";
 

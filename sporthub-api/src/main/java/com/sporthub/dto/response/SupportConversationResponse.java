@@ -9,6 +9,8 @@ import lombok.Getter;
 @AllArgsConstructor
 public class SupportConversationResponse {
 
+  private Long venueId;
+  private Long tournamentId;
   private Long id;
   private SupportUserSummaryResponse customer;
   private SupportUserSummaryResponse assignedStaff;

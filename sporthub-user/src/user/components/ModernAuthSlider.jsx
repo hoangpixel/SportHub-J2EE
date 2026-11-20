@@ -1,24 +1,33 @@
-import { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { authService } from '@/services/authService';
 import GoogleSignIn from '@/components/auth/GoogleSignIn';
+import ForgotPassword from '@/components/auth/ForgotPassword';
 import { finishLogin } from '@/services/loginSession';
 import { showToast, showSuccessAlert, showErrorAlert } from '@/services/toast';
+
+// RegisterRequest: required, 4–50 ASCII alphanumeric characters. Availability is server-owned.
+export function registrationUsername(email) {
+  const prefix = email.trim().split('@')[0].replace(/[^a-zA-Z0-9]/g, '');
+  return (prefix || 'user').padEnd(4, '0').slice(0, 50);
+}
 
 export function ModernAuthSlider({ initialSignUp = false }) {
   const navigate = useNavigate();
   const location = useLocation();
-
-  const [isActive, setIsActive] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return window.location.pathname.includes('register');
-    }
-    return initialSignUp;
-  });
+  const navigationType = useNavigationType();
+  const signUpRoute = location.pathname === '/register' ||
+    (location.pathname !== '/login' && initialSignUp);
+  const containerRef = useRef(null);
+  // The route wrappers remount this component. Carry only the animation's
+  // starting panel across REPLACE navigation; direct entries/POP use the URL.
+  const [isActive, setIsActive] = useState(() =>
+    navigationType === 'REPLACE' && typeof location.state?.authSlideFrom === 'boolean'
+      ? location.state.authSlideFrom : signUpRoute);
 
   // Sign In form fields
-  const [signInEmail, setSignInEmail] = useState('');
+  const [signInEmail, setSignInEmail] = useState(() => location.state?.authLoginEmail || '');
   const [signInPassword, setSignInPassword] = useState('');
 
   // Sign Up form fields
@@ -28,34 +37,27 @@ export function ModernAuthSlider({ initialSignUp = false }) {
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [forgotPassword, setForgotPassword] = useState(false);
 
   useEffect(() => {
-    setIsActive(initialSignUp);
-  }, [initialSignUp]);
+    // Establish the previous panel's computed style before the CSS transition.
+    containerRef.current?.getBoundingClientRect();
+    const frame = requestAnimationFrame(() => setIsActive(signUpRoute));
+    return () => cancelAnimationFrame(frame);
+  }, [signUpRoute]);
 
-  useEffect(() => {
-    const handlePopState = () => {
-      setIsActive(window.location.pathname.includes('register'));
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
-
-  // Handle Switch to Sign Up (Smooth in-place slide without unmounting)
+  // Replace the auth entry while preserving the protected route's return state.
   const handleToggleSignUp = () => {
-    setIsActive(true);
     setErrorMessage('');
-    if (window.location.pathname !== '/register') {
-      window.history.replaceState(null, '', '/register');
+    if (location.pathname !== '/register') {
+      navigate('/register', { replace: true, state: { ...location.state, authSlideFrom: isActive, authLoginEmail: signInEmail } });
     }
   };
 
-  // Handle Switch to Sign In (Smooth in-place slide without unmounting)
-  const handleToggleSignIn = () => {
-    setIsActive(false);
+  const handleToggleSignIn = (email) => {
     setErrorMessage('');
-    if (window.location.pathname !== '/login') {
-      window.history.replaceState(null, '', '/login');
+    if (location.pathname !== '/login') {
+      navigate('/login', { replace: true, state: { ...location.state, authSlideFrom: isActive, authLoginEmail: typeof email === 'string' ? email : signInEmail } });
     }
   };
 
@@ -97,7 +99,6 @@ export function ModernAuthSlider({ initialSignUp = false }) {
         navigate('/', { replace: true });
       }
     } catch (error) {
-      console.error('Sign In error:', error);
       const msg =
         error.response?.data?.message ||
         error.response?.data?.title ||
@@ -130,8 +131,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
 
     try {
       setIsLoading(true);
-      const prefix = signUpEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '') || 'user';
-      const safeUsername = prefix.length >= 3 ? prefix : prefix + Math.floor(100 + Math.random() * 900);
+      const safeUsername = registrationUsername(signUpEmail);
 
       await authService.register({
         username: safeUsername,
@@ -148,9 +148,8 @@ export function ModernAuthSlider({ initialSignUp = false }) {
       // Pre-fill Sign In form with registered email
       setSignInEmail(signUpEmail.trim());
       setSignInPassword('');
-      handleToggleSignIn();
+      handleToggleSignIn(signUpEmail.trim());
     } catch (error) {
-      console.error('Sign Up error:', error);
       const msg =
         error.response?.data?.message ||
         error.response?.data?.title ||
@@ -168,8 +167,11 @@ export function ModernAuthSlider({ initialSignUp = false }) {
 
   const handleForgotPassword = (e) => {
     e.preventDefault();
-    showToast('Vui lòng liên hệ ban quản trị SportHub để được hỗ trợ cấp lại mật khẩu!', 'info');
+    setSignInPassword('');
+    setForgotPassword(true);
   };
+
+  if (forgotPassword) return <ForgotPassword initialEmail={signInEmail} onBack={() => setForgotPassword(false)} />;
 
   return (
     <div className="auth-page-wrapper">
@@ -202,7 +204,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
       </div>
 
       {/* Main Sliding Container */}
-      <div className={`auth-container ${isActive ? 'active' : ''}`} id="container">
+      <div ref={containerRef} className={`auth-container ${isActive ? 'active' : ''}`} id="container" style={isActive ? { minHeight: 680 } : undefined}>
         {/* Sign Up Form Panel */}
         <div className="auth-form-container auth-sign-up">
           <form onSubmit={handleSignUpSubmit}>
@@ -212,7 +214,10 @@ export function ModernAuthSlider({ initialSignUp = false }) {
 
             <span className="auth-subtext">or use your email for registration</span>
 
+            <label htmlFor="auth-register-name" className="w-full text-left text-xs font-semibold mt-2">Họ tên</label>
             <input
+              id="auth-register-name"
+              autoComplete="name"
               type="text"
               placeholder="Name"
               value={signUpName}
@@ -220,7 +225,10 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               required
               disabled={isLoading}
             />
+            <label htmlFor="auth-register-email" className="w-full text-left text-xs font-semibold mt-2">Email đăng ký</label>
             <input
+              id="auth-register-email"
+              autoComplete="email"
               type="email"
               placeholder="Email"
               value={signUpEmail}
@@ -228,7 +236,10 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               required
               disabled={isLoading}
             />
+            <label htmlFor="auth-register-password" className="w-full text-left text-xs font-semibold mt-2">Mật khẩu đăng ký</label>
             <input
+              id="auth-register-password"
+              autoComplete="new-password"
               type="password"
               placeholder="Password"
               value={signUpPassword}
@@ -271,7 +282,9 @@ export function ModernAuthSlider({ initialSignUp = false }) {
 
             <span className="auth-subtext">or use your email password</span>
 
+            <label htmlFor="auth-login-email" className="w-full text-left text-xs font-semibold mt-2">Tài khoản hoặc email</label>
             <input
+              id="auth-login-email"
               type="text"
               placeholder="Email"
               value={signInEmail}
@@ -280,7 +293,9 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               disabled={isLoading}
               autoComplete="username"
             />
+            <label htmlFor="auth-login-password" className="w-full text-left text-xs font-semibold mt-2">Mật khẩu đăng nhập</label>
             <input
+              id="auth-login-password"
               type="password"
               placeholder="Password"
               value={signInPassword}

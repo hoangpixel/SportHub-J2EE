@@ -36,7 +36,7 @@ class RankHistorySeedMysqlTest {
     @Autowired TestRestTemplate http;
     @Autowired EloService elo;
     @MockBean DatabaseSeeder databaseSeeder;
-    @MockBean AdminSeeder adminSeeder;
+    @MockBean DemoAccountSeeder demoAccountSeeder;
     @MockBean TimeSlotSeeder timeSlotSeeder;
     @MockBean AzureBlobStorageService storage;
 

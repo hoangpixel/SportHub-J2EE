@@ -1,3 +1,4 @@
+import { canOpenSupport } from '@/services/supportAccess';
 import UserAvatar from '@/components/auth/UserAvatar';
 import useCurrentUserProfile from '@/hooks/use-current-user-profile';
 ﻿import { useLocation, Link, useNavigate } from 'react-router-dom';
@@ -346,6 +347,21 @@ export function AdminShell({ children }) {
       'accessToken'
     );
   const adminProfile = useCurrentUserProfile(token);
+  // Support navigation uses current server claims, never merged localStorage claims.
+  const [supportProfile, setSupportProfile] = useState(null);
+  useEffect(() => {
+    let active = true, revision = 0;
+    const refresh = () => {
+      const request = ++revision;
+      setSupportProfile(null);
+      if (!token) return;
+      axiosClient.get('/users/me').then(({ data }) => {
+        if (active && request === revision) setSupportProfile(data);
+      }).catch(() => { if (active && request === revision) setSupportProfile(null); });
+    };
+    refresh(); window.addEventListener('focus', refresh);
+    return () => { active = false; window.removeEventListener('focus', refresh); };
+  }, [token, pathname]);
 
   const isAuthenticated =
     Boolean(
@@ -422,14 +438,14 @@ export function AdminShell({ children }) {
 
   const visibleOperations =
     operations.filter((item) =>
-      hasAnyPermission(
+      item.href === '/admin/messages' ? canOpenSupport(supportProfile) : hasAnyPermission(
         item.permissions
       )
     );
 
   const visibleTopNav =
     topNav.filter((item) =>
-      hasAnyPermission(
+      item.href === '/admin/messages' ? canOpenSupport(supportProfile) : hasAnyPermission(
         item.permissions
       )
     );
@@ -438,13 +454,7 @@ export function AdminShell({ children }) {
   // SUPPORT ACCESS
   // ====================================================
 
-  const canAccessSupport =
-    hasPermission(
-      'VIEW_SUPPORT'
-    ) ||
-    hasPermission(
-      'MANAGE_SUPPORT'
-    );
+  const canAccessSupport = canOpenSupport(supportProfile);
 
   // ====================================================
   // ROLE LABEL

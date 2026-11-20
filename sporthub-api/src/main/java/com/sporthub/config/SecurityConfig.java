@@ -60,7 +60,10 @@ public class SecurityConfig {
         .authenticationProvider(authenticationProvider)
         .authorizeHttpRequests(
             auth ->
-                auth.requestMatchers(
+                auth.requestMatchers(HttpMethod.POST,
+                        "/api/auth/password-reset/request", "/api/auth/password-reset/verify", "/api/auth/password-reset/reset")
+                    .permitAll()
+                    .requestMatchers(
                         "/api/auth/register", "/api/auth/login", "/api/auth/google", "/error")
                     .permitAll()
 

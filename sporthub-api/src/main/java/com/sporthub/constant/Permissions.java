@@ -105,6 +105,8 @@ public final class Permissions {
     // ==============================
     public static final String VIEW_SUPPORT = "VIEW_SUPPORT";
     public static final String MANAGE_SUPPORT = "MANAGE_SUPPORT";
+    public static final String VIEW_GENERAL_SUPPORT = "VIEW_GENERAL_SUPPORT";
+    public static final String MANAGE_GENERAL_SUPPORT = "MANAGE_GENERAL_SUPPORT";
 
     // ==============================
     // ALL PERMISSIONS
@@ -179,6 +181,8 @@ public final class Permissions {
 
             // Support
             VIEW_SUPPORT,
-            MANAGE_SUPPORT
+            MANAGE_SUPPORT,
+            VIEW_GENERAL_SUPPORT,
+            MANAGE_GENERAL_SUPPORT
     );
 }

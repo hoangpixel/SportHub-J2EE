@@ -92,7 +92,8 @@ public class CustomUserDetailsService implements UserDetailsService {
                 user.getEmail(),
                 user.getPasswordHash(),
                 user.getStatus() == UserStatus.ACTIVE,
-                authorities
+                authorities,
+                user.getCredentialVersion()
         );
     }
 }

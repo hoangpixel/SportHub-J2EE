@@ -1,6 +1,18 @@
 import axiosClient from '@/config/axiosClient';
 
 export const authService = {
+  async requestPasswordOtp(email) {
+    return (await axiosClient.post('/auth/password-reset/request', { email })).data;
+  },
+  async verifyPasswordOtp(email, otp, challengeId) {
+    return (await axiosClient.post('/auth/password-reset/verify', { email, otp, challengeId })).data;
+  },
+  async resetPassword(email, resetToken, newPassword, confirmPassword) {
+    const response = await axiosClient.post('/auth/password-reset/reset', { email, resetToken, newPassword, confirmPassword });
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('user');
+    return response.data;
+  },
   /**
    * Đăng nhập hệ thống
    * @param {Object} data { usernameOrEmail, password }

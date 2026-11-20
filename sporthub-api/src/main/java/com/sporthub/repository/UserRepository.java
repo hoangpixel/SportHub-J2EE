@@ -21,6 +21,11 @@ public interface UserRepository
           + " u.status=com.sporthub.enums.UserStatus.ACTIVE")
   java.util.List<User> findSupportAdmins();
 
+  @org.springframework.data.jpa.repository.Query(
+      "select u from User u where u.status=com.sporthub.enums.UserStatus.ACTIVE "
+      + "and exists(select ur from UserRole ur where ur.user=u and ur.role.name<>'USER') order by u.id")
+  java.util.List<User> findSupportEmailCandidates();
+
   boolean existsByUsername(String username);
 
   boolean existsByEmail(String email);

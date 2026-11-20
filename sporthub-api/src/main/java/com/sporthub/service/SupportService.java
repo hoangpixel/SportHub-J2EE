@@ -5,6 +5,7 @@ import com.sporthub.dto.response.*;
 import com.sporthub.entity.*;
 import com.sporthub.enums.*;
 import com.sporthub.event.SupportChangedEvent;
+import com.sporthub.event.SupportEmailNotificationEvent;
 import com.sporthub.exception.*;
 import com.sporthub.repository.*;
 import java.time.LocalDateTime;
@@ -66,7 +67,7 @@ public class SupportService {
       String username, CreateStaffSupportConversationRequest r) {
     User actor = user(username);
     access.requireContact(actor, r.getCustomerUserId());
-    if (!access.permission(actor, "MANAGE_SUPPORT"))
+    if (!(access.admin(actor) || access.generalReply(actor) || access.permission(actor, "MANAGE_SUPPORT")))
       throw new ForbiddenException("Không có quyền tạo hội thoại");
     User customer = user(r.getCustomerUserId());
     if (customer.getStatus() != UserStatus.ACTIVE || !access.role(customer, "USER"))
@@ -94,12 +95,20 @@ public class SupportService {
       c.setAssignedStaff(actor);
       c.setAssignedAt(LocalDateTime.now());
     }
+    if (staff && !access.reply(actor, c))
+      throw new ForbiddenException("Support creation requires manage permission for the final scope");
     conversationRepository.saveAndFlush(c);
     audit(c, actor, "CREATED", null, null, "Đã tạo cuộc hội thoại.");
     if (staff)
       audit(c, actor, "ASSIGNED", null, null, display(actor) + " đã nhận xử lý yêu cầu của bạn.");
-    saveMessage(actor, c, r.getInitialMessage());
+    var firstMessage = saveMessage(actor, c, r.getInitialMessage());
     changed(c);
+    if (!staff) {
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.REQUEST_RECEIVED, c.getId(), firstMessage.getId()));
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.CUSTOMER_MESSAGE_RECEIVED, c.getId(), firstMessage.getId()));
+    }
     return toConversationResponse(c);
   }
 
@@ -163,7 +172,7 @@ public class SupportService {
       }
     } else {
       access.requireOperator(sender);
-      if (!access.permission(sender, "MANAGE_SUPPORT"))
+      if (!access.reply(sender, c))
         throw new ForbiddenException("Bạn không có quyền trả lời hội thoại");
       // Replying takes responsibility, including an authorized handover from another operator.
       // The conversation row remains locked until the message and assignment commit together.
@@ -182,6 +191,12 @@ public class SupportService {
     }
     var result = saveMessage(sender, c, r.getContent());
     changed(c);
+    if (!sender.getId().equals(c.getCustomerUser().getId()))
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.PUBLIC_REPLY_RECEIVED, c.getId(), result.getId()));
+    else
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.CUSTOMER_MESSAGE_RECEIVED, c.getId(), result.getId()));
     return result;
   }
 
@@ -203,7 +218,7 @@ public class SupportService {
   }
 
   private void requireReply(User u, SupportConversation c) {
-    if (!access.permission(u, "MANAGE_SUPPORT")
+    if (!access.reply(u, c)
         || (!access.admin(u)
             && (c.getAssignedStaff() == null || !c.getAssignedStaff().getId().equals(u.getId()))))
       throw new ForbiddenException("Bạn chưa được giao xử lý hội thoại");
@@ -214,42 +229,8 @@ public class SupportService {
       String name, SupportStatus status, int p, int s) {
     User actor = user(name);
     access.requireOperator(actor);
-    Specification<SupportConversation> spec =
-        (root, q, cb) -> {
-          var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
-          if (status != null) predicates.add(cb.equal(root.get("status"), status));
-          if (!access.admin(actor)) {
-            var sub = q.subquery(Long.class);
-            var grant = sub.from(SupportContactGrant.class);
-            sub.select(grant.get("customer").get("id"));
-            sub.where(cb.equal(grant.get("operator").get("id"), actor.getId()));
-            sub.where(
-                cb.equal(grant.get("operator").get("id"), actor.getId()),
-                cb.equal(grant.get("customer").get("id"), root.get("customerUser").get("id")),
-                cb.or(
-                    cb.equal(grant.get("venue"), root.get("venue")),
-                    cb.and(cb.isNull(grant.get("venue")), cb.isNull(root.get("venue")))),
-                cb.or(
-                    cb.equal(grant.get("tournament"), root.get("tournament")),
-                    cb.and(cb.isNull(grant.get("tournament")), cb.isNull(root.get("tournament")))));
-            if (access.role(actor, "OWNER")) {
-              var grantVenue = grant.join("venue", jakarta.persistence.criteria.JoinType.LEFT);
-              var grantTournament =
-                  grant.join("tournament", jakarta.persistence.criteria.JoinType.LEFT);
-              var tournamentVenue =
-                  grantTournament.join("venue", jakarta.persistence.criteria.JoinType.LEFT);
-              var previous = sub.getRestriction();
-              sub.where(
-                  previous,
-                  cb.or(
-                      cb.equal(grantVenue.get("owner").get("id"), actor.getId()),
-                      cb.equal(grantTournament.get("createdBy").get("id"), actor.getId()),
-                      cb.equal(tournamentVenue.get("owner").get("id"), actor.getId())));
-            }
-            predicates.add(cb.exists(sub));
-          }
-          return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
-        };
+    Specification<SupportConversation> spec = access.visibleTo(actor);
+    if (status != null) spec = spec.and((root, q, cb) -> cb.equal(root.get("status"), status));
     Pageable pg = page(p, s);
     return conversationRepository
         .findAll(
@@ -277,7 +258,7 @@ public class SupportService {
           role.select(ur.get("user").get("id"));
           role.where(cb.equal(ur.get("role").get("name"), "USER"));
           conditions.add(root.get("id").in(role));
-          if (!access.admin(actor)) {
+          if (!access.admin(actor) && !access.generalReply(actor)) {
             var sub = q.subquery(Long.class);
             var g = sub.from(SupportContactGrant.class);
             sub.select(g.get("customer").get("id"));
@@ -316,11 +297,12 @@ public class SupportService {
     var c = conversation(id, true);
     access.requireView(actor, c);
     if (c.getStatus() == SupportStatus.CLOSED) throw new ConflictException("Hội thoại đã đóng");
+    if (!access.reply(actor, c)) throw new ForbiddenException("Phân công hội thoại cần quyền xử lý phù hợp");
     User target = user(r.getStaffId());
-    access.requireContact(target, c.getCustomerUser().getId());
-    if (!access.scope(target, c))
+    access.requireOperator(target);
+    if (!access.view(target, c))
       throw new ForbiddenException("Người nhận ngoài phạm vi tài nguyên của hội thoại");
-    if (!access.permission(target, "MANAGE_SUPPORT"))
+    if (!access.reply(target, c))
       throw new ForbiddenException("Người nhận không có quyền xử lý");
     Long old = c.getAssignedStaff() == null ? null : c.getAssignedStaff().getId();
     if (Objects.equals(old, target.getId())) return toConversationResponse(c);
@@ -471,8 +453,7 @@ public class SupportService {
     Set<String> recipients = new LinkedHashSet<>();
     recipients.add(c.getCustomerUser().getUsername());
     userRepository.findSupportAdmins().forEach(u -> recipients.add(u.getUsername()));
-    grants.findByCustomer_Id(c.getCustomerUser().getId()).stream()
-        .map(SupportContactGrant::getOperator)
+    userRepository.findSupportEmailCandidates().stream()
         .filter(u -> access.view(u, c))
         .forEach(u -> recipients.add(u.getUsername()));
     eventPublisher.publishEvent(new SupportChangedEvent(c.getId(), List.copyOf(recipients)));
@@ -486,6 +467,8 @@ public class SupportService {
 
   private SupportConversationResponse toConversationResponse(SupportConversation c) {
     return new SupportConversationResponse(
+        c.getVenue() == null ? null : c.getVenue().getId(),
+        c.getTournament() == null ? null : c.getTournament().getId(),
         c.getId(),
         toUserSummary(c.getCustomerUser()),
         c.getAssignedStaff() == null ? null : toUserSummary(c.getAssignedStaff()),

@@ -21,3 +21,4 @@ Thumbs.db
 *.iml
 *.iws
 *.ipr
+.audit-local/
