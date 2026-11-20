@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { resolveSportImage } from './sport-image.mjs';
 
-test('legacy seeded paths resolve to the existing NET artwork', () => {
-  for (const sport of ['football', 'badminton', 'tennis', 'basketball', 'pickleball']) {
+test('legacy seeded paths resolve to bundled artwork', () => {
+  for (const sport of ['football', 'badminton', 'tennis', 'basketball', 'pickleball', 'volleyball']) {
     const image = resolveSportImage('/images/sports/' + sport + '.png');
     assert.equal(image, '/images/logo_sport/' + sport + '.jpg');
     assert.ok(existsSync(new URL('../../public' + image, import.meta.url)));
@@ -12,7 +12,7 @@ test('legacy seeded paths resolve to the existing NET artwork', () => {
 });
 
 test('missing artwork stays absent rather than becoming a broken image or mock photo', () => {
-  for (const value of [null, undefined, '', '  ', 42, '/images/sports/volleyball.png']) {
+  for (const value of [null, undefined, '', '  ', 42]) {
     assert.equal(resolveSportImage(value), null);
   }
 });
