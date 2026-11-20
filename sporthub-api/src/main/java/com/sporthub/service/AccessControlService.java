@@ -137,10 +137,16 @@ public class AccessControlService {
         List<RolePermission> oldPermissions =
                 rolePermissionRepository.findByRole_Id(roleId);
 
-        rolePermissionRepository.deleteAll(oldPermissions);
+        Set<Long> requestedIds = permissions.stream().map(Permission::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        Set<Long> existingIds = oldPermissions.stream().map(link -> link.getPermission().getId())
+                .collect(java.util.stream.Collectors.toSet());
+        rolePermissionRepository.deleteAll(oldPermissions.stream()
+                .filter(link -> !requestedIds.contains(link.getPermission().getId())).toList());
 
         // Gán lại permission mới
         for (Permission permission : permissions) {
+            if (existingIds.contains(permission.getId())) continue;
 
             RolePermission rolePermission =
                     new RolePermission();

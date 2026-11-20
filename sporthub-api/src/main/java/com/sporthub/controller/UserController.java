@@ -36,8 +36,10 @@ public class UserController {
     public ResponseEntity<Page<MatchHistoryResponse>> getMyMatchHistory(
             Authentication authentication,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return ResponseEntity.ok(matchHistoryService.getMyMatchHistory(authentication.getName(), page, size));
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Long sportId,
+            @RequestParam(required = false) com.sporthub.enums.MatchResult result) {
+        return ResponseEntity.ok(matchHistoryService.getMyMatchHistory(authentication.getName(), page, size, sportId, result));
     }
 
     // Cập nhật thông tin hồ sơ cá nhân

@@ -25,6 +25,11 @@ public class MatchHistoryService {
 
     @Transactional(readOnly = true)
     public Page<MatchHistoryResponse> getMyMatchHistory(String username, int page, int size) {
+        return getMyMatchHistory(username, page, size, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MatchHistoryResponse> getMyMatchHistory(String username, int page, int size, Long sportId, MatchResult result) {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
 
@@ -34,7 +39,7 @@ public class MatchHistoryService {
         Pageable pageable = PageRequest.of(safePage, safeSize);
 
         return matchParticipantRepository
-                .findMatchHistoryByUserId(user.getId(), pageable)
+                .findMatchHistoryByUserId(user.getId(), sportId, result == null ? null : result.name(), pageable)
                 .map(this::toResponse);
     }
 

@@ -8,6 +8,7 @@ import lombok.Setter;
 @Setter
 public class SendSupportMessageRequest {
 
-    @NotBlank(message = "Nội dung tin nhắn không được để trống")
-    private String content;
+  @NotBlank(message = "Nội dung tin nhắn không được để trống")
+  @jakarta.validation.constraints.Size(max = 10000)
+  private String content;
 }

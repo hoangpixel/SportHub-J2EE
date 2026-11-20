@@ -9,6 +9,9 @@ import lombok.Setter;
 @Setter
 public class UpdateSupportConversationStatusRequest {
 
-    @NotNull(message = "Trạng thái không được để trống")
-    private SupportStatus status;
+  @NotNull(message = "Trạng thái không được để trống")
+  private SupportStatus status;
+
+  @jakarta.validation.constraints.Size(max = 500)
+  private String reason;
 }

@@ -1,3 +1,5 @@
+import UserAvatar from '@/components/auth/UserAvatar';
+import useCurrentUserProfile from '@/hooks/use-current-user-profile';
 ﻿import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 
@@ -51,6 +53,7 @@ import {
 // ======================================================
 
 const operations = [
+  { title: 'Điều hành trận đấu', href: '/admin/matches', icon: Trophy, permissions: ['MANAGE_MATCHES'] },
   {
     title: 'Tổng quan',
     href: '/admin',
@@ -282,11 +285,6 @@ export function AdminShell({ children }) {
   ] = useState(false);
 
   const [
-    adminProfile,
-    setAdminProfile,
-  ] = useState(null);
-
-  const [
     adminMenuOpen,
     setAdminMenuOpen,
   ] = useState(false);
@@ -347,6 +345,7 @@ export function AdminShell({ children }) {
     localStorage.getItem(
       'accessToken'
     );
+  const adminProfile = useCurrentUserProfile(token);
 
   const isAuthenticated =
     Boolean(
@@ -387,6 +386,7 @@ export function AdminShell({ children }) {
   const hasPermission = (
     permission
   ) => {
+    if (roles.includes('ROLE_ADMIN') || roles.includes('ADMIN')) return true;
     return permissions.includes(
       permission
     );
@@ -395,6 +395,7 @@ export function AdminShell({ children }) {
   const hasAnyPermission = (
     requiredPermissions = []
   ) => {
+    if (roles.includes('ROLE_ADMIN') || roles.includes('ADMIN')) return true;
     // Item không yêu cầu permission
     if (
       !requiredPermissions ||
@@ -525,23 +526,7 @@ export function AdminShell({ children }) {
   // LOAD CURRENT USER
   // ====================================================
 
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
 
-    axiosClient
-      .get('/users/me')
-      .then(({ data }) =>
-        setAdminProfile(data)
-      )
-      .catch((error) =>
-        console.error(
-          'Không thể tải thông tin người dùng quản trị:',
-          error
-        )
-      );
-  }, [token]);
 
   // ====================================================
   // LOAD SUPPORT COUNT
@@ -1026,26 +1011,7 @@ export function AdminShell({ children }) {
                 }
                 className="flex items-center gap-2 rounded-full border border-border bg-card/80 px-2 py-1.5 transition-colors hover:bg-muted"
               >
-                {adminProfile?.avatarUrl ? (
-                  <img
-                    src={
-                      adminProfile.avatarUrl
-                    }
-                    alt="Avatar"
-                    className="size-7 rounded-full border border-border object-cover"
-                  />
-                ) : (
-                  <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                    {(
-                      adminProfile?.fullName ||
-                      adminProfile?.username ||
-                      username ||
-                      'A'
-                    )
-                      .charAt(0)
-                      .toUpperCase()}
-                  </div>
-                )}
+                <UserAvatar src={adminProfile?.avatarUrl} name={adminProfile?.fullName || adminProfile?.username || username || 'Tài khoản'} className="size-7 text-[10px]" />
 
                 <div className="hidden text-left sm:block">
 

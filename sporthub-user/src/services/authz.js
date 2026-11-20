@@ -24,6 +24,7 @@ export function getAuthClaims() {
 
   try {
     const decoded = jwtDecode(token);
+    if (decoded.exp && decoded.exp * 1000 <= Date.now()) throw new Error('Token expired');
 
     // 1. User ID
     userId =
@@ -79,7 +80,7 @@ export function getAuthClaims() {
     const permList = Array.isArray(rawPerms) ? rawPerms : [rawPerms];
     permissions = permList.filter(Boolean).map((p) => String(p).trim().toUpperCase());
   } catch (error) {
-    console.error('Lỗi giải mã token:', error);
+    return { roles: [], permissions: [], userId: null, username: '', email: '', isAuthenticated: false };
   }
 
   // Fallback / merge with stored user object if needed
@@ -131,8 +132,7 @@ export function getAuthClaims() {
  * Check if current user is logged in
  */
 export function isAuthenticated() {
-  const token = localStorage.getItem('accessToken');
-  return Boolean(token && token !== 'undefined' && token !== 'null');
+  return getAuthClaims().isAuthenticated;
 }
 
 /**
