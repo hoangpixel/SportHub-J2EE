@@ -61,7 +61,7 @@ public class SupportEmailRecipientResolver {
       // Initial staff outreach is not a reply. Do not require the current assignee:
       // legitimate concurrent replies may have handed responsibility on since commit.
       if (first || customer.getId().equals(sender.getId()) || !access.operator(sender)
-          || !access.permission(sender, "MANAGE_SUPPORT") || !access.view(sender, conversation))
+          || !access.reply(sender, conversation) || !access.view(sender, conversation))
         return List.of();
     }
     String address = customer.getEmail();

@@ -125,7 +125,11 @@ class SupportEmailIntegrationTest {
     r.setInitialMessage("private-message-and-token-must-not-email"); return r;
   }
   SupportConversationResponse create() { return support.createConversation(customer.getUsername(), request()); }
-  Long grant() { return support.grantContact(admin.getUsername(), new SupportContactGrantRequest(staff.getId(), customer.getId(), "private-internal-grant-reason")); }
+  Long grant() {
+    var general = new Permission(); general.setCode("MANAGE_GENERAL_SUPPORT");
+    var scoped = new Permission(); scoped.setCode("MANAGE_SUPPORT");
+    when(permissions.findPermissionsByUsername(staff.getUsername())).thenReturn(List.of(general, scoped));
+    return support.grantContact(admin.getUsername(), new SupportContactGrantRequest(staff.getId(), customer.getId(), "private-internal-grant-reason")); }
   Long reply(User sender, Long id) {
     var r = new SendSupportMessageRequest(); r.setContent("private-reply-and-token-must-not-email");
     return support.sendMessage(sender.getUsername(), id, r).getId();
@@ -219,15 +223,16 @@ class SupportEmailIntegrationTest {
 
   @Test void missingScopeOrManagePermissionCannotPublishReply() {
     var c = acknowledged(); assertThrows(ForbiddenException.class, () -> reply(staff, c.getId()));
-    grant(); var read = new Permission(); read.setCode("VIEW_SUPPORT");
+    grant(); var read = new Permission(); read.setCode("VIEW_GENERAL_SUPPORT");
     when(permissions.findPermissionsByUsername(staff.getUsername())).thenReturn(List.of(read));
     assertThrows(ForbiddenException.class, () -> reply(staff, c.getId()));
     assertTrue(capture.events.isEmpty()); queue.drain(); verifyNoInteractions(mail);
   }
 
-  @Test void revokedScopeAfterCommitSuppressesQueuedReply() {
+  @Test void revokedGeneralPermissionAfterCommitSuppressesQueuedReply() {
     Long grant = grant(); var c = acknowledged(); reply(staff, c.getId());
-    support.revokeContact(admin.getUsername(), grant); queue.drain(); verifyNoInteractions(mail);
+    support.revokeContact(admin.getUsername(), grant);
+    when(permissions.findPermissionsByUsername(staff.getUsername())).thenReturn(List.of()); queue.drain(); verifyNoInteractions(mail);
     assertEquals(2, messages.count());
   }
 
@@ -291,7 +296,7 @@ class SupportEmailIntegrationTest {
     assertEquals(1, capture.events.size()); assertTrue(queue.tasks.isEmpty()); verifyNoInteractions(mail);
   }
 
-  @Test void newRequestFansOutToEveryAuthorizedAdminAndScopedStaff() {
+  @Test void newRequestFansOutToEveryAuthorizedAdminAndGeneralStaff() {
     User second=user("ADMIN"); grant(); create(); queue.drain();
     for (User u:List.of(customer,admin,second,staff)) verify(mail).sendText(eq(u.getEmail()),anyString(),argThat(b -> !b.contains("private-")));
     verifyNoMoreInteractions(mail);
@@ -307,8 +312,8 @@ class SupportEmailIntegrationTest {
     verify(mail,times(2)).sendText(eq(staff.getEmail()),anyString(),anyString());
     verify(mail,times(2)).sendText(eq(admin.getEmail()),anyString(),anyString()); verifyNoMoreInteractions(mail);
   }
-  @Test void viewOnlyScopedStaffMayReceiveButUserOnlyMayNot() {
-    grant(); var view=new Permission(); view.setCode("VIEW_SUPPORT");
+  @Test void viewOnlyGeneralStaffMayReceiveButUserOnlyMayNot() {
+    grant(); var view=new Permission(); view.setCode("VIEW_GENERAL_SUPPORT");
     when(permissions.findPermissionsByUsername(staff.getUsername())).thenReturn(List.of(view));
     User other=user("USER"); create(); queue.drain();
     verify(mail).sendText(eq(staff.getEmail()),anyString(),anyString());
@@ -320,8 +325,9 @@ class SupportEmailIntegrationTest {
       link.setRole(r); userRoles.saveAndFlush(link); return null;});
     create(); queue.drain(); verify(mail,times(1)).sendText(eq(admin.getEmail()),anyString(),anyString());
   }
-  @Test void revokedScopeBeforeDispatchExcludesStaffButNotAdmins() {
+  @Test void revokedGeneralPermissionBeforeDispatchExcludesStaffButNotAdmins() {
     Long contact=grant(); var c=acknowledged(); reply(customer,c.getId()); support.revokeContact(admin.getUsername(),contact);
+    when(permissions.findPermissionsByUsername(staff.getUsername())).thenReturn(List.of());
     queue.drain(); verify(mail).sendText(eq(admin.getEmail()),anyString(),anyString()); verifyNoMoreInteractions(mail);
   }
   @Test void removedPermissionExcludesStaffButNotAdmins() {

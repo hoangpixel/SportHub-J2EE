@@ -61,6 +61,8 @@ class SupportServiceIntegrationTest {
   }
 
   static class Capture {
+    final List<com.sporthub.event.SupportEmailNotificationEvent> emails = new CopyOnWriteArrayList<>();
+    @EventListener public void email(com.sporthub.event.SupportEmailNotificationEvent e) { emails.add(e); }
     final List<SupportChangedEvent> changes = new CopyOnWriteArrayList<>();
     final List<SupportChangedEvent> committed = new CopyOnWriteArrayList<>();
 
@@ -120,6 +122,11 @@ class SupportServiceIntegrationTest {
   }
 
   void grant(User op) {
+    if (!op.getId().equals(owner.getId())) {
+      var general = new Permission(); general.setCode("MANAGE_GENERAL_SUPPORT");
+      var scoped = new Permission(); scoped.setCode("MANAGE_SUPPORT");
+      when(permissions.findPermissionsByUsername(op.getUsername())).thenReturn(List.of(general, scoped));
+    }
     Long venueId = null;
     if (op.getId().equals(owner.getId())) {
       var venue = new Venue();
@@ -540,5 +547,108 @@ class SupportServiceIntegrationTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> service.getMyConversations(customer.getUsername(), 0, 101));
+  }
+
+  @Test
+  void policyBGeneralListingDetailHistoryAndViewOnlyMutationsAgree() {
+    var view = new Permission(); view.setCode("VIEW_GENERAL_SUPPORT");
+    when(permissions.findPermissionsByUsername(staff.getUsername())).thenReturn(List.of(view));
+    long before = service.getStaffConversations(staff.getUsername(), SupportStatus.OPEN, 0, 1).getTotalElements();
+    var one = create();
+    var two = service.createConversation(other.getUsername(), request());
+    var listing = service.getStaffConversations(staff.getUsername(), SupportStatus.OPEN, 0, 1);
+    assertEquals(before + 2, listing.getTotalElements()); assertEquals(1, listing.getContent().size());
+    for (Long id : List.of(one.getId(), two.getId())) {
+      assertEquals(id, service.getConversation(staff.getUsername(), id).getId());
+      assertEquals(1, service.getMessages(staff.getUsername(), id, 0, 10).getTotalElements());
+      assertFalse(service.getEvents(staff.getUsername(), id, 0, 10).isEmpty());
+      assertThrows(ForbiddenException.class, () -> send(staff, id));
+      assertThrows(ForbiddenException.class, () -> assign(staff, id, null));
+      var status = new UpdateSupportConversationStatusRequest(); status.setStatus(SupportStatus.RESOLVED);
+      assertThrows(ForbiddenException.class, () -> service.updateStatus(staff.getUsername(), id, status));
+    }
+    when(permissions.findPermissionsByUsername(staff.getUsername())).thenReturn(List.of());
+    assertThrows(ForbiddenException.class, () -> service.getStaffConversations(staff.getUsername(), null, 0, 10));
+    assertThrows(ForbiddenException.class, () -> service.getConversation(staff.getUsername(), one.getId()));
+    assertThrows(ForbiddenException.class, () -> service.getMessages(staff.getUsername(), one.getId(), 0, 10));
+    assertThrows(ForbiddenException.class, () -> service.getEvents(staff.getUsername(), one.getId(), 0, 10));
+  }
+
+  @Test
+  void policyBScopedOwnerAndStaffQueriesAgreeWithDetail() {
+    grant(owner);
+    var request = new CreateStaffSupportConversationRequest();
+    request.setCustomerUserId(customer.getId()); request.setSubject("Scoped fixture"); request.setInitialMessage("Hello");
+    var c = service.createStaffConversation(owner.getUsername(), request);
+    var grant = new SupportContactGrantRequest(staff.getId(), customer.getId(), "Scoped fixture", c.getVenueId(), null);
+    Long id = service.grantContact(admin.getUsername(), grant);
+    for (User op : List.of(owner, staff, admin)) {
+      assertTrue(service.getStaffConversations(op.getUsername(), null, 0, 100).getContent().stream().anyMatch(v -> v.getId().equals(c.getId())));
+      assertEquals(c.getId(), service.getConversation(op.getUsername(), c.getId()).getId());
+      assertFalse(service.getMessages(op.getUsername(), c.getId(), 0, 10).isEmpty());
+      assertFalse(service.getEvents(op.getUsername(), c.getId(), 0, 10).isEmpty());
+    }
+    service.revokeContact(admin.getUsername(), id);
+    assertTrue(service.getStaffConversations(staff.getUsername(), null, 0, 100).isEmpty());
+    assertThrows(ForbiddenException.class, () -> service.getConversation(staff.getUsername(), c.getId()));
+  }
+
+  void explicitPermissions(User u, String... codes) {
+    when(permissions.findPermissionsByUsername(u.getUsername())).thenReturn(Arrays.stream(codes).map(code -> {
+      var permission = new Permission(); permission.setCode(code); return permission;
+    }).toList());
+  }
+
+  CreateStaffSupportConversationRequest staffRequest() {
+    var r = new CreateStaffSupportConversationRequest(); r.setCustomerUserId(customer.getId());
+    r.setSubject("Security fixture"); r.setInitialMessage("Initial public message"); return r;
+  }
+
+  void assertCreateDeniedWithoutSideEffects(User actor) {
+    long cs=conversations.count(), ms=messages.count(), es=events.count();
+    capture.changes.clear(); capture.committed.clear(); capture.emails.clear();
+    assertThrows(ForbiddenException.class, () -> service.createStaffConversation(actor.getUsername(), staffRequest()));
+    assertEquals(cs,conversations.count()); assertEquals(ms,messages.count()); assertEquals(es,events.count());
+    assertTrue(capture.changes.isEmpty()); assertTrue(capture.committed.isEmpty()); assertTrue(capture.emails.isEmpty());
+  }
+
+  @Test void pb01ScopedManageCannotWriteGeneralWithGeneralViewOnly() {
+    service.grantContact(admin.getUsername(),new SupportContactGrantRequest(staff.getId(),customer.getId(),"Generic grant"));
+    explicitPermissions(staff,"VIEW_GENERAL_SUPPORT","MANAGE_SUPPORT");
+    assertCreateDeniedWithoutSideEffects(staff);
+  }
+
+  @Test void pb01GeneralManageCannotWriteScopedWithScopedViewOnly() {
+    var venue=new Venue(); venue.setOwner(owner); venue.setName("Scope"); venue.setAddress("Fixture");
+    Long vid=venues.saveAndFlush(venue).getId();
+    service.grantContact(admin.getUsername(),new SupportContactGrantRequest(staff.getId(),customer.getId(),"Scoped grant",vid,null));
+    explicitPermissions(staff,"MANAGE_GENERAL_SUPPORT","VIEW_SUPPORT");
+    assertCreateDeniedWithoutSideEffects(staff);
+  }
+
+  @Test void pb01MatchingGeneralAndScopedManageAndAdminMayCreate() {
+    explicitPermissions(staff,"MANAGE_GENERAL_SUPPORT");
+    var general=service.createStaffConversation(staff.getUsername(),staffRequest());
+    assertNull(general.getVenueId()); assertNull(general.getTournamentId());
+    var venue=new Venue(); venue.setOwner(owner); venue.setName("Scope"); venue.setAddress("Fixture");
+    Long vid=venues.saveAndFlush(venue).getId();
+    service.grantContact(admin.getUsername(),new SupportContactGrantRequest(staff.getId(),customer.getId(),"Scoped grant",vid,null));
+    explicitPermissions(staff,"MANAGE_SUPPORT");
+    assertEquals(vid,service.createStaffConversation(staff.getUsername(),staffRequest()).getVenueId());
+    assertNotNull(service.createStaffConversation(admin.getUsername(),staffRequest()).getId());
+  }
+
+  @Test void pb01OwnerStaffCannotBypassOwnershipWithGeneralManage() {
+    grant(owner);
+    var request=staffRequest();
+    assertNotNull(service.createStaffConversation(owner.getUsername(),request).getId());
+    new TransactionTemplate(txManager).executeWithoutResult(tx -> {
+      var u=users.findById(owner.getId()).orElseThrow();
+      var role=roles.findByName("STAFF").orElseThrow(); var link=new UserRole();
+      link.setId(new UserRoleId(u.getId(),role.getId())); link.setUser(u); link.setRole(role); userRoles.save(link);
+      venues.findAll().stream().filter(v -> v.getOwner().getId().equals(owner.getId())).forEach(v -> v.setOwner(admin));
+    });
+    explicitPermissions(owner,"MANAGE_GENERAL_SUPPORT","MANAGE_SUPPORT");
+    assertCreateDeniedWithoutSideEffects(owner);
   }
 }
