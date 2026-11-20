@@ -38,6 +38,7 @@ import { jwtDecode } from 'jwt-decode';
 
 import axiosClient from '@/config/axiosClient';
 import { cn } from '@/services/utils';
+import '@/admin/venue-module.css';
 
 import {
   getStaffSupportConversations,
@@ -272,6 +273,7 @@ function activePath(pathname, href) {
 
 export function AdminShell({ children }) {
   const { pathname } = useLocation();
+  const venueModule = pathname.startsWith('/admin/venues') || pathname.startsWith('/admin/schedule');
   const navigate = useNavigate();
 
   // ====================================================
@@ -400,6 +402,7 @@ export function AdminShell({ children }) {
   const hasPermission = (
     permission
   ) => {
+    if (roles.includes('ROLE_ADMIN') || roles.includes('ADMIN')) return true;
     return permissions.includes(
       permission
     );
@@ -408,6 +411,7 @@ export function AdminShell({ children }) {
   const hasAnyPermission = (
     requiredPermissions = []
   ) => {
+    if (roles.includes('ROLE_ADMIN') || roles.includes('ADMIN')) return true;
     // Item không yêu cầu permission
     if (
       !requiredPermissions ||
@@ -676,7 +680,7 @@ export function AdminShell({ children }) {
   // ====================================================
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className={cn('admin-shell min-h-screen bg-background text-foreground', venueModule && 'venue-admin-shell')}>
 
       {/* =============================================== */}
       {/* SIDEBAR */}
@@ -707,10 +711,11 @@ export function AdminShell({ children }) {
               alt="SportHub Logo"
               className="hidden size-9 shrink-0 object-contain dark:block"
             />
+            <span className="venue-brand"><b>Sport<em>Hub</em></b><small>ADMIN PORTAL</small></span>
           </Link>
 
           <button
-            className="lg:hidden"
+            className="min-[761px]:hidden"
             onClick={() =>
               setMobileOpen(false)
             }
@@ -727,6 +732,7 @@ export function AdminShell({ children }) {
         {/* PERMISSION FILTERED MENU */}
         {/* ================================ */}
 
+        <p className="venue-nav-caption">DANH MỤC QUẢN LÝ</p>
         <nav
           className="flex flex-col gap-2 px-2"
           aria-label="Điều hướng quản trị"
@@ -782,6 +788,7 @@ export function AdminShell({ children }) {
             }
           )}
         </nav>
+        <div className="venue-rail-account"><span className="venue-account-avatar">{(adminProfile?.fullName || username || 'A').charAt(0).toUpperCase()}</span><div><b>{adminProfile?.fullName || username || 'Tài khoản'}</b><small>{getRoleLabel()}</small></div><button onClick={handleLogout} aria-label="Đăng xuất" className="venue-icon-button"><LogOut size={16} /></button></div>
       </aside>
 
       {/* =============================================== */}
@@ -799,7 +806,7 @@ export function AdminShell({ children }) {
           {/* MOBILE MENU */}
 
           <button
-            className="mr-3 rounded-lg p-2 hover:bg-muted lg:hidden"
+            className="mr-3 rounded-lg p-2 hover:bg-muted min-[761px]:hidden"
             onClick={() =>
               setMobileOpen(true)
             }
@@ -823,7 +830,7 @@ export function AdminShell({ children }) {
           {/* ========================================= */}
 
           <nav
-            className="top-nav hidden lg:flex"
+            className={cn('top-nav hidden lg:flex', venueModule && 'venue-hide-top-nav')}
             aria-label="Danh mục"
           >
             {visibleTopNav.map(
@@ -868,6 +875,7 @@ export function AdminShell({ children }) {
           {/* ========================================= */}
 
           <div className="ml-auto flex items-center gap-2">
+            {venueModule && <Link to="/" className="hidden rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground sm:block">Xem trang người dùng ↗</Link>}
 
             {/* DARK MODE */}
 

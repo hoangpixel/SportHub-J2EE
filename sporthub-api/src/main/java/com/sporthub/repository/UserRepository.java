@@ -4,6 +4,9 @@ import com.sporthub.entity.User;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import java.util.List;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -49,4 +52,17 @@ public interface UserRepository
 
   @EntityGraph(attributePaths = {"userRoles", "userRoles.role"})
   Optional<User> findWithRolesById(Long id);
+
+    @Query("""
+            select distinct user from User user
+            join user.userRoles userRole join userRole.role role
+            left join fetch user.profile profile
+            where user.status = com.sporthub.enums.UserStatus.ACTIVE
+              and upper(role.name) = upper(:roleName)
+              and (:keyword = '' or lower(user.username) like lower(concat('%', :keyword, '%'))
+                   or lower(coalesce(profile.fullName, '')) like lower(concat('%', :keyword, '%')))
+            order by user.username
+            """)
+    List<User> findActivePeopleByRole(@Param("roleName") String roleName, @Param("keyword") String keyword,
+            Pageable pageable);
 }

@@ -6,8 +6,8 @@ import { XIcon } from "lucide-react";
 function Dialog({ ...props }) {
     return <DialogPrimitive.Root data-slot="dialog" {...props}/>;
 }
-function DialogTrigger({ asChild, ...props }) {
-    return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props}/>;
+function DialogTrigger({ asChild, children, render, ...props }) {
+    return <DialogPrimitive.Trigger data-slot="dialog-trigger" render={asChild ? React.Children.only(children) : render} {...props}>{asChild ? undefined : children}</DialogPrimitive.Trigger>;
 }
 function DialogPortal({ ...props }) {
     return <DialogPrimitive.Portal data-slot="dialog-portal" {...props}/>;

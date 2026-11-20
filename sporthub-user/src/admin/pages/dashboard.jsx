@@ -1,9 +1,13 @@
 ﻿import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, ChevronDown, Flame, Filter, Goal, MoreHorizontal, Play, Trophy, Zap, MapPin, Clock, Users, MessageSquare } from 'lucide-react';
-import { bookings, bookingsBySport, courts, findTeam, matches, teams, venues, tournaments, sports } from '@/services/mock-data';
+import { bookings, bookingsBySport, findTeam, matches, teams, tournaments } from '@/services/mock-data';
+import { useVenueDirectory } from '@/services/use-venue-directory';
+import { venueSummary } from '@/services/venue-directory.mjs';
+import { DirectoryStatus } from '@/components/shared/directory-status';
 import { cn } from '@/services/utils';
 import { AnalyticsView } from '@/admin/components/dashboard/analytics-view';
+import { VenueDashboardMap } from '@/admin/components/venue-dashboard-map';
 
 const upcomingBookings = [
     { time: '09:30', date: '12 Sep', venue: 'Sân Thống Nhất', court: 'Sân 5A', sport: 'Bóng đá', customer: 'Nguyễn Văn A', status: 'confirmed', players: 10 },
@@ -23,7 +27,10 @@ export default function DashboardPage() {
     const live = matches.find((match) => match.status === 'live');
     const liveHome = live ? findTeam(live.homeTeamId) : teams[0];
     const liveAway = live ? findTeam(live.awayTeamId) : teams[1];
-    const featured = venues.filter((venue) => venue.status === 'active').slice(0, 3);
+    const venueResource = useVenueDirectory(true);
+    const venues = venueResource.data;
+    const featured = venues.filter(venue => venue.status === 'ACTIVE').slice(0, 3);
+    const summary = venueSummary(venues);
     const ongoingTournaments = tournaments.filter((t) => t.status === 'ongoing' || t.status === 'registration');
 
     // Lọc đặt sân theo tab
@@ -39,13 +46,17 @@ export default function DashboardPage() {
           <div className="league-ball"><Trophy className="size-12" strokeWidth={1.6}/><span className="league-plus">+</span></div>
           <p className="eyebrow">SPORTHUB ADMIN</p>
           <h1>Quản lý Sân &amp; Giải đấu</h1>
-          <button className={cn('follow-button', followed && 'follow-button-active')} onClick={() => setFollowed(!followed)}>{followed ? 'Đang theo dõi' : 'Theo dõi'}</button>
+          
         </div>
         <div className="hero-match-grid motion-reveal motion-delay-2">
           <LiveMatchCard home={liveHome?.name ?? 'FC Sài Gòn Xanh'} away={liveAway?.name ?? 'Thủ Đức United'} homeScore={live?.homeScore ?? 2} awayScore={live?.awayScore ?? 0} live/>
           <LiveMatchCard home="Bình Thạnh Warriors" away="Gò Vấp Rangers" homeScore={0} awayScore={1} live/>
-          <LiveMatchCard home={featured[0]?.name ?? 'Sân Thống Nhất'} away={`${featured[0]?.courtCount ?? 6} sân`} image={featured[0]?.image} time="Đang mở"/>
-          <LiveMatchCard home={featured[1]?.name ?? 'CLB Phú Thọ'} away={`${featured[1]?.courtCount ?? 8} sân`} image={featured[1]?.image} time="Đang mở"/>
+          <DirectoryStatus resource={venueResource} emptyMessage="Chưa có cơ sở được phân công." />
+          {featured.slice(0, 2).map(venue => <Link key={venue.id} to={`/admin/venues/${venue.id}`} className="match-card">
+            {venue.imageUrl && <img src={venue.imageUrl} alt={venue.name} className="match-image" />}
+            <div className="match-meta">CƠ SỞ</div>
+            <div className="match-teams"><span>{venue.name}</span><span>{venue.address}</span></div>
+          </Link>)}
         </div>
       </section>
 
@@ -199,18 +210,7 @@ export default function DashboardPage() {
                   Quản lý cơ sở →
                 </Link>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {venues.map((v) => (
-                  <div key={v.id} className="flex items-center gap-3 rounded-xl border bg-card p-3">
-                    <img src={v.image} alt={v.name} className="size-14 rounded-lg object-cover"/>
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-semibold text-sm">{v.name}</span>
-                      <span className="text-xs text-muted-foreground">{v.district}</span>
-                      <span className="text-[11px] font-medium text-primary">{v.courtCount} sân · Mở {v.openTime} - {v.closeTime}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <VenueDashboardMap />
             </div>
           )}
 
@@ -254,7 +254,7 @@ export default function DashboardPage() {
           <div className="gallery-strip">
             <span><Flame className="size-4 text-primary"/> CƠ SỞ NỔI BẬT</span>
             {featured.map((venue) => (
-              <img key={venue.id} src={venue.image} alt={venue.name}/>
+              <Link key={venue.id} to={`/admin/venues/${venue.id}`}>{venue.imageUrl ? <img src={venue.imageUrl} alt={venue.name}/> : <span>{venue.name}</span>}</Link>
             ))}
             <ArrowRight className="ml-auto size-4"/>
           </div>
@@ -287,9 +287,9 @@ export default function DashboardPage() {
 
       <section className="mini-stats motion-reveal motion-delay-3">
         <div><strong>{bookings.length + 40}</strong><span>lượt đặt hôm nay</span></div>
-        <div><strong>{courts.filter((court) => court.status === 'available').length}</strong><span>sân trống</span></div>
+        <div><strong>{venueResource.loading || venueResource.error ? '—' : summary.active}</strong><span>cơ sở hoạt động</span></div>
         <div><strong>{bookingsBySport[0]?.value ?? 0}</strong><span>đặt bóng đá</span></div>
-        <div><strong>{venues.length}</strong><span>cơ sở thể thao</span></div>
+        <div><strong>{venueResource.loading || venueResource.error ? '—' : venues.length}</strong><span>cơ sở thể thao</span></div>
       </section>
     </main>);
 }

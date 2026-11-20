@@ -14,7 +14,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,19 +33,25 @@ public class AvailabilityService {
 
     @Transactional(readOnly = true)
     public List<AvailableSlotResponse> getAvailableSlots(
-            Long courtId, Integer dayOfWeek) {
+            Long courtId, Integer dayOfWeek, LocalDate date) {
 
-        if (!courtRepository.existsById(courtId)) {
-            throw new ResourceNotFoundException(
-                    "Không tìm thấy court có id = " + courtId
-            );
+        if (date == null && (dayOfWeek == null || dayOfWeek < 1 || dayOfWeek > 7)) {
+            throw new IllegalArgumentException("Provide date (yyyy-MM-dd) or dayOfWeek from 1 to 7");
+        }
+        int requestedDay = date == null ? dayOfWeek : date.getDayOfWeek().getValue();
+
+        var court = courtRepository.findById(courtId)
+                .orElseThrow(() -> new ResourceNotFoundException("Court not found: " + courtId));
+        if (!"AVAILABLE".equals(court.getStatus())
+                || !"ACTIVE".equals(court.getVenue().getStatus())) {
+            return List.of();
         }
 
         Optional<CourtSchedule> scheduleOpt =
                 scheduleRepository.findByCourtIdAndDayOfWeek(
-                        courtId, dayOfWeek);
+                        courtId, requestedDay);
 
-        if (scheduleOpt.isEmpty() || !scheduleOpt.get().getIsActive()) {
+        if (scheduleOpt.isEmpty() || !Boolean.TRUE.equals(scheduleOpt.get().getIsActive())) {
             return List.of();
         }
 
@@ -56,20 +64,28 @@ public class AvailabilityService {
                         !slot.getStartTime().isBefore(schedule.getOpenTime())
                         && !slot.getEndTime().isAfter(schedule.getCloseTime()))
                 .filter(slot -> "ACTIVE".equals(slot.getStatus()))
+                .filter(slot -> court.getVenue().getOpenTime() == null
+                        || !slot.getStartTime().isBefore(court.getVenue().getOpenTime()))
+                .filter(slot -> court.getVenue().getCloseTime() == null
+                        || !slot.getEndTime().isAfter(court.getVenue().getCloseTime()))
+                .sorted(Comparator.comparing(TimeSlot::getStartTime))
                 .toList();
 
         List<CourtPrice> prices = priceRepository
                 .findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(courtId);
-
         Map<Long, CourtPrice> priceBySlot = prices.stream()
+                .filter(p -> "ACTIVE".equals(p.getStatus()))
                 .filter(p -> p.getDayOfWeek() == null
-                        || p.getDayOfWeek().equals(dayOfWeek))
+                        || p.getDayOfWeek().equals(requestedDay))
+                .filter(p -> date == null || p.getEffectiveFrom() == null
+                        || !p.getEffectiveFrom().isAfter(date))
+                .filter(p -> date == null || p.getEffectiveTo() == null
+                        || !p.getEffectiveTo().isBefore(date))
                 .collect(Collectors.toMap(
                         p -> p.getTimeSlot().getId(),
                         p -> p,
-                        (existing, replacement) ->
-                                replacement.getDayOfWeek() != null
-                                        ? replacement : existing
+                        (existing, replacement) -> pricePriority()
+                                .compare(existing, replacement) >= 0 ? existing : replacement
                 ));
 
         List<AvailableSlotResponse> result = new ArrayList<>();
@@ -94,5 +110,18 @@ public class AvailabilityService {
         }
 
         return result;
+    }
+
+    private Comparator<CourtPrice> pricePriority() {
+        return Comparator.comparing((CourtPrice price) -> price.getDayOfWeek() != null)
+                .thenComparing(CourtPrice::getEffectiveFrom,
+                        Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(CourtPrice::getId,
+                        Comparator.nullsFirst(Comparator.naturalOrder()));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AvailableSlotResponse> getAvailableSlots(Long courtId, Integer dayOfWeek) {
+        return getAvailableSlots(courtId, dayOfWeek, null);
     }
 }

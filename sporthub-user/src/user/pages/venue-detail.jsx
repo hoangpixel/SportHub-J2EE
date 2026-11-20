@@ -1,128 +1,100 @@
-import { useParams, Link } from 'react-router-dom';
-import { MapPin, Clock, Phone, ChevronRight } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { AlertCircle, Check, ChevronRight, Clock, MapPin, Phone } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { venues, courts, sports, facilities } from '@/services/mock-data';
+import { getVenue, venueError } from '@/services/venueService';
+import { courtError, getCourts, getCourtPrices } from '@/services/courtService';
+import { cleanVenueDescription, facilityNamesFromDescription } from '@/services/venue-facilities.mjs';
+import { SportImage } from '@/components/shared/sport-image';
+import { minimumCourtPrice } from '@/user/components/venue-detail-view.mjs';
+import './venue-detail.css';
+
+function VenueCourtPrice({ court }) {
+  const [prices, setPrices] = useState(null);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setPrices(null); setError('');
+    getCourtPrices(court.id, controller.signal)
+      .then(({ data }) => { if (!controller.signal.aborted) setPrices(data); })
+      .catch(failure => { if (!controller.signal.aborted) setError(courtError(failure)); });
+    return () => controller.abort();
+  }, [court.id, revision]);
+  if (error) return <span role="alert" className="text-xs text-destructive">{error} <button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Thử lại</button></span>;
+  if (!prices) return <span role="status" className="text-xs text-muted-foreground">Đang tải giá...</span>;
+  const minimum = minimumCourtPrice(prices, court);
+  if (!minimum && court.peakPricePerHour != null && court.pricePerHour != null) {
+    return <span className="text-xs text-muted-foreground">
+      <strong className="font-mono text-sm text-foreground">{Number(court.pricePerHour).toLocaleString('vi-VN')}đ</strong>/giờ thường
+      <span className="block">{Number(court.peakPricePerHour).toLocaleString('vi-VN')}đ/giờ cao điểm</span>
+    </span>;
+  }
+  if (!minimum) return <span className="text-xs text-muted-foreground">Chưa có bảng giá</span>;
+  return <span className="text-xs text-muted-foreground">Từ <strong className="font-mono text-sm text-foreground">{minimum.min.toLocaleString('vi-VN')}đ</strong><span className="block text-[10px]">/{minimum.duration} phút</span></span>;
+}
 
 export default function UserVenueDetailPage() {
   const { id } = useParams();
-  const venue = venues.find((v) => v.id === Number(id)) || venues[0];
-  const venueCourts = courts.filter((c) => c.venueId === venue.id);
+  const [venue, setVenue] = useState(null);
+  const [result, setResult] = useState({ content: [], totalPages: 0 });
+  const [page, setPage] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
 
-  return (
-    <div className="py-8 bg-background">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
-        
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Link to="/" className="hover:text-foreground">Khám phá</Link>
-          <ChevronRight className="size-3" />
-          <Link to="/venues" className="hover:text-foreground">Danh sách cơ sở</Link>
-          <ChevronRight className="size-3" />
-          <span className="font-semibold text-foreground">{venue.name}</span>
-        </div>
+  useEffect(() => { setPage(0); }, [id]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    Promise.all([getVenue(id, controller.signal), getCourts({ venueId: id, status: 'AVAILABLE', page, size: 12, sortBy: 'name', direction: 'asc' }, controller.signal)])
+      .then(([venueResult, courtResult]) => {
+        if (!controller.signal.aborted) { setVenue(venueResult.data); setResult(courtResult.data); }
+      })
+      .catch((failure) => { if (!controller.signal.aborted) setError(venueError(failure)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [id, page, revision]);
 
-        {/* Venue Title & Info */}
-        <div className="space-y-1.5">
-          <h1 className="text-3xl font-extrabold tracking-tight text-foreground">{venue.name}</h1>
-          <p className="text-xs text-muted-foreground max-w-2xl">{venue.description}</p>
-        </div>
+  if (loading) return <div role="status" className="py-20 text-center"><span className="mb-4 inline-block size-8 animate-spin rounded-full border-2 border-foreground border-t-transparent" /><p className="text-sm text-muted-foreground">Đang tải dữ liệu cơ sở thể thao...</p></div>;
+  if (error || !venue) return <div role="alert" className="space-y-4 px-4 py-20 text-center"><AlertCircle className="mx-auto size-10 text-muted-foreground" /><h1 className="text-xl font-bold">{error || 'Không tìm thấy cơ sở'}</h1><div className="flex flex-wrap justify-center gap-3"><Button variant="outline" onClick={() => setRevision(value => value + 1)}>Thử lại</Button><Link className="rounded-lg border px-4 py-2 text-sm" to="/venues">Quay lại danh sách cơ sở</Link></div></div>;
+  const description = cleanVenueDescription(venue.description);
+  const facilities = facilityNamesFromDescription(venue.description);
 
-        {/* Hero Gallery Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-          <div className="md:col-span-8 aspect-[16/10] rounded-2xl overflow-hidden border border-border shadow-xs relative bg-muted">
-            <img src={venue.image} alt={venue.name} className="size-full object-cover" />
-            <div className="absolute top-4 left-4 bg-black/70 backdrop-blur-md rounded-full px-3 py-1 text-xs font-bold text-white border border-white/20">
-              PLAY MOVE BELONG
-            </div>
-          </div>
-
-          <div className="md:col-span-4 space-y-4 flex flex-col justify-center">
-            <Card className="rounded-2xl border-border bg-card shadow-xs">
-              <CardContent className="p-6 space-y-4 text-xs">
-                <div className="space-y-1.5">
-                  <span className="font-bold text-muted-foreground uppercase tracking-wider block text-[10px]">Địa chỉ</span>
-                  <p className="font-medium text-foreground flex items-start gap-2">
-                    <MapPin className="size-4 text-muted-foreground shrink-0 mt-0.5" />
-                    {venue.address}
-                  </p>
-                </div>
-
-                <div className="space-y-1.5 border-t border-border pt-3">
-                  <span className="font-bold text-muted-foreground uppercase tracking-wider block text-[10px]">Giờ mở cửa</span>
-                  <p className="font-medium text-foreground flex items-center gap-2">
-                    <Clock className="size-4 text-muted-foreground shrink-0" />
-                    {venue.openTime} – {venue.closeTime} (Hằng ngày)
-                  </p>
-                </div>
-
-                <div className="space-y-1.5 border-t border-border pt-3">
-                  <span className="font-bold text-muted-foreground uppercase tracking-wider block text-[10px]">Điện thoại</span>
-                  <p className="font-semibold text-foreground flex items-center gap-2 font-mono">
-                    <Phone className="size-4 text-muted-foreground shrink-0" />
-                    {venue.phone}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-2xl border-border bg-card shadow-xs">
-              <CardContent className="p-5 text-xs space-y-2">
-                <span className="font-bold text-muted-foreground uppercase tracking-wider block text-[10px]">Tiện ích cơ sở</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {venue.facilityIds.map((fid) => {
-                    const fac = facilities.find((f) => f.id === fid);
-                    return (
-                      <span key={fid} className="rounded-full bg-muted/80 border border-border px-3 py-1 font-semibold text-foreground text-[11px]">
-                        ✓ {fac?.name}
-                      </span>
-                    );
-                  })}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-
-        {/* Section: Các sân tại cơ sở */}
-        <div className="space-y-4 pt-6 border-t border-border">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold tracking-tight text-foreground">Các sân tại cơ sở</h2>
-            <span className="text-xs text-muted-foreground font-mono">{venueCourts.length} sân có sẵn</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {venueCourts.map((court) => {
-              const sport = sports.find((s) => s.id === court.sportId);
-              return (
-                <Card key={court.id} className="rounded-2xl border-border bg-card shadow-xs hover:shadow-md hover:border-foreground/30 transition-all duration-200 overflow-hidden group">
-                  <div className="aspect-[16/10] overflow-hidden relative bg-muted">
-                    <img src={court.image} alt={court.name} className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
-                  </div>
-                  <CardContent className="p-4 space-y-3">
-                    <div>
-                      <h3 className="font-bold text-base text-foreground truncate">{court.name}</h3>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
-                        <span>🏸 {sport?.name}</span>
-                        <span>• {court.indoor ? 'Trong nhà' : 'Ngoài trời'}</span>
-                        <span>• {court.capacity}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between border-t border-border pt-3">
-                      <span className="text-xs text-muted-foreground">Từ <strong className="text-foreground font-mono text-sm">80.000đ/giờ</strong></span>
-                      <Button asChild size="sm" className="font-bold px-4 rounded-full bg-foreground text-background hover:bg-foreground/90">
-                        <Link to={`/court-booking/${court.id}`}>Xem lịch trống</Link>
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        </div>
-
-      </div>
+  return <div className="user-venue-detail">
+    <nav className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" aria-label="Đường dẫn">
+      <Link to="/" className="hover:text-foreground">Khám phá</Link><ChevronRight size={12} />
+      <Link to="/venues" className="hover:text-foreground">Danh sách cơ sở</Link><ChevronRight size={12} />
+      <span className="font-semibold text-foreground">{venue.name}</span>
+    </nav>
+    <header className="space-y-1.5"><h1 className="text-3xl font-extrabold tracking-tight text-foreground">{venue.name}</h1>
+      <p className="max-w-2xl whitespace-pre-line break-words text-xs text-muted-foreground">{description || 'Chưa có mô tả cơ sở.'}</p>
+    </header>
+    <div className="user-venue-gallery">
+      <div className="user-venue-image"><SportImage src={venue.imageUrl} alt={venue.name} className="size-full object-cover" /><span className="user-venue-tagline">PLAY MOVE BELONG</span></div>
+      <aside className="user-venue-sidebar" aria-label="Thông tin và tiện ích cơ sở">
+        <Card className="user-venue-card"><CardContent className="user-venue-info">
+          <div><h2 className="user-venue-label">Địa chỉ</h2><p><MapPin size={16} />{[venue.address, venue.ward, venue.district, venue.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ'}</p></div>
+          <div><h2 className="user-venue-label">Giờ mở cửa</h2><p><Clock size={16} />{venue.openTime && venue.closeTime ? venue.openTime.slice(0, 5) + ' – ' + venue.closeTime.slice(0, 5) : 'Chưa cập nhật'}</p></div>
+          <div><h2 className="user-venue-label">Điện thoại</h2><p className="font-mono"><Phone size={16} />{venue.phone ? <a href={'tel:' + venue.phone} className="font-semibold hover:underline">{venue.phone}</a> : 'Chưa cập nhật'}</p></div>
+        </CardContent></Card>
+        <Card className="user-venue-card"><CardContent className="user-venue-facilities space-y-2"><h2 className="user-venue-label">Tiện ích cơ sở</h2>
+          <div className="flex flex-wrap gap-1.5">{facilities.length ? facilities.map((name, index) => <span key={index} className="user-venue-facility"><Check size={12} />{name}</span>) : <p className="text-[11px] italic text-muted-foreground">Chưa có tiện ích nào được bật cho cơ sở này.</p>}</div>
+        </CardContent></Card>
+      </aside>
     </div>
-  );
+    <section className="user-venue-courts" aria-labelledby="venue-courts-title">
+      <div className="flex items-center justify-between gap-3"><h2 id="venue-courts-title" className="text-xl font-bold tracking-tight">Các sân tại cơ sở</h2><span className="font-mono text-xs text-muted-foreground">{result.totalElements ?? result.content.length} sân có sẵn</span></div>
+      {!result.content.length ? <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Cơ sở này hiện chưa có sân nào khả dụng. Vui lòng quay lại sau!</p>
+        : <div className="user-venue-court-grid">{result.content.map(court => <Card key={court.id} className="user-venue-card user-venue-court-card">
+          <div className="user-venue-court-image"><SportImage src={court.imageUrl || venue.imageUrl} alt={court.name} className="size-full object-cover" /></div>
+          <CardContent className="user-venue-court-body"><div><h3 className="truncate text-base font-bold">{court.name}</h3><p className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground"><span>{court.sportName || 'Thể thao'}</span><span>• {court.courtType || 'Chưa có loại sân'}</span><span>• {court.capacity ? court.capacity + ' người' : 'Chưa cập nhật sức chứa'}</span></p></div>
+            <div className="user-venue-court-actions"><VenueCourtPrice court={court} /><Link className="user-venue-court-link" to={'/court-booking/' + court.id}>Xem lịch trống</Link></div>
+          </CardContent>
+        </Card>)}</div>}
+      {result.totalPages > 1 && <nav aria-label="Phân trang sân" className="flex items-center justify-center gap-3"><Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</Button><span>{page + 1}/{result.totalPages}</span><Button variant="outline" disabled={page + 1 >= result.totalPages} onClick={() => setPage(page + 1)}>Sau</Button></nav>}
+    </section>
+  </div>;
 }

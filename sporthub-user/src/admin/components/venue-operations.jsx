@@ -1,0 +1,169 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { RefreshCw, UserCheck } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { hasPermission } from '@/services/authz';
+import { findVenuePeople, getVenueStaff, assignVenueStaff, revokeVenueStaff, getOperationalCourts, setOperationalStatus } from '@/services/venueService';
+import { operationalStatuses, filterVenueStaff, canChangeOperationalStatus, operationsError } from './venue-operations-utils.mjs';
+
+function useDebounced(value) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return debounced;
+}
+
+function useResource(load) {
+  const [revision, setRevision] = useState(0);
+  const [resource, setResource] = useState({ data: [], loading: true, error: '' });
+  const reload = useCallback(() => setRevision((value) => value + 1), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setResource({ data: [], loading: true, error: '' });
+    load(controller.signal).then(({ data }) => {
+      if (!Array.isArray(data)) throw new Error('Invalid API list');
+      if (!controller.signal.aborted) setResource({ data, loading: false, error: '' });
+    }).catch((failure) => {
+      if (!controller.signal.aborted) setResource({ data: [], loading: false, error: operationsError(failure) });
+    });
+    return () => controller.abort();
+  }, [load, revision]);
+  return { ...resource, reload };
+}
+
+function useMutation() {
+  const active = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  useEffect(() => () => active.current?.abort(), []);
+  const run = async (action, onSuccess, successMessage) => {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await action(controller.signal);
+      if (!controller.signal.aborted) {
+        onSuccess();
+        setMessage(successMessage);
+      }
+    } catch (failure) {
+      if (!controller.signal.aborted) setError(operationsError(failure));
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  };
+  return { busy, error, message, run };
+}
+
+function RemoteState({ resource, label }) {
+  if (resource.loading) return <p role="status" className="venue-operations-notice">Đang tải {label}...</p>;
+  if (resource.error) return <div role="alert" className="venue-error">{resource.error} <button type="button" className="underline" onClick={resource.reload}>Thử lại</button></div>;
+  return null;
+}
+
+function PeoplePicker({ selected, onSelect, disabled }) {
+  const [keyword, setKeyword] = useState('');
+  const debounced = useDebounced(keyword);
+  const load = useCallback((signal) => findVenuePeople('STAFF', debounced, signal), [debounced]);
+  const people = useResource(load);
+  const selectedInList = people.data.some((person) => String(person.id) === String(selected?.id));
+  return <div className="venue-people-picker">
+    <label>Tìm tài khoản STAFF<input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="Nhập tên hiển thị hoặc username để tìm..." disabled={disabled} /></label>
+    <RemoteState resource={people} label="tài khoản nhân viên" />
+    <label>Chọn tài khoản STAFF<select value={selected?.id || ''} required disabled={disabled || people.loading || Boolean(people.error)} onChange={(event) => onSelect(people.data.find((person) => String(person.id) === event.target.value) || null)}>
+      <option value="">-- Chọn STAFF --</option>
+      {selected && !selectedInList && <option value={selected.id}>{selected.fullName || selected.username} (@{selected.username}) [Đang chọn]</option>}
+      {people.data.map((person) => <option key={person.id} value={person.id}>{person.fullName || person.username} (@{person.username}) — ID: {person.id}</option>)}
+    </select></label>
+    {!people.loading && !people.error && !people.data.length && <p className="venue-operations-notice" role="status">Không tìm thấy tài khoản STAFF đang hoạt động.</p>}
+    {selected && <div className="venue-selected-person"><span>Tài khoản được chọn: <strong>{selected.fullName || selected.username}</strong> (@{selected.username})</span><button type="button" className="underline" disabled={disabled} onClick={() => onSelect(null)}>Bỏ chọn</button></div>}
+  </div>;
+}
+
+export function VenueStaffManager({ venueId, canManage, venueActive }) {
+  if (!canManage) return <div className="venue-detail-panel venue-operations-panel"><p role="status">Chỉ chủ cơ sở hoặc quản trị viên có quyền UPDATE_OWN_VENUE mới được quản lý phân công nhân viên.</p></div>;
+  return <StaffAssignments key={venueId} venueId={venueId} venueActive={venueActive} />;
+}
+
+function StaffAssignments({ venueId, venueActive }) {
+  const load = useCallback((signal) => getVenueStaff(venueId, signal), [venueId]);
+  const staff = useResource(load);
+  const mutation = useMutation();
+  const [selected, setSelected] = useState(null);
+  const [keyword, setKeyword] = useState('');
+  const [status, setStatus] = useState('');
+  const visible = filterVenueStaff(staff.data, keyword, status);
+  const update = (userId, revoke = false) => mutation.run(
+    (signal) => (revoke ? revokeVenueStaff : assignVenueStaff)(venueId, userId, signal),
+    () => { setSelected(null); staff.reload(); },
+    revoke ? 'Đã thu hồi phân công nhân viên.' : 'Đã phân công nhân viên.');
+
+  return <div className="venue-detail-panel venue-operations-panel">
+    <div className="venue-section-heading"><div><h2><UserCheck size={17} />Phân công nhân viên vận hành cơ sở (Staff)</h2><p>Chủ sân phân công nhân viên phụ trách đổi trạng thái sân và tiếp đón khách tại cơ sở.</p></div><Button type="button" variant="outline" size="sm" disabled={mutation.busy || staff.loading} onClick={staff.reload}><RefreshCw size={14} />Làm mới</Button></div>
+    <form onSubmit={(event) => { event.preventDefault(); if (selected && venueActive) update(selected.id); }}>
+      <fieldset disabled={mutation.busy || !venueActive} className="venue-staff-assignment-form">
+        <PeoplePicker selected={selected} onSelect={setSelected} disabled={mutation.busy || !venueActive} />
+        <Button type="submit" disabled={!selected || mutation.busy || !venueActive}><UserCheck size={15} />{mutation.busy ? 'Đang lưu...' : 'Phân công nhân viên'}</Button>
+      </fieldset>
+    </form>
+    {!venueActive && <p role="status" className="venue-operations-notice">Cơ sở đã ngừng hoạt động, không thể phân công mới. Bạn vẫn có thể thu hồi phân công hiện có.</p>}
+    {mutation.error && <p role="alert" className="venue-error">{mutation.error}</p>}
+    {mutation.message && <p role="status" className="venue-operations-success">{mutation.message}</p>}
+    <div className="venue-operations-filters"><label>Tìm nhân viên đã phân công<input placeholder="Tìm theo tên, username..." value={keyword} onChange={(event) => setKeyword(event.target.value)} /></label><label>Trạng thái phân công<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Tất cả</option><option value="true">Đang phụ trách</option><option value="false">Đã thu hồi</option></select></label></div>
+    <RemoteState resource={staff} label="nhân viên đã phân công" />
+    {!staff.loading && !staff.error && <div className="venue-staff-list">{visible.map((person) => <div key={person.userId} className="venue-staff-row"><div><strong>{person.fullName || person.username} (@{person.username})</strong><p>{!person.isActive ? 'Đã thu hồi quyền' : person.canOperate ? 'Đang có quyền vận hành cơ sở' : 'Tài khoản chưa sẵn sàng vận hành: kiểm tra trạng thái và vai trò STAFF.'}</p></div><Button type="button" size="sm" variant={person.isActive ? 'outline' : 'default'} disabled={mutation.busy || (!person.isActive && !venueActive)} onClick={() => update(person.userId, person.isActive)}>{person.isActive ? 'Thu hồi quyền' : 'Phân công lại'}</Button></div>)}</div>}
+    {!staff.loading && !staff.error && !visible.length && <p role="status" className="venue-operations-empty">{staff.data.length ? 'Không có nhân viên phù hợp bộ lọc.' : 'Cơ sở này hiện chưa có nhân viên nào được phân công.'}</p>}
+  </div>;
+}
+
+export function CourtOperations({ venueId, venueName, canView, onChanged }) {
+  if (!canView) return <div className="venue-detail-panel venue-operations-panel"><p role="status">Bạn chưa có quyền VIEW_COURTS hoặc vai trò quản lý/vận hành sân.</p></div>;
+  return <OperationalCourts key={venueId} venueId={venueId} venueName={venueName} onChanged={onChanged} />;
+}
+
+function OperationalCourts({ venueId, venueName, onChanged }) {
+  const [keyword, setKeyword] = useState('');
+  const [status, setStatus] = useState('');
+  const [message, setMessage] = useState('');
+  const debounced = useDebounced(keyword);
+  const load = useCallback((signal) => getOperationalCourts({ venueId, keyword: debounced, ...(status ? { status } : {}) }, signal), [venueId, debounced, status]);
+  const courts = useResource(load);
+  const reload = (courtId, nextStatus) => {
+    setMessage('Đã cập nhật trạng thái sân.');
+    courts.reload();
+    onChanged?.(courtId, nextStatus);
+  };
+  return <div className="venue-detail-panel venue-operations-panel">
+    <div className="venue-section-heading"><div><h2>Vận hành sân</h2><p>Quản lý trạng thái cấu hình sân tại {venueName}.</p></div><Button type="button" variant="outline" size="sm" disabled={courts.loading} onClick={courts.reload}><RefreshCw size={14} />Làm mới dữ liệu</Button></div>
+    <p className="venue-operations-notice">Trạng thái cấu hình không xác nhận sân trống và chưa tính xung đột booking. Check-in và phiên sử dụng chưa được API J2EE hỗ trợ.</p>
+    {message && <p role="status" className="venue-operations-success">{message}</p>}
+    <div className="venue-operations-filters"><label>Tìm sân<input placeholder="Tên sân..." value={keyword} onChange={(event) => setKeyword(event.target.value)} /></label><label>Trạng thái sân<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Tất cả</option>{operationalStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="INACTIVE">Ngừng hoạt động</option></select></label></div>
+    <RemoteState resource={courts} label="dữ liệu vận hành sân" />
+    {!courts.loading && !courts.error && <div className="venue-operations-grid">{courts.data.map((court) => <OperationCard key={`${court.id}:${court.configuredStatus}:${court.status}`} court={court} reload={reload} />)}</div>}
+    {!courts.loading && !courts.error && !courts.data.length && <p role="status" className="venue-operations-empty">Không tìm thấy sân phù hợp trong phạm vi được quản lý hoặc phân công.</p>}
+  </div>;
+}
+
+function OperationCard({ court, reload }) {
+  const [status, setStatus] = useState(court.configuredStatus);
+  const mutation = useMutation();
+  const permitted = hasPermission('OPERATE_COURTS');
+  const enabled = canChangeOperationalStatus(court, permitted);
+  const label = operationalStatuses.find(([value]) => value === court.status)?.[1] || 'Ngừng hoạt động';
+  return <article className="venue-operation-card">
+    <div className="venue-operation-title"><h3>{court.name}</h3><span className={`venue-status venue-status-${court.status === 'AVAILABLE' ? 'active' : court.status === 'MAINTENANCE' ? 'maintenance' : 'inactive'}`}>{label}</span></div>
+    <p className="venue-operations-notice">{court.venueName} · Cấu hình: {court.configuredStatus}</p>
+    {!permitted && <p className="venue-operations-notice" role="status">Cần quyền OPERATE_COURTS để đổi trạng thái sân. Hãy liên hệ quản trị viên để được cấp quyền.</p>}
+    {permitted && !enabled && <p className="venue-operations-notice" role="status">Cơ sở hoặc sân đã ngừng hoạt động; không thể đổi trạng thái tại đây.</p>}
+    <form onSubmit={(event) => { event.preventDefault(); if (enabled && status !== court.configuredStatus) mutation.run((signal) => setOperationalStatus(court.id, status, signal), () => reload(court.id, status), 'Đã cập nhật trạng thái sân.'); }}>
+      <fieldset disabled={!enabled || mutation.busy} className="venue-operation-actions"><label>Đổi trạng thái<select aria-label={`Trạng thái khai thác ${court.name}`} value={status} onChange={(event) => setStatus(event.target.value)}>{!operationalStatuses.some(([value]) => value === status) && <option value={status}>{status}</option>}{operationalStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><Button type="submit" variant="outline" size="sm" disabled={!enabled || mutation.busy || status === court.configuredStatus}>{mutation.busy ? 'Đang lưu...' : 'Lưu'}</Button></fieldset>
+    </form>
+    {mutation.error && <p role="alert" className="venue-error">{mutation.error}</p>}
+  </article>;
+}

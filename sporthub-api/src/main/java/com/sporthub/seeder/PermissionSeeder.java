@@ -86,10 +86,12 @@ public class PermissionSeeder {
 
                 Permissions.CREATE_VENUE,
                 Permissions.UPDATE_OWN_VENUE,
+                Permissions.DELETE_OWN_VENUE,
                 Permissions.MANAGE_OWN_COURTS,
 
                 Permissions.VIEW_OWNER_BOOKINGS,
                 Permissions.MANAGE_BOOKINGS,
+                Permissions.OPERATE_COURTS,
 
                 Permissions.VIEW_PAYMENTS
         );
@@ -105,6 +107,7 @@ public class PermissionSeeder {
                 Permissions.VIEW_COURTS,
 
                 Permissions.MANAGE_BOOKINGS,
+                Permissions.OPERATE_COURTS,
 
                 Permissions.VIEW_PAYMENTS,
 
@@ -270,12 +273,18 @@ public class PermissionSeeder {
             case Permissions.UPDATE_OWN_VENUE ->
                     "Cập nhật cơ sở của mình";
 
+            case Permissions.DELETE_OWN_VENUE ->
+                    "Xóa cơ sở của mình";
+
             // Court
             case Permissions.VIEW_COURTS ->
                     "Xem danh sách sân";
 
             case Permissions.MANAGE_OWN_COURTS ->
                     "Quản lý sân của mình";
+
+            case Permissions.OPERATE_COURTS ->
+                    "Vận hành sân tại cơ sở được phân công";
 
             // Booking
             case Permissions.CREATE_BOOKING ->

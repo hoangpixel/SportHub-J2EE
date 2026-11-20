@@ -1,7 +1,8 @@
 import axiosClient from '@/config/axiosClient';
 
-export const getSports = (keyword = '', page = 0, size = 10) => {
+export const getSports = (keyword = '', page = 0, size = 10, signal) => {
   return axiosClient.get('/sports', {
+    signal,
     params: {
       keyword: keyword || undefined,
       page,
