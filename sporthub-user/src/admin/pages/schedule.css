@@ -80,6 +80,16 @@
 .venue-schedule-page button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .venue-schedule-page .venue-schedule-note { margin: 0; font-size: 12px; }
 
+.dark .venue-schedule-page {
+  --schedule-peak-color: #fbbf74;
+  --schedule-peak-bg: color-mix(in srgb, #f59e0b 12%, var(--card));
+}
+.dark .venue-schedule-page .venue-schedule-table th,
+.dark .venue-schedule-page .venue-schedule-table td { border-color: var(--border); }
+.dark .venue-schedule-page .venue-schedule-table .venue-hour-evening { color: #fbbf74; }
+.dark .venue-schedule-page .venue-schedule-state[data-state="past"] { background: #29364a; color: #b8c5d8; }
+.dark .venue-schedule-page .venue-schedule-state[data-state="current"] { background: #4b3514; color: #fcd34d; }
+
 @media (max-width: 767px) {
   .venue-schedule-page { gap: 20px; }
   .venue-schedule-page .venue-schedule-toolbar { width: 100%; }

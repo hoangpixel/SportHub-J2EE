@@ -51,3 +51,23 @@ it('retains permission filtering for non-admin users', () => {
   expect(sidebar.querySelector('nav a[href="/admin/users"]')).toBeNull();
   expect(sidebar.querySelector('nav a[href="/admin/permissions"]')).toBeNull();
 });
+
+it('keeps the selected theme applied while navigating between venues and schedule', async () => {
+  const user = userEvent.setup();
+  const { container } = mount(['ROLE_ADMIN']);
+  const themeToggle = container.querySelector('button[aria-label="Chuyển sang chế độ tối"]');
+
+  await user.click(themeToggle);
+  expect(document.documentElement.classList.contains('dark')).toBe(true);
+  expect(localStorage.getItem('theme')).toBe('dark');
+
+  for (const route of ['/admin/venues', '/admin/schedule', '/admin/venues']) {
+    await user.click(container.querySelector('aside nav a[href="' + route + '"]'));
+    expect(screen.getByTestId('current-page').textContent).toBe(route);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+  }
+
+  await user.click(container.querySelector('button[aria-label="Chuyển sang chế độ sáng"]'));
+  expect(document.documentElement.classList.contains('dark')).toBe(false);
+  expect(localStorage.getItem('theme')).toBe('light');
+});

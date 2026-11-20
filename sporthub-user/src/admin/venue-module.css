@@ -216,6 +216,47 @@
 @media (max-width: 1200px) { .venue-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .venue-detail-hero { grid-template-columns: 1.6fr 1fr; } .venue-detail-image { min-height: 330px; } }
 @media (max-width: 900px) { .venue-detail-hero, .venue-config-columns { grid-template-columns: 1fr; } .venue-detail-image { min-height: 0; aspect-ratio: 16/9; } .venue-detail-info { padding-top: 20px; } }
 @media (max-width: 760px) { .admin-shell .sports-content { margin-left: 0; } .venue-card-grid { grid-template-columns: 1fr; } .venue-filterbar { padding: 16px; } .venue-filterbar > input, .venue-filterbar > select { width: 100%; max-width: none; flex-basis: 100%; } .venue-filter-count { margin-left: 0; } .venue-module .subpage-heading { padding-top: 8px; } .venue-dialog [data-slot=dialog-header] { padding: 22px 18px 14px; } .venue-editor-body { padding: 12px 18px 20px; } .venue-dialog-scroll { padding: 0 16px 16px; } .venue-schedule-toolbar > select { width: 100%; } .venue-schedule-legend { margin-left: 0; } .venue-section-heading { align-items: flex-start; } .venue-week-row { gap: 5px; grid-template-columns: 80px 1fr 8px 1fr; } }
+
+.dark .venue-admin-shell,
+.dark .venue-dialog {
+  --background: #0b0f17;
+  --foreground: #f8fafc;
+  --card: #131b2e;
+  --card-foreground: #f8fafc;
+  --popover: #182238;
+  --popover-foreground: #f8fafc;
+  --primary: #10b981;
+  --primary-foreground: #ffffff;
+  --muted: #1a253a;
+  --muted-foreground: #94a9c9;
+  --accent: #1e2c44;
+  --accent-foreground: #f8fafc;
+  --border: #25334c;
+  --input: #1f2c42;
+  --ring: #10b981;
+}
+
+.dark .venue-rail-account,
+.dark .venue-card-footer,
+.dark .venue-editor-footer { background: var(--card); }
+.dark .venue-admin-shell .rail-link { color: var(--muted-foreground); }
+.dark .venue-admin-shell .rail-link-active,
+.dark .venue-admin-shell .rail-link:hover { background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary); }
+.dark .venue-image-empty { background: linear-gradient(135deg, var(--muted), var(--accent)); color: var(--muted-foreground); }
+.dark .venue-tabs { background: var(--muted); }
+.dark .venue-quick-pricing { border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); background: linear-gradient(115deg, color-mix(in srgb, var(--primary) 9%, var(--card)), var(--card)); }
+.dark .venue-peak-label input { border-color: #8a5a20; background: #30251a; }
+.dark .venue-schedule-wrap { background: var(--card); }
+.dark .venue-schedule-table th,
+.dark .venue-schedule-table td { border-color: var(--border); }
+.dark .venue-schedule-table thead th,
+.dark .venue-schedule-table th:first-child { background: var(--card); color: var(--muted-foreground); }
+.dark .venue-schedule-table .venue-hour-evening,
+.dark .venue-schedule-table thead .venue-hour-evening { background: color-mix(in srgb, #f59e0b 12%, var(--card)); color: #fbbf74; }
+.dark .venue-schedule-cell { border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); background: color-mix(in srgb, var(--primary) 9%, var(--card)); color: #6ee7b7; }
+.dark .venue-schedule-cell small { color: #a7d9c6; }
+.dark .venue-schedule-state[data-state="past"] { background: #29364a; color: #b8c5d8; }
+.dark .venue-schedule-state[data-state="current"] { background: #4b3514; color: #fcd34d; }
 @media (prefers-reduced-motion: reduce) { .venue-card, .venue-card-cover > img { transition: none; } }
 @media (min-width: 761px) { .venue-admin-shell .sports-header .sports-wordmark { display: none; } }
 
