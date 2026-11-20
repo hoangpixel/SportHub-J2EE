@@ -25,6 +25,12 @@ function VenueCourtPrice({ court }) {
   if (error) return <span role="alert" className="text-xs text-destructive">{error} <button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Thử lại</button></span>;
   if (!prices) return <span role="status" className="text-xs text-muted-foreground">Đang tải giá...</span>;
   const minimum = minimumCourtPrice(prices, court);
+  if (!minimum && court.peakPricePerHour != null && court.pricePerHour != null) {
+    return <span className="text-xs text-muted-foreground">
+      <strong className="font-mono text-sm text-foreground">{Number(court.pricePerHour).toLocaleString('vi-VN')}đ</strong>/giờ thường
+      <span className="block">{Number(court.peakPricePerHour).toLocaleString('vi-VN')}đ/giờ cao điểm</span>
+    </span>;
+  }
   if (!minimum) return <span className="text-xs text-muted-foreground">Chưa có bảng giá</span>;
   return <span className="text-xs text-muted-foreground">Từ <strong className="font-mono text-sm text-foreground">{minimum.min.toLocaleString('vi-VN')}đ</strong><span className="block text-[10px]">/{minimum.duration} phút</span></span>;
 }

@@ -137,7 +137,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
 
   return <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
     <DialogContent className="venue-dialog venue-editor-dialog" showCloseButton={!saving}>
-      <DialogHeader><DialogTitle>{court ? 'Chỉnh sửa sân thể thao' : 'Thêm sân thể thao mới'}</DialogTitle><DialogDescription>Thông tin sân thuộc cơ sở. Lịch và bảng giá được cấu hình riêng sau khi lưu.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{court ? 'Chỉnh sửa sân thể thao' : 'Thêm sân thể thao mới'}</DialogTitle><DialogDescription>Thông tin, giá giờ thường và giá giờ cao điểm của sân.</DialogDescription></DialogHeader>
       <form onSubmit={submit} className="venue-editor-form">
         <div className="venue-editor-body" role="region" aria-label="Thông tin sân">
         <fieldset disabled={saving} className="venue-editor-fields">
@@ -153,7 +153,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
             <label className="venue-field">Cao điểm từ<Input name="peakStartTime" type="time" required defaultValue={court?.peakStartTime?.slice(0, 5) || '17:00'} /></label>
             <label className="venue-field">Cao điểm đến<Input name="peakEndTime" type="time" required defaultValue={court?.peakEndTime?.slice(0, 5) || '21:00'} /></label>
           </div>
-          <p className="venue-field-help">Giá và giờ cao điểm lưu theo sân. Để áp dụng cho lịch, mở bảng giá và xác nhận Áp dụng bảng giá; sửa sân không tự thay thế bảng giá đã có.</p>
+          <p className="venue-field-help">Giá áp dụng khi lưu sân. Nếu đã có bảng giá, thay đổi giá hoặc giờ cao điểm sẽ tính lại giá theo thời lượng của từng khung giờ.</p>
           <label className="venue-field"><span>Mô tả chi tiết</span><textarea name="description" rows={3} defaultValue={court?.description || ''} placeholder="Thông tin mặt sân, kích thước..." /></label>
           <div className="venue-field"><label htmlFor="court-image-url">Hình ảnh sân</label>
             <div className="venue-upload-row"><div className="venue-upload-preview"><VenueImage src={imagePreview || imageUrl} name="Ảnh xem trước sân" /></div><Input id="court-image-url" type="url" placeholder="Nhập link ảnh sân hoặc tải lên..." value={imageUrl} disabled={Boolean(imageFile)} onChange={(event) => setImageUrl(event.target.value)} /><Button type="button" variant="outline" size="icon" aria-label="Tải ảnh sân" onClick={() => imageInput.current?.click()}><Upload size={16} /></Button></div>

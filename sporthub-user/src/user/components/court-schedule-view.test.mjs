@@ -45,8 +45,12 @@ test('30 and 90 minute courts share a timeline without catalog placeholders or r
   assert.equal(scheduleCellState({ status: 'AVAILABLE' }, cells[0], rows[2].slots, '2026-11-21', Date.parse('2026-11-21T15:45:00+07:00')).kind, 'current');
 });
 
-test('schedule board preserves real API reads, errors and selection identifiers', () => {
+test('page preserves booking handoff, real API reads, errors and selection identifiers', () => {
+  const page = readFileSync(new URL('../pages/court-booking.jsx', import.meta.url), 'utf8');
   const board = readFileSync(new URL('./court-schedule-board.jsx', import.meta.url), 'utf8');
+  assert.match(page, /getCourtAvailability\(courtId, date, controller.signal\)/);
+  assert.match(page, /navigate\('\/booking-confirm', \{ state:/);
+  assert.match(page, /courtId: Number\(courtId\), date, total, selectedSlots/);
   assert.match(board, /getCourts\(/);
   assert.match(board, /getCourtAvailability\(item.id, date, controller.signal\)/);
   assert.match(board, /onToggle\(cell.slot.timeSlotId\)/);

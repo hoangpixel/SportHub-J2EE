@@ -9,6 +9,7 @@ export const getOwnerCourts = (params, signal) => axiosClient.get('/owner/courts
 export const getCourtSchedule = (id, signal) => axiosClient.get(`/courts/${id}/schedule`, { signal });
 export const getCourtPrices = (id, signal) => axiosClient.get(`/courts/${id}/prices`, { signal });
 export const getCourtAvailability = (id, date, signal) => axiosClient.get(`/courts/${id}/availability`, { params: { date }, signal });
+export const reserveCourt = (id, data) => axiosClient.post(`/courts/${id}/reservations`, data);
 export const getTimeSlots = (signal) => axiosClient.get('/time-slots', { signal });
 export const setCourtSchedule = (id, data) => axiosClient.put(`/owner/courts/${id}/schedule`, data);
 export const setCourtPrices = (id, data) => axiosClient.put(`/owner/courts/${id}/prices`, data);

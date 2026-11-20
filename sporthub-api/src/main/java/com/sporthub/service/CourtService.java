@@ -20,6 +20,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.util.Comparator;
+import java.util.Objects;
 import java.util.Set;
 
 @Service
@@ -27,6 +32,7 @@ import java.util.Set;
 public class CourtService {
 
     private static final Set<String> SORT_FIELDS = Set.of("id", "name", "courtType", "capacity", "status", "createdAt", "updatedAt");
+    private static final Comparator<BigDecimal> PRICE_COMPARATOR = Comparator.nullsFirst(BigDecimal::compareTo);
 
     private final CourtRepository courtRepository;
     private final VenueRepository venueRepository;
@@ -146,7 +152,7 @@ public class CourtService {
     public CourtResponse updateCourt(
             Long ownerId, Long courtId, CourtRequest request) {
 
-        Court court = courtRepository.findById(courtId)
+        Court court = courtRepository.findForUpdate(courtId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
                                 "Không tìm thấy court có id = " + courtId
@@ -193,16 +199,34 @@ public class CourtService {
         court.setImageUrl(request.getImageUrl());
         court.setCourtType(request.getCourtType());
         court.setCapacity(request.getCapacity());
+        boolean pricingChanged = PRICE_COMPARATOR.compare(court.getPricePerHour(), request.getPricePerHour()) != 0
+                || PRICE_COMPARATOR.compare(court.getPeakPricePerHour(), request.getPeakPricePerHour()) != 0
+                || !Objects.equals(court.getPeakStartTime(), request.getPeakStartTime())
+                || !Objects.equals(court.getPeakEndTime(), request.getPeakEndTime());
         court.setPricePerHour(request.getPricePerHour());
         court.setPeakPricePerHour(request.getPeakPricePerHour());
         court.setPeakStartTime(request.getPeakStartTime());
         court.setPeakEndTime(request.getPeakEndTime());
 
+        if (pricingChanged) {
+            updateSlotPrices(court);
+        }
         court = courtRepository.save(court);
 
         return toCourtResponse(court);
     }
 
+    private void updateSlotPrices(Court court) {
+        for (var price : priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId())) {
+            var slot = price.getTimeSlot();
+            var start = slot.getStartTime();
+            boolean peak = !start.isBefore(court.getPeakStartTime()) && start.isBefore(court.getPeakEndTime());
+            var hourlyRate = peak ? court.getPeakPricePerHour() : court.getPricePerHour();
+            long seconds = Duration.between(start, slot.getEndTime()).toSeconds();
+            price.setPrice(hourlyRate.multiply(BigDecimal.valueOf(seconds))
+                    .divide(BigDecimal.valueOf(3600), 2, RoundingMode.HALF_UP));
+        }
+    }
 
     @Transactional
     public void deleteCourt(Long ownerId, Long courtId) {

@@ -111,7 +111,7 @@ class AdminVenueManagementTest {
         otherOwner.setId(8L);
         destination.setOwner(otherOwner);
         when(venueRepository.findById(11L)).thenReturn(Optional.of(destination));
-        when(courtRepository.findById(20L)).thenReturn(Optional.of(court));
+        when(courtRepository.findForUpdate(20L)).thenReturn(Optional.of(court));
         request.setVenueId(11L);
         assertEquals(11L, courts.updateCourt(1L, 20L, request).getVenueId());
         assertEquals(8L, court.getVenue().getOwner().getId());
