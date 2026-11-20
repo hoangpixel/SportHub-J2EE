@@ -1,3 +1,4 @@
+import { canOpenSupport, canReplySupport } from '@/services/supportAccess';
 import CreateSupportDialog from "@/admin/components/create-support-dialog";
 import {
   CheckCheck,
@@ -98,8 +99,28 @@ export default function MessagesPage() {
   const [draft, setDraft] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState(null);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [sending, setSending] = useState(false);
+
+  const authEpochRef = useRef(0), blockedRef = useRef(false), mountedRef = useRef(true);
+  const profileRequestRef = useRef(0), loadedPageRef = useRef(0), refreshingEpochRef = useRef(null);
+  const [accessBlocked, setAccessBlocked] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const renderEpoch = authEpochRef.current;
+  const current = epoch => mountedRef.current && epoch === authEpochRef.current && !blockedRef.current;
+
+  const clearForbidden = error => {
+    if (error.response?.status !== 403) return;
+    authEpochRef.current++; blockedRef.current = true; setAccessBlocked(true);
+    selectedConversationIdRef.current = null;
+    listRequestRef.current++; messageRequestRef.current++; profileRequestRef.current++;
+    setCreateOpen(false); setSending(false); refreshAgainRef.current = false;
+    setOperator(null); setSelectedConversation(null); setConversations([]);
+    setMessages([]); setEvents([]); setDraft('');
+    setListError('Không có quyền thao tác hỗ trợ. Vui lòng tải lại để kiểm tra quyền hiện tại.');
+    setLoading(false); setMessagesLoading(false);
+  };
 
   const appendMessage = (message) => {
     setMessages((prev) =>
@@ -136,36 +157,38 @@ export default function MessagesPage() {
   }, [selectedConversation?.id]);
 
   const loadConversations = async (page = 0, silent = false) => {
+    const epoch = authEpochRef.current; if (!current(epoch)) return;
     const request = ++listRequestRef.current;
     try {
       if (!silent && page === 0) setLoading(true);
-      const response = await getStaffSupportConversations(
-        statusFilter || undefined,
-        page,
-        50,
-      );
-      if (request !== listRequestRef.current) return;
-      const items = response.data.content || [];
-      setConversations((prev) =>
-        page === 0 && !silent
-          ? items
-          : [
-              ...new Map([...prev, ...items].map((x) => [x.id, x])).values(),
-            ].sort(
-              (a, b) =>
-                new Date(b.lastMessageAt) - new Date(a.lastMessageAt) ||
-                b.id - a.id,
-            ),
-      );
-      if (!silent) {
-        setListPage(page);
-        setListMore(!response.data.last);
+      // Rebuild the entire loaded prefix. Missing page-0 rows may have moved,
+      // so never interpret absence from one page as authorization revocation.
+      const lastRequested = page > 0 ? page : silent ? loadedPageRef.current : 0;
+      const items = []; let last = true, fetchedPage = 0;
+      for (let index = 0; index <= lastRequested; index++) {
+        const { data } = await getStaffSupportConversations(statusFilter || undefined, index, 50);
+        if (!current(epoch) || request !== listRequestRef.current) return;
+        items.push(...(data.content || [])); last = data.last; fetchedPage = index;
+        if (last) break;
       }
+      setListError(null);
+      setConversations([...new Map(items.map(item => [item.id, item])).values()]);
+      loadedPageRef.current = fetchedPage; setListPage(fetchedPage); setListMore(!last);
       setSelectedConversation((current) => {
         if (!current) return items[0] || null;
         return items.find((item) => item.id === current.id) || current;
       });
     } catch (error) {
+      if (!current(epoch) || request !== listRequestRef.current) return;
+      if (error.response?.status === 403) clearForbidden(error);
+      setListError(error.response?.status === 403
+        ? 'Bạn không còn quyền xem các hội thoại hỗ trợ này.'
+        : 'Không thể kết nối để tải hội thoại. Vui lòng thử lại.');
+      setConversations([]);
+      setSelectedConversation(null);
+      setMessages([]);
+      setEvents([]);
+      if (error.response?.status === 403) setOperator(null);
       console.error("Không thể tải danh sách hỗ trợ:", error);
       if (!silent)
         Swal.fire({
@@ -174,11 +197,12 @@ export default function MessagesPage() {
           text: error.response?.data?.message || "Vui lòng thử lại.",
         });
     } finally {
-      if (request === listRequestRef.current) setLoading(false);
+      if (current(epoch) && request === listRequestRef.current) setLoading(false);
     }
   };
 
   const loadMessages = async (conversationId, page = 0, refresh = false) => {
+    const epoch = authEpochRef.current; if (!current(epoch)) return;
     const request = ++messageRequestRef.current;
     if (!conversationId) {
       setMessages([]);
@@ -188,7 +212,7 @@ export default function MessagesPage() {
       if (!refresh && page === 0) setMessagesLoading(true);
       const response = await getSupportMessages(conversationId, page, 50);
       if (
-        selectedConversationIdRef.current !== conversationId ||
+        !current(epoch) || selectedConversationIdRef.current !== conversationId ||
         request !== messageRequestRef.current
       )
         return;
@@ -211,7 +235,7 @@ export default function MessagesPage() {
       if (page === 0) {
         const ev = await getSupportEvents(conversationId, 0, 30);
         if (
-          selectedConversationIdRef.current === conversationId &&
+          current(epoch) && selectedConversationIdRef.current === conversationId &&
           request === messageRequestRef.current
         ) {
           setEvents((prev) =>
@@ -230,6 +254,8 @@ export default function MessagesPage() {
         }
       }
     } catch (error) {
+      if (!current(epoch)) return;
+      clearForbidden(error);
       console.error("Không thể tải tin nhắn:", error);
       if (
         !refresh &&
@@ -239,26 +265,34 @@ export default function MessagesPage() {
         setMessages([]);
       olderHeightRef.current = null;
     } finally {
-      if (selectedConversationIdRef.current === conversationId)
+      if (current(epoch) && selectedConversationIdRef.current === conversationId)
         setMessagesLoading(false);
     }
   };
 
+  const refreshProfile = async () => {
+    const epoch = authEpochRef.current, request = ++profileRequestRef.current;
+    try {
+      const { data } = await axiosClient.get('/users/me');
+      if (!mountedRef.current || epoch !== authEpochRef.current || request !== profileRequestRef.current) return;
+      if (!canOpenSupport(data)) { clearForbidden({ response: { status: 403 } }); return; }
+      setOperator(data);
+      if (blockedRef.current) {
+        blockedRef.current = false; setAccessBlocked(false); setListError(null);
+        loadedPageRef.current = 0; setReloadKey(key => key + 1);
+      }
+    } catch (error) {
+      if (!mountedRef.current || epoch !== authEpochRef.current || request !== profileRequestRef.current) return;
+      if (error.response?.status === 403) clearForbidden(error);
+    }
+  };
   useEffect(() => {
-    axiosClient
-      .get("/users/me")
-      .then(({ data }) => setOperator(data))
-      .catch((error) =>
-        console.error(
-          "Không thể tải thông tin nhân viên đang đăng nhập:",
-          error,
-        ),
-      );
+    mountedRef.current = true; refreshProfile();
+    return () => { mountedRef.current = false; authEpochRef.current++; };
   }, []);
-
   useEffect(() => {
     loadConversations();
-  }, [statusFilter]);
+  }, [statusFilter, reloadKey]);
   useEffect(() => {
     setMessages([]);
     setEvents([]);
@@ -268,11 +302,12 @@ export default function MessagesPage() {
     loadMessages(selectedConversation?.id);
   }, [selectedConversation?.id]);
   refreshRef.current = async () => {
-    if (refreshingRef.current) {
+    const epoch = authEpochRef.current; if (!current(epoch)) return;
+    if (refreshingRef.current && refreshingEpochRef.current === epoch) {
       refreshAgainRef.current = true;
       return;
     }
-    refreshingRef.current = true;
+    refreshingRef.current = true; refreshingEpochRef.current = epoch;
     try {
       do {
         refreshAgainRef.current = false;
@@ -283,10 +318,12 @@ export default function MessagesPage() {
             ? (async () => {
                 try {
                   const { data } = await getSupportConversation(id);
-                  if (selectedConversationIdRef.current !== id) return;
+                  if (!current(epoch) || selectedConversationIdRef.current !== id) return;
                   setSelectedConversation(data);
                   await loadMessages(id, 0, true);
                 } catch (e) {
+                  if (!current(epoch) || selectedConversationIdRef.current !== id) return;
+                  clearForbidden(e);
                   if (
                     selectedConversationIdRef.current === id &&
                     [403, 404].includes(e.response?.status)
@@ -299,25 +336,27 @@ export default function MessagesPage() {
               })()
             : Promise.resolve(),
         ]);
-      } while (refreshAgainRef.current);
+      } while (current(epoch) && refreshAgainRef.current);
     } finally {
-      refreshingRef.current = false;
+      if (refreshingEpochRef.current === epoch) refreshingRef.current = false;
     }
   };
   useEffect(() => {
     const reload = () => refreshRef.current?.();
     const timer = setInterval(reload, 15000);
-    window.addEventListener("focus", reload);
+    const focus = () => { if (!blockedRef.current) refreshProfile(); reload(); };
+    window.addEventListener("focus", focus);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", reload);
+      window.removeEventListener("focus", focus);
     };
   }, []);
   const loadOlderEvents = async () => {
+    const epoch = authEpochRef.current; if (!current(epoch)) return;
     const id = selectedConversationIdRef.current;
     try {
       const { data } = await getSupportEvents(id, eventPage + 1, 30);
-      if (id === selectedConversationIdRef.current) {
+      if (current(epoch) && id === selectedConversationIdRef.current) {
         if (messagePaneRef.current)
           olderHeightRef.current = messagePaneRef.current.scrollHeight;
         setEvents((prev) =>
@@ -331,6 +370,8 @@ export default function MessagesPage() {
         setEventMore(!data.last);
       }
     } catch (e) {
+      if (!current(epoch)) return;
+      clearForbidden(e);
       Swal.fire({ icon: "error", title: "Không thể tải lịch sử" });
     }
   };
@@ -356,19 +397,15 @@ export default function MessagesPage() {
   const isAdmin = operator?.roles?.includes("ADMIN");
   const isManager =
     isAdmin ||
-    (operator?.roles?.includes("OWNER") &&
-      operator?.permissions?.includes("MANAGE_SUPPORT"));
-  const canReply = Boolean(
-    selectedConversation &&
-      selectedConversation.status !== "CLOSED" &&
-      (isAdmin || operator?.permissions?.includes("MANAGE_SUPPORT")),
-  );
+    (selectedConversation && (selectedConversation.venueId != null || selectedConversation.tournamentId != null) &&
+      operator?.roles?.includes("OWNER") && operator?.permissions?.includes("MANAGE_SUPPORT"));
+  const canReply = canReplySupport(operator, selectedConversation);
   // Lists/details are already scoped by the server. No grant/ownership map is
   // exposed by this DTO; these capabilities are presentation, never authorization.
-  const canCreate = Boolean(isAdmin || operator?.permissions?.includes("MANAGE_SUPPORT"));
+  const canCreate = Boolean(isAdmin || operator?.permissions?.includes("MANAGE_SUPPORT") ||
+    (operator?.roles?.includes("STAFF") && operator?.permissions?.includes("MANAGE_GENERAL_SUPPORT")));
   const canChangeStatus = Boolean(selectedConversation &&
-    (isManager || (operator?.permissions?.includes("MANAGE_SUPPORT") &&
-      selectedConversation.assignedStaff?.id === operator?.id)));
+    (isManager || (canReply && selectedConversation.assignedStaff?.id === operator?.id)));
 
   const updateConversationInState = (updated) => {
     setSelectedConversation((current) =>
@@ -380,6 +417,7 @@ export default function MessagesPage() {
   };
 
   const handleStatusChange = async (status) => {
+    const epoch = authEpochRef.current; if (!current(epoch)) return;
     if (!selectedConversation || !canChangeStatus ||
         (status === "OPEN" && !isManager) ||
         (status !== "OPEN" && selectedConversation.status === "CLOSED")) return;
@@ -393,7 +431,7 @@ export default function MessagesPage() {
             !v?.trim() ? "Vui lòng nhập lý do" : undefined,
           showCancelButton: true,
         });
-        if (!result.isConfirmed) return;
+        if (!current(epoch) || !result.isConfirmed) return;
         reason = result.value;
       }
       const response = await updateSupportConversationStatus(
@@ -401,9 +439,12 @@ export default function MessagesPage() {
         status,
         reason,
       );
+      if (!current(epoch)) return;
       updateConversationInState(response.data);
       await loadConversations();
     } catch (error) {
+      if (!current(epoch)) return;
+      clearForbidden(error);
       Swal.fire({
         icon: "error",
         title: "Không thể cập nhật trạng thái",
@@ -413,6 +454,7 @@ export default function MessagesPage() {
   };
 
   const sendMessage = async () => {
+    const epoch = authEpochRef.current; if (!current(epoch)) return;
     const content = draft.trim();
     if (!content || !selectedConversation || sending) return;
     if (!canReply) {
@@ -434,6 +476,7 @@ export default function MessagesPage() {
         selectedConversation.id,
         content,
       );
+      if (!current(epoch)) return;
       if (selectedConversationIdRef.current === selectedConversation.id)
         appendMessage(response.data);
       if (selectedConversationIdRef.current === selectedConversation.id)
@@ -468,40 +511,46 @@ export default function MessagesPage() {
         ),
       );
     } catch (error) {
+      if (!current(epoch)) return;
+      clearForbidden(error);
       Swal.fire({
         icon: "error",
         title: "Gửi tin nhắn thất bại",
         text: error.response?.data?.message || "Vui lòng thử lại.",
       });
     } finally {
-      setSending(false);
+      if (current(epoch)) setSending(false);
     }
   };
 
   const transfer = async () => {
+    const epoch = authEpochRef.current; if (!current(epoch)) return;
     const id = await Swal.fire({
       title: "Chuyển người phụ trách",
       input: "number",
       inputLabel: "ID nhân viên được cấp quyền liên hệ khách hàng này",
       showCancelButton: true,
     });
-    if (!id.isConfirmed || !id.value) return;
+    if (!current(epoch) || !id.isConfirmed || !id.value) return;
     const reason = await Swal.fire({
       title: "Lý do chuyển giao",
       input: "text",
       showCancelButton: true,
       inputValidator: (v) => (!v?.trim() ? "Vui lòng nhập lý do" : undefined),
     });
-    if (!reason.isConfirmed) return;
+    if (!current(epoch) || !reason.isConfirmed) return;
     try {
       const { data } = await assignSupportConversation(
         selectedConversation.id,
         Number(id.value),
         reason.value,
       );
+      if (!current(epoch)) return;
       updateConversationInState(data);
       await refreshRef.current?.();
     } catch (e) {
+      if (!current(epoch)) return;
+      clearForbidden(e);
       Swal.fire({
         icon: "error",
         title: "Không thể chuyển giao",
@@ -530,10 +579,12 @@ export default function MessagesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {createOpen && (
+      {accessBlocked && <button type="button" onClick={refreshProfile}>Kiểm tra lại quyền hỗ trợ</button>}
+      {createOpen && !accessBlocked && (
         <CreateSupportDialog
           onClose={() => setCreateOpen(false)}
           onCreated={(c) => {
+            if (!current(renderEpoch)) return;
             setCreateOpen(false);
             setStatusFilter("");
             setConversations((prev) => [c, ...prev]);
@@ -591,6 +642,8 @@ export default function MessagesPage() {
               <div className="p-5 text-center text-xs text-muted-foreground">
                 Đang tải hội thoại...
               </div>
+            ) : listError ? (
+              <div role="alert" className="p-5 text-xs text-destructive">{listError}</div>
             ) : filtered.length === 0 ? (
               <div className="p-5 text-center text-xs text-muted-foreground">
                 Không có yêu cầu hỗ trợ.
@@ -632,6 +685,10 @@ export default function MessagesPage() {
               })
             )}
           </div>
+          {listMore && !accessBlocked && !listError && (
+            <button type="button" disabled={loading} onClick={() => loadConversations(listPage + 1)}
+              className="w-full p-3 text-sm font-semibold disabled:opacity-50">Tải thêm hội thoại</button>
+          )}
         </aside>
 
         <section className="flex h-[min(75vh,800px)] min-h-[500px] min-w-0 flex-col lg:h-[650px]">
