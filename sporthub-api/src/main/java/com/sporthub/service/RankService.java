@@ -4,7 +4,6 @@ import com.sporthub.dto.response.RankSummaryDto;
 import com.sporthub.entity.*;
 import com.sporthub.exception.ResourceNotFoundException;
 import com.sporthub.repository.*;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
@@ -25,28 +24,10 @@ public class RankService {
 
     @Transactional(readOnly = true)
     public RankSummaryDto getRank(Long userId, Long sportId) {
-        positiveId(userId);
-        sport(sportId);
-        users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        return summary(ranks.findByUser_IdAndSport_Id(userId, sportId)
-            .orElseThrow(() -> new ResourceNotFoundException("Rank for this user and sport was not found")));
+        Sport sport = sport(sportId);
+        User user = users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        return summary(ranks.findByUser_IdAndSport_Id(userId, sportId).orElseGet(() -> empty(user, sport)));
     }
-
-    @Transactional(readOnly = true)
-    public List<RankSummaryDto> getMyRanks(String username) {
-        User user = users.findByUsername(username).orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        return getUserRanks(user.getId());
-    }
-
-    @Transactional(readOnly = true)
-    public List<RankSummaryDto> getUserRanks(Long userId) {
-        positiveId(userId);
-        users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        return ranks.findByUser_IdOrderBySport_IdAsc(userId).stream().map(this::summary).toList();
-    }
-
-    // Explicit HTTP creation is blocked until the Sport/Season write barrier and
-    // atomic ACTIVE-season enrollment exist. Do not expose the legacy helpers below as POST.
 
     // Registration calls this inside its transaction before storing a rank snapshot.
     @Transactional
@@ -78,11 +59,7 @@ public class RankService {
     }
 
     private Sport sport(Long id) {
-        positiveId(id);
         return sports.findById(id).orElseThrow(() -> new ResourceNotFoundException("Sport not found"));
-    }
-    private static void positiveId(Long id) {
-        if (id == null || id <= 0) throw new IllegalArgumentException("A positive ID is required");
     }
     private UserSportRank empty(User user, Sport sport) {
         var rank = new UserSportRank(); rank.setUser(user); rank.setSport(sport); return rank;
@@ -91,7 +68,6 @@ public class RankService {
         User u = rank.getUser(); UserProfile p = u.getProfile();
         return new RankSummaryDto(u.getId(), u.getUsername(), p == null ? null : p.getFullName(),
             p == null ? null : p.getAvatarUrl(), rank.getSport().getId(), rank.getSport().getName(),
-            rank.getRatingPoints(), EloPolicy.tier(rank.getRatingPoints()), rank.getRankedMatches(),
-            rank.getWins(), rank.getLosses(), rank.getDraws(), rank.getId(), rank.getUpdatedAt());
+            rank.getRatingPoints(), rank.getRankTier(), rank.getRankedMatches(), rank.getWins(), rank.getLosses(), rank.getDraws());
     }
 }

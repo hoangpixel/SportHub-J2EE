@@ -4,12 +4,15 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class EloService {
+    private static final String[] TIERS = {"IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM",
+        "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"};
+
     public int delta(double ownAverage, double opponentAverage, boolean won) {
-        return EloPolicy.calculate(ownAverage, opponentAverage,
-            won ? EloPolicy.Outcome.TEAM_A_WIN : EloPolicy.Outcome.TEAM_B_WIN).deltaA();
+        double expected = 1.0 / (1.0 + Math.pow(10, (opponentAverage - ownAverage) / 400.0));
+        return (int) Math.round(32 * ((won ? 1 : 0) - expected));
     }
 
     public String tier(int points) {
-        return EloPolicy.tier(points);
+        return TIERS[Math.min(Math.max(points, 0) / 100, TIERS.length - 1)];
     }
 }
