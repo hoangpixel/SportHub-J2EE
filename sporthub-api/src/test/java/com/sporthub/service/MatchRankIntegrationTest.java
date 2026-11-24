@@ -103,7 +103,8 @@ class MatchRankIntegrationTest {
         assertEquals(395, ranks.getRank(b.getId(), sport.getId()).ratingPoints());
         assertEquals(1, ranks.getRank(a.getId(), sport.getId()).wins());
         assertEquals(1, ranks.getRank(b.getId(), sport.getId()).losses());
-        assertEquals(0, ranks.getRank(substitute.getId(), sport.getId()).rankedMatches());
+        assertThrows(ResourceNotFoundException.class, () -> ranks.getRank(substitute.getId(), sport.getId()));
+        assertTrue(rankRows.findByUser_IdAndSport_Id(substitute.getId(), sport.getId()).isEmpty());
         assertEquals(teamA.getId(), tx(() -> matches.findById(next.getId()).orElseThrow().getTeam1TournamentTeam().getId()));
         var mine = history.getMyMatchHistory(a.getUsername(), 0, 1, sport.getId(), MatchResult.WIN);
         assertEquals(1, mine.getTotalElements()); assertEquals(200, mine.getContent().getFirst().getRatingBefore());
@@ -148,7 +149,9 @@ class MatchRankIntegrationTest {
         service.start(match.getId());
         var done = service.complete(match.getId(), result(), recorder.getUsername());
         assertNull(done.ratingProcessedAt()); assertEquals("COMPLETED", done.status());
-        assertEquals(0, ranks.getRank(a.getId(), sport.getId()).rankedMatches());
+        assertThrows(ResourceNotFoundException.class, () -> ranks.getRank(a.getId(), sport.getId()));
+        assertTrue(rankRows.findByUser_IdAndSport_Id(a.getId(), sport.getId()).isEmpty());
+        assertTrue(rankRows.findByUser_IdAndSport_Id(b.getId(), sport.getId()).isEmpty());
         assertEquals(0, history.getMyMatchHistory(a.getUsername(), 0, 10).getTotalElements());
         assertThrows(ConflictException.class, () -> service.complete(match.getId(), result(), recorder.getUsername()));
     }
@@ -157,7 +160,9 @@ class MatchRankIntegrationTest {
         service.start(match.getId());
         assertThrows(ConflictException.class, () -> service.complete(match.getId(), result(), recorder.getUsername()));
         assertEquals("IN_PROGRESS", matches.findById(match.getId()).orElseThrow().getStatus());
-        assertEquals(0, ranks.getRank(a.getId(), sport.getId()).wins());
+        assertThrows(ResourceNotFoundException.class, () -> ranks.getRank(a.getId(), sport.getId()));
+        assertTrue(rankRows.findByUser_IdAndSport_Id(a.getId(), sport.getId()).isEmpty());
+        assertTrue(rankRows.findByUser_IdAndSport_Id(b.getId(), sport.getId()).isEmpty());
     }
     @Test void permissionsProtectServiceEvenWithoutController() {
         auth("VIEW_MATCHES");
@@ -172,7 +177,8 @@ class MatchRankIntegrationTest {
         assertEquals(a.getId(), ranks.leaderboard(sport.getId(), 1, 1).getContent().getFirst().userId());
         assertEquals(0, ranks.leaderboard(secondSport.getId(), 0, 20).getTotalElements());
         assertEquals(100, ranks.leaderboard(sport.getId(), 0, 1000).getSize());
-        assertEquals(0, ranks.getMyRank(a.getUsername(), secondSport.getId()).ratingPoints());
+        assertThrows(ResourceNotFoundException.class, () -> ranks.getMyRank(a.getUsername(), secondSport.getId()));
+        assertTrue(rankRows.findByUser_IdAndSport_Id(a.getId(), secondSport.getId()).isEmpty());
     }
     @Test void parallelConfirmationProcessesOnce() throws Exception {
         service.start(match.getId()); var pool = Executors.newFixedThreadPool(2); var gate = new CountDownLatch(1);
@@ -367,7 +373,9 @@ class MatchRankIntegrationTest {
         when(rosters.rosterUserIds(teamA.getId())).thenReturn(List.of(a.getId(), substitute.getId(), recorder.getId()));
         assertThrows(IllegalArgumentException.class, () -> service.complete(match.getId(),
             new MatchResultRequest(11,7,List.of(a.getId(),substitute.getId(),recorder.getId()),List.of(b.getId())), recorder.getUsername()));
-        assertEquals(0, ranks.getRank(a.getId(), sport.getId()).rankedMatches());
+        assertThrows(ResourceNotFoundException.class, () -> ranks.getRank(a.getId(), sport.getId()));
+        assertTrue(rankRows.findByUser_IdAndSport_Id(a.getId(), sport.getId()).isEmpty());
+        assertTrue(rankRows.findByUser_IdAndSport_Id(b.getId(), sport.getId()).isEmpty());
     }
 
     @Test void configuredDatabaseAndIsolationAreActuallyUsed() throws Exception {
