@@ -18,7 +18,7 @@ import jakarta.persistence.LockModeType;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
+import java.sql.Timestamp;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -117,7 +117,7 @@ class JpaRankCreationStoreTest {
         order.verify(em).flush(); order.verify(em).clear(); order.verify(manager).commit(status);
         verify(manager, never()).rollback(any());
         var converter = new UtcInstantConverter();
-        assertEquals(LocalDateTime.of(2026, 11, 23, 8, 30), converter.convertToDatabaseColumn(NOW));
+        assertEquals(Timestamp.from(NOW), converter.convertToDatabaseColumn(NOW));
         assertEquals(NOW, converter.convertToEntityAttribute(converter.convertToDatabaseColumn(NOW)));
         assertThrows(IllegalArgumentException.class, () -> converter.convertToDatabaseColumn(NOW.plusNanos(1)));
     }
