@@ -93,12 +93,14 @@ public final class Permissions {
     public static final String VIEW_TOURNAMENTS = "VIEW_TOURNAMENTS";
     public static final String REGISTER_TOURNAMENT = "REGISTER_TOURNAMENT";
     public static final String MANAGE_TOURNAMENTS = "MANAGE_TOURNAMENTS";
+    public static final String DELETE_TOURNAMENTS = "DELETE_TOURNAMENTS";
 
     // ==============================
     // MATCH
     // ==============================
     public static final String VIEW_MATCHES = "VIEW_MATCHES";
     public static final String MANAGE_MATCHES = "MANAGE_MATCHES";
+    public static final String MANAGE_RANK_SEASONS = "MANAGE_RANK_SEASONS";
 
     // ==============================
     // SUPPORT
@@ -174,10 +176,12 @@ public final class Permissions {
             VIEW_TOURNAMENTS,
             REGISTER_TOURNAMENT,
             MANAGE_TOURNAMENTS,
+            DELETE_TOURNAMENTS,
 
             // Match
             VIEW_MATCHES,
             MANAGE_MATCHES,
+            MANAGE_RANK_SEASONS,
 
             // Support
             VIEW_SUPPORT,

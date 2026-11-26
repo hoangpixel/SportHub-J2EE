@@ -80,6 +80,15 @@ public class SecurityConfig {
                         "/api/venues/**",
                         "/api/courts",
                         "/api/courts/**",
+                        "/api/tournaments",
+                        "/api/tournaments/{id}",
+                        "/api/tournaments/{id}/bracket",
+                        "/api/tournaments/{id}/standings",
+                        "/api/season-rankings/sports/{sportId}/seasons",
+                        "/api/season-rankings/sports/{sportId}/current",
+                        "/api/season-rankings/seasons/{id}/leaderboard",
+                        "/api/open-play",
+                        "/api/open-play/{id}",
                         "/api/time-slots")
                     .permitAll()
                     .requestMatchers("/ws-support", "/ws-support/**")

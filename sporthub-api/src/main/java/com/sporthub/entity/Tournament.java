@@ -95,6 +95,12 @@ public class Tournament {
     @Column(length = 30)
     private String status = "UPCOMING";
 
+    @Column(name = "format_options", columnDefinition = "TEXT")
+    private String formatOptions;
+
+    @Column(name = "cancellation_reason", length = 500)
+    private String cancellationReason;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

@@ -340,12 +340,18 @@ public class PermissionSeeder {
             case Permissions.MANAGE_TOURNAMENTS ->
                     "Quản lý giải đấu";
 
+            case Permissions.DELETE_TOURNAMENTS ->
+                    "Xóa giải đấu";
+
             // Match
             case Permissions.VIEW_MATCHES ->
                     "Xem trận đấu";
 
             case Permissions.MANAGE_MATCHES ->
                     "Quản lý trận đấu và kết quả";
+
+            case Permissions.MANAGE_RANK_SEASONS ->
+                    "Quản lý mùa xếp hạng";
 
             // Support
             case Permissions.VIEW_GENERAL_SUPPORT -> "Xem hỗ trợ chung SportHub (cấp tường minh)";

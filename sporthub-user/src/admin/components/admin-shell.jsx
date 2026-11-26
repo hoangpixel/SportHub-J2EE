@@ -133,6 +133,13 @@ const operations = [
   },
 
   {
+    title: 'Mùa xếp hạng',
+    href: '/admin/rank-seasons',
+    icon: Trophy,
+    permissions: ['MANAGE_RANK_SEASONS'],
+  },
+
+  {
     title: 'Thanh toán',
     href: '/admin/payments',
     icon: CircleDollarSign,

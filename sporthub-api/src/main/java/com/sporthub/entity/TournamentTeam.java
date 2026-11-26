@@ -38,6 +38,9 @@ public class TournamentTeam {
     @Column(name = "seed_number")
     private Integer seedNumber;
 
+    @Column(name = "draw_lot")
+    private Integer drawLot;
+
     @CreationTimestamp
     @Column(name = "registered_at", updatable = false)
     private LocalDateTime registeredAt;
