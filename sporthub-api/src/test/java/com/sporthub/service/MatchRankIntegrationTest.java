@@ -200,6 +200,29 @@ class MatchRankIntegrationTest {
         var loss = history.getMyMatchHistory(b.getUsername(), 0, 10).getContent().getFirst();
         assertEquals(0, loss.getRatingAfter()); assertEquals(0, loss.getRatingChange());
     }
+    @Test void optedInSeasonResultUsesSignedEloWithoutChangingLegacyFloor() {
+        seedRank(a, 0); seedRank(b, 0);
+        var coordinator = mock(com.sporthubrank.persistence.JpaMatchSeasonCoordinator.class);
+        // Real H2 result/Elo/history writer; boundary stub is NOT MySQL provenance evidence.
+        when(coordinator.isSeasonBound(match.getId())).thenReturn(true);
+        when(coordinator.execute(anyLong(), anyCollection(), anyBoolean(), any())).thenAnswer(call -> tx(() -> {
+            Map<Long, UserSportRank> current = new TreeMap<>();
+            if ((boolean)call.getArgument(2)) for (Long user : List.of(a.getId(), b.getId()))
+                current.put(user, rankRows.findByUser_IdAndSport_Id(user, sport.getId()).orElseThrow());
+            java.util.function.BiFunction<Map<Long, UserSportRank>, Instant, java.util.function.Supplier<Object>> work = call.getArgument(3);
+            return work.apply(current, Instant.now()).get();
+        }));
+        @SuppressWarnings("unchecked") var policy = (org.springframework.beans.factory.ObjectProvider<MatchSchedulePolicy>) mock(org.springframework.beans.factory.ObjectProvider.class);
+        var writer = new MatchLifecycleService(matches, users, ranks, elo, history, rosters, em, policy);
+        writer.configureSeasonCoordinator(coordinator);
+        writer.start(match.getId()); writer.complete(match.getId(), result(), recorder.getUsername());
+        assertEquals(16, ranks.getRank(a.getId(), sport.getId()).ratingPoints());
+        assertEquals(-16, ranks.getRank(b.getId(), sport.getId()).ratingPoints());
+        var loss = history.getMyMatchHistory(b.getUsername(), 0, 10).getContent().getFirst();
+        assertEquals(-16, loss.getRatingAfter()); assertEquals(-16, loss.getRatingChange());
+        assertThrows(ConflictException.class, () -> writer.complete(match.getId(), result(), recorder.getUsername()));
+        assertEquals(1, ranks.getRank(b.getId(), sport.getId()).rankedMatches());
+    }
     @Test void adminSearchFiltersStatusRoleSortAndPagination() {
         tx(() -> {
             Role role = new Role(); role.setName("role-" + UUID.randomUUID().toString().substring(0, 20)); save(role);

@@ -61,5 +61,11 @@ public class RankSeasonEntity {
             throw new IllegalStateException("Closing plan no longer matches locked Season");
         status = SeasonStatus.CLOSING; version = next; updatedAt = now;
     }
+    long recordMatchResult(int startVersion) {
+        if (status != SeasonStatus.ACTIVE || version != startVersion || enrollmentActivatedAt == null)
+            throw new com.sporthub.exception.ConflictException("Stale Match Season provenance");
+        resultSequence = Math.addExact(resultSequence, 1L);
+        return resultSequence;
+    }
     public Season snapshot() { return new Season(id, sportId, status, version, startAt, endAt, enrollmentActivatedAt); }
 }

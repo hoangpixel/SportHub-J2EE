@@ -30,6 +30,11 @@ public final class JpaSeasonLifecycleWriter {
     public static JpaSeasonLifecycleWriter manual(JpaSeasonLifecycleStore store, EntityManager em, Clock clock) {
         return new JpaSeasonLifecycleWriter(store, em, new JpaSeasonAuthorization(em), new JpaSeasonMatchEvidence(em), clock);
     }
+    /** Explicit same-unit opt-in; coordinator must also be installed on the existing Match writer. */
+    public static JpaSeasonLifecycleWriter manual(JpaSeasonLifecycleStore store, EntityManager em, Clock clock,
+            JpaMatchSeasonCoordinator coordinator) {
+        return new JpaSeasonLifecycleWriter(store, em, new JpaSeasonAuthorization(em), new JpaSeasonMatchEvidence(em, coordinator), clock);
+    }
     public Receipt create(Create request, long actor) {
         Objects.requireNonNull(request);
         return command(request.sportId(), null, actor, c -> c.prepareCreate(request, actor));
