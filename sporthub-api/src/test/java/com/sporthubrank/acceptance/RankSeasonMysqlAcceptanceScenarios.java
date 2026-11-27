@@ -46,6 +46,10 @@ final class RankSeasonMysqlAcceptanceScenarios {
         var row = new User(); row.setUsername("j7g-" + UUID.randomUUID()); row.setEmail(row.getUsername()+"@test.invalid"); return persist(u,row);
     }
     static Fixture fixture(Unit u) {
+        return fixture(u,true);
+    }
+    /** Empty Rank inventory is a legitimate activation/VOID-B fixture, not baseline deletion. */
+    static Fixture fixture(Unit u,boolean withRanks) {
         requireConsent(System.getProperty(PROPERTY));
         return u.tx.execute(status -> {
             var actor=user(u); var a=user(u); var b=user(u);
@@ -58,7 +62,7 @@ final class RankSeasonMysqlAcceptanceScenarios {
             var role=new Role(); role.setName("j7g-"+UUID.randomUUID().toString().substring(0,20)); persist(u,role);
             var rp=new RolePermission(); rp.setId(new RolePermissionId(role.getId(),permission.getId())); rp.setRole(role); rp.setPermission(permission); persist(u,rp);
             var ur=new UserRole(); ur.setId(new UserRoleId(actor.getId(),role.getId())); ur.setUser(actor); ur.setRole(role); persist(u,ur);
-            for(var player:List.of(a,b)) {
+            for(var player:withRanks ? List.of(a,b) : List.<User>of()) {
                 var rank=new UserSportRank(); rank.setUser(player); rank.setSport(sport);
                 if(player==b) { rank.setRatingPoints(-17); rank.setRankedMatches(3); rank.setWins(1); rank.setLosses(2); }
                 persist(u,rank);

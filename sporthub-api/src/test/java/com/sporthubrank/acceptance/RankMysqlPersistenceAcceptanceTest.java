@@ -172,6 +172,33 @@ class RankMysqlPersistenceAcceptanceTest {
     @Test void genuineSeasonCreateActivateStartCompleteClosePersistsWithUtcAndRealEvidence() throws Exception {
         RankSeasonMysqlAcceptanceScenarios.lifecycle(unit, ds, evidence);
     }
+    @Test void realFinalizePersistsPreResetStandingsAndExactRetryWithoutSecondReset() throws Exception {
+        RankSeasonTerminalMysqlAcceptanceScenarios.finalizeAndRetry(unit,ds,evidence);
+    }
+    @Test void finalizeFailureAfterFlushedSnapshotsAndResetRollsBackActualDatabase() throws Exception {
+        RankSeasonTerminalMysqlAcceptanceScenarios.finalizeRollback(unit,ds,evidence);
+    }
+    @Test void realEmptySeasonVoidAHasImmutableReceiptAndIdempotentRetry() throws Exception {
+        RankSeasonTerminalMysqlAcceptanceScenarios.voidEmpty(unit,ds,evidence,true);
+    }
+    @Test void realEmptySeasonVoidBHasImmutableReceiptAndIdempotentRetry() throws Exception {
+        RankSeasonTerminalMysqlAcceptanceScenarios.voidEmpty(unit,ds,evidence,false);
+    }
+    @Test void ratedActivityAndResultSequencePreventVoidWithoutMutation() throws Exception {
+        RankSeasonTerminalMysqlAcceptanceScenarios.rejectRatedVoid(unit,ds);
+    }
+    @Test void missingCompletionEndBlocksFinalizeAndVoidWithoutMutation() throws Exception {
+        RankSeasonTerminalMysqlAcceptanceScenarios.rejectIncompleteCompletion(unit,ds,"end");
+    }
+    @Test void missingCompletionAuthorBlocksFinalizeAndVoidWithoutMutation() throws Exception {
+        RankSeasonTerminalMysqlAcceptanceScenarios.rejectIncompleteCompletion(unit,ds,"author");
+    }
+    @Test void invalidCompletionChronologyBlocksFinalizeAndVoidWithoutMutation() throws Exception {
+        RankSeasonTerminalMysqlAcceptanceScenarios.rejectIncompleteCompletion(unit,ds,"chronology");
+    }
+    @Test void missingBaselineRejectsVoidWithoutRepairOrTerminalMutation() throws Exception {
+        RankSeasonTerminalMysqlAcceptanceScenarios.rejectMissingBaseline(unit,ds);
+    }
     @Test void provenanceFailureRollsBackActualMatchRankHistoryAndSequence() throws Exception {
         RankSeasonMysqlAcceptanceScenarios.rollback(unit, ds, evidence);
     }
