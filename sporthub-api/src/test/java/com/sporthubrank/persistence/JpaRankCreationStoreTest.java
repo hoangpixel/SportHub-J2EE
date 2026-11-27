@@ -221,4 +221,72 @@ class JpaRankCreationStoreTest {
     }
 
     private static SQLException sql(int code) { return new SQLException("synthetic failure", "HY000", code); }
+
+    private JpaSportTransactionRunner runner() {
+        return new JpaSportTransactionRunner(em, manager, sports, seasons, users, ranks);
+    }
+
+    @Test void sharedRunnerLocksRequestedUpcomingAndLiveBeforeRanksAndExpiresScope() {
+        var upcoming = new RankSeasonEntity();
+        ReflectionTestUtils.setField(upcoming, "id", 6L);
+        ReflectionTestUtils.setField(upcoming, "sportId", 2L);
+        ReflectionTestUtils.setField(upcoming, "status", SeasonStatus.UPCOMING);
+        when(seasons.lockRequestedAndLive(eq(2L), eq(6L), anyCollection())).thenReturn(List.of(active, upcoming));
+        when(seasons.findBySportIdOrderByIdAsc(2L)).thenReturn(List.of(active, upcoming));
+        var captured = new java.util.concurrent.atomic.AtomicReference<JpaSportTransactionRunner.Scope>();
+        String result = runner().execute(2, 6L, scope -> {
+            captured.set(scope);
+            assertSame(sport, scope.sport()); assertEquals(List.of(active, upcoming), scope.seasons());
+            assertTrue(scope.lockRank(7).isEmpty()); assertSame(user, scope.lockedUser(7));
+            verify(manager, never()).commit(any());
+            return "prepared";
+        });
+        assertEquals("prepared", result);
+        var order = inOrder(manager, em, sports, seasons, users, ranks);
+        order.verify(manager).getTransaction(any()); order.verify(em).clear();
+        order.verify(sports).findLockedById(2L); order.verify(em).refresh(sport, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(seasons).lockRequestedAndLive(2L, 6L, List.of(SeasonStatus.ACTIVE, SeasonStatus.CLOSING));
+        order.verify(em).refresh(active, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(em).refresh(upcoming, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(seasons).findBySportIdOrderByIdAsc(2L);
+        order.verify(users).findLockedById(7L); order.verify(em).refresh(user, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(ranks).findLockedByUserAndSport(7L, 2L);
+        order.verify(em).flush(); order.verify(em).clear(); order.verify(manager).commit(status);
+        assertThrows(IllegalStateException.class, () -> captured.get().sport());
+        assertThrows(IllegalStateException.class, () -> captured.get().lockRank(7));
+        verify(seasons, never()).lockLive(anyLong(), anyCollection());
+        verifyNoInteractions(enrollments); verify(ranks, never()).saveAndFlush(any());
+    }
+
+    @Test void sharedRunnerMissingRequestedSeasonNeverExecutesWorkAndRollsBack() {
+        when(seasons.lockRequestedAndLive(eq(2L), eq(6L), anyCollection())).thenReturn(List.of(active));
+        assertThrows(com.sporthub.exception.ResourceNotFoundException.class,
+            () -> runner().execute(2, 6L, scope -> { throw new AssertionError("must not execute"); }));
+        verify(manager).rollback(status); verify(manager, never()).commit(any());
+        verifyNoInteractions(users); verify(seasons, never()).findBySportIdOrderByIdAsc(anyLong());
+    }
+
+    @Test void sharedRunnerRejectsDescendingUserLocksAndPreservesFailureWhenClearFails() {
+        var original = new IllegalArgumentException("callback failure");
+        var cleanup = new IllegalStateException("clear failure");
+        doNothing().doThrow(cleanup).when(em).clear();
+        var failure = assertThrows(IllegalArgumentException.class, () -> runner().execute(2, null, scope -> {
+            scope.lockRank(7);
+            assertThrows(IllegalStateException.class, () -> scope.lockRank(3));
+            verify(users, never()).findLockedById(3L);
+            throw original;
+        }));
+        assertSame(original, failure); assertArrayEquals(new Throwable[]{cleanup}, failure.getSuppressed());
+        verify(manager).rollback(status); verify(manager, never()).commit(any());
+    }
+
+    @Test void sharedRunnerRejectsJoinedTransactionAndWrongSportSeasonBeforeCallback() {
+        when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus(false));
+        assertThrows(IllegalStateException.class, () -> runner().execute(2, null, scope -> true));
+        verifyNoInteractions(sports, seasons); verify(em, never()).clear();
+        when(manager.getTransaction(any())).thenReturn(status);
+        ReflectionTestUtils.setField(active, "sportId", 3L);
+        assertThrows(IllegalStateException.class, () -> runner().execute(2, null, scope -> true));
+        verify(manager, never()).commit(any());
+    }
 }

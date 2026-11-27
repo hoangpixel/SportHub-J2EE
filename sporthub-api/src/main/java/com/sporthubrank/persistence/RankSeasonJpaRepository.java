@@ -14,5 +14,9 @@ public interface RankSeasonJpaRepository extends JpaRepository<RankSeasonEntity,
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from RankSeasonEntity s where s.sportId = :sportId and s.status in :states order by s.id")
     List<RankSeasonEntity> lockLive(@Param("sportId") long sportId, @Param("states") Collection<SeasonStatus> states);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from RankSeasonEntity s where s.sportId = :sportId and (s.id = :seasonId or s.status in :states) order by s.id")
+    List<RankSeasonEntity> lockRequestedAndLive(@Param("sportId") long sportId, @Param("seasonId") long seasonId,
+                                             @Param("states") Collection<SeasonStatus> states);
     List<RankSeasonEntity> findBySportIdOrderByIdAsc(long sportId);
 }
