@@ -17,7 +17,13 @@ public final class SeasonLifecyclePolicy {
     public record Create(long sportId, int number, String name, Instant startAt, Instant endAt) {}
     public record AuditIntent(SeasonStatus previous, SeasonStatus target, int previousVersion,
                               int newVersion, long actorId, Instant occurredAt) {}
-    public sealed interface Decision permits CreatePlan, ActivationPlan, ClosingPlan, Unchanged, NotReady {}
+    public sealed interface Decision permits CreatePlan, ActivationPlan, ClosingPlan, FinalizationPlan, VoidPlan, Unchanged, NotReady {}
+    public record FinalizationPlan(long seasonId, int expectedVersion, int proposedVersion,
+            String evidenceFingerprint, List<Standing> standings, Instant occurredAt) implements Decision {
+        public FinalizationPlan { standings = List.copyOf(standings); }
+    }
+    public record VoidPlan(long seasonId, int expectedVersion, int proposedVersion, String evidenceFingerprint,
+            SeasonEvidencePort.EmptyClassification classification, String reason, Instant occurredAt) implements Decision {}
     /** Candidate ID zero must be replaced by a real ID before any persisted audit. */
     public record CreatePlan(State candidate, AuditIntent audit) implements Decision {}
     public record ActivationPlan(long seasonId, int expectedVersion, int proposedVersion,
@@ -188,5 +194,50 @@ public final class SeasonLifecyclePolicy {
                 Math.subtractExact(rank.draws(), e.baselineDraws()), next, EloPolicy.tier(next)));
         }
         return List.copyOf(result);
+    }
+
+    public static Decision finalizeSeason(SeasonLifecycleStore.Context c, State row, int expected, String fingerprint,
+            Instant now, SeasonEvidencePort.TerminalEvidence evidence) {
+        context(c); utcMicros(now); var s = row.season();
+        require(s.status() == SeasonStatus.CLOSING && !now.isBefore(s.endAt()), "Finalize requires ended CLOSING Season");
+        version(s, expected, false); var standings = previewFinalization(c, row);
+        if (evidence == null || !verified(evidence.scope(), s) || !validHash(evidence.fingerprint())
+                || !evidence.fingerprint().equalsIgnoreCase(fingerprint)) return new NotReady("COMPLETION_EVIDENCE_NOT_VERIFIED");
+        require(!standings.isEmpty(), "No snapshots to finalize; evaluate VOID");
+        return new FinalizationPlan(s.id(), s.version(), Math.addExact(s.version(), 1),
+            evidence.fingerprint().toUpperCase(Locale.ROOT), standings, now);
+    }
+    public static Decision voidSeason(SeasonLifecycleStore.Context c, State row, int expected, String fingerprint,
+            String reason, Instant now, SeasonEvidencePort.TerminalEvidence evidence) {
+        context(c); utcMicros(now); var s = row.season();
+        require(row.equals(find(c, s.id())) && s.status() == SeasonStatus.CLOSING && !now.isBefore(s.endAt()), "VOID requires ended CLOSING Season");
+        version(s, expected, false); matching(c, s); require(row.resultSequence() == 0, "Rated activity prevents VOID");
+        requireUnchangedBaselines(c);
+        if (evidence == null || !verified(evidence.scope(), s) || !validHash(evidence.fingerprint())
+                || !evidence.fingerprint().equalsIgnoreCase(fingerprint) || evidence.classification() == null)
+            return new NotReady("EMPTY_SEASON_EVIDENCE_NOT_VERIFIED");
+        if (evidence.classification() == SeasonEvidencePort.EmptyClassification.C)
+            return new NotReady("WALKOVER_PROVENANCE_NOT_IMPLEMENTED");
+        require(evidence.classification() == (c.enrollments().isEmpty() ? SeasonEvidencePort.EmptyClassification.B
+            : SeasonEvidencePort.EmptyClassification.A), "Empty classification mismatch");
+        return new VoidPlan(s.id(), s.version(), Math.addExact(s.version(), 1), evidence.fingerprint().toUpperCase(Locale.ROOT),
+            evidence.classification(), normalizeVoidReason(reason), now);
+    }
+    public static void requireUnchangedBaselines(SeasonLifecycleStore.Context c) {
+        for (Rank rank : c.ranks()) {
+            var e = c.enrollments().stream().filter(v -> v.userId() == rank.userId()).findFirst().orElseThrow();
+            require(rank.ratingPoints() == e.initialRating() && rank.rankTier().equals(e.initialRankTier())
+                && rank.rankedMatches() == e.baselineRankedMatches() && rank.wins() == e.baselineWins()
+                && rank.losses() == e.baselineLosses() && rank.draws() == e.baselineDraws(), "Activity or changed baseline prevents VOID");
+        }
+    }
+    public static String normalizeVoidReason(String reason) {
+        String normalized = trim(reason);
+        if (normalized == null || normalized.isEmpty() || normalized.length() > 500)
+            throw new IllegalArgumentException("Trimmed VOID reason 1..500 required");
+        return normalized;
+    }
+    public static boolean validHash(String value) {
+        return value != null && value.matches("[0-9A-Fa-f]{64}");
     }
 }

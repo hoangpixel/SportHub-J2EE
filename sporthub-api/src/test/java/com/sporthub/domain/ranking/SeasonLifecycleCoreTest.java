@@ -242,14 +242,19 @@ class SeasonLifecycleCoreTest {
         assertEquals(before, store.ranks); assertEquals(3, preview.get(1).lifetime().rankedMatches());
         assertThrows(UnsupportedOperationException.class, () -> preview.clear());
     }
-    @Test void terminalCommandsRemainNotReadyEvenWithVerifiedPortEvidence() {
+    @Test void terminalCommandsRequireVerifiedEvidenceAndExplicitCommandIdentity() {
         setup(SeasonStatus.CLOSING);
-        assertInstanceOf(NotReady.class, core(END).prepareFinalization(2, 5, 3, 9, HASH, "FINALIZE_SEASON_V1"));
+        var plan=assertInstanceOf(FinalizationPlan.class, core(END).prepareFinalization(2, 5, 3, 9, HASH, "FINALIZE_SEASON_V1"));
+        assertEquals(List.of(-1,-51),plan.standings().stream().map(Standing::nextRating).toList());
+        assertEquals(4,plan.proposedVersion());
+        var voidPlan=assertInstanceOf(VoidPlan.class,core(END).prepareVoid(2,5,3,9," Empty season ",HASH));
+        assertEquals("Empty season",voidPlan.reason());
         // No rated activity: LEGACY counters remain a baseline, not season activity.
         assertInstanceOf(NotReady.class, core(END).prepareVoid(2, 5, 9, " Empty season "));
         status = SeasonEvidencePort.Status.UNKNOWN;
         assertInstanceOf(NotReady.class, core(END).prepareFinalization(2, 5, 3, 9, HASH, "FINALIZE_SEASON_V1"));
         assertInstanceOf(NotReady.class, core(END).prepareVoid(2, 5, 9, "Reason"));
+        assertInstanceOf(NotReady.class, core(END).prepareVoid(2,5,3,9,"Reason",HASH));
         assertThrows(IllegalArgumentException.class, () -> core(END).prepareFinalization(2, 5, 3, 9, HASH, "yes"));
         assertThrows(IllegalArgumentException.class, () -> core(END).prepareFinalization(2, 5, 3, 9, "Ｆ".repeat(64), "FINALIZE_SEASON_V1"));
         assertThrows(IllegalArgumentException.class, () -> core(END).prepareVoid(2, 5, 9, " "));
@@ -264,6 +269,16 @@ class SeasonLifecycleCoreTest {
         assertEquals(List.of(1, 2), plan.stream().map(Standing::position).toList());
         assertTrue(plan.stream().allMatch(s -> s.matches() == 3 && s.wins() == 3 && s.nextRating() == 50));
         assertEquals(List.of(a, b), store.ranks);
+    }
+    @Test void terminalPlansRejectOverflowStaleVersionAndChangedEmptyRating() {
+        setup(SeasonStatus.CLOSING);
+        assertThrows(ConflictException.class,()->core(END).prepareFinalization(2,5,2,9,HASH,"FINALIZE_SEASON_V1"));
+        assertThrows(ConflictException.class,()->core(END.minusNanos(1000)).prepareFinalization(2,5,3,9,HASH,"FINALIZE_SEASON_V1"));
+        store.ranks=List.of(rank(7,-100,3),rank(3,-1,0));
+        assertThrows(ConflictException.class,()->core(END).prepareVoid(2,5,3,9,"Reason",HASH));
+        setup(SeasonStatus.CLOSING); store.rows=List.of(state(SeasonStatus.CLOSING,Integer.MAX_VALUE,START));
+        assertThrows(ArithmeticException.class,()->core(END).prepareFinalization(2,5,Integer.MAX_VALUE,9,HASH,"FINALIZE_SEASON_V1"));
+        assertThrows(ArithmeticException.class,()->core(END).prepareVoid(2,5,Integer.MAX_VALUE,9,"Reason",HASH));
     }
     @Test void finalizeRequiresDistinctPersistedGrantAndRevocationAlsoAppliesOnRetries() {
         setup(SeasonStatus.CLOSING);

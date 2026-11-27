@@ -61,11 +61,8 @@ public final class SeasonLifecycleCore {
             State s = find(c, seasonId);
             if (s.season().status() == SeasonStatus.CLOSED) return new NotReady("CLOSED_RETRY_AUDIT_REQUIRED_NO_RESET");
             require(s.season().status() == SeasonStatus.CLOSING, "Finalize requires CLOSING");
-            version(s.season(), expectedVersion, false); matching(c, s.season());
-            var terminal = evidence.completion(c, s);
-            if (terminal == null || !verified(terminal.scope(), s.season()) || !hash(terminal.fingerprint())
-                || !fingerprint.equalsIgnoreCase(terminal.fingerprint())) return new NotReady("COMPLETION_EVIDENCE_NOT_VERIFIED");
-            return new NotReady("FINALIZATION_AUDIT_AND_COMMIT_ADAPTER_REQUIRED");
+            version(s.season(),expectedVersion,false); matching(c,s.season());
+            return finalizeSeason(c, s, expectedVersion, fingerprint, now(), evidence.completion(c, s));
         });
     }
     public Decision prepareVoid(long sportId, long seasonId, long actor, String reason) {
@@ -81,10 +78,22 @@ public final class SeasonLifecycleCore {
             var terminal = evidence.emptySeason(c, s);
             if (terminal == null || !verified(terminal.scope(), s.season()) || !hash(terminal.fingerprint())
                 || terminal.classification() == null) return new NotReady("EMPTY_SEASON_EVIDENCE_NOT_VERIFIED");
-            return new NotReady("VOID_AUDIT_AND_RECEIPT_ADAPTER_REQUIRED_NO_RESET");
+            return new NotReady("EXPLICIT_VOID_VERSION_AND_FINGERPRINT_REQUIRED");
         });
     }
     private java.time.Instant now() { return clock.instant().truncatedTo(ChronoUnit.MICROS); }
+    /** Controlled VOID requires both original expected version and accepted evidence fingerprint. */
+    public Decision prepareVoid(long sportId, long seasonId, int expected, long actor, String reason, String fingerprint) {
+        String normalized = normalizeVoidReason(reason);
+        if (expected <= 0 || !validHash(fingerprint)) throw new IllegalArgumentException("Explicit VOID version and fingerprint required");
+        return inspect(sportId, seasonId, actor, MANAGE_RANK_SEASONS, c -> {
+            State s = find(c, seasonId);
+            if (s.season().status() == SeasonStatus.VOIDED) return new NotReady("VOIDED_RETRY_AUDIT_REQUIRED");
+            require(s.season().status()==SeasonStatus.CLOSING,"VOID requires CLOSING");
+            version(s.season(),expected,false); matching(c,s.season());
+            return voidSeason(c, s, expected, fingerprint, normalized, now(), evidence.emptySeason(c, s));
+        });
+    }
     private static boolean hash(String value) {
         return value != null && value.length() == 64 && value.chars().allMatch(c ->
             c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F');

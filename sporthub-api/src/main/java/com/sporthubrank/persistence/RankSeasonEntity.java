@@ -67,5 +67,12 @@ public class RankSeasonEntity {
         resultSequence = Math.addExact(resultSequence, 1L);
         return resultSequence;
     }
+    void terminate(SeasonStatus target, int expected, Instant now) {
+        if ((target != SeasonStatus.CLOSED && target != SeasonStatus.VOIDED) || status != SeasonStatus.CLOSING
+                || version != expected || enrollmentActivatedAt == null || now.isBefore(endAt) || now.getNano() % 1000 != 0)
+            throw new com.sporthub.exception.ConflictException("Terminal plan no longer matches locked Season");
+        version = Math.addExact(version, 1); status = target; updatedAt = now;
+        if (target == SeasonStatus.CLOSED) closedAt = now; else voidedAt = now;
+    }
     public Season snapshot() { return new Season(id, sportId, status, version, startAt, endAt, enrollmentActivatedAt); }
 }

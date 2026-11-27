@@ -45,6 +45,18 @@ public final class JpaSeasonLifecycleWriter {
     public Receipt close(long sport, long season, Integer expected, long actor) {
         return command(sport, season, actor, c -> c.prepareClosing(sport, season, expected, actor));
     }
+    public Receipt finalizeSeason(long sport,long season,int expected,long actor,String fingerprint,String confirmation) {
+        return new JpaSeasonTerminalWriter(store,em,authorization,evidence,clock)
+            .execute(sport,season,expected,actor,fingerprint,confirmation,null);
+    }
+    public Receipt voidSeason(long sport,long season,int expected,long actor,String fingerprint,String reason) {
+        return new JpaSeasonTerminalWriter(store,em,authorization,evidence,clock)
+            .execute(sport,season,expected,actor,fingerprint,null,reason);
+    }
+    /** Locked read-only evidence capture for explicit command acknowledgement; no REST wiring. */
+    public SeasonEvidencePort.TerminalEvidence terminalEvidence(long sport,long season,long actor,boolean finalize) {
+        return new JpaSeasonTerminalWriter(store,em,authorization,evidence,clock).preview(sport,season,actor,finalize);
+    }
     private Receipt command(long sport, Long season, long actor, Function<SeasonLifecycleCore, Decision> decide) {
         if (sport <= 0 || actor <= 0 || season != null && season <= 0) throw new IllegalArgumentException("Positive command identities required");
         // Runner commits AFTER callback returns, BEFORE this method returns a receipt.

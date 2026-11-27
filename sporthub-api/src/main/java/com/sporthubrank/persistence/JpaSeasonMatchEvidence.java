@@ -89,9 +89,135 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
         return null;
     }
     @Override public TerminalEvidence completion(SeasonLifecycleStore.Context c, SeasonLifecyclePolicy.State s) {
-        return new TerminalEvidence(unboundMatches(c, s), null, null);
+        var scope = unboundMatches(c, s);
+        if (scope.status() != Status.VERIFIED) return new TerminalEvidence(scope, null, null);
+        if (s.season().status() != SeasonStatus.CLOSING || !terminalAudits(c, s)) return blocked(c, s, Status.BLOCKED);
+        // Reconcile every lifetime delta against actual persisted participant receipts, not just row counts.
+        @SuppressWarnings("unchecked") List<Object[]> totals = em.createNativeQuery("SELECT p.user_id,COUNT(*),"
+            + "SUM(p.result='WIN'),SUM(p.result='LOSS'),SUM(p.result='DRAW'),SUM(p.rating_change) "
+            + "FROM match_participants p JOIN matches m ON m.id=p.match_id WHERE m.rank_season_id=:season GROUP BY p.user_id ORDER BY p.user_id")
+            .setParameter("season", s.season().id()).getResultList();
+        var byUser = new HashMap<Long,Object[]>();
+        for (Object[] total : totals) if (byUser.put(n(total[0]), total) != null) return blocked(c,s,Status.BLOCKED);
+        if (c.ranks().size() != c.enrollments().size()) return blocked(c,s,Status.BLOCKED);
+        for (var rank : c.ranks()) {
+            var baseline = c.enrollments().stream().filter(e -> e.userId() == rank.userId()).toList();
+            if (baseline.size() != 1) return blocked(c,s,Status.BLOCKED);
+            var e = baseline.getFirst(); var total = byUser.remove(rank.userId());
+            long matches = total == null ? 0 : n(total[1]), wins = total == null ? 0 : n(total[2]);
+            long losses = total == null ? 0 : n(total[3]), draws = total == null ? 0 : n(total[4]);
+            long delta = total == null ? 0 : n(total[5]);
+            if ((long)rank.rankedMatches()-e.baselineRankedMatches() != matches || (long)rank.wins()-e.baselineWins() != wins
+                || (long)rank.losses()-e.baselineLosses() != losses || (long)rank.draws()-e.baselineDraws() != draws
+                || (long)rank.ratingPoints()-e.initialRating() != delta) return blocked(c,s,Status.BLOCKED);
+        }
+        if (!byUser.isEmpty() || !receiptChains(c,s)) return blocked(c,s,Status.BLOCKED);
+        var matches=canonicalMatches(c,s);
+        if (!completeMetadata(s,matches)) return blocked(c,s,Status.BLOCKED);
+        return new TerminalEvidence(scope, fingerprint(c,s,"FINALIZE",null,matches), null);
     }
     @Override public TerminalEvidence emptySeason(SeasonLifecycleStore.Context c, SeasonLifecyclePolicy.State s) {
-        return new TerminalEvidence(unboundMatches(c, s), null, null);
+        var scope = unboundMatches(c,s);
+        if (scope.status() != Status.VERIFIED) return new TerminalEvidence(scope,null,null);
+        if (s.season().status() != SeasonStatus.CLOSING || s.resultSequence() != 0 || !terminalAudits(c,s)) return blocked(c,s,Status.BLOCKED);
+        Number snapshots=(Number)em.createNativeQuery("SELECT COUNT(*) FROM user_season_rank_results WHERE season_id=:season")
+            .setParameter("season",s.season().id()).getSingleResult();
+        if(snapshots.longValue()!=0) return blocked(c,s,Status.BLOCKED);
+        Number activity = (Number)em.createNativeQuery("SELECT COUNT(*) FROM matches m JOIN tournaments t ON t.id=m.tournament_id WHERE "
+            + "m.rank_season_id=:season OR (t.sport_id=:sport AND t.is_ranked=1 AND m.rank_season_id IS NULL AND "
+            + "(m.status IN ('IN_PROGRESS','COMPLETED') OR m.start_version IS NOT NULL OR m.policy_id IS NOT NULL OR m.result_sequence IS NOT NULL "
+            + "OR m.actual_start_at IS NOT NULL OR m.actual_end_at IS NOT NULL OR m.result_recorded_at IS NOT NULL OR m.result_recorded_by IS NOT NULL "
+            + "OR m.rating_processed_at IS NOT NULL OR m.team1_score<>0 OR m.team2_score<>0 OR m.winner_tournament_team_id IS NOT NULL "
+            + "OR EXISTS(SELECT 1 FROM match_participants p WHERE p.match_id=m.id)))")
+            .setParameter("season",s.season().id()).setParameter("sport",c.sportId()).getSingleResult();
+        if (activity.longValue()!=0) return blocked(c,s,Status.BLOCKED); // WALKOVER classification C has no Java proof contract yet.
+        try {
+            SeasonLifecyclePolicy.previewFinalization(c,s); SeasonLifecyclePolicy.requireUnchangedBaselines(c);
+        } catch (com.sporthub.exception.ConflictException invalid) { return blocked(c,s,Status.BLOCKED); }
+        var classification = c.enrollments().isEmpty() ? EmptyClassification.B : EmptyClassification.A;
+        return new TerminalEvidence(scope,fingerprint(c,s,"VOID",classification),classification);
+    }
+    private TerminalEvidence blocked(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s,Status status) {
+        return new TerminalEvidence(new Evidence(status,c.sportId(),s.season().id(),s.season().version()),null,null);
+    }
+    private boolean receiptChains(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s) {
+        @SuppressWarnings("unchecked") List<Object[]> rows=em.createNativeQuery("SELECT p.user_id,p.rating_before,p.rating_change,p.rating_after,"
+            + "p.rank_tier_before,p.rank_tier_after FROM match_participants p JOIN matches m ON m.id=p.match_id "
+            + "WHERE m.rank_season_id=:season ORDER BY m.result_sequence,p.user_id")
+            .setParameter("season",s.season().id()).getResultList();
+        var ratings=new HashMap<Long,Long>();
+        for(var e:c.enrollments()) if(ratings.put(e.userId(),(long)e.initialRating())!=null) return false;
+        for(Object[] r:rows) {
+            Long before=ratings.get(n(r[0]));
+            if(before==null || before!=n(r[1]) || n(r[1])<Integer.MIN_VALUE || n(r[1])>Integer.MAX_VALUE
+                    || n(r[3])<Integer.MIN_VALUE || n(r[3])>Integer.MAX_VALUE || n(r[1])+n(r[2])!=n(r[3])
+                    || !com.sporthub.service.EloPolicy.tier((int)n(r[1])).equals(r[4])
+                    || !com.sporthub.service.EloPolicy.tier((int)n(r[3])).equals(r[5])) return false;
+            ratings.put(n(r[0]),n(r[3]));
+        }
+        return c.ranks().stream().allMatch(r->Objects.equals(ratings.get(r.userId()),(long)r.ratingPoints()));
+    }
+    private boolean terminalAudits(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s) {
+        int closing=s.season().version();
+        if(closing<3 || !c.auditedTargets().contains(SeasonStatus.CLOSING)) return false;
+        Number count=(Number)em.createNativeQuery("SELECT COUNT(*) FROM rank_season_lifecycle_audits WHERE season_id=:season AND sport_id=:sport AND "
+            + "((previous_status='UPCOMING' AND new_status='ACTIVE' AND new_version=:active AND previous_version=:before AND occurred_at=:proof) "
+            + "OR (previous_status='ACTIVE' AND new_status='CLOSING' AND previous_version=:active AND new_version=:closing))")
+            .setParameter("season",s.season().id()).setParameter("sport",c.sportId()).setParameter("active",closing-1)
+            .setParameter("before",closing-2).setParameter("closing",closing)
+            .setParameter("proof",java.sql.Timestamp.from(s.season().enrollmentActivatedAt())).getSingleResult();
+        return count.longValue()==2;
+    }
+    /** Validate the exact canonical rows that will be hashed. The coordinated rated writer stores
+     * end/recorded/processed at the same UTC microsecond Instant, which may be AFTER Season.endAt.
+     * START alone is restricted to the half-open Season interval. Missing/corrupt metadata is not a hashable proof.
+     */
+    private static boolean completeMetadata(SeasonLifecyclePolicy.State state,List<Object[]> matches) {
+        var season=state.season(); var ids=new HashSet<Long>(); var sequences=new HashSet<Long>();
+        for(Object[] row:matches) {
+            if(row.length!=17) return false;
+            if(row[2]==null) continue; // Legacy/unbound scope is independently checked by inventory().
+            if(n(row[2])!=season.id() || n(row[1])!=season.sportId() || n(row[0])<=0 || !ids.add(n(row[0]))
+                || !"COMPLETED".equals(row[6]) || n(row[3])!=season.version()-1 || !JpaMatchSeasonCoordinator.POLICY.equals(row[5])
+                || n(row[4])<=0 || n(row[4])>state.resultSequence() || !sequences.add(n(row[4])) || n(row[11])<=0) return false;
+            try {
+                var start=canonicalTime(row[7]); var end=canonicalTime(row[8]);
+                var recorded=canonicalTime(row[9]); var processed=canonicalTime(row[10]);
+                if(start==null || end==null || recorded==null || processed==null || end.isBefore(start)
+                    || !end.equals(recorded) || !recorded.equals(processed)
+                    || start.isBefore(season.enrollmentActivatedAt()) || !start.isBefore(season.endAt())) return false;
+            } catch(java.time.DateTimeException invalid) { return false; }
+        }
+        return sequences.size()==state.resultSequence();
+    }
+    private static java.time.Instant canonicalTime(Object value) {
+        if(!(value instanceof String text)) return null;
+        var literal=java.time.LocalDateTime.parse(text.replace(' ','T'));
+        return literal.getNano()%1000==0 ? literal.toInstant(java.time.ZoneOffset.UTC) : null;
+    }
+    private List<Object[]> canonicalMatches(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s) {
+        @SuppressWarnings("unchecked") List<Object[]> matches=em.createNativeQuery("SELECT m.id,t.sport_id,m.rank_season_id,m.start_version,m.result_sequence,m.policy_id,m.status,"
+            + "DATE_FORMAT(m.actual_start_at,'%Y-%m-%d %H:%i:%s.%f'),DATE_FORMAT(m.actual_end_at,'%Y-%m-%d %H:%i:%s.%f'),"
+            + "DATE_FORMAT(m.result_recorded_at,'%Y-%m-%d %H:%i:%s.%f'),DATE_FORMAT(m.rating_processed_at,'%Y-%m-%d %H:%i:%s.%f'),"
+            + "m.result_recorded_by,m.team1_score,m.team2_score,m.winner_tournament_team_id,m.tournament_team1_id,m.tournament_team2_id "
+            + "FROM matches m JOIN tournaments t ON t.id=m.tournament_id WHERE m.rank_season_id=:season "
+            + "OR (t.sport_id=:sport AND t.is_ranked=1 AND m.rank_season_id IS NULL) ORDER BY m.id")
+            .setParameter("season",s.season().id()).setParameter("sport",c.sportId()).getResultList();
+        return matches;
+    }
+    private String fingerprint(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s,String operation,EmptyClassification classification) {
+        return fingerprint(c,s,operation,classification,canonicalMatches(c,s));
+    }
+    private String fingerprint(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s,String operation,EmptyClassification classification,List<Object[]> matches) {
+        var fields=new ArrayList<Object>(List.of("JAVA_SEASON_EVIDENCE_V1",operation,s.season(),s.resultSequence(),String.valueOf(classification)));
+        c.enrollments().stream().sorted(Comparator.comparingLong(com.sporthub.domain.ranking.RankCreationPolicy.Enrollment::userId)).forEach(fields::add);
+        for(Object[] row:matches) fields.addAll(Arrays.asList(row));
+        @SuppressWarnings("unchecked") List<Object[]> participants=em.createNativeQuery("SELECT p.id,p.match_id,p.user_id,p.tournament_team_id,p.result,"
+            + "p.rating_before,p.rating_change,p.rating_after,p.rank_tier_before,p.rank_tier_after FROM match_participants p "
+            + "JOIN matches m ON m.id=p.match_id JOIN tournaments t ON t.id=m.tournament_id "
+            + "WHERE m.rank_season_id=:season OR (t.sport_id=:sport AND t.is_ranked=1 AND m.rank_season_id IS NULL) ORDER BY p.match_id,p.user_id,p.id")
+            .setParameter("season",s.season().id()).setParameter("sport",c.sportId()).getResultList();
+        for(Object[] row:participants) fields.addAll(Arrays.asList(row));
+        return SeasonFingerprint.hash(fields);
     }
 }
