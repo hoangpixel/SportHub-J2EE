@@ -39,5 +39,27 @@ public class RankSeasonEntity {
     @Column(name = "occupied_sport_id", insertable = false, updatable = false) private Long occupiedSportId;
 
     protected RankSeasonEntity() {}
+    static RankSeasonEntity upcoming(com.sporthub.domain.ranking.SeasonLifecyclePolicy.CreatePlan plan) {
+        var s = plan.candidate().season();
+        if (s.id() != 0 || s.status() != SeasonStatus.UPCOMING || s.version() != 1 || s.enrollmentActivatedAt() != null)
+            throw new IllegalArgumentException("Expected unpersisted UPCOMING plan");
+        var row = new RankSeasonEntity();
+        row.sportId = s.sportId(); row.seasonNumber = plan.candidate().number(); row.name = plan.candidate().name();
+        row.startAt = s.startAt(); row.endAt = s.endAt(); row.status = s.status(); row.version = 1;
+        row.resetRatio = new BigDecimal("0.50"); row.createdAt = plan.audit().occurredAt();
+        return row;
+    }
+    void activate(int expected, int next, Instant proof) {
+        if (status != SeasonStatus.UPCOMING || version != expected || next != Math.addExact(version, 1)
+                || enrollmentActivatedAt != null || proof.isBefore(startAt) || !proof.isBefore(endAt))
+            throw new IllegalStateException("Activation plan no longer matches locked Season");
+        status = SeasonStatus.ACTIVE; version = next; enrollmentActivatedAt = updatedAt = proof;
+    }
+    void close(int expected, int next, Instant now) {
+        if (status != SeasonStatus.ACTIVE || version != expected || next != Math.addExact(version, 1)
+                || enrollmentActivatedAt == null || now.isBefore(endAt))
+            throw new IllegalStateException("Closing plan no longer matches locked Season");
+        status = SeasonStatus.CLOSING; version = next; updatedAt = now;
+    }
     public Season snapshot() { return new Season(id, sportId, status, version, startAt, endAt, enrollmentActivatedAt); }
 }
