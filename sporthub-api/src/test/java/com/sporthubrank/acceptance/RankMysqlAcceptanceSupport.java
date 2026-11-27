@@ -41,13 +41,19 @@ import org.testcontainers.containers.MySQLContainer;
 /** No static container, application configuration, environment credentials or fallback datasource. */
 final class RankMysqlAcceptanceSupport {
     static final String PROPERTY = "sporthub.rank.mysql.acceptance";
-    static final String CONSENT = "APPLY_V5_V6_IN_EPHEMERAL_TESTCONTAINER";
+    static final String CONSENT = "APPLY_V1_V9_IN_EPHEMERAL_TESTCONTAINER";
     static final String IMAGE = "mysql:8.0.46";
     static final String[] BASE = {"V1__core_schema.sql", "V2__password_reset.sql",
         "V3__venue_court_schedule.sql", "V4__court_reservations.sql"};
     static final int[] CRC = {-1525590702, -1355795529, 908248393, 1823476782};
     static final String[] DRAFTS = {"V5__rank_seasons.READY-FOR-REVIEW.sql",
-        "V6__season_enrollments.READY-FOR-REVIEW.sql"};
+        "V6__season_enrollments.READY-FOR-REVIEW.sql", "V7__season_lifecycle_audits.READY-FOR-REVIEW.sql",
+        "V8__season_results_and_terminal_audits.READY-FOR-REVIEW.sql", "V9__match_season_provenance.READY-FOR-REVIEW.sql"};
+    static final Map<String, Set<String>> BASE_SHA256 = Map.of(
+        BASE[0], Set.of("841ffa7c1c60454f0a553a43fda0cbf900ccb4e2ffed12a75c2ad1b4105465ce", "4fab3c5795909fde576d00e75f5d48a3807cf56daa69ae91b5c3d75714eb63b0"),
+        BASE[1], Set.of("3d5201c4fb6da1d1dd566d8b0c41ff821eb3a39f2693a4aab3259c46d9a3c950", "055d560069d87927fd0b9be650e6f4d5d1fa7b33a131aa01007443361a6353a5"),
+        BASE[2], Set.of("24b6e87e058963193b2dc0af4ef3c871ecc5d9af8fc0ae9ba2076483b9bf8120", "5ff33244dc2799703dd01dff44e4f676b06f90fabba6bd7b8d606e81d69f4d4e"),
+        BASE[3], Set.of("a29a47116162a914b92bf4e5392f3d341303d416d1335129ea1be314983c9a4e", "502754de8c7fa45eb5bac3af539dc799ed3a293bd478681f31a1aa8bb62ee6fc"));
     // Exact raw-byte source pins, NOT approval to apply. LF: dated parser audit;
     // CRLF: existing rank-mysql-harness-prepare evidence / drafts-sha256.txt.
     // Both literal byte variants are explicit for Linux CI / Windows checkout. No normalization.
@@ -55,7 +61,11 @@ final class RankMysqlAcceptanceSupport {
         DRAFTS[0], Set.of("f58dd2293d977f6687e27894bce66206987b41c66c89b9b5cb3f289c4ee1cfd1",
             "00adca3f40e0b7f64cc224ce45747cc418abd5d79ed0bdd701ae6d6901c4e8fb"),
         DRAFTS[1], Set.of("b13cc5079e9036a8b80cbf0947a1778270fbb63b7afebf61a33288df05e6c357",
-            "3eb7f2c8f1b742a7dc5c6996f4270a029a7810f6bbb67cb7153012e239f72b91"));
+            "3eb7f2c8f1b742a7dc5c6996f4270a029a7810f6bbb67cb7153012e239f72b91"),
+        // V7-V9 pinned from approved HEAD 4080214; both exact checkout line-ending variants.
+        DRAFTS[2], Set.of("108c315ccad9ad65e2fb19b0e3dda331d258fd2c259f68d9fda08893478cb2ba", "e193b6ab3c238f0f63642c43189c9ae815a5ebd119deb30a7c855e9755abb611"),
+        DRAFTS[3], Set.of("b8414ff3f13076ab945d84b4658e0c4b845579094d0a972b6486b540c5ccbdce", "8a48e34432053b452a38c8a663cce8252e3c5df85fee38d271d17e7c2e0d1d53"),
+        DRAFTS[4], Set.of("4017ea224d0de026873166a250106831612aafe375629d46e53a3bab36eb819c", "dd581f5450b0346e150dc0434947ee46043274e23fb22d12de30230b00c1ec2a"));
 
     static void requireDraftHash(String name, byte[] bytes) throws Exception {
         assertTrue(DRAFT_SHA256.getOrDefault(name, Set.of()).contains(sha(bytes)), "Unpinned draft raw SHA256: " + name);
@@ -126,6 +136,7 @@ final class RankMysqlAcceptanceSupport {
         for (int i = 0; i < BASE.length; i++) {
             try (var in = runtime.get(BASE[i]).getInputStream()) {
                 byte[] bytes = in.readAllBytes();
+                assertTrue(BASE_SHA256.get(BASE[i]).contains(sha(bytes)), "Unpinned runtime raw SHA256: " + BASE[i]);
                 var crc = new CRC32();
                 new String(bytes, StandardCharsets.UTF_8).replace("\uFEFF", "").lines()
                     .forEach(line -> crc.update(line.getBytes(StandardCharsets.UTF_8)));
@@ -137,7 +148,11 @@ final class RankMysqlAcceptanceSupport {
         Path drafts = module.resolve("../docs/database/drafts/rank-create-season").normalize();
         String[][] identities = {{"CREATE TABLE rank_seasons", "CREATE TRIGGER tr_rank_season_activation_proof"},
             {"ALTER TABLE user_sport_ranks", "CREATE TABLE user_season_enrollments",
-                "CREATE TRIGGER tr_season_enrollment_immutable", "CREATE TRIGGER tr_season_enrollment_insert"}};
+                "CREATE TRIGGER tr_season_enrollment_immutable", "CREATE TRIGGER tr_season_enrollment_insert"},
+            {"CREATE TABLE rank_season_lifecycle_audits", "CREATE TRIGGER tr_lifecycle_audit_immutable"},
+            {"CREATE TABLE user_season_rank_results", "CREATE TABLE rank_season_finalization_audits", "CREATE TABLE rank_season_void_audits",
+                "CREATE TRIGGER tr_season_result_immutable", "CREATE TRIGGER tr_finalize_audit_immutable", "CREATE TRIGGER tr_void_audit_immutable"},
+            {"ALTER TABLE matches"}};
         for (int i = 0; i < DRAFTS.length; i++) {
             byte[] bytes = Files.readAllBytes(drafts.resolve(DRAFTS[i]));
             requireDraftHash(DRAFTS[i], bytes); // hard fail before parser/Docker on any other bytes
@@ -159,7 +174,8 @@ final class RankMysqlAcceptanceSupport {
                         assertEquals("$$", statement.getDelimiter());
                         assertTrue(body.contains("BEGIN") && body.endsWith("END"));
                         assertTrue(body.contains("SIGNAL SQLSTATE '45000'"));
-                        if (!body.startsWith("CREATE TRIGGER tr_season_enrollment_immutable"))
+                        if (body.startsWith("CREATE TRIGGER tr_rank_season_activation_proof")
+                                || body.startsWith("CREATE TRIGGER tr_season_enrollment_insert"))
                             assertTrue(body.contains("END IF;"));
                     }
                     parsed.add(statement.getSql());
@@ -205,7 +221,7 @@ final class RankMysqlAcceptanceSupport {
         var resolved = new SqlMigrationResolver(provider, forbidden, scripts, config, context)
             .resolveMigrations(new MigrationResolver.Context(config, provider, scripts, forbidden, null));
         var expected = new ArrayList<>(List.of(BASE)); expected.addAll(List.of(DRAFTS));
-        assertEquals(expected.size(), resolved.size(), "Only V1-V6 may resolve");
+        assertEquals(expected.size(), resolved.size(), "Only V1-V9 may resolve");
         for (int i = 0; i < expected.size(); i++) {
             var migration = resolved.get(i);
             assertNotNull(migration.getVersion(), "No repeatable migrations permitted");
@@ -219,7 +235,7 @@ final class RankMysqlAcceptanceSupport {
     static List<Source> stagedInventory(Path directory, List<Source> approved) throws Exception {
         try (var paths = Files.walk(directory)) {
             var files = paths.filter(Files::isRegularFile).toList();
-            assertEquals(2, files.size());
+            assertEquals(DRAFTS.length, files.size());
             assertTrue(files.stream().allMatch(p -> p.getParent().equals(directory)));
             assertEquals(Set.of(DRAFTS), files.stream().map(p -> p.getFileName().toString()).collect(java.util.stream.Collectors.toSet()));
         }

@@ -84,16 +84,19 @@ class RankMysqlHarnessSafetyTest {
             assertEquals("9.22.3", props.getProperty("version"));
         }
         var input = sources();
-        assertEquals(6, input.size());
+        assertEquals(9, input.size());
         assertEquals(DRAFTS[0], input.get(4).name()); assertEquals(DRAFTS[1], input.get(5).name());
         assertEquals(2, input.get(4).statements().size()); assertEquals(4, input.get(5).statements().size());
+        assertEquals(2, input.get(6).statements().size()); assertEquals(6, input.get(7).statements().size());
+        assertEquals(1, input.get(8).statements().size());
         for (var source : input) assertEquals(64, source.sha256().length());
         assertNull(getClass().getResource("/db/migration/" + DRAFTS[0]));
         assertNull(getClass().getResource("/db/migration/" + DRAFTS[1]));
+        for (String name : DRAFTS) assertNull(getClass().getResource("/db/migration/" + name));
     }
 
     @Test void rawDraftHashMismatchIsRejectedWithoutUpdatingPins() throws Exception {
-        for (var source : sources().subList(4, 6)) {
+        for (var source : sources().subList(4, 9)) {
             requireDraftHash(source.name(), source.bytes());
             byte[] changed = Arrays.copyOf(source.bytes(), source.bytes().length + 1);
             changed[changed.length - 1] = ' ';
@@ -134,17 +137,17 @@ class RankMysqlHarnessSafetyTest {
 
     @Test void combinedInventoryUsesActualFlywayResolverAndRejectsDuplicatesOrUnexpectedSources() throws Exception {
         var input = sources();
-        assertEquals(6, resolvedInventory(input).size());
+        assertEquals(9, resolvedInventory(input).size());
         assertThrows(AssertionError.class, () -> resolvedInventory(input.subList(0, 5)));
-        for (String wrong : List.of("V5__duplicate_version.sql", "V6__unexpected_source.sql", "R__repeatable.sql", "V7__outside_scope.sql")) {
+        for (String wrong : List.of("V5__duplicate_version.sql", "V6__unexpected_source.sql", "R__repeatable.sql", "V10__outside_scope.sql")) {
             var changed = new ArrayList<>(input);
             var old = changed.get(5);
             changed.set(5, new Source(wrong, old.bytes(), old.sha256(), old.statements()));
             assertThrows(AssertionError.class, () -> resolvedInventory(changed), wrong);
         }
         Path staged = fixtures.resolve("staged"); Files.createDirectory(staged);
-        for (var source : input.subList(4, 6)) Files.write(staged.resolve(source.name()), source.bytes());
-        assertEquals(6, stagedInventory(staged, input).size());
+        for (var source : input.subList(4, 9)) Files.write(staged.resolve(source.name()), source.bytes());
+        assertEquals(9, stagedInventory(staged, input).size());
         Path extra = staged.resolve("R__extra.sql"); Files.writeString(extra, "SELECT 1;");
         assertThrows(AssertionError.class, () -> stagedInventory(staged, input));
     }
@@ -231,7 +234,7 @@ class RankMysqlHarnessSafetyTest {
             DataSource bound = offline.datasource();
             assertFalse(bound instanceof DriverManagerDataSource, "No mutable delegate exposure");
             for (Path drafts : new Path[]{null, fixtures.resolve("drafts")}) {
-                configureWithoutJdbc(bound, drafts == null ? "4" : "6", drafts);
+                configureWithoutJdbc(bound, drafts == null ? "4" : "9", drafts);
             }
         }
     }
@@ -344,6 +347,30 @@ class RankMysqlHarnessSafetyTest {
         assertEquals(time.plusNanos(1000), converter.convertToEntityAttribute(converter.convertToDatabaseColumn(time.plusNanos(1000))));
         assertThrows(IllegalArgumentException.class, () -> converter.convertToDatabaseColumn(time.plusNanos(1)));
         assertThrows(IllegalArgumentException.class, () -> converter.convertToDatabaseColumn(time.plusNanos(999)));
+    }
+
+    @ParameterizedTest(name = "{0}: Match DATETIME literal read/write")
+    @ValueSource(strings = {"UTC", "Asia/Bangkok", "America/Los_Angeles"})
+    void matchDatetimeLiteralMappingAvoidsJvmAndJdbcTimezoneShifts(String zone) throws Exception {
+        TimeZone previous=TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(zone));
+            var jdbc=new com.sporthubrank.persistence.LiteralDateTimeJdbcType();
+            var literal=LocalDateTime.parse("2026-11-27T08:10:00.123456");
+            var options=mock(WrapperOptions.class); when(options.getJdbcTimeZone()).thenReturn(TimeZone.getTimeZone("UTC"));
+            var statement=mock(PreparedStatement.class);
+            jdbc.getBinder(LocalDateTimeJavaType.INSTANCE).bind(statement,literal,1,options);
+            verify(statement).setObject(1,literal); verify(statement,never()).setTimestamp(anyInt(),any(),any());
+            assertEquals("'2026-11-27 08:10:00.123456'",mysqlTemporalLiteral(literal,Calendar.getInstance(TimeZone.getTimeZone("UTC"))));
+            var rows=mock(ResultSet.class); when(rows.getObject(1,LocalDateTime.class)).thenReturn(literal);
+            assertEquals(literal,jdbc.getExtractor(LocalDateTimeJavaType.INSTANCE).extract(rows,1,options));
+            jdbc.getBinder(LocalDateTimeJavaType.INSTANCE).bind(statement,null,2,options); verify(statement).setNull(2,java.sql.Types.TIMESTAMP);
+            when(rows.getObject(1,LocalDateTime.class)).thenReturn(null); when(rows.wasNull()).thenReturn(true);
+            assertNull(jdbc.getExtractor(LocalDateTimeJavaType.INSTANCE).extract(rows,1,options));
+            for(String name:List.of("actualStartAt","actualEndAt","resultEnteredAt","ratingProcessedAt"))
+                assertEquals(com.sporthubrank.persistence.LiteralDateTimeJdbcType.class,
+                    com.sporthub.entity.Match.class.getDeclaredField(name).getAnnotation(org.hibernate.annotations.JdbcType.class).value());
+        } finally { TimeZone.setDefault(previous); }
     }
 
     @SuppressWarnings("unchecked")

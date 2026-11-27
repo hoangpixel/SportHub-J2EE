@@ -27,8 +27,8 @@ import org.testcontainers.utility.DockerImageName;
 
 /**
  * Explicit opt-in only. No static containers or Testcontainers extension; Docker is first touched
- * inside guarded BeforeAll. This task compiles/skips these tests; it does not run acceptance.
- * Never creates ACTIVE proof. ACTIVE/NEW_RANK atomicity and J7 activation races remain blocked.
+ * inside guarded BeforeAll. V1-V9 acceptance only; genuine ACTIVE proof is produced exclusively
+ * by JpaSeasonLifecycleWriter, never by fixture SQL. No application boot or local DB fallback.
  */
 @EnabledIfSystemProperty(named = PROPERTY, matches = CONSENT)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -77,19 +77,19 @@ class RankMysqlPersistenceAcceptanceTest {
             assertEquals(4, baseline.migrate().migrationsExecuted);
             baseline.validate(); history(ds, 4);
             Path staged = evidence.resolve("drafts"); Files.createDirectory(staged);
-            for (var file : source) if (file.name().startsWith("V5") || file.name().startsWith("V6")) {
+            for (var file : source) if (Arrays.asList(DRAFTS).contains(file.name())) {
                 Files.write(staged.resolve(file.name()), file.bytes()); // exact original filename and bytes
                 assertArrayEquals(file.bytes(), Files.readAllBytes(staged.resolve(file.name())));
                 for (int n = 0; n < file.statements().size(); n++)
                     Files.writeString(evidence.resolve(file.name() + ".statement-" + (n + 1) + ".txt"), file.statements().get(n));
             }
-            // Only this explicit gate can reach V5/V6; no application location is modified.
+            // Only this explicit gate can reach V5-V9; no application location is modified.
             requireConsent(System.getProperty(PROPERTY));
-            var seasons = flyway(ds, "6", staged);
+            var seasons = flyway(ds, "9", staged);
             var combined = stagedInventory(staged, source);
             actualFlywayInventory(seasons, combined);
-            assertEquals(2, seasons.migrate().migrationsExecuted);
-            seasons.validate(); history(ds, 6);
+            assertEquals(5, seasons.migrate().migrationsExecuted);
+            seasons.validate(); history(ds, 9);
             for (var info : seasons.info().applied())
                 Files.writeString(evidence.resolve("history.txt"), info.getVersion() + " checksum="
                     + info.getChecksum() + " state=" + info.getState() + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
@@ -148,7 +148,7 @@ class RankMysqlPersistenceAcceptanceTest {
     }
 
     @Test void migratedMetadataHasSignedIdentityKeysChecksAndTriggers() throws Exception {
-        history(ds, 6);
+        history(ds, 9);
         for (String table : List.of("rank_seasons", "user_season_enrollments")) {
             assertEquals("bigint", scalar(ds, "SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name='id'", table));
             assertEquals(1L, number(ds, "SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name=? AND constraint_type='PRIMARY KEY'", table));
@@ -167,6 +167,92 @@ class RankMysqlPersistenceAcceptanceTest {
         assertEquals(14L, number(ds, "SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name IN ('rank_seasons','user_season_enrollments') AND constraint_type='CHECK' AND enforced='YES'"));
         assertEquals(3L, number(ds, "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND event_object_table IN ('rank_seasons','user_season_enrollments')"));
         assertEquals(6L, number(ds, "SELECT datetime_precision FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='user_season_enrollments' AND column_name='enrolled_at'"));
+    }
+
+    @Test void genuineSeasonCreateActivateStartCompleteClosePersistsWithUtcAndRealEvidence() throws Exception {
+        RankSeasonMysqlAcceptanceScenarios.lifecycle(unit, ds, evidence);
+    }
+    @Test void provenanceFailureRollsBackActualMatchRankHistoryAndSequence() throws Exception {
+        RankSeasonMysqlAcceptanceScenarios.rollback(unit, ds, evidence);
+    }
+    @Test void concurrentCompletionUsesIndependentTransactionsAndPersistsExactlyOnce() throws Exception {
+        RankSeasonMysqlAcceptanceScenarios.concurrentCompletion(unit, ds, evidence);
+    }
+
+    @Test void activationRollbackAfterFlushedBaselinesProofAndAuditIsAtomic() throws Exception {
+        RankSeasonMysqlAcceptanceScenarios.activationRollback(unit, ds, evidence);
+    }
+
+    @Test void activationAndNewRankCreationSerializeAtSportBarrier() throws Exception {
+        RankSeasonMysqlAcceptanceScenarios.activationRankRace(unit, ds, evidence);
+    }
+
+    @Test void v8TerminalSchemaHasImmutableConstraintsAndSixForeignKeys() throws Exception {
+        for (String table : List.of("user_season_rank_results", "rank_season_finalization_audits", "rank_season_void_audits")) {
+            assertEquals("InnoDB", scalar(ds, "SELECT engine FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?", table));
+            assertEquals("bigint", scalar(ds, "SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name='id'", table));
+            assertEquals(1L, number(ds, "SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name=? AND constraint_type='PRIMARY KEY'", table));
+        }
+        assertEquals("int", scalar(ds, "SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='user_season_rank_results' AND column_name='final_rating'"));
+        assertEquals("int", scalar(ds, "SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='user_season_rank_results' AND column_name='next_season_initial_rating'"));
+        assertEquals(6L, number(ds, "SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE() AND table_name IN ('user_season_rank_results','rank_season_finalization_audits','rank_season_void_audits') AND update_rule='RESTRICT' AND delete_rule='RESTRICT'"));
+        for (String name : List.of("uk_season_result_user", "uk_season_result_position", "uk_season_finalize_receipt", "uk_season_void_receipt"))
+            assertEquals(1L, number(ds, "SELECT COUNT(DISTINCT table_name) FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name=? AND non_unique=0", name), name);
+        assertEquals("season_id,user_id", scalar(ds, "SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name='uk_season_result_user'"));
+        assertEquals("season_id,final_position", scalar(ds, "SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name='uk_season_result_position'"));
+        assertEquals(10L, number(ds, "SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name IN ('user_season_rank_results','rank_season_finalization_audits','rank_season_void_audits') AND constraint_type='CHECK' AND enforced='YES'"));
+        for (String tableAndField : List.of("user_season_rank_results:archived_at", "rank_season_finalization_audits:finalized_at",
+                "rank_season_void_audits:voided_at", "rank_season_void_audits:created_at")) {
+            var key = tableAndField.split(":");
+            assertEquals(6L, number(ds, "SELECT datetime_precision FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?", key[0], key[1]));
+        }
+        for (String trigger : List.of("tr_season_result_immutable", "tr_finalize_audit_immutable", "tr_void_audit_immutable")) {
+            assertEquals("UPDATE", scalar(ds, "SELECT event_manipulation FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND trigger_name=?", trigger));
+            assertEquals("BEFORE", scalar(ds, "SELECT action_timing FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND trigger_name=?", trigger));
+            assertTrue(scalar(ds, "SELECT action_statement FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND trigger_name=?", trigger).toString()
+                .contains("SIGNAL SQLSTATE '45000'"), trigger);
+        }
+        // These records are synthetic, uncommitted schema probes, NOT a genuine Finalize/VOID receipt.
+        // The connection ALWAYS rolls back; only actual business writers may create lasting receipts.
+        long[] identity = unit.identities();
+        long season = season(identity[1], 73, "UPCOMING");
+        LocalDateTime at = LocalDateTime.of(2026, 11, 27, 8, 10, 0, 123456000);
+        try (var connection = ds.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var insert = connection.prepareStatement("INSERT INTO user_season_rank_results "
+                        + "(season_id,user_id,final_rating,final_tier,final_position,ranked_matches,wins,losses,draws,next_season_initial_rating,archived_at) "
+                        + "VALUES (?,?,-17,'IRON',1,0,0,0,0,-9,?)")) {
+                    insert.setLong(1, season); insert.setLong(2, identity[0]); insert.setObject(3, at);
+                    assertEquals(1, insert.executeUpdate()); // MySQL FLOOR(-17 * 0.5) = -9
+                }
+                try (var insert = connection.prepareStatement("INSERT INTO rank_season_finalization_audits "
+                        + "(season_id,sport_id,actor_user_id,previous_version,new_version,policy_id,outcome,evidence_fingerprint,snapshot_fingerprint,snapshot_count,finalized_at) "
+                        + "VALUES (?,?,?,2,3,'RANK_SEASON_FINALIZATION_V1','FINALIZED',?,?,1,?)")) {
+                    insert.setLong(1, season); insert.setLong(2, identity[1]); insert.setLong(3, identity[0]);
+                    insert.setString(4, "A".repeat(64)); insert.setString(5, "B".repeat(64)); insert.setObject(6, at);
+                    assertEquals(1, insert.executeUpdate());
+                }
+                try (var insert = connection.prepareStatement("INSERT INTO rank_season_void_audits "
+                        + "(season_id,sport_id,actor_user_id,previous_status,previous_version,policy_id,empty_classification,reason,evidence_fingerprint,voided_at,created_at) "
+                        + "VALUES (?,?,?,'CLOSING',2,'EMPTY_SEASON_VOID_V1','A','schema-only rollback probe',?,?,?)")) {
+                    insert.setLong(1, season); insert.setLong(2, identity[1]); insert.setLong(3, identity[0]);
+                    insert.setString(4, "A".repeat(64)); insert.setObject(5, at); insert.setObject(6, at);
+                    assertEquals(1, insert.executeUpdate());
+                }
+                for (String table : List.of("user_season_rank_results", "rank_season_finalization_audits", "rank_season_void_audits")) {
+                    try (var update = connection.prepareStatement("UPDATE " + table + " SET id=id WHERE season_id=?")) {
+                        update.setLong(1, season);
+                        var rejected = assertThrows(SQLException.class, update::executeUpdate, table + " immutable UPDATE");
+                        assertEquals(1644, rejected.getErrorCode(), table);
+                    }
+                }
+            } finally {
+                connection.rollback();
+            }
+        }
+        for (String table : List.of("user_season_rank_results", "rank_season_finalization_audits", "rank_season_void_audits"))
+            assertEquals(0L, number(ds, "SELECT COUNT(*) FROM " + table + " WHERE season_id=?", season), table + " synthetic receipt leaked");
     }
 
     @Test void seasonChecksIdentityOccupiedSportAndProofMutationRejectInvalidRows() throws Exception {
