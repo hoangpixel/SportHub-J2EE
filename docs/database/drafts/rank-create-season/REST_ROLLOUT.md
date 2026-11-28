@@ -71,3 +71,43 @@ external/manual writers and multi-instance rollout coverage still require deploy
 Offline controller mocks and metadata stubs do not prove HTTP-to-MySQL acceptance. J7G/J7H.1 database
 evidence remains separate. Do not enable production wiring, promote migrations or run a backend as
 part of this patch's offline verification.
+
+## J7I.1 enabled-context smoke evidence — 2026-11-28
+
+`SeasonEnabledContextSmokeTest` now creates an actual isolated Spring context using the production
+Season configuration. Spring, rather than direct calls to bean factory methods, initializes the
+Hibernate EntityManagerFactory, all 28 discovered Spring Data JPA repositories, the single shared
+JpaTransactionManager, real Match/Rank/history services, Season store/writer, persisted-grant
+precheck, prerequisite guard and Match coordinator. Assertions inspect the real mapping metadata,
+repository proxies and shared object identities, including the coordinator on the proxied Match
+target. The production EntityScan registration supplies the mapping packages.
+
+Only three exact prerequisite metadata reads have fixture results: successful pinned V1–V9
+history, roster column count and Match provenance column count. The production guard is not
+replaced. These results isolate bean construction; they do **not** certify any deployed schema or
+production roster. Every other JdbcTemplate SQL operation fails immediately in this fixture.
+
+Both DataSource.getConnection overloads always throw and count attempts. All three smoke cases
+observed zero attempts, including context destruction. The test factory disables JDBC metadata
+access, schema create/update/validation and script generation; no Flyway bean is created. No
+application main method, server, seeder, lifecycle command or database transaction is invoked.
+Feature/rollout flags and JDBC timezone values are test-context fixtures only, never runtime changes.
+
+Verification: test-compile exit 0; three smoke tests plus seven existing configuration tests PASS
+(10 tests, zero failures/errors/skipped, Maven exit 0). Positive context construction succeeds.
+Missing roster metadata fails with `Production roster/provenance dependencies unavailable`;
+unsupported timezone fails with `Season UTC JDBC mapping required`. Negative cases require the
+specific prerequisite cause, preserve the shared timezone and existing scheduled Match mappings,
+and cannot pass on an unrelated bootstrap exception. Evidence is under
+`.audit-local/j7i1-offline-c2a16c8a9c8c40aa9e15f73043105fd7`.
+
+The prior positive Spring construction coverage gap is addressed only for this zero-JDBC Season
+graph. This does not prove database transactions, SQL execution, runtime grants, real roster data,
+the full application bootstrap, HTTP-to-MySQL or Swagger acceptance. J7H.2's 126-test offline
+evidence and J7H.1-DB's 22-test MySQL evidence remain separate and are not rerun here.
+
+Runtime remains disabled by default. Before activation, owner approval is still needed for shared
+timezone compatibility with legacy data, the production roster schema/semantics, grant provisioning
+and verification (including separate FINALIZE_RANK_SEASONS), runtime account privileges and migration
+deployment. The Finalize/VOID fingerprint REST workflow remains missing. V5–V9 remain drafts;
+neither this smoke test nor its fixture metadata authorizes deployment or feature activation.
