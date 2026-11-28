@@ -116,7 +116,10 @@ class TeamMembershipPolicyTest {
         Team inactive = new Team(3, 10, false);
         for (Operation op : List.of(Operation.INVITE, Operation.ACCEPT, Operation.LEAVE, Operation.REMOVE)) {
             Account actor = op == Operation.INVITE || op == Operation.REMOVE ? OWNER : MEMBER;
-            assertThrows(ConflictException.class, () -> TeamMembershipPolicy.decide(op, inactive, actor, MEMBER, state(Status.INVITED), 2, 5));
+            Status status = op == Operation.LEAVE || op == Operation.REMOVE ? Status.ACTIVE : Status.INVITED;
+            var failure = assertThrows(ConflictException.class,
+                () -> TeamMembershipPolicy.decide(op, inactive, actor, MEMBER, state(status), 2, 5));
+            assertEquals("TEAM_INACTIVE", failure.getMessage());
         }
         assertEquals(Status.DECLINED, TeamMembershipPolicy.decide(Operation.DECLINE, inactive, MEMBER, MEMBER, state(Status.INVITED), 2, 5).newStatus());
         assertEquals(Status.CANCELLED, TeamMembershipPolicy.decide(Operation.CANCEL, inactive, OWNER, MEMBER, state(Status.INVITED), 2, 5).newStatus());
