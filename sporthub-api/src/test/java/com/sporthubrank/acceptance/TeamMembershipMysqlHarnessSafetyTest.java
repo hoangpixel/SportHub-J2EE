@@ -159,11 +159,11 @@ class TeamMembershipMysqlHarnessSafetyTest {
     }
     @Test void migrationAndScenarioGrantPlansHaveOnlyExplicitlyScopedPrivileges() {
         assertEquals("`membership\\_acceptance`.*", databaseScope());
-        assertEquals(2, migrationGrants().size());
+        assertEquals(3, migrationGrants().size());
         assertTrue(migrationGrants().getFirst().contains(" ON " + databaseScope() + " TO '" + MIGRATION + "'@'%'"));
         assertEquals("GRANT CREATE,UPDATE ON `membership_acceptance`.`court_schedules` TO 'membership_migration'@'%'", migrationGrants().get(1));
         assertEquals(Set.of("CREATE", "ALTER", "INSERT", "REFERENCES", "TRIGGER", "CREATE ROUTINE", "ALTER ROUTINE", "EXECUTE", "SELECT"), MIGRATION_PRIVILEGES);
-        for (String grant : migrationGrants()) for (String forbidden : List.of("ALL PRIVILEGES", "SUPER", "FILE", "DROP", "GRANT OPTION", " ON *.*"))
+        for (String grant : migrationGrants()) for (String forbidden : List.of("ALL PRIVILEGES", "SUPER", "FILE", "DROP", "DELETE", "LOCK TABLES", "GRANT OPTION", " ON *.*"))
             assertFalse(grant.contains(forbidden));
         for (String grant : scenarioGrants()) {
             assertTrue(grant.contains(" ON " + databaseScope()) || grant.contains(" ON `" + DATABASE + "`.")
@@ -175,5 +175,50 @@ class TeamMembershipMysqlHarnessSafetyTest {
         assertEquals(3, runtime.size()); assertTrue(runtime.stream().noneMatch(grant -> grant.contains("DELETE")));
         assertEquals(List.of("GRANT INSERT ON `membership_acceptance`.`team_membership_audits` TO 'membership_runtime'@'%'"),
             runtime.stream().filter(grant -> grant.contains("team_membership_audits")).toList());
+    }
+    @Test void historyLockingReadGrantIsPrecreationSafeAndExclusiveToMigrator() {
+        assertEquals("GRANT CREATE,UPDATE ON `membership_acceptance`.`flyway_schema_history` TO 'membership_migration'@'%'",
+            migrationGrants().get(2));
+        assertFalse(MIGRATION_PRIVILEGES.contains("UPDATE"));
+        for (String grant : migrationGrants()) {
+            assertTrue(grant.endsWith(" TO " + account(Identity.MIGRATOR)));
+            if (grant.contains("UPDATE")) assertTrue(grant.equals(migrationGrants().get(1)) || grant.equals(migrationGrants().get(2)));
+            else assertTrue(grant.contains(" ON " + databaseScope()));
+        }
+        for (String grant : scenarioGrants()) {
+            assertFalse(grant.contains("flyway_schema_history"));
+            assertFalse(grant.endsWith(" TO " + account(Identity.MIGRATOR)));
+        }
+    }
+    @Test void bootstrapEmitsGrantsBeforeFlywayWithoutPrecreatingHistoryOfflineOnly() throws Exception {
+        allow(); var bootstrap = datasource(container(), "root", "unused");
+        var statements = new ArrayList<String>();
+        // Intercept SQL, not the provenance/identity guard. Never create a connection.
+        try (var intercepted = mockStatic(TeamMembershipMysqlAcceptanceSupport.class, invocation -> {
+            String method = invocation.getMethod().getName();
+            if (method.equals("sql")) { statements.add(invocation.getArgument(1, String.class)); return 0; }
+            if (method.equals("rows")) {
+                assertEquals("SELECT DATABASE()", invocation.getArgument(1));
+                return List.of(List.of(DATABASE));
+            }
+            if (method.equals("number")) {
+                assertEquals("SELECT @@partial_revokes", invocation.getArgument(1)); return 0L;
+            }
+            return invocation.callRealMethod();
+        })) {
+            bootstrapAccounts(bootstrap, Map.of(Identity.MIGRATOR, "0".repeat(32),
+                Identity.SETUP, "1".repeat(32), Identity.WRITER, "2".repeat(32)));
+        }
+        assertEquals(6, statements.size());
+        assertTrue(statements.subList(0, 3).stream().allMatch(sql -> sql.startsWith("CREATE USER ")));
+        assertEquals(migrationGrants(), statements.subList(3, 6));
+        assertTrue(statements.stream().noneMatch(sql -> sql.contains("CREATE TABLE")));
+        // Source-order tripwire only: real MySQL enforcement still needs separate acceptance.
+        String source = Files.readString(Path.of(System.getProperty("basedir", "."),
+            "src/test/java/com/sporthubrank/acceptance/TeamMembershipMysqlAcceptanceTest.java"));
+        int provision = source.indexOf("bootstrapAccounts(bootstrap, passwords);");
+        int verify = source.indexOf("migrationPrivileges(migration);");
+        int initializeFlyway = source.indexOf("var flyway = flyway(migration, target, staged, approved);");
+        assertTrue(provision >= 0 && verify > provision && initializeFlyway > verify);
     }
 }

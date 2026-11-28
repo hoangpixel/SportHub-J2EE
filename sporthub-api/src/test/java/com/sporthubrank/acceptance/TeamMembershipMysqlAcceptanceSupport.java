@@ -255,9 +255,12 @@ final class TeamMembershipMysqlAcceptanceSupport {
         // No DROP-table, standalone CREATE INDEX, SUPER, FILE, global privileges or GRANT OPTION.
         // V3 additionally UPDATEs court_schedules. CREATE is included in this pre-table grant
         // because MySQL requires CREATE when granting on a table that does not yet exist.
+        // Flyway locks its own history with SELECT ... FOR UPDATE. Grant table-only UPDATE
+        // before migrate(); include CREATE for the absent table, leaving its creation to Flyway.
         return List.of("GRANT CREATE,ALTER,INSERT,REFERENCES,TRIGGER,CREATE ROUTINE,ALTER ROUTINE,EXECUTE,SELECT ON "
             + databaseScope() + " TO " + account(Identity.MIGRATOR),
-            "GRANT CREATE,UPDATE ON " + table("court_schedules") + " TO " + account(Identity.MIGRATOR));
+            "GRANT CREATE,UPDATE ON " + table("court_schedules") + " TO " + account(Identity.MIGRATOR),
+            "GRANT CREATE,UPDATE ON " + table("flyway_schema_history") + " TO " + account(Identity.MIGRATOR));
     }
     static List<String> scenarioGrants() {
         var grants = new ArrayList<String>();
@@ -300,7 +303,8 @@ final class TeamMembershipMysqlAcceptanceSupport {
         assertEquals(MIGRATION_PRIVILEGES, schema.stream().map(row -> row.get(1)).collect(java.util.stream.Collectors.toSet()));
         assertEquals(MIGRATION_PRIVILEGES.size(), schema.size());
         assertTrue(schema.stream().allMatch(row -> row.get(0).equals(DATABASE) && row.get(2).equals("NO")));
-        assertEquals(Set.of(List.of("court_schedules", "CREATE", "NO"), List.of("court_schedules", "UPDATE", "NO")),
+        assertEquals(Set.of(List.of("court_schedules", "CREATE", "NO"), List.of("court_schedules", "UPDATE", "NO"),
+                List.of("flyway_schema_history", "CREATE", "NO"), List.of("flyway_schema_history", "UPDATE", "NO")),
             new HashSet<>(rows(ds, "SELECT table_name,privilege_type,is_grantable FROM information_schema.table_privileges WHERE grantee=?", account(Identity.MIGRATOR))));
     }
     static void evidence(Path directory, Throwable failure, DataSource admin) throws Exception {
