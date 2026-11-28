@@ -33,6 +33,7 @@ import static org.mockito.Mockito.*;
 class AdminVenueManagementTest {
     @Mock private VenueRepository venueRepository;
     @Mock private UserRepository userRepository;
+    @Mock private ContractScope contracts;
     @Mock private CourtRepository courtRepository;
     @Mock private SportRepository sportRepository;
     @Mock private CourtScheduleRepository scheduleRepository;
@@ -72,6 +73,36 @@ class AdminVenueManagementTest {
 
     private void lockedCourt() {
         when(courtRepository.findForUpdate(20L)).thenReturn(Optional.of(court));
+    }
+
+    @Test
+    void adminSelectsActiveOwnerForCreateAndUpdate() {
+        User selected = new User();
+        selected.setId(8L);
+        Role role = new Role(); role.setName("OWNER");
+        UserRole mapping = new UserRole(); mapping.setRole(role);
+        selected.getUserRoles().add(mapping);
+        when(userRepository.findById(8L)).thenReturn(Optional.of(selected));
+        when(venueRepository.save(any(Venue.class))).thenAnswer(i -> i.getArgument(0));
+        when(venueRepository.findById(10L)).thenReturn(Optional.of(venue));
+        VenueRequest request = new VenueRequest(); request.setOwnerId(8L);
+        assertEquals(8L, venues.createVenue(1L, request).getOwnerId());
+        assertEquals(8L, venues.updateVenue(1L, 10L, request).getOwnerId());
+        selected.setStatus(com.sporthub.enums.UserStatus.INACTIVE);
+        assertThrows(IllegalArgumentException.class, () -> venues.createVenue(1L, request));
+        selected.setStatus(com.sporthub.enums.UserStatus.ACTIVE);
+        selected.getUserRoles().clear();
+        assertThrows(IllegalArgumentException.class, () -> venues.createVenue(1L, request));
+    }
+
+    @Test
+    void ownerCannotAssignVenueToAnotherAccount() {
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("owner", "unused", "ROLE_OWNER"));
+        VenueRequest request = new VenueRequest(); request.setOwnerId(8L);
+        assertThrows(ForbiddenException.class, () -> venues.createVenue(7L, request));
+        when(venueRepository.findById(10L)).thenReturn(Optional.of(venue));
+        assertThrows(ForbiddenException.class, () -> venues.updateVenue(7L, 10L, request));
+        verify(venueRepository, never()).save(any());
     }
 
     @Test

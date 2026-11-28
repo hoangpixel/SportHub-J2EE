@@ -85,6 +85,7 @@ class SupportEmailIntegrationTest {
   @Autowired DataSource dataSource;
   @MockBean MailService mail;
   @MockBean PermissionRepository permissions;
+  @MockBean ContractScope contracts;
   User customer, admin, staff;
 
   <T> T tx(java.util.function.Supplier<T> work) {

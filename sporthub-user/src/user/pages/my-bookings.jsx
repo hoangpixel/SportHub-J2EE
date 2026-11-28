@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { bookings } from '@/services/mock-data';
+import { showSuccessAlert, showToast, showConfirmAlert } from '@/services/toast';
 import { cn } from '@/services/utils';
 
 export default function UserMyBookingsPage() {
@@ -12,7 +13,7 @@ export default function UserMyBookingsPage() {
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'upcoming' | 'unpaid' | 'completed' | 'cancelled'
   const [searchCode, setSearchCode] = useState('');
   const [selectedBooking, setSelectedBooking] = useState(null);
-  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+
 
   const filteredBookings = bookings.filter((b) => {
     if (searchCode && !b.id.toLowerCase().includes(searchCode.toLowerCase())) return false;
@@ -24,8 +25,8 @@ export default function UserMyBookingsPage() {
   });
 
   const handleCancelBooking = () => {
-    alert(`Đã hủy thành công lịch đặt ${selectedBooking.id}`);
-    setShowCancelConfirm(false);
+    showSuccessAlert('Đã hủy lịch đặt', `Đã hủy thành công lịch đặt ${selectedBooking.id}`);
+
     setSelectedBooking(null);
   };
 
@@ -122,7 +123,7 @@ export default function UserMyBookingsPage() {
                       </span>
                     )}
                     {booking.status === 'pending' && (
-                      <span className="rounded-full bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-400 border border-amber-200">
+                      <span className="rounded-full bg-warning/10 px-3 py-1 text-xs font-semibold text-warning-ink border border-warning/35">
                         ⏱ Chờ thanh toán
                       </span>
                     )}
@@ -214,7 +215,7 @@ export default function UserMyBookingsPage() {
                       <span className="text-muted-foreground">Tạm tính</span>
                       <span className="font-bold text-foreground font-mono">160.000đ</span>
                     </div>
-                    <div className="flex justify-between text-emerald-600 font-bold">
+                    <div className="flex justify-between text-success-ink font-bold">
                       <span>Mã giảm giá SPORT20</span>
                       <span className="font-mono">-32.000đ</span>
                     </div>
@@ -228,38 +229,17 @@ export default function UserMyBookingsPage() {
                   </div>
 
                   <div className="space-y-2 pt-4 border-t border-border">
-                    <Button variant="outline" className="w-full text-xs font-bold rounded-full border-border hover:bg-muted" onClick={() => alert('Đang kết nối tổng đài 1900 1234')}>
+                    <Button variant="outline" className="w-full text-xs font-bold rounded-full border-border hover:bg-muted" onClick={() => showToast('Đang kết nối tổng đài 1900 1234', 'info')}>
                       Liên hệ hỗ trợ
                     </Button>
-                    <Button variant="destructive" className="w-full text-xs font-bold rounded-full" onClick={() => setShowCancelConfirm(true)}>
+                    <Button variant="destructive" className="w-full text-xs font-bold rounded-full" onClick={async () => { if (await showConfirmAlert("Hủy lịch đặt này? Kiểm tra điều kiện hủy trước khi xác nhận.")) handleCancelBooking(); }}>
                       Hủy đặt sân
                     </Button>
                   </div>
                 </div>
               </div>
 
-              {/* Confirm Cancel Popup */}
-              {showCancelConfirm && (
-                <div className="absolute inset-0 z-50 bg-black/70 backdrop-blur-sm rounded-2xl p-6 flex items-center justify-center text-center">
-                  <div className="bg-card p-6 rounded-2xl border border-border space-y-4 max-w-sm shadow-xl">
-                    <div className="size-12 rounded-full bg-muted text-foreground mx-auto flex items-center justify-center font-bold text-xl border border-border">
-                      !
-                    </div>
-                    <h3 className="font-bold text-lg text-foreground">Hủy lịch đặt này?</h3>
-                    <p className="text-xs text-muted-foreground">
-                      Kiểm tra điều kiện hủy trước khi xác nhận.
-                    </p>
-                    <div className="flex gap-3 pt-2">
-                      <Button variant="outline" className="flex-1 font-bold rounded-full border-border hover:bg-muted" onClick={() => setShowCancelConfirm(false)}>
-                        Giữ lịch
-                      </Button>
-                      <Button variant="destructive" className="flex-1 font-bold rounded-full" onClick={handleCancelBooking}>
-                        Xác nhận hủy
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              )}
+
             </div>
           </div>
         )}

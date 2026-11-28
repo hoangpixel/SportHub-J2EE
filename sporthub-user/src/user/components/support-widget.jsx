@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import SupportHistorySelect from "./support-history-select";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X, Send } from "lucide-react";
@@ -389,16 +390,16 @@ export default function SupportWidget({ onClose, username }) {
         )}
       </div>
       {Object.entries(readErrors).filter(([,value]) => value).map(([key,value]) => <div key={key} className="px-3 py-2 text-xs">
-        <p role="alert" className="text-red-700 dark:text-red-300">{value}</p>
+        <SweetNotice>{value}</SweetNotice>
         <button type="button" disabled={listLoading || detailLoading} className="underline focus-visible:outline-2" onClick={() => {
           if (key === 'list') loadList();
           else { setDetailLoading(true); loadDetails(idRef.current); }
         }}>Thử lại {key === 'list' ? 'danh sách' : 'hội thoại'}</button>
       </div>)}
       {error && (
-        <p role="alert" className="px-3 py-2 text-xs text-destructive">
+        <SweetNotice>
           {error}
-        </p>
+        </SweetNotice>
       )}
       {selected?.status === "CLOSED" && !newMode ? (
         <p className="border-t border-border p-3 text-xs text-muted-foreground">

@@ -336,7 +336,7 @@ export default function UserHomePage() {
 
                 <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground pt-2 border-t border-border">
                   <span className="flex items-center gap-1.5">
-                    <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" /> Giữ chỗ tức thì 100%
+                    <CheckCircle2 className="size-3.5 text-success-ink shrink-0" /> Giữ chỗ tức thì 100%
                   </span>
                   <span className="flex items-center gap-1.5">
                     <ShieldCheck className="size-3.5 text-foreground shrink-0" /> Bảng giá niêm yết minh bạch

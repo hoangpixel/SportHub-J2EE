@@ -2,21 +2,24 @@ package com.sporthub.controller;
 
 import com.sporthub.constant.Roles;
 import com.sporthub.dto.request.CatalogStatusRequest;
+import com.sporthub.dto.request.ReserveCourtRequest;
+import com.sporthub.dto.response.BookingReceiptResponse;
 import com.sporthub.dto.response.OperationsCourtResponse;
 import com.sporthub.entity.Court;
 import com.sporthub.entity.User;
-import com.sporthub.enums.UserStatus;
 import com.sporthub.exception.ForbiddenException;
 import com.sporthub.exception.ConflictException;
 import com.sporthub.exception.ResourceNotFoundException;
 import com.sporthub.repository.CourtRepository;
 import com.sporthub.repository.UserRepository;
 import com.sporthub.repository.VenueRepository;
-import com.sporthub.repository.VenueStaffAssignmentRepository;
 import com.sporthub.security.AuthHelper;
+import com.sporthub.service.ContractScope;
+import com.sporthub.service.CourtBookingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -36,9 +39,24 @@ public class CourtOperationsController {
 
     private final CourtRepository courtRepository;
     private final VenueRepository venueRepository;
-    private final VenueStaffAssignmentRepository assignmentRepository;
+    private final ContractScope contracts;
     private final UserRepository userRepository;
     private final AuthHelper authHelper;
+    private final CourtBookingService bookingService;
+
+    @PostMapping("/{id}/reservations")
+    @Transactional
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_BOOKINGS)")
+    public ResponseEntity<BookingReceiptResponse> reserve(@PathVariable Long id,
+            @Valid @RequestBody ReserveCourtRequest request, Authentication authentication) {
+        Court court = courtRepository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sân"));
+        if (!canOperate(court.getVenue().getId(), authentication)) {
+            throw new ForbiddenException("Bạn không có quyền đặt sân tại cơ sở này.");
+        }
+        var result = bookingService.reserve(authHelper.getCurrentUserId(), id, request);
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.receipt());
+    }
 
     @GetMapping
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_COURTS)")
@@ -85,12 +103,13 @@ public class CourtOperationsController {
             return courtRepository.findAllOperationsCourts(venueId, sportId, keyword, status);
         }
         if (hasRole(authentication, Roles.OWNER)) {
+            contracts.requireOwner(userId);
             List<Long> venueIds = venueRepository.findByOwner_Id(userId).stream().map(venue -> venue.getId()).toList();
             if (venueIds.isEmpty() || (venueId != null && !venueIds.contains(venueId))) return List.of();
             return courtRepository.findOperationsCourts(venueIds, venueId, sportId, keyword, status);
         }
         if (hasRole(authentication, Roles.STAFF)) {
-            List<Long> venueIds = assignmentRepository.findActiveVenueIdsByUserId(userId);
+            List<Long> venueIds = contracts.staffVenues(userId);
             if (venueIds.isEmpty() || (venueId != null && !venueIds.contains(venueId))) return List.of();
             return courtRepository.findOperationsCourts(venueIds, venueId, sportId, keyword, status);
         }
@@ -100,10 +119,9 @@ public class CourtOperationsController {
     private boolean canOperate(Long venueId, Authentication authentication) {
         if (hasRole(authentication, Roles.ADMIN)) return true;
         Long userId = authHelper.getCurrentUserId();
-        if (hasRole(authentication, Roles.OWNER)) return venueRepository.existsByIdAndOwnerId(venueId, userId);
+        if (hasRole(authentication, Roles.OWNER)) return contracts.entitled(userId) && venueRepository.existsByIdAndOwnerId(venueId, userId);
         return hasRole(authentication, Roles.STAFF)
-                && assignmentRepository.existsByVenue_IdAndUser_IdAndActiveTrue(venueId, userId)
-                && userRepository.findById(userId).map(user -> user.getStatus() == UserStatus.ACTIVE).orElse(false);
+                && contracts.staffVenues(userId).contains(venueId);
     }
 
     private boolean hasRole(Authentication authentication, String roleName) {

@@ -242,8 +242,22 @@ class MatchRankIntegrationTest {
     }
 
     @Test void approvesRegistrationAndFreezesRatingForActiveMember() {
+        var registration = new org.springframework.core.io.ClassPathResource("db/migration/V8__tournament_registration.sql");
+        var encoding = java.nio.charset.StandardCharsets.UTF_8;
+        String sql;
+        try {
+            sql = registration.getContentAsString(encoding);
+        } catch (java.io.IOException exception) {
+            throw new java.io.UncheckedIOException(exception);
+        }
+        // H2 supports one ADD clause per ALTER TABLE statement.
+        String h2Sql = java.util.regex.Pattern.compile("ALTER TABLE tournament_teams\\s+(ADD COLUMN nominated_by[^;]+);")
+            .matcher(sql).replaceFirst(match -> java.util.regex.Matcher.quoteReplacement(
+                java.util.Arrays.stream(match.group(1).split(","))
+                    .map(clause -> "ALTER TABLE tournament_teams " + clause.strip() + ";")
+                    .collect(java.util.stream.Collectors.joining("\n"))));
         new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
-            new org.springframework.core.io.ClassPathResource("db/migration/V8__tournament_registration.sql"),
+            new org.springframework.core.io.ByteArrayResource(h2Sql.getBytes(encoding)),
             new org.springframework.core.io.ClassPathResource("db/migration/V9__team_invitations.sql"))
             .execute(dataSource);
         new org.springframework.jdbc.core.JdbcTemplate(dataSource)

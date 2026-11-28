@@ -1,3 +1,5 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -75,8 +77,8 @@ export default function UserMyTeamsPage() {
 
   return <main className="mx-auto max-w-5xl space-y-5 px-4 py-8">
     <h1 className="text-2xl font-bold">Đội của tôi</h1>
-    {error && <p role="alert" className="text-destructive">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
+    {notice && <SweetNotice icon="success">{notice}</SweetNotice>}
     {invitations.length > 0 && <section className="space-y-2 rounded-xl border p-4">
       <h2 className="font-semibold">Lời mời vào đội</h2>
       {invitations.map((invite) => <div key={invite.id} className="flex flex-wrap items-center gap-2">
@@ -111,7 +113,7 @@ export default function UserMyTeamsPage() {
           })}>Xóa thành viên</Button>}
       </li>)}</ul>
       {selected.owner && <>
-        <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
+        <CrudFormDialog title="Mời thành viên" busy={busy} error={error} className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
           event.preventDefault();
           execute(async () => {
             await api.post('/teams/' + selectedId + '/invitations', { email });
@@ -122,7 +124,7 @@ export default function UserMyTeamsPage() {
           <label>Email thành viên <input className="rounded border bg-background p-2" required type="email"
             value={email} onChange={(event) => setEmail(event.target.value)} /></label>
           <Button type="submit" disabled={busy}>Mời vào đội</Button>
-        </form>
+        </CrudFormDialog>
         <Button variant="outline" disabled={busy} onClick={() => {
           setEditing(true);
           setForm({ name: selected.name, description: selected.description ?? '', sportId: selected.sportId });
@@ -130,7 +132,7 @@ export default function UserMyTeamsPage() {
       </>}
       <Link className="block underline" to="/tournaments">Xem giải có thể đăng ký</Link>
     </section>}
-    {(editing || hasPermission('CREATE_TEAM')) && <form onSubmit={save} className="space-y-3 rounded-xl border p-4">
+    {(editing || hasPermission('CREATE_TEAM')) && <CrudFormDialog title={editing ? "Sửa đội" : "Tạo đội"} busy={busy} error={error} openKey={editing ? selectedId : null} onSubmit={save} className="space-y-3 rounded-xl border p-4">
       <h2 className="font-semibold">{editing ? 'Sửa đội' : 'Tạo đội'}</h2>
       <label className="block">Tên đội <input required maxLength={150} className="rounded border bg-background p-2"
         value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
@@ -145,6 +147,6 @@ export default function UserMyTeamsPage() {
       {editing && <Button type="button" variant="outline" disabled={busy} onClick={() => {
         setEditing(false); setForm(blankTeam);
       }}>Hủy sửa</Button>}
-    </form>}
+    </CrudFormDialog>}
   </main>;
 }

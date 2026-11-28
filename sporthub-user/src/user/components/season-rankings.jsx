@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import api from '@/config/axiosClient';
@@ -104,7 +105,7 @@ export default function SeasonRankings() {
         {seasons.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}
       </select></label>}
     </div>
-    {error && <p role="alert" className="text-destructive">{error}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
     {sports?.length === 0 && <p>Chưa có môn thể thao.</p>}
     {!(historyMode ? history : board) && !error && (!sports || sport) && <p role="status">Đang tải dữ liệu xếp hạng…</p>}
     {historyMode && history && <>

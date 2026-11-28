@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useRef, useState } from 'react';
 import Swal from 'sweetalert2';
 import { Zap, Flame, Clock, DollarSign } from 'lucide-react';
@@ -10,7 +11,7 @@ import { configuredGeneratorPrices, initialGeneratorForm } from './price-default
 
 const days = ['Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy', 'Chủ nhật'];
 
-export function PriceGenerator({ courtId, court, defaultDuration, savedPrices = [], schedule, scheduleDirty, disabled, onBusyChange, onGenerated, onManageSlots }) {
+export function PriceGenerator({ courtId, court, defaultDuration, savedPrices = [], schedule, scheduleDirty, disabled, onBusyChange, onGenerated, onManageSlots, children }) {
   const [form, setForm] = useState(() => initialGeneratorForm(court, defaultDuration, savedPrices));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -49,7 +50,7 @@ export function PriceGenerator({ courtId, court, defaultDuration, savedPrices = 
         showCancelButton: true,
         confirmButtonText: 'Áp dụng bảng giá',
         cancelButtonText: 'Hủy',
-        confirmButtonColor: '#059669',
+        confirmButtonColor: 'var(--primary)',
         cancelButtonColor: '#6b7280',
         focusCancel: true,
         reverseButtons: true,
@@ -69,7 +70,7 @@ export function PriceGenerator({ courtId, court, defaultDuration, savedPrices = 
 
   return <Card className="venue-pricing-panel"><CardContent className="space-y-5 p-5">
     <div className="venue-pricing-heading"><div><h2><DollarSign size={18} />Bảng giá theo khung giờ & ngày trong tuần</h2><p>Môn thi đấu: <b>{court.sportName}</b> · Thiết lập nhanh theo ca hoặc tùy chỉnh từng khung giờ bên dưới.</p></div><Button type="button" variant="outline" onClick={onManageSlots}><Clock size={14} />Quản lý danh mục khung giờ</Button></div>
-    <form onSubmit={submit} className="venue-quick-pricing">
+    <form aria-label="Thiết lập nhanh bảng giá" aria-busy={saving} onSubmit={submit} className="venue-quick-pricing">
       <div className="venue-quick-heading"><h3><Zap size={17} />Thiết lập nhanh bảng giá theo Ca trong ngày</h3><span>Tự động chia khung giờ theo lịch đã lưu và áp giá đồng loạt</span></div>
       <fieldset disabled={saving || disabled} className="venue-quick-fields">
         <label>Độ dài mỗi khung giờ<select name="durationMinutes" required value={form.durationMinutes} onChange={change}>
@@ -95,8 +96,9 @@ export function PriceGenerator({ courtId, court, defaultDuration, savedPrices = 
         }}>Lấy lại giá từ sân</Button>
       </fieldset></details>
       <p className="venue-pricing-note">Giá tính cho một ô theo thời lượng đang chọn. Form ưu tiên bảng giá đã lưu còn hiệu lực; nếu chưa có hoặc có nhiều mức giá khác nhau, hãy nhập giá muốn áp dụng. Để trống giá cao điểm để dùng giá thường. Nút Lấy lại giá từ sân chỉ lấy giá gợi ý quy đổi từ giá/giờ.</p>
-      {prerequisite && <p role="status" className="text-sm text-amber-700">{prerequisite}</p>}
-      {error && <p role="alert" className="venue-error">{error}</p>}
+      {prerequisite && <p role="status" className="text-sm text-warning-ink">{prerequisite}</p>}
+      {error && <SweetNotice>{error}</SweetNotice>}
     </form>
+    {children}
   </CardContent></Card>;
 }

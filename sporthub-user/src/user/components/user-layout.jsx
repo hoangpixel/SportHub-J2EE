@@ -197,7 +197,7 @@ export function UserLayout({ children }) {
                       {canAccessAdmin && (
                         <Link
                           to="/admin"
-                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-amber-600 dark:text-amber-400 cursor-pointer"
+                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-warning-ink cursor-pointer"
                         >
                           <Shield className="size-4" /> Trang Quản trị (Admin)
                         </Link>
@@ -271,7 +271,7 @@ export function UserLayout({ children }) {
               <div className="border-t pt-4">
                 <Link
                   to="/admin"
-                  className="flex items-center gap-2 text-xs font-semibold text-amber-600 mb-2"
+                  className="flex items-center gap-2 text-xs font-semibold text-warning-ink mb-2"
                 >
                   <Shield className="size-4" /> Chuyển sang Admin Portal
                 </Link>

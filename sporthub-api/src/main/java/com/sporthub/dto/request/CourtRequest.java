@@ -55,6 +55,9 @@ public class CourtRequest {
     @Schema(example = "150000.00")
     private BigDecimal peakPricePerHour;
 
+    @Schema(description = "Áp dụng giá vào bảng giá sân khi cập nhật. Bỏ trống để tự phát hiện thay đổi.")
+    private Boolean applyPricing;
+
     @NotNull(message = "Vui lòng nhập giờ bắt đầu cao điểm")
     private java.time.LocalTime peakStartTime = java.time.LocalTime.of(17, 0);
 

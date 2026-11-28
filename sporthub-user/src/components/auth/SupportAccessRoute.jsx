@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import axiosClient from '@/config/axiosClient';
@@ -23,7 +24,7 @@ export default function SupportAccessRoute({ children }) {
   }, [token, pathname]);
   if (!token) return <Navigate to="/login" replace />;
   if (state === 'loading') return <p role="status">Đang kiểm tra quyền hỗ trợ...</p>;
-  if (state === 'forbidden') return <p role="alert">Bạn không có quyền truy cập Hỗ trợ.</p>;
-  if (state === 'error') return <p role="alert">Không thể kiểm tra quyền hỗ trợ. Vui lòng tải lại trang.</p>;
+  if (state === 'forbidden') return <SweetNotice>Bạn không có quyền truy cập Hỗ trợ.</SweetNotice>;
+  if (state === 'error') return <SweetNotice>Không thể kiểm tra quyền hỗ trợ. Vui lòng tải lại trang.</SweetNotice>;
   return children;
 }

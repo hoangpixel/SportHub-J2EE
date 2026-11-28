@@ -65,4 +65,16 @@ public interface UserRepository
             """)
     List<User> findActivePeopleByRole(@Param("roleName") String roleName, @Param("keyword") String keyword,
             Pageable pageable);
+
+    @Query("""
+        select distinct user from User user
+        join user.userRoles userRole join userRole.role role
+        left join fetch user.profile profile
+        where user.id in :ids and user.status = com.sporthub.enums.UserStatus.ACTIVE
+          and role.name = 'STAFF'
+          and (:keyword = '' or lower(user.username) like lower(concat('%', :keyword, '%'))
+               or lower(coalesce(profile.fullName, '')) like lower(concat('%', :keyword, '%')))
+        order by user.username
+        """)
+    List<User> findActiveEmployees(@Param("ids") List<Long> ids, @Param("keyword") String keyword, Pageable pageable);
 }

@@ -1,3 +1,4 @@
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { User, KeyRound, CalendarDays, Users, LogOut, Camera, Loader2, RotateCcw } from 'lucide-react';
@@ -88,6 +89,7 @@ export default function UserProfilePage() {
   const fileInputRef = useRef(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   // Profile data from backend
   const [profile, setProfile] = useState({
@@ -174,6 +176,7 @@ export default function UserProfilePage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    setSaveError('');
     try {
       setIsSaving(true);
       let latestAvatarUrl = profile.avatarUrl;
@@ -232,7 +235,7 @@ export default function UserProfilePage() {
     } catch (error) {
       console.error('Update profile error:', error);
       const msg = error.response?.data?.message || 'Cập nhật thông tin thất bại. Vui lòng thử lại.';
-      showErrorAlert('Lỗi cập nhật', msg);
+      setSaveError(msg);
     } finally {
       setIsSaving(false);
     }
@@ -292,7 +295,7 @@ export default function UserProfilePage() {
                         <h3 className="text-lg font-bold flex items-center gap-2">
                           {displayName}
                           {selectedAvatarFile && (
-                            <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                            <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-warning/10 text-warning-ink border border-amber-500/20">
                               Ảnh mới chờ lưu
                             </span>
                           )}
@@ -304,7 +307,7 @@ export default function UserProfilePage() {
                       </div>
                     </div>
 
-                    <form onSubmit={handleSave} className="space-y-4">
+                    <CrudFormDialog title="Chỉnh sửa hồ sơ" busy={isSaving} error={saveError} onSubmit={handleSave} className="space-y-4">
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                           <Label className="text-xs font-semibold">Tên đăng nhập</Label>
@@ -433,7 +436,7 @@ export default function UserProfilePage() {
                           Hủy
                         </Button>
                       </div>
-                    </form>
+                    </CrudFormDialog>
                   </>
                 )}
               </CardContent>

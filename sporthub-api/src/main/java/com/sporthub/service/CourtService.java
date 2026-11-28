@@ -4,7 +4,10 @@ import com.sporthub.dto.request.CourtRequest;
 import com.sporthub.dto.response.CourtResponse;
 import com.sporthub.dto.response.CourtSummaryDto;
 import com.sporthub.entity.Court;
+import com.sporthub.entity.CourtPrice;
+import com.sporthub.entity.CourtSchedule;
 import com.sporthub.entity.Sport;
+import com.sporthub.entity.TimeSlot;
 import com.sporthub.entity.Venue;
 import com.sporthub.exception.ForbiddenException;
 import com.sporthub.exception.ResourceNotFoundException;
@@ -12,6 +15,7 @@ import com.sporthub.repository.CourtRepository;
 import com.sporthub.repository.CourtPriceRepository;
 import com.sporthub.repository.CourtScheduleRepository;
 import com.sporthub.repository.SportRepository;
+import com.sporthub.repository.TimeSlotRepository;
 import com.sporthub.repository.VenueRepository;
 import com.sporthub.security.VenueManagementAccess;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +43,7 @@ public class CourtService {
     private final SportRepository sportRepository;
     private final CourtScheduleRepository scheduleRepository;
     private final CourtPriceRepository priceRepository;
+    private final TimeSlotRepository timeSlotRepository;
 
     @Transactional(readOnly = true)
     public Page<CourtResponse> searchCourts(
@@ -144,6 +149,7 @@ public class CourtService {
         court.setPeakEndTime(request.getPeakEndTime());
 
         court = courtRepository.save(court);
+        initializeSlotPrices(court);
 
         return toCourtResponse(court);
     }
@@ -203,29 +209,64 @@ public class CourtService {
                 || PRICE_COMPARATOR.compare(court.getPeakPricePerHour(), request.getPeakPricePerHour()) != 0
                 || !Objects.equals(court.getPeakStartTime(), request.getPeakStartTime())
                 || !Objects.equals(court.getPeakEndTime(), request.getPeakEndTime());
-        court.setPricePerHour(request.getPricePerHour());
-        court.setPeakPricePerHour(request.getPeakPricePerHour());
-        court.setPeakStartTime(request.getPeakStartTime());
-        court.setPeakEndTime(request.getPeakEndTime());
+        if (!Boolean.FALSE.equals(request.getApplyPricing())) {
+            court.setPricePerHour(request.getPricePerHour());
+            court.setPeakPricePerHour(request.getPeakPricePerHour());
+            court.setPeakStartTime(request.getPeakStartTime());
+            court.setPeakEndTime(request.getPeakEndTime());
 
-        if (pricingChanged) {
-            updateSlotPrices(court);
+            var prices = priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(courtId);
+            if (prices.isEmpty()) {
+                initializeSlotPrices(court);
+            } else if (pricingChanged || Boolean.TRUE.equals(request.getApplyPricing())) {
+                for (var price : prices) {
+                    price.setPrice(slotPrice(court, price.getTimeSlot()));
+                }
+            }
         }
         court = courtRepository.save(court);
 
         return toCourtResponse(court);
     }
 
-    private void updateSlotPrices(Court court) {
-        for (var price : priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId())) {
-            var slot = price.getTimeSlot();
-            var start = slot.getStartTime();
-            boolean peak = !start.isBefore(court.getPeakStartTime()) && start.isBefore(court.getPeakEndTime());
-            var hourlyRate = peak ? court.getPeakPricePerHour() : court.getPricePerHour();
-            long seconds = Duration.between(start, slot.getEndTime()).toSeconds();
-            price.setPrice(hourlyRate.multiply(BigDecimal.valueOf(seconds))
-                    .divide(BigDecimal.valueOf(3600), 2, RoundingMode.HALF_UP));
+    private void initializeSlotPrices(Court court) {
+        var open = court.getVenue().getOpenTime();
+        var close = court.getVenue().getCloseTime();
+        if (open == null || close == null || !open.isBefore(close)) return;
+        if (court.getSchedules().isEmpty()) {
+            for (int day = 1; day <= 7; day++) {
+                var schedule = new CourtSchedule();
+                schedule.setCourt(court);
+                schedule.setDayOfWeek(day);
+                schedule.setOpenTime(open);
+                schedule.setCloseTime(close);
+                court.getSchedules().add(scheduleRepository.save(schedule));
+            }
         }
+        var prices = timeSlotRepository.findAll().stream()
+                .filter(slot -> "ACTIVE".equals(slot.getStatus())
+                        && !slot.getStartTime().isBefore(open) && !slot.getEndTime().isAfter(close))
+                .filter(slot -> court.getSchedules().stream().anyMatch(schedule ->
+                        Boolean.TRUE.equals(schedule.getIsActive())
+                                && !slot.getStartTime().isBefore(schedule.getOpenTime())
+                                && !slot.getEndTime().isAfter(schedule.getCloseTime())))
+                .map(slot -> {
+                    var price = new CourtPrice();
+                    price.setCourt(court);
+                    price.setTimeSlot(slot);
+                    price.setPrice(slotPrice(court, slot));
+                    return price;
+                }).toList();
+        priceRepository.saveAll(prices);
+    }
+
+    private BigDecimal slotPrice(Court court, TimeSlot slot) {
+        var start = slot.getStartTime();
+        boolean peak = !start.isBefore(court.getPeakStartTime()) && start.isBefore(court.getPeakEndTime());
+        var hourlyRate = peak ? court.getPeakPricePerHour() : court.getPricePerHour();
+        long seconds = Duration.between(start, slot.getEndTime()).toSeconds();
+        return hourlyRate.multiply(BigDecimal.valueOf(seconds))
+                .divide(BigDecimal.valueOf(3600), 2, RoundingMode.HALF_UP);
     }
 
     @Transactional

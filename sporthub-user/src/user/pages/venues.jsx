@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { MapPin } from 'lucide-react';
@@ -101,7 +102,7 @@ export default function UserVenuesPage() {
         <label className="block space-y-1 text-sm"><span>Môn thể thao</span><select className="h-10 w-full rounded-md border bg-background px-2" value={sportId} onChange={(event) => changeFilter(setSportId)(event.target.value)}>
           <option value="">Tất cả môn</option>{sports.map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
         </select></label>
-        {sportError && <p role="alert" className="text-sm text-destructive">{sportError}</p>}
+        {sportError && <SweetNotice>{sportError}</SweetNotice>}
         <label className="block space-y-1 text-sm"><span>Sắp xếp</span><select className="h-10 w-full rounded-md border bg-background px-2" value={sort} onChange={(event) => changeFilter(setSort)(event.target.value)}>
           <option value="name:asc">Tên A–Z</option><option value="name:desc">Tên Z–A</option><option value="id:desc">Mới nhất</option>
           {viewMode === 'court' && <><option value="price:asc">Giá tăng dần</option><option value="price:desc">Giá giảm dần</option></>}
@@ -115,14 +116,14 @@ export default function UserVenuesPage() {
             <label className="text-sm">Đến giờ<Input type="time" disabled={!courtFilters.date} value={courtFilters.endTime} onChange={(event) => setCourtFilters({ ...courtFilters, endTime: event.target.value })} /></label></div>
           <label className="block text-sm">Giá từ (VND)<Input type="number" min="0" step="0.01" value={courtFilters.minPrice} onChange={(event) => setCourtFilters({ ...courtFilters, minPrice: event.target.value })} /></label>
           <label className="block text-sm">Giá đến (VND)<Input type="number" min="0" step="0.01" value={courtFilters.maxPrice} onChange={(event) => setCourtFilters({ ...courtFilters, maxPrice: event.target.value })} /></label>
-          {filterError && <p role="alert" className="text-sm text-destructive">{filterError}</p>}
+          {filterError && <SweetNotice>{filterError}</SweetNotice>}
           <Button type="submit" variant="outline">Áp dụng bộ lọc sân</Button>
           <p className="text-xs text-muted-foreground">Giá theo từng khung giờ, không phải giá theo giờ đồng nhất. Không chọn ngày sẽ dùng giá hôm nay; bộ lọc không kiểm tra Booking/Match.</p>
         </form>}
       </CardContent></Card>
       <section className="min-w-0 space-y-4" aria-label="Danh sách cơ sở">
         <VenueAreaMapResource sportId={sportId} revision={revision} area={{ city, district, ward }} />
-        {loading ? <p role="status">Đang tải cơ sở...</p> : error ? <div role="alert" className="space-y-3"><p className="text-destructive">{error}</p><Button onClick={() => setRevision((value) => value + 1)}>Thử lại</Button></div> : <>
+        {loading ? <p role="status">Đang tải cơ sở...</p> : error ? <SweetNotice><SweetNotice>{error}</SweetNotice><Button onClick={() => setRevision((value) => value + 1)}>Thử lại</Button></SweetNotice> : <>
           <p className="text-sm text-muted-foreground">{result.totalElements} {viewMode === 'court' ? 'sân' : 'cơ sở'} phù hợp</p>
           <div data-venue-result-grid className="grid auto-rows-fr gap-5 sm:grid-cols-2 xl:grid-cols-3">{result.content.map((venue) => <Card key={venue.id} data-venue-result-card className="group h-full min-w-0 gap-0 overflow-hidden rounded-2xl py-0">
             <Link to={viewMode === 'court' ? `/court-booking/${venue.id}` : `/venues/${venue.id}`} className="relative block aspect-[16/10] shrink-0 overflow-hidden bg-muted"><SportImage src={venue.imageUrl} alt={venue.name} className="size-full object-cover transition-transform duration-300 group-hover:scale-105" /></Link>

@@ -1,3 +1,5 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -51,7 +53,7 @@ export default function UserBookingConfirmPage() {
       <p>Ngày: <strong>{state.date}</strong></p>
       <ul className="divide-y">{state.selectedSlots.map((slot) => <li key={slot.timeSlotId} className="flex justify-between py-2 text-sm"><span>{slot.startTime.slice(0, 5)}–{slot.endTime.slice(0, 5)}</span><span>{Number(slot.price).toLocaleString('vi-VN')} đ</span></li>)}</ul>
       <p className="text-right text-lg font-bold">Tổng: {Number(state.total).toLocaleString('vi-VN')} đ</p>
-      {!receipt ? <form className="space-y-4" onSubmit={submit}><div className="space-y-2"><Label htmlFor="booking-note">Ghi chú (không bắt buộc)</Label><Input id="booking-note" maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></div>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<Button type="submit" disabled={submitting}>{submitting ? 'Đang xác nhận…' : 'Xác nhận đặt sân'}</Button></form> : <div role="status" className="space-y-3 rounded-lg bg-muted p-4"><p>Mã đặt sân: <strong>{receipt.bookingCode}</strong></p><p>Trạng thái: {receipt.status} · Tổng tiền {Number(receipt.totalAmount).toLocaleString('vi-VN')} đ</p><Button onClick={() => navigate('/my-bookings')}>Xem lịch đặt</Button></div>}
+      {!receipt ? <CrudFormDialog title="Xác nhận đặt sân" busy={submitting} error={error} className="space-y-4" onSubmit={submit}><div className="space-y-2"><Label htmlFor="booking-note">Ghi chú (không bắt buộc)</Label><Input id="booking-note" maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></div>{error && <SweetNotice>{error}</SweetNotice>}<Button type="submit" disabled={submitting}>{submitting ? 'Đang xác nhận…' : 'Xác nhận đặt sân'}</Button></CrudFormDialog> : <div role="status" className="space-y-3 rounded-lg bg-muted p-4"><p>Mã đặt sân: <strong>{receipt.bookingCode}</strong></p><p>Trạng thái: {receipt.status} · Tổng tiền {Number(receipt.totalAmount).toLocaleString('vi-VN')} đ</p><Button onClick={() => navigate('/my-bookings')}>Xem lịch đặt</Button></div>}
     </CardContent></Card>
   </main>;
 }

@@ -1,10 +1,13 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import { useOwnerOperations } from '@/components/shared/owner-operations';
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Clock, MapPin, Pencil, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getAuthClaims, hasPermission, hasRole, canManageVenue } from '@/services/authz';
 import { VenueStaffManager, CourtOperations } from '@/admin/components/venue-operations';
-import { getVenue, getVenueCourts, updateVenue, venueError } from '@/services/venueService';
+import { getManagementVenue as getVenue, getManagementVenueCourts as getVenueCourts, updateVenue, venueError } from '@/services/venueService';
 import { getCourtPrices } from '@/services/courtService';
 import VenueEditor from '@/admin/components/venue-editor';
 import CourtEditor from '@/admin/components/court-editor';
@@ -19,6 +22,7 @@ const weekdays = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 
 const defaultFacilities = ['Bãi đỗ xe', 'Phòng thay đồ', 'Căng tin', 'Wifi', 'Đèn chiếu sáng', 'Cho thuê dụng cụ'];
 
 export default function VenueDetailPage() {
+  const { allowed } = useOwnerOperations();
   const { id } = useParams();
   const [venue, setVenue] = useState(null);
   const [courts, setCourts] = useState({ content: [], totalElements: 0, totalPages: 0 });
@@ -84,6 +88,7 @@ export default function VenueDetailPage() {
 
   const refresh = () => setRevision((value) => value + 1);
   const saveFacilities = async (nextFacilities) => {
+    if (!allowed) return;
     setFacilitySaving(true);
     setFacilityError('');
     try {
@@ -116,10 +121,10 @@ export default function VenueDetailPage() {
   };
   const back = <Link to="/admin/venues" className="venue-back"><ArrowLeft size={16} />Quay lại danh sách</Link>;
   if (loading) return <div className="venue-module venue-detail-page">{back}<p className="venue-empty" role="status">Đang tải cơ sở...</p></div>;
-  if (error || !venue) return <div className="venue-module venue-detail-page">{back}<p className="venue-error" role="alert">{error || 'Không tìm thấy cơ sở.'}</p><Button onClick={refresh}>Thử lại</Button></div>;
+  if (error || !venue) return <div className="venue-module venue-detail-page">{back}<SweetNotice>{error || 'Không tìm thấy cơ sở.'}</SweetNotice><Button onClick={refresh}>Thử lại</Button></div>;
 
-  const canEdit = canManageVenue(venue, 'UPDATE_OWN_VENUE');
-  const canManage = canManageVenue(venue, 'MANAGE_OWN_COURTS');
+  const canEdit = allowed && canManageVenue(venue, 'UPDATE_OWN_VENUE');
+  const canManage = allowed && canManageVenue(venue, 'MANAGE_OWN_COURTS');
   const facilities = facilityNamesFromDescription(venue.description);
   const facilityOptions = [...new Set([...defaultFacilities, ...facilities])];
   const toggleFacility = (name) => saveFacilities(facilities.includes(name) ? facilities.filter((item) => item !== name) : [...facilities, name]);
@@ -159,8 +164,8 @@ export default function VenueDetailPage() {
     <section id={`venue-panel-${tab}`} role="tabpanel" aria-labelledby={`venue-tab-${tab}`}>
       {tab === 'courts' && <>
         <div className="venue-section-heading"><div><h2>Danh sách sân thuộc cơ sở</h2><p>Quản lý sân, bấm biểu tượng Lịch để cài đặt giờ mở/đóng cửa và bảng giá từng thứ trong tuần.</p></div>{canManage && <Button onClick={() => setCourtEditor({ court: null })}><Plus size={16} />Thêm sân mới</Button>}</div>
-        {courtsLoading ? <p className="venue-empty" role="status">Đang tải sân...</p> : courtError ? <div className="venue-error" role="alert">{courtError} <button onClick={refresh} className="underline">Thử lại</button></div> : !courts.content.length ? <p className="venue-empty">Cơ sở chưa có sân.</p> : <div className="venue-table-wrap"><table className="venue-table">
-          <thead><tr><th>Tên sân</th><th>Môn</th><th className="text-right">Giá thường / ô</th><th className="text-right">Giá cao điểm / ô</th><th>Trạng thái</th><th className="text-right">Thao tác</th></tr></thead>
+        {courtsLoading ? <p className="venue-empty" role="status">Đang tải sân...</p> : courtError ? <SweetNotice>{courtError} <button onClick={refresh} className="underline">Thử lại</button></SweetNotice> : !courts.content.length ? <p className="venue-empty">Cơ sở chưa có sân.</p> : <div className="venue-table-wrap"><table className="venue-table">
+          <thead><tr><th>Tên sân</th><th>Môn</th><th className="text-right">Giá thường / 30 phút</th><th className="text-right">Giá cao điểm / 30 phút</th><th>Trạng thái</th><th className="text-right">Thao tác</th></tr></thead>
           <tbody>{courts.content.map((court) => <tr key={court.id}>
             <td><div className="venue-court-name"><div className="venue-court-thumb"><VenueImage src={court.imageUrl || venue.imageUrl} name={court.name} /></div><div>{court.name}<p className="text-[10px] text-muted-foreground">{[court.courtType, court.capacity ? `${court.capacity} người` : null].filter(Boolean).join(' · ')}</p></div></div></td>
             <td>{court.sportName}</td><td className="text-right font-mono text-xs"><CourtPriceSummary prices={pricesByCourt[court.id]} court={court} kind="normal" /></td><td className="text-right font-mono text-xs"><CourtPriceSummary prices={pricesByCourt[court.id]} court={court} kind="peak" /><small className="block text-muted-foreground">{court.peakStartTime?.slice(0, 5) || '17:00'}–{court.peakEndTime?.slice(0, 5) || '21:00'}</small></td>
@@ -173,11 +178,11 @@ export default function VenueDetailPage() {
       </>}
       {tab === 'prices' && <>
         <div className="venue-section-heading"><div><h2>Bảng giá theo khung giờ</h2><p>Cấu hình khung giờ và bảng giá áp dụng cho từng sân.</p></div><Button variant="outline" nativeButton={false} render={<Link to={`/admin/schedule?venueId=${venue.id}`} />}><Clock size={14} />Quản lý khung giờ</Button></div>
-        {courtsLoading ? <p className="venue-empty" role="status">Đang tải danh sách sân...</p> : courtError ? <div className="venue-error" role="alert">{courtError} <button onClick={refresh} className="underline">Thử lại</button></div> : !courts.content.length ? <p className="venue-empty">Cơ sở chưa có sân.</p> : <div className="venue-table-wrap"><table className="venue-table">
+        {courtsLoading ? <p className="venue-empty" role="status">Đang tải danh sách sân...</p> : courtError ? <SweetNotice>{courtError} <button onClick={refresh} className="underline">Thử lại</button></SweetNotice> : !courts.content.length ? <p className="venue-empty">Cơ sở chưa có sân.</p> : <div className="venue-table-wrap"><table className="venue-table">
           <thead><tr><th>Sân</th><th>Khung giờ</th><th>Ngày áp dụng</th><th>Hiệu lực</th><th className="text-right">Giá</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
           <tbody>{courts.content.flatMap((court) => {
             const list = pricesByCourt[court.id];
-            if (list?.error) return [<tr key={`${court.id}-price-error`}><td>{court.name}</td><td colSpan="6" role="cell" className="text-destructive">{list.error}</td></tr>];
+            if (list?.error) return [<tr key={`${court.id}-price-error`}><td>{court.name}</td><td colSpan="6"><SweetNotice>{list.error}</SweetNotice></td></tr>];
             if (!list) return [<tr key={`${court.id}-price-loading`}><td>{court.name}</td><td colSpan="6">Đang tải giá...</td></tr>];
             if (!list.length) return [<tr key={`${court.id}-price-empty`}><td>{court.name}</td><td colSpan="6" className="text-muted-foreground">Chưa có giá được cấu hình.</td></tr>];
             return list.map((price) => <tr key={`${court.id}-${price.id}`}>
@@ -189,13 +194,13 @@ export default function VenueDetailPage() {
           })}</tbody>
         </table></div>}
       </>}
-      {tab === 'staff' && <VenueStaffManager venueId={venue.id} canManage={hasPermission('UPDATE_OWN_VENUE') && (venue.ownerUsername === username || hasRole(['ADMIN']))} venueActive={venue.status === 'ACTIVE'} />}
+      {tab === 'staff' && <VenueStaffManager venueId={venue.id} canManage={allowed && hasPermission('UPDATE_OWN_VENUE') && (venue.ownerUsername === username || hasRole(['ADMIN']))} venueActive={venue.status === 'ACTIVE'} />}
       {tab === 'operations' && <CourtOperations venueId={venue.id} venueName={venue.name} canView={hasPermission('VIEW_COURTS') && hasRole(['ADMIN', 'OWNER', 'STAFF'])} onChanged={(courtId, status) => setCourts((current) => ({ ...current, content: current.content.map((court) => court.id === courtId ? { ...court, status } : court) }))} />}
       {tab === 'facilities' && <div className="venue-table-wrap venue-detail-panel venue-facility-panel">
         <div className="venue-section-heading"><div><h2>Tiện ích cơ sở ({facilities.length}/{facilityOptions.length} đang bật)</h2><p>Bật hoặc tắt các tiện ích có sẵn tại cơ sở.</p></div>
           {canEdit && <div className="venue-facility-bulk-actions"><Button type="button" variant="outline" size="sm" disabled={facilitySaving} onClick={() => toggleAllFacilities(true)}>Bật tất cả</Button><Button type="button" variant="outline" size="sm" disabled={facilitySaving} onClick={() => toggleAllFacilities(false)}>Tắt tất cả</Button></div>}
         </div>
-        {facilityError && <p className="venue-error mb-3" role="alert">{facilityError}</p>}
+        {facilityError && <SweetNotice>{facilityError}</SweetNotice>}
         <div className="venue-facility-options" aria-label="Danh mục tiện ích">
           {facilityOptions.map((name) => {
             const enabled = facilities.includes(name);
@@ -204,7 +209,12 @@ export default function VenueDetailPage() {
             </button>;
           })}
         </div>
-        {canEdit && <form className="venue-facility-form" onSubmit={(event) => { event.preventDefault(); addFacility(); }}><input aria-label="Tên tiện ích khác" maxLength={100} value={facilityInput} disabled={facilitySaving} onChange={(event) => setFacilityInput(event.target.value)} placeholder="Thêm tiện ích khác" /><Button type="submit" disabled={facilitySaving || !facilityInput.trim()}>{facilitySaving ? 'Đang lưu...' : 'Thêm tiện ích'}</Button></form>}
+        {canEdit && <div className="mt-4">
+          <CrudFormDialog title="Thêm tiện ích" busy={facilitySaving} error={facilityError} className="venue-facility-form" onSubmit={(event) => { event.preventDefault(); addFacility(); }}>
+            <input aria-label="Tên tiện ích khác" maxLength={100} value={facilityInput} disabled={facilitySaving} onChange={(event) => setFacilityInput(event.target.value)} placeholder="Thêm tiện ích khác" />
+            <Button type="submit" disabled={facilitySaving || !facilityInput.trim()}>{facilitySaving ? 'Đang lưu...' : 'Thêm tiện ích'}</Button>
+          </CrudFormDialog>
+        </div>}
       </div>}
       {tab === 'reviews' && <div className="venue-detail-panel venue-detail-placeholder"><div className="venue-section-heading"><div><h2>Đánh giá gần đây</h2><p>Nội dung đánh giá của người chơi dành cho cơ sở.</p></div></div><p className="venue-empty" role="status">API J2EE hiện chưa cung cấp dữ liệu đánh giá.</p></div>}
     </section>

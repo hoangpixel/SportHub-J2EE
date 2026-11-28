@@ -30,7 +30,7 @@ public class MatchSchedulingController {
     private final MatchLifecycleService matches;
 
     @PutMapping("/{id}/schedule")
-    @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
+    @PreAuthorize("hasAuthority('MANAGE_MATCHES') and @contractScope.matchAllowed(authentication, #id) and @contractScope.courtAllowed(authentication, #request.courtId())")
     public Map<String, String> schedule(@PathVariable long id, @Valid @RequestBody ScheduleRequest request) {
         matches.schedule(id, new MatchScheduleRequest(request.courtId(),
             localTime(request.scheduledStartAt()), localTime(request.scheduledEndAt())));
@@ -38,20 +38,20 @@ public class MatchSchedulingController {
     }
 
     @GetMapping("/{id}/start-roster")
-    @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
+    @PreAuthorize("hasAuthority('MANAGE_MATCHES') and @contractScope.matchAllowed(authentication, #id)")
     public MatchLifecycleService.StartRoster startRoster(@PathVariable long id) {
         return matches.startRoster(id);
     }
 
     @PostMapping("/{id}/start")
-    @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
+    @PreAuthorize("hasAuthority('MANAGE_MATCHES') and @contractScope.matchAllowed(authentication, #id)")
     public StartResult start(@PathVariable long id, @Valid @RequestBody StartRequest request) {
         var match = matches.startWithRoster(id, request.userIds());
         return new StartResult(true, "Started", match.rankSeasonId());
     }
 
     @PostMapping("/{id}/result")
-    @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
+    @PreAuthorize("hasAuthority('MANAGE_MATCHES') and @contractScope.matchAllowed(authentication, #id)")
     public Map<String, String> result(@PathVariable long id, @Valid @RequestBody ResultRequest request, Authentication actor) {
         String kind = request.kind() == null ? "NORMAL" : request.kind();
         if ("NORMAL".equals(kind)) {

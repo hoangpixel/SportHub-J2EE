@@ -1,3 +1,5 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import api from '@/config/axiosClient';
@@ -55,17 +57,17 @@ function TeamDetails({ team, onUpdate, onClose }) {
       <Button variant="outline" disabled={busy} onClick={onClose}>Đóng</Button>
     </div>
     <p>{team.sportName} · {team.memberCount} thành viên · {team.status === 'ACTIVE' ? 'Hoạt động' : 'Ngừng hoạt động'}</p>
-    {error && <p role="alert" className="text-destructive">{error}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
     {editable && <>
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+      <CrudFormDialog title="Sửa thông tin đội" busy={busy} error={error} className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
         event.preventDefault();
         save(() => api.put(endpoint, { name, description }));
       }}>
         <label>Tên đội <input className={field} required maxLength={150} value={name} onChange={(event) => setName(event.target.value)} /></label>
         <label>Mô tả <input className={field} maxLength={10000} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
         <Button type="submit" disabled={busy}>Lưu thông tin</Button>
-      </form>
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+      </CrudFormDialog>
+      <CrudFormDialog title="Tải logo đội" busy={busy} error={error} className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData();
         data.append('file', logo);
@@ -73,7 +75,7 @@ function TeamDetails({ team, onUpdate, onClose }) {
       }}>
         <label>Logo <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setLogo(event.target.files[0])} /></label>
         <Button type="submit" disabled={busy || !logo}>Tải logo</Button>
-      </form>
+      </CrudFormDialog>
       <h3 className="font-semibold">Thành viên</h3>
       <ul className="space-y-2">{members.map((member) => <li key={member.userId} className="flex items-center gap-2">
         {member.name} · {member.teamRole === 'CAPTAIN' ? 'Đội trưởng' : 'Thành viên'}
@@ -90,7 +92,7 @@ function TeamDetails({ team, onUpdate, onClose }) {
         <Button variant="outline" size="sm" disabled={busy} onClick={() =>
           save(() => api.delete('/team-invitations/' + invite.id), true)}>Thu hồi</Button>
       </li>)}</ul>
-      {team.status === 'ACTIVE' && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+      {team.status === 'ACTIVE' && <CrudFormDialog title="Mời thành viên" busy={busy} error={error} className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
         event.preventDefault();
         save(async () => {
           const response = await api.post(endpoint + '/invitations', { email });
@@ -100,7 +102,7 @@ function TeamDetails({ team, onUpdate, onClose }) {
       }}>
         <label>Email thành viên <input className={field} required type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
         <Button type="submit" disabled={busy}>Gửi lời mời</Button>
-      </form>}
+      </CrudFormDialog>}
     </>}
     {manager && <Button variant="outline" disabled={busy} onClick={() => save(() =>
       api.patch(endpoint + '/status', { status: team.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' }))}>
@@ -137,7 +139,7 @@ export default function TeamsPage() {
 
   return <div className="space-y-4">
     <h1 className="text-2xl font-bold">Đội thể thao</h1>
-    {error && <p role="alert" className="text-destructive">{error}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
     <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
       event.preventDefault();
       setPage(1);

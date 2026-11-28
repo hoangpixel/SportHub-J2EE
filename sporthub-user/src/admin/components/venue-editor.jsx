@@ -1,3 +1,5 @@
+import { useOwnerOperations } from '@/components/shared/owner-operations';
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,7 +9,8 @@ import { showToast } from '@/services/toast';
 import ImageCropper from '@/admin/components/image-cropper';
 import { getVietnamProvinces, getVietnamWards } from '@/services/vietnam-address';
 import { Upload } from 'lucide-react';
-import { getAuthClaims } from '@/services/authz';
+import { getAuthClaims, hasRole } from '@/services/authz';
+import api from '@/config/axiosClient';
 import { VenueImage } from './venue-ui';
 import { cleanVenueDescription, facilityNamesFromDescription, packVenueDescriptionWithFacilities } from '@/services/venue-facilities.mjs';
 import { VenueLocationPanel } from '@/components/shared/venue-location-panel';
@@ -22,6 +25,7 @@ const fields = [
 ];
 
 export default function VenueEditor({ venue, onClose, onSaved }) {
+  const { allowed } = useOwnerOperations();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const submitting = useRef(false);
@@ -35,6 +39,32 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
   const [coordinates, setCoordinates] = useState({ latitude: venue?.latitude ?? null, longitude: venue?.longitude ?? null });
   const [street, setStreet] = useState(venue?.address || '');
   const { username } = getAuthClaims();
+  const admin = hasRole(['ROLE_ADMIN']);
+  const [owners, setOwners] = useState([]);
+  const [ownerId, setOwnerId] = useState(String(venue?.ownerId || ''));
+  const [ownerError, setOwnerError] = useState('');
+  const [loadingOwners, setLoadingOwners] = useState(admin);
+  const [ownerRevision, setOwnerRevision] = useState(0);
+
+  useEffect(() => {
+    if (!admin) return;
+    const controller = new AbortController();
+    setLoadingOwners(true);
+    setOwnerError('');
+    (async () => {
+      const all = [];
+      let page = 0;
+      let result;
+      do {
+        result = (await api.get('/admin/users', { params: { role: 'OWNER', status: 'ACTIVE', size: 100, page }, signal: controller.signal })).data;
+        all.push(...result.content);
+        page++;
+      } while (!result.last);
+      if (!controller.signal.aborted) setOwners(all);
+    })().catch(() => { if (!controller.signal.aborted) setOwnerError('Không tải được danh sách Owner.'); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingOwners(false); });
+    return () => controller.abort();
+  }, [admin, ownerRevision]);
 
   useEffect(() => {
     if (!imageFile) {
@@ -125,8 +155,12 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
 
   const submit = async (event) => {
     event.preventDefault();
-    if (submitting.current || imageError) return;
+    if (!allowed || submitting.current || imageError) return;
     const data = Object.fromEntries(new FormData(event.currentTarget));
+    if (admin) {
+      if (!ownerId || loadingOwners || ownerError) { setError('Vui lòng chọn Owner đang hoạt động.'); return; }
+      data.ownerId = Number(ownerId);
+    }
     if (venue && facilityNamesFromDescription(venue.description).length) data.description = packVenueDescriptionWithFacilities(data.description, facilityNamesFromDescription(venue.description));
     for (const name of ['city', 'district', 'ward']) data[name] = address[name] || null;
     for (const field of fields) data[field.name] = data[field.name]?.trim() || null;
@@ -193,7 +227,7 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
       </DialogHeader>
       <form onSubmit={submit} className="venue-editor-form">
         <div className="venue-editor-body" role="region" aria-label="Thông tin cơ sở">
-        <fieldset disabled={saving} className="venue-editor-fields">
+        <fieldset disabled={saving || !allowed} className="venue-editor-fields">
           <label className="venue-field"><span>Tên cơ sở <b>*</b></span><Input name="name" required maxLength={200} placeholder="Nhập tên cơ sở..." defaultValue={venue?.name || ''} /></label>
           <label className="venue-field"><span>Số điện thoại</span><Input name="phone" type="tel" maxLength={20} placeholder="Nhập hotline cơ sở..." defaultValue={venue?.phone || ''} /></label>
           <label className="venue-field"><span>Mô tả chi tiết</span><textarea name="description" rows={3} placeholder="Nhập giới thiệu, mô tả về cơ sở vật chất..." defaultValue={cleanVenueDescription(venue?.description || '')} /></label>
@@ -205,10 +239,10 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
               {field.options.map((option) => <option key={option.code} value={option.name}>{option.name}</option>)}
             </select>
           </label>)}
-          {(provinceError || wardError) && <div role="alert" className="venue-error">{provinceError || wardError}<Button type="button" variant="outline" onClick={() => setAddressRevision((value) => value + 1)}>Tải lại địa chỉ</Button></div>}
+          {(provinceError || wardError) && <SweetNotice>{provinceError || wardError}<Button type="button" variant="outline" onClick={() => setAddressRevision((value) => value + 1)}>Tải lại địa chỉ</Button></SweetNotice>}
           <label className="venue-field"><span>Số nhà, Tên đường <b>*</b></span><Input name="address" required maxLength={255} placeholder="VD: 123 Nguyễn Huệ" value={street} onChange={event => setStreet(event.target.value)} /></label>
           <div className="venue-field"><span>Vị trí trên bản đồ</span><VenueLocationPanel latitude={coordinates.latitude} longitude={coordinates.longitude}
-            address={{ ...address, address: street }} onChange={setCoordinates} disabled={saving} /></div>
+            address={{ ...address, address: street }} onChange={setCoordinates} disabled={saving || !allowed} /></div>
           <div className="venue-field">
             <label htmlFor="venue-image-url">Hình ảnh cơ sở</label>
             <div className="venue-upload-row">
@@ -219,17 +253,25 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
             <input ref={imageInput} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={selectImage} />
             <small>Ảnh JPG, PNG hoặc WEBP tối đa 5 MB. Để trống nếu chưa có ảnh.</small>
             {imageFile && <small>Ảnh đã chọn: {imageFile.name}</small>}
-            {imageError && <p role="alert" className="text-destructive">{imageError}</p>}
+            {imageError && <SweetNotice>{imageError}</SweetNotice>}
             {(imageFile || imageError) && <Button type="button" variant="outline" onClick={cancelImage}>Hủy chọn ảnh mới</Button>}
           </div>
           <label className="venue-field"><span>Giờ mở cửa</span><Input name="openTime" type="time" defaultValue={venue?.openTime?.slice(0, 5) || ''} /></label>
           <label className="venue-field"><span>Giờ đóng cửa</span><Input name="closeTime" type="time" defaultValue={venue?.closeTime?.slice(0, 5) || ''} /></label>
-          <label className="venue-field"><span>Chủ sở hữu</span><Input readOnly value={venue?.ownerUsername || username || ''} /><small>Chủ sở hữu được xác định từ tài khoản đăng nhập, không chuyển cho người khác.</small></label>
+          {admin ? <div className="venue-field">
+            <label htmlFor="venue-owner">Chủ sở hữu <b>*</b></label>
+            <select id="venue-owner" required value={ownerId} disabled={loadingOwners || Boolean(ownerError)} onChange={event => setOwnerId(event.target.value)}>
+              <option value="">{loadingOwners ? 'Đang tải Owner...' : 'Chọn Owner...'}</option>
+              {owners.map(owner => <option key={owner.id} value={owner.id}>{owner.username} · {owner.email}</option>)}
+            </select>
+            <small>Chọn tài khoản Owner quản lý cơ sở này.</small>
+            {ownerError && <SweetNotice>{ownerError}<Button type="button" variant="outline" onClick={() => setOwnerRevision(v => v + 1)}>Thử lại</Button></SweetNotice>}
+          </div> : <label className="venue-field"><span>Chủ sở hữu</span><Input readOnly value={venue?.ownerUsername || username || ''} /><small>Cơ sở thuộc tài khoản Owner của bạn.</small></label>}
           <label className="venue-field"><span>Trạng thái</span><select disabled value={venue?.status || 'ACTIVE'}><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Tạm ngưng</option><option value="PENDING">Chờ duyệt</option></select><small>Đổi trạng thái bằng thao tác riêng tại trang chi tiết cơ sở.</small></label>
-          {error && <p role="alert" className="venue-error">{error}</p>}
+          {error && <SweetNotice>{error}</SweetNotice>}
         </fieldset>
         </div>
-        <footer className="venue-editor-footer"><Button type="button" variant="outline" disabled={saving} onClick={onClose}>Hủy</Button><Button type="submit" disabled={saving || Boolean(imageError)}>{saving ? 'Đang lưu...' : venue ? 'Lưu thay đổi' : 'Tạo mới'}</Button></footer>
+        <footer className="venue-editor-footer"><Button type="button" variant="outline" disabled={saving} onClick={onClose}>Hủy</Button><Button type="submit" disabled={!allowed || saving || Boolean(imageError)}>{saving ? 'Đang lưu...' : venue ? 'Lưu thay đổi' : 'Tạo mới'}</Button></footer>
       </form>
     </DialogContent>
   </Dialog>;

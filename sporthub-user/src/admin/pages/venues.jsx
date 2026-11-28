@@ -1,3 +1,5 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import { useOwnerOperations } from '@/components/shared/owner-operations';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, MapPin, Plus, Eye, Pencil, LandPlot } from 'lucide-react';
@@ -5,15 +7,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/shared';
 import { getAuthClaims, hasPermission, canManageVenue } from '@/services/authz';
-import { getVenues, getVenueCourts, venueError } from '@/services/venueService';
+import { getManagementVenues, getManagementVenueCourts as getVenueCourts, venueError } from '@/services/venueService';
 import { getSports } from '@/services/sportService';
 import VenueEditor from '@/admin/components/venue-editor';
 import VenueDeleteButton from '@/admin/components/venue-delete-button';
 import { VenueImage, VenueStatus, VenuePagination, venueAddress } from '@/admin/components/venue-ui';
 
 function VenueCard({ venue, username, onEdit, onDeleted }) {
+  const { allowed } = useOwnerOperations();
   const [count, setCount] = useState(null);
-  const canEdit = canManageVenue(venue, 'UPDATE_OWN_VENUE');
+  const canEdit = allowed && canManageVenue(venue, 'UPDATE_OWN_VENUE');
   useEffect(() => {
     const controller = new AbortController();
     getVenueCourts(venue.id, 0, controller.signal)
@@ -33,7 +36,7 @@ function VenueCard({ venue, username, onEdit, onDeleted }) {
         <span><LandPlot className="text-primary" />{count == null ? 'Chưa tải số sân' : `${count} sân`}</span></div>
       <div className="venue-card-review"><span className="unrated-stars" aria-hidden="true">☆☆☆☆☆</span><span>Chưa có dữ liệu đánh giá</span></div>
       {!canEdit && <p className="mt-2 text-xs text-muted-foreground">{hasPermission('UPDATE_OWN_VENUE')
-        ? 'Bạn không phải chủ cơ sở này.'
+        ? (allowed ? 'Bạn không phải chủ cơ sở này.' : 'Chưa đủ điều kiện vận hành theo hợp đồng.')
         : 'Tài khoản chưa có quyền chỉnh sửa cơ sở.'}</p>}
     </div>
     <footer className="venue-card-footer">
@@ -45,6 +48,7 @@ function VenueCard({ venue, username, onEdit, onDeleted }) {
 }
 
 export default function VenuesPage() {
+  const { allowed } = useOwnerOperations();
   const [result, setResult] = useState({ content: [], totalElements: 0, totalPages: 0 });
   const [search, setSearch] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -76,7 +80,7 @@ export default function VenuesPage() {
     const controller = new AbortController();
     setLoading(true);
     setError('');
-    getVenues({ keyword, status: status === 'all' ? undefined : status, sportId: sportId === 'all' ? undefined : sportId, page, size: 12 }, controller.signal)
+    getManagementVenues({ keyword, status: status === 'all' ? undefined : status, sportId: sportId === 'all' ? undefined : sportId, page, size: 12 }, controller.signal)
       .then(({ data }) => { if (!controller.signal.aborted) setResult(data); })
       .catch((failure) => { if (!controller.signal.aborted) setError(venueError(failure)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -86,7 +90,7 @@ export default function VenuesPage() {
   const refresh = () => setRevision((value) => value + 1);
   return <div className="venue-module">
     <PageHeader title="Quản lý cơ sở thể thao" description="Danh sách các chi nhánh, cơ sở thể thao và cụm sân trực thuộc hệ thống.">
-      {hasPermission('CREATE_VENUE') && <Button onClick={() => setEditor({ venue: null })}><Plus size={16} />Thêm cơ sở</Button>}
+      {hasPermission('CREATE_VENUE') && <Button disabled={!allowed} onClick={() => setEditor({ venue: null })}><Plus size={16} />Thêm cơ sở</Button>}
     </PageHeader>
     <div className="venue-filterbar">
       <Input aria-label="Tìm cơ sở" placeholder="Tìm kiếm theo tên cơ sở, địa chỉ..." value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -94,8 +98,8 @@ export default function VenuesPage() {
       <select aria-label="Lọc trạng thái" value={status} onChange={(event) => { setStatus(event.target.value); setPage(0); }}><option value="all">Tất cả trạng thái</option><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Tạm ngưng</option><option value="PENDING">Chờ duyệt</option></select>
       <span className="venue-filter-count">{loading ? 'Đang tải...' : error ? 'Không tải được dữ liệu' : <>Hiển thị <strong>{result.content.length}</strong> / {result.totalElements} cơ sở</>}</span>
     </div>
-    {sportError && <p role="alert" className="text-sm text-destructive">{sportError} <button className="underline" onClick={refresh}>Thử lại</button></p>}
-    {loading ? <p className="venue-empty" role="status">Đang tải dữ liệu từ máy chủ...</p> : error ? <div role="alert" className="venue-error">{error} <button onClick={refresh} className="underline">Thử lại</button></div> : <>
+    {sportError && <SweetNotice>{sportError} <button className="underline" onClick={refresh}>Thử lại</button></SweetNotice>}
+    {loading ? <p className="venue-empty" role="status">Đang tải dữ liệu từ máy chủ...</p> : error ? <SweetNotice>{error} <button onClick={refresh} className="underline">Thử lại</button></SweetNotice> : <>
       {!result.content.length && <p className="venue-empty">Không tìm thấy cơ sở nào phù hợp.</p>}
       <section className="venue-card-grid" aria-label="Danh sách cơ sở">{result.content.map((venue) => <VenueCard key={`${venue.id}-${revision}`} venue={venue} username={username} onEdit={() => setEditor({ venue })} onDeleted={() => { if (result.content.length === 1 && page > 0) setPage(page - 1); refresh(); }} />)}</section>
       <VenuePagination page={page} totalPages={result.totalPages} loading={loading} onChange={setPage} />

@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { Component, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { VenueLocationsMap } from '@/components/shared/venue-map';
@@ -10,7 +11,7 @@ class MapBoundary extends Component {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
-    return this.state.failed ? <p role="alert">Không mở được bản đồ. Bạn vẫn có thể xem danh sách cơ sở bên dưới.</p> : this.props.children;
+    return this.state.failed ? <SweetNotice>Không mở được bản đồ. Bạn vẫn có thể xem danh sách cơ sở bên dưới.</SweetNotice> : this.props.children;
   }
 }
 
@@ -32,7 +33,7 @@ export function VenueDashboardMap() {
   }, [roleKey, revision]);
 
   if (loading) return <p role="status">Đang tải cơ sở trên bản đồ...</p>;
-  if (error) return <div role="alert" className="space-y-2"><p>{error}</p><Button variant="outline" onClick={() => setRevision(value => value + 1)}>Thử lại</Button></div>;
+  if (error) return <SweetNotice><p>{error}</p><Button variant="outline" onClick={() => setRevision(value => value + 1)}>Thử lại</Button></SweetNotice>;
   return <>
     <MapBoundary><VenueLocationsMap venues={venues} renderAction={venue => <Link to={`/admin/venues/${venue.id}`}>Xem chi tiết</Link>} /></MapBoundary>
     <div className="grid gap-3 sm:grid-cols-2">

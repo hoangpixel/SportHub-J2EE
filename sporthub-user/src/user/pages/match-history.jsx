@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useState } from 'react';
 import {
   Trophy,
@@ -18,27 +19,27 @@ function getResultConfig(result) {
   if (result === 'WIN') {
     return {
       text: 'Thắng',
-      className: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+      className: 'bg-success/10 text-success-ink',
     };
   }
 
   if (result === 'LOSS') {
     return {
       text: 'Thua',
-      className: 'bg-red-500/10 text-red-600 dark:text-red-400',
+      className: 'bg-destructive/10 text-destructive',
     };
   }
 
   return {
     text: 'Hòa',
-    className: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+    className: 'bg-warning/10 text-warning-ink',
   };
 }
 
 function RatingChange({ value }) {
   if (value > 0) {
     return (
-      <span className="flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
+      <span className="flex items-center gap-1 font-bold text-success-ink">
         <TrendingUp className="size-4" />
         +{value}
       </span>
@@ -47,7 +48,7 @@ function RatingChange({ value }) {
 
   if (value < 0) {
     return (
-      <span className="flex items-center gap-1 font-bold text-red-600 dark:text-red-400">
+      <span className="flex items-center gap-1 font-bold text-destructive">
         <TrendingDown className="size-4" />
         {value}
       </span>
@@ -137,9 +138,9 @@ return (
         </div>
       ) : error ? (
         <div className="rounded-2xl border border-destructive/20 bg-destructive/5 p-8 text-center">
-          <p className="text-sm font-semibold text-destructive">
+          <SweetNotice>
             {error}
-          </p>
+          </SweetNotice>
         </div>
       ) : matches.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center">

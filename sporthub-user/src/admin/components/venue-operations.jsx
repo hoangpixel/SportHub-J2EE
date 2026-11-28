@@ -1,9 +1,15 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import { useOwnerOperations } from '@/components/shared/owner-operations';
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCw, UserCheck } from 'lucide-react';
+import { Check, RefreshCw, Search, UserCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { hasPermission } from '@/services/authz';
+import { showToast } from '@/services/toast';
 import { findVenuePeople, getVenueStaff, assignVenueStaff, revokeVenueStaff, getOperationalCourts, setOperationalStatus } from '@/services/venueService';
 import { operationalStatuses, filterVenueStaff, canChangeOperationalStatus, operationsError } from './venue-operations-utils.mjs';
+import { VenueStatus } from './venue-ui';
 
 function useDebounced(value) {
   const [debounced, setDebounced] = useState(value);
@@ -63,31 +69,45 @@ function useMutation() {
 
 function RemoteState({ resource, label }) {
   if (resource.loading) return <p role="status" className="venue-operations-notice">Đang tải {label}...</p>;
-  if (resource.error) return <div role="alert" className="venue-error">{resource.error} <button type="button" className="underline" onClick={resource.reload}>Thử lại</button></div>;
+  if (resource.error) return <SweetNotice>{resource.error} <button type="button" className="underline" onClick={resource.reload}>Thử lại</button></SweetNotice>;
   return null;
 }
 
-function PeoplePicker({ selected, onSelect, disabled }) {
+function PeoplePicker({ venueId, selected, onSelect, disabled }) {
   const [keyword, setKeyword] = useState('');
   const debounced = useDebounced(keyword);
-  const load = useCallback((signal) => findVenuePeople('STAFF', debounced, signal), [debounced]);
+  const load = useCallback((signal) => findVenuePeople('STAFF', debounced, signal, venueId), [debounced, venueId]);
   const people = useResource(load);
-  const selectedInList = people.data.some((person) => String(person.id) === String(selected?.id));
   return <div className="venue-people-picker">
-    <label>Tìm tài khoản STAFF<input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="Nhập tên hiển thị hoặc username để tìm..." disabled={disabled} /></label>
+    <label className="grid min-w-0 gap-2 text-sm font-medium">Tìm nhân viên
+      <span className="relative block">
+        <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input className="h-11 w-full rounded-xl bg-background pl-10 text-sm font-normal" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="Nhập tên hiển thị hoặc tên đăng nhập..." disabled={disabled} />
+      </span>
+    </label>
     <RemoteState resource={people} label="tài khoản nhân viên" />
-    <label>Chọn tài khoản STAFF<select value={selected?.id || ''} required disabled={disabled || people.loading || Boolean(people.error)} onChange={(event) => onSelect(people.data.find((person) => String(person.id) === event.target.value) || null)}>
-      <option value="">-- Chọn STAFF --</option>
-      {selected && !selectedInList && <option value={selected.id}>{selected.fullName || selected.username} (@{selected.username}) [Đang chọn]</option>}
-      {people.data.map((person) => <option key={person.id} value={person.id}>{person.fullName || person.username} (@{person.username}) — ID: {person.id}</option>)}
-    </select></label>
-    {!people.loading && !people.error && !people.data.length && <p className="venue-operations-notice" role="status">Không tìm thấy tài khoản STAFF đang hoạt động.</p>}
-    {selected && <div className="venue-selected-person"><span>Tài khoản được chọn: <strong>{selected.fullName || selected.username}</strong> (@{selected.username})</span><button type="button" className="underline" disabled={disabled} onClick={() => onSelect(null)}>Bỏ chọn</button></div>}
+    {!people.loading && !people.error && people.data.length > 0 && <fieldset disabled={disabled} className="min-w-0 space-y-2">
+      <legend className="mb-2 text-sm font-medium">Chọn nhân viên <span className="ml-1 text-xs font-normal text-muted-foreground">({people.data.length})</span></legend>
+      <div className="max-h-64 space-y-2 overflow-y-auto p-1">
+        {people.data.map((person) => {
+          const checked = String(selected?.id) === String(person.id);
+          const name = person.fullName || person.username;
+          return <label key={person.id} className={`relative flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 ${checked ? 'border-primary bg-primary/5' : 'border-border bg-background hover:border-primary/40 hover:bg-accent'} ${disabled ? 'pointer-events-none opacity-50' : ''}`}>
+            <input type="radio" name="assignedStaff" value={person.id} checked={checked} onChange={() => onSelect(person)} className="sr-only" />
+            <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${checked ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>{name.trim().slice(0, 1).toUpperCase()}</span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{name}</span><span className="block truncate text-xs text-muted-foreground">@{person.username} · ID: {person.id}</span></span>
+            <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${checked ? 'border-primary bg-primary text-primary-foreground' : 'border-input'}`}>{checked && <Check className="size-3.5" />}</span>
+          </label>;
+        })}
+      </div>
+    </fieldset>}
+    {!people.loading && !people.error && !people.data.length && <p className="venue-operations-notice" role="status">Không có nhân viên đang có hợp đồng hiệu lực với chủ cơ sở này.</p>}
+    {selected && <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-sm"><span className="min-w-0 truncate">Đã chọn: <strong>{selected.fullName || selected.username}</strong></span><Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onSelect(null)}>Bỏ chọn</Button></div>}
   </div>;
 }
 
 export function VenueStaffManager({ venueId, canManage, venueActive }) {
-  if (!canManage) return <div className="venue-detail-panel venue-operations-panel"><p role="status">Chỉ chủ cơ sở hoặc quản trị viên có quyền UPDATE_OWN_VENUE mới được quản lý phân công nhân viên.</p></div>;
+  if (!canManage) return <div className="venue-detail-panel venue-operations-panel"><p role="status">Bạn chưa được cấp quyền quản lý phân công nhân viên tại cơ sở này. Nếu cần hỗ trợ, hãy liên hệ chủ cơ sở hoặc quản trị viên.</p></div>;
   return <StaffAssignments key={venueId} venueId={venueId} venueActive={venueActive} />;
 }
 
@@ -101,23 +121,41 @@ function StaffAssignments({ venueId, venueActive }) {
   const visible = filterVenueStaff(staff.data, keyword, status);
   const update = (userId, revoke = false) => mutation.run(
     (signal) => (revoke ? revokeVenueStaff : assignVenueStaff)(venueId, userId, signal),
-    () => { setSelected(null); staff.reload(); },
+    () => {
+      setSelected(null);
+      staff.reload();
+      if (!revoke) showToast('Phân công nhân viên thành công');
+    },
     revoke ? 'Đã thu hồi phân công nhân viên.' : 'Đã phân công nhân viên.');
 
   return <div className="venue-detail-panel venue-operations-panel">
     <div className="venue-section-heading"><div><h2><UserCheck size={17} />Phân công nhân viên vận hành cơ sở (Staff)</h2><p>Chủ sân phân công nhân viên phụ trách đổi trạng thái sân và tiếp đón khách tại cơ sở.</p></div><Button type="button" variant="outline" size="sm" disabled={mutation.busy || staff.loading} onClick={staff.reload}><RefreshCw size={14} />Làm mới</Button></div>
-    <form onSubmit={(event) => { event.preventDefault(); if (selected && venueActive) update(selected.id); }}>
+    <CrudFormDialog title="Phân công nhân viên" busy={mutation.busy} error={mutation.error} onSubmit={(event) => { event.preventDefault(); if (selected && venueActive) update(selected.id); }}>
       <fieldset disabled={mutation.busy || !venueActive} className="venue-staff-assignment-form">
-        <PeoplePicker selected={selected} onSelect={setSelected} disabled={mutation.busy || !venueActive} />
-        <Button type="submit" disabled={!selected || mutation.busy || !venueActive}><UserCheck size={15} />{mutation.busy ? 'Đang lưu...' : 'Phân công nhân viên'}</Button>
+        <PeoplePicker venueId={venueId} selected={selected} onSelect={setSelected} disabled={mutation.busy || !venueActive} />
+        <Button type="submit" className="bg-primary text-primary-foreground hover:bg-primary/80" disabled={!selected || mutation.busy || !venueActive}><UserCheck size={15} />{mutation.busy ? 'Đang lưu...' : 'Phân công nhân viên'}</Button>
       </fieldset>
-    </form>
+    </CrudFormDialog>
     {!venueActive && <p role="status" className="venue-operations-notice">Cơ sở đã ngừng hoạt động, không thể phân công mới. Bạn vẫn có thể thu hồi phân công hiện có.</p>}
-    {mutation.error && <p role="alert" className="venue-error">{mutation.error}</p>}
+    {mutation.error && <SweetNotice>{mutation.error}</SweetNotice>}
     {mutation.message && <p role="status" className="venue-operations-success">{mutation.message}</p>}
     <div className="venue-operations-filters"><label>Tìm nhân viên đã phân công<input placeholder="Tìm theo tên, username..." value={keyword} onChange={(event) => setKeyword(event.target.value)} /></label><label>Trạng thái phân công<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Tất cả</option><option value="true">Đang phụ trách</option><option value="false">Đã thu hồi</option></select></label></div>
     <RemoteState resource={staff} label="nhân viên đã phân công" />
-    {!staff.loading && !staff.error && <div className="venue-staff-list">{visible.map((person) => <div key={person.userId} className="venue-staff-row"><div><strong>{person.fullName || person.username} (@{person.username})</strong><p>{!person.isActive ? 'Đã thu hồi quyền' : person.canOperate ? 'Đang có quyền vận hành cơ sở' : 'Tài khoản chưa sẵn sàng vận hành: kiểm tra trạng thái và vai trò STAFF.'}</p></div><Button type="button" size="sm" variant={person.isActive ? 'outline' : 'default'} disabled={mutation.busy || (!person.isActive && !venueActive)} onClick={() => update(person.userId, person.isActive)}>{person.isActive ? 'Thu hồi quyền' : 'Phân công lại'}</Button></div>)}</div>}
+    {!staff.loading && !staff.error && <div className="venue-staff-list">{visible.map((person) => (
+      <div key={person.userId} className="venue-staff-row">
+        <div>
+          <strong>{person.fullName || person.username} (@{person.username})</strong>
+          <p>{!person.isActive ? 'Đã thu hồi quyền' : person.canOperate
+            ? 'Đang có quyền vận hành cơ sở' : 'Chưa có quyền vận hành. Kiểm tra hợp đồng và kỳ phí nền tảng.'}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {!person.canOperate && <Button type="button" size="sm" disabled={mutation.busy || !venueActive}
+            onClick={() => update(person.userId, false)}>Phân công theo hợp đồng hiện tại</Button>}
+          {person.isActive && <Button type="button" size="sm" variant="outline" disabled={mutation.busy}
+            onClick={() => update(person.userId, true)}>Thu hồi quyền</Button>}
+        </div>
+      </div>
+    ))}</div>}
     {!staff.loading && !staff.error && !visible.length && <p role="status" className="venue-operations-empty">{staff.data.length ? 'Không có nhân viên phù hợp bộ lọc.' : 'Cơ sở này hiện chưa có nhân viên nào được phân công.'}</p>}
   </div>;
 }
@@ -142,7 +180,7 @@ function OperationalCourts({ venueId, venueName, onChanged }) {
   return <div className="venue-detail-panel venue-operations-panel">
     <div className="venue-section-heading"><div><h2>Vận hành sân</h2><p>Quản lý trạng thái cấu hình sân tại {venueName}.</p></div><Button type="button" variant="outline" size="sm" disabled={courts.loading} onClick={courts.reload}><RefreshCw size={14} />Làm mới dữ liệu</Button></div>
     <p className="venue-operations-notice">Trạng thái cấu hình không xác nhận sân trống và chưa tính xung đột booking. Check-in và phiên sử dụng chưa được API J2EE hỗ trợ.</p>
-    {message && <p role="status" className="venue-operations-success">{message}</p>}
+    {message && <SweetNotice icon="success">{message}</SweetNotice>}
     <div className="venue-operations-filters"><label>Tìm sân<input placeholder="Tên sân..." value={keyword} onChange={(event) => setKeyword(event.target.value)} /></label><label>Trạng thái sân<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Tất cả</option>{operationalStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="INACTIVE">Ngừng hoạt động</option></select></label></div>
     <RemoteState resource={courts} label="dữ liệu vận hành sân" />
     {!courts.loading && !courts.error && <div className="venue-operations-grid">{courts.data.map((court) => <OperationCard key={`${court.id}:${court.configuredStatus}:${court.status}`} court={court} reload={reload} />)}</div>}
@@ -151,19 +189,19 @@ function OperationalCourts({ venueId, venueName, onChanged }) {
 }
 
 function OperationCard({ court, reload }) {
+  const { allowed } = useOwnerOperations();
   const [status, setStatus] = useState(court.configuredStatus);
   const mutation = useMutation();
-  const permitted = hasPermission('OPERATE_COURTS');
+  const permitted = allowed && hasPermission('OPERATE_COURTS');
   const enabled = canChangeOperationalStatus(court, permitted);
-  const label = operationalStatuses.find(([value]) => value === court.status)?.[1] || 'Ngừng hoạt động';
   return <article className="venue-operation-card">
-    <div className="venue-operation-title"><h3>{court.name}</h3><span className={`venue-status venue-status-${court.status === 'AVAILABLE' ? 'active' : court.status === 'MAINTENANCE' ? 'maintenance' : 'inactive'}`}>{label}</span></div>
+    <div className="venue-operation-title"><h3>{court.name}</h3><VenueStatus status={court.status} /></div>
     <p className="venue-operations-notice">{court.venueName} · Cấu hình: {court.configuredStatus}</p>
     {!permitted && <p className="venue-operations-notice" role="status">Cần quyền OPERATE_COURTS để đổi trạng thái sân. Hãy liên hệ quản trị viên để được cấp quyền.</p>}
     {permitted && !enabled && <p className="venue-operations-notice" role="status">Cơ sở hoặc sân đã ngừng hoạt động; không thể đổi trạng thái tại đây.</p>}
-    <form onSubmit={(event) => { event.preventDefault(); if (enabled && status !== court.configuredStatus) mutation.run((signal) => setOperationalStatus(court.id, status, signal), () => reload(court.id, status), 'Đã cập nhật trạng thái sân.'); }}>
+    <CrudFormDialog title="Đổi trạng thái sân" busy={mutation.busy} error={mutation.error} onSubmit={(event) => { event.preventDefault(); if (enabled && status !== court.configuredStatus) mutation.run((signal) => setOperationalStatus(court.id, status, signal), () => reload(court.id, status), 'Đã cập nhật trạng thái sân.'); }}>
       <fieldset disabled={!enabled || mutation.busy} className="venue-operation-actions"><label>Đổi trạng thái<select aria-label={`Trạng thái khai thác ${court.name}`} value={status} onChange={(event) => setStatus(event.target.value)}>{!operationalStatuses.some(([value]) => value === status) && <option value={status}>{status}</option>}{operationalStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><Button type="submit" variant="outline" size="sm" disabled={!enabled || mutation.busy || status === court.configuredStatus}>{mutation.busy ? 'Đang lưu...' : 'Lưu'}</Button></fieldset>
-    </form>
-    {mutation.error && <p role="alert" className="venue-error">{mutation.error}</p>}
+    </CrudFormDialog>
+    {mutation.error && <SweetNotice>{mutation.error}</SweetNotice>}
   </article>;
 }

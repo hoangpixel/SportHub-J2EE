@@ -3,6 +3,7 @@ package com.sporthub.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sporthub.constant.Permissions;
 import com.sporthub.dto.request.CatalogStatusRequest;
+import com.sporthub.dto.request.ReserveCourtRequest;
 import com.sporthub.entity.*;
 import com.sporthub.enums.UserStatus;
 import com.sporthub.exception.ConflictException;
@@ -10,6 +11,7 @@ import com.sporthub.exception.ForbiddenException;
 import com.sporthub.repository.CourtRepository;
 import com.sporthub.repository.VenueStaffAssignmentRepository;
 import com.sporthub.security.AuthHelper;
+import com.sporthub.service.CourtBookingService;
 import com.sporthub.exception.GlobalExceptionHandler;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
@@ -19,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -47,6 +50,7 @@ import org.springframework.http.MediaType;
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({VenueStaffController.class, CourtOperationsController.class, AuthHelper.class,
+        com.sporthub.service.ContractScope.class, com.sporthub.service.VenueService.class,
         VenueStaffOperationsTest.MethodSecurity.class})
 class VenueStaffOperationsTest {
     @TestConfiguration
@@ -57,8 +61,10 @@ class VenueStaffOperationsTest {
     @Autowired private EntityManager entityManager;
     @Autowired private VenueStaffController staffController;
     @Autowired private CourtOperationsController operationsController;
+    @MockBean private CourtBookingService bookingService;
     @Autowired private VenueStaffAssignmentRepository assignments;
     @Autowired private CourtRepository courts;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private User owner;
     private User staff;
@@ -68,6 +74,26 @@ class VenueStaffOperationsTest {
     private Venue otherVenue;
     private Court court;
     private Authentication authentication;
+
+    @org.springframework.test.context.transaction.BeforeTransaction
+    void createContractProjectionTables() throws java.sql.SQLException {
+        try (var connection = jdbc.getDataSource().getConnection()) {
+            if (!"H2".equals(connection.getMetaData().getDatabaseProductName())) return;
+        }
+        jdbc.execute("""
+            CREATE TABLE IF NOT EXISTS owner_platform_contracts(id BIGINT PRIMARY KEY,owner_user_id BIGINT,
+                status VARCHAR(24),term_start_at TIMESTAMP,term_end_at TIMESTAMP)
+            """);
+        jdbc.execute("""
+            CREATE TABLE IF NOT EXISTS platform_invoices(id BIGINT PRIMARY KEY,contract_id BIGINT,
+                status VARCHAR(20),period_start_at TIMESTAMP,period_end_at TIMESTAMP)
+            """);
+        jdbc.execute("CREATE TABLE IF NOT EXISTS platform_payments(invoice_id BIGINT PRIMARY KEY)");
+        jdbc.execute("""
+            CREATE TABLE IF NOT EXISTS owner_staff_contracts(id BIGINT PRIMARY KEY,owner_user_id BIGINT,
+                staff_user_id BIGINT,status VARCHAR(20),start_at TIMESTAMP,end_at TIMESTAMP,staff_signed_at TIMESTAMP)
+            """);
+    }
 
     @BeforeEach
     void setUp() {
@@ -84,6 +110,15 @@ class VenueStaffOperationsTest {
         court = court(venue, sport, "Court A");
         court(otherVenue, sport, "Court B");
         entityManager.flush();
+        var start = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1);
+        var end = start.plusDays(2);
+        jdbc.update("INSERT INTO owner_platform_contracts(id,owner_user_id,status,term_start_at,term_end_at) VALUES (1,?,'ACTIVE',?,?)",
+            owner.getId(), start, end);
+        jdbc.update("INSERT INTO platform_invoices(id,contract_id,status,period_start_at,period_end_at) VALUES (1,1,'PAID',?,?)",
+            start, end);
+        jdbc.update("INSERT INTO platform_payments(invoice_id) VALUES (1)");
+        jdbc.update("INSERT INTO owner_staff_contracts(id,owner_user_id,staff_user_id,status,start_at,end_at,staff_signed_at) VALUES (1,?,?,'ACTIVE',?,?,?)",
+            owner.getId(), staff.getId(), start, end, start);
         authenticate(owner, Permissions.UPDATE_OWN_VENUE, Permissions.VIEW_COURTS, Permissions.OPERATE_COURTS);
     }
 
@@ -118,6 +153,12 @@ class VenueStaffOperationsTest {
         assertTrue(assignment().isActive());
         assertNull(assignment().getRevokedAt());
         assertEquals(1, assignments.count());
+
+        staffController.revoke(venue.getId(), staff.getId(), authentication);
+        jdbc.update("UPDATE owner_staff_contracts SET end_at=? WHERE id=1",
+                LocalDateTime.now(java.time.ZoneOffset.UTC).minusHours(1));
+        assertTrue(staffController.listAssignments(venue.getId(), authentication).isEmpty());
+        assertEquals(1, assignments.count());
     }
 
     @Test
@@ -139,30 +180,65 @@ class VenueStaffOperationsTest {
     }
 
     @Test
+    void staffPickerRequiresCurrentSignedContractWithVenueOwnerEvenForAdmin() {
+        assertEquals(1, staffController.findPeople("STAFF", "", venue.getId(), authentication).size());
+        assertThrows(ForbiddenException.class, () -> staffController.findPeople("STAFF", "", otherVenue.getId(), authentication));
+        jdbc.update("UPDATE owner_staff_contracts SET owner_user_id=? WHERE id=1", otherOwner.getId());
+        assertTrue(staffController.findPeople("STAFF", "", venue.getId(), authentication).isEmpty());
+        authenticate(admin, Permissions.UPDATE_OWN_VENUE);
+        assertTrue(staffController.findPeople("STAFF", "", venue.getId(), authentication).isEmpty());
+        assertEquals(1, staffController.findPeople("STAFF", "", otherVenue.getId(), authentication).size());
+        assertThrows(IllegalArgumentException.class, () -> staffController.findPeople("STAFF", "", null, authentication));
+        jdbc.update("UPDATE owner_staff_contracts SET status='OFFERED' WHERE id=1");
+        assertTrue(staffController.findPeople("STAFF", "", otherVenue.getId(), authentication).isEmpty());
+        jdbc.update("UPDATE owner_staff_contracts SET status='ACTIVE',staff_signed_at=NULL WHERE id=1");
+        assertTrue(staffController.findPeople("STAFF", "", otherVenue.getId(), authentication).isEmpty());
+        jdbc.update("UPDATE owner_staff_contracts SET staff_signed_at=?,end_at=? WHERE id=1",
+                LocalDateTime.now().minusDays(3), LocalDateTime.now().minusDays(1));
+        assertTrue(staffController.findPeople("STAFF", "", otherVenue.getId(), authentication).isEmpty());
+    }
+
+    @Test
     void searchIncludesStaffWithoutProfileAndRestrictsOwnerSearch() {
-        var people = staffController.findPeople("STAFF", "sta", authentication);
+        var people = staffController.findPeople("STAFF", "sta", null, authentication);
         assertEquals(1, people.size());
         assertEquals(staff.getId(), people.get(0).id());
         assertNull(people.get(0).fullName());
-        assertThrows(ForbiddenException.class, () -> staffController.findPeople("OWNER", "", authentication));
-        assertThrows(IllegalArgumentException.class, () -> staffController.findPeople("ADMIN", "", authentication));
+        assertThrows(ForbiddenException.class, () -> staffController.findPeople("OWNER", "", null, authentication));
+        assertThrows(IllegalArgumentException.class, () -> staffController.findPeople("ADMIN", "", null, authentication));
         authenticate(admin, Permissions.UPDATE_OWN_VENUE);
-        assertEquals(2, staffController.findPeople("OWNER", "", authentication).size());
+        assertEquals(2, staffController.findPeople("OWNER", "", null, authentication).size());
     }
 
     @Test
     void staffSeesOnlyAssignedVenuesAndRevocationRemovesAccess() {
         staffController.assign(venue.getId(), staff.getId(), authentication);
-        authenticate(staff, Permissions.VIEW_VENUES, Permissions.VIEW_COURTS, Permissions.OPERATE_COURTS);
+        authenticate(staff, "ROLE_STAFF", Permissions.VIEW_VENUES, Permissions.VIEW_COURTS, Permissions.OPERATE_COURTS);
         assertEquals(List.of(venue.getId()), staffController.assignedVenues(authentication).stream().map(item -> item.id()).toList());
+        assertEquals(List.of(venue.getId()), staffController.managedVenues("", "ACTIVE", null, 0, 12)
+                .map(item -> item.getId()).getContent());
+        assertEquals(venue.getId(), staffController.assignedVenue(venue.getId()).getId());
+        assertThrows(ForbiddenException.class, () -> staffController.assignedVenue(otherVenue.getId()));
         assertEquals(List.of(court.getId()), operationsController.list(null, null, "", null, authentication)
                 .stream().map(item -> item.id()).toList());
         assertTrue(operationsController.list(otherVenue.getId(), null, "", null, authentication).isEmpty());
         authenticate(owner, Permissions.UPDATE_OWN_VENUE);
         staffController.revoke(venue.getId(), staff.getId(), authentication);
+        authenticate(staff, "ROLE_STAFF", Permissions.VIEW_VENUES, Permissions.VIEW_COURTS, Permissions.OPERATE_COURTS);
+        assertTrue(staffController.assignedVenues(authentication).isEmpty());
+        assertTrue(staffController.managedVenues("", null, null, 0, 12).isEmpty());
+        assertThrows(ForbiddenException.class, () -> staffController.assignedVenue(venue.getId()));
+        assertTrue(operationsController.list(null, null, "", null, authentication).isEmpty());
+        assertThrows(ForbiddenException.class, () -> operationsController.updateStatus(court.getId(), status("MAINTENANCE"), authentication));
+    }
+
+    @Test
+    void expirationRemovesAccessEvenWhenStatusStillActive() {
+        staffController.assign(venue.getId(), staff.getId(), authentication);
+        jdbc.update("UPDATE owner_staff_contracts SET end_at=? WHERE id=1",
+            java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusHours(1));
         authenticate(staff, Permissions.VIEW_VENUES, Permissions.VIEW_COURTS, Permissions.OPERATE_COURTS);
         assertTrue(staffController.assignedVenues(authentication).isEmpty());
-        assertTrue(operationsController.list(null, null, "", null, authentication).isEmpty());
         assertThrows(ForbiddenException.class, () -> operationsController.updateStatus(court.getId(), status("MAINTENANCE"), authentication));
     }
 
@@ -210,6 +286,7 @@ class VenueStaffOperationsTest {
     void inactiveStaffOrLostStaffRoleCannotOperate() {
         staffController.assign(venue.getId(), staff.getId(), authentication);
         staff.setStatus(UserStatus.INACTIVE);
+        entityManager.flush();
         authenticate(staff, Permissions.OPERATE_COURTS, Permissions.VIEW_COURTS);
         assertThrows(ForbiddenException.class, () -> operationsController.updateStatus(court.getId(), status("UNAVAILABLE"), authentication));
         assertTrue(operationsController.list(null, null, "", null, authentication).isEmpty());
@@ -232,6 +309,14 @@ class VenueStaffOperationsTest {
         assertThrows(IllegalArgumentException.class, () -> operationsController.updateStatus(court.getId(), status("IN_USE"), authentication));
         court.setStatus("INACTIVE");
         assertThrows(ConflictException.class, () -> operationsController.updateStatus(court.getId(), status("AVAILABLE"), authentication));
+    }
+
+    @Test
+    void reservationRejectsStaffOutsideCurrentAssignment() {
+        authenticate(staff, Permissions.MANAGE_BOOKINGS);
+        assertThrows(ForbiddenException.class,
+                () -> operationsController.reserve(court.getId(), new ReserveCourtRequest(), authentication));
+        org.mockito.Mockito.verifyNoInteractions(bookingService);
     }
 
     @Test

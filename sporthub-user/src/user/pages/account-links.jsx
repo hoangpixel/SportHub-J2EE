@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import GoogleAccountLink from '@/components/auth/GoogleAccountLink';
@@ -10,7 +11,7 @@ export default function AccountLinksPage() {
     return () => { active = false; };
   }, []);
   return <div className="mx-auto max-w-xl p-6 space-y-4"><h1 className="text-2xl font-bold">Liên kết đăng nhập</h1>
-    {error ? <p role="alert">{error}</p> : !profile ? <p>Đang tải...</p> : profile.hasPassword === false
+    {error ? <SweetNotice>{error}</SweetNotice> : !profile ? <p>Đang tải...</p> : profile.hasPassword === false
       ? <p>Đặt mật khẩu SportHub trước khi liên kết thêm tài khoản. <Link to="/change-password" className="text-primary underline">Đặt mật khẩu</Link></p>
       : <GoogleAccountLink />}
   </div>;

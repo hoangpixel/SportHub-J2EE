@@ -6,6 +6,7 @@ import com.sporthub.entity.CourtSchedule;
 import com.sporthub.entity.TimeSlot;
 import com.sporthub.entity.Venue;
 import com.sporthub.repository.CourtPriceRepository;
+import com.sporthub.repository.BookingDetailRepository;
 import com.sporthub.repository.CourtRepository;
 import com.sporthub.repository.CourtScheduleRepository;
 import com.sporthub.repository.TimeSlotRepository;
@@ -31,6 +32,7 @@ class AvailabilityServiceTest {
     @Mock private CourtScheduleRepository scheduleRepository;
     @Mock private CourtPriceRepository priceRepository;
     @Mock private TimeSlotRepository timeSlotRepository;
+    @Mock private BookingDetailRepository bookingDetailRepository;
     @InjectMocks private AvailabilityService service;
 
     private Court court;
@@ -110,6 +112,21 @@ class AvailabilityServiceTest {
     void missingScheduleHasNoSlots() {
         when(courtRepository.findById(10L)).thenReturn(Optional.of(court));
         assertTrue(service.getAvailableSlots(10L, null, date).isEmpty());
+    }
+
+    @Test
+    void overlappingBookingBlocksDifferentlySizedSlot() {
+        openCourt();
+        TimeSlot occupied = new TimeSlot();
+        occupied.setId(2L);
+        occupied.setStartTime(LocalTime.of(8, 30));
+        occupied.setEndTime(LocalTime.of(9, 30));
+        when(priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(10L))
+                .thenReturn(List.of(price(1L, null, "80000")));
+        when(bookingDetailRepository.findOccupiedSlots(10L, date)).thenReturn(List.of(occupied));
+        var result = service.getAvailableSlots(10L, null, date).getFirst();
+        assertFalse(result.isAvailable());
+        assertEquals(new BigDecimal("80000"), result.getPrice());
     }
 
     @Test

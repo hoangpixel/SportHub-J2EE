@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useMemo, useState } from 'react';
 import { hasPermission } from '@/services/authz';
 import {
@@ -41,12 +42,12 @@ const roleMeta = {
   OWNER: {
     label: 'Chủ sân',
     description: 'Quản lý cơ sở và vận hành sân',
-    color: 'bg-amber-500 text-white',
+    color: 'bg-warning text-warning-foreground',
   },
   STAFF: {
     label: 'Nhân viên',
     description: 'Hỗ trợ vận hành hệ thống',
-    color: 'bg-sky-600 text-white',
+    color: 'bg-secondary text-secondary-foreground',
   },
   USER: {
     label: 'Khách hàng',
@@ -58,12 +59,12 @@ const roleMeta = {
 const permissionGroups = [
   {
     label: 'Tổng quan',
-    tone: 'bg-sky-500/12 text-sky-700',
+    tone: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
     match: (code) => code.includes('DASHBOARD'),
   },
   {
     label: 'Người dùng & phân quyền',
-    tone: 'bg-violet-500/12 text-violet-700',
+    tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300',
     match: (code) =>
       code.includes('USER') ||
       code.includes('ROLE') ||
@@ -76,14 +77,14 @@ const permissionGroups = [
   },
   {
     label: 'Cơ sở & sân',
-    tone: 'bg-emerald-500/12 text-emerald-700',
+    tone: 'bg-success/12 text-success-ink',
     match: (code) =>
       code.includes('VENUE') ||
       code.includes('COURT'),
   },
   {
     label: 'Đặt sân & thanh toán',
-    tone: 'bg-amber-500/15 text-amber-700',
+    tone: 'bg-warning/15 text-warning-ink',
     match: (code) =>
       code.includes('BOOKING') ||
       code.includes('PAYMENT') ||
@@ -99,12 +100,12 @@ const permissionGroups = [
   },
   {
     label: 'Đánh giá',
-    tone: 'bg-orange-500/12 text-orange-700',
+    tone: 'bg-orange-500/12 text-orange-700 dark:text-orange-300',
     match: (code) => code.includes('REVIEW'),
   },
   {
     label: 'Hỗ trợ',
-    tone: 'bg-indigo-500/12 text-indigo-700',
+    tone: 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300',
     match: (code) => code.includes('SUPPORT'),
   },
 ];
@@ -274,7 +275,7 @@ export default function PermissionsPage() {
         icon: 'error',
         title: 'Thất bại',
         text: message,
-        confirmButtonColor: '#ef4444',
+        confirmButtonColor: 'var(--destructive)',
         });
 
     } finally {
@@ -301,9 +302,9 @@ export default function PermissionsPage() {
       />
 
       {error && (
-        <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+        <SweetNotice>
           {error}
-        </div>
+        </SweetNotice>
       )}
 
       <section
@@ -312,7 +313,7 @@ export default function PermissionsPage() {
       >
         <Card>
           <CardContent className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-lg bg-sky-500/12 text-sky-700">
+            <span className="flex size-10 items-center justify-center rounded-lg bg-sky-500/12 text-sky-700 dark:text-sky-300">
               <ShieldCheck className="size-5" />
             </span>
 
@@ -330,7 +331,7 @@ export default function PermissionsPage() {
 
         <Card>
           <CardContent className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-lg bg-violet-500/12 text-violet-700">
+            <span className="flex size-10 items-center justify-center rounded-lg bg-violet-500/12 text-violet-700 dark:text-violet-300">
               <KeyRound className="size-5" />
             </span>
 
@@ -348,7 +349,7 @@ export default function PermissionsPage() {
 
         <Card>
           <CardContent className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-700">
+            <span className="flex size-10 items-center justify-center rounded-lg bg-success/12 text-success-ink">
               <Users className="size-5" />
             </span>
 
@@ -366,7 +367,7 @@ export default function PermissionsPage() {
 
         <Card>
           <CardContent className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700">
+            <span className="flex size-10 items-center justify-center rounded-lg bg-warning/15 text-warning-ink">
               <Check className="size-5" />
             </span>
 

@@ -88,13 +88,12 @@ public class CourtBookingService {
         }
 
         List<AvailableSlotResponse> choices = availabilityService.getAvailableSlots(courtId, null, request.getDate());
-        List<Long> occupied = detailRepository.findOccupiedSlotIds(courtId, request.getDate());
         List<AvailableSlotResponse> selectedChoices = new ArrayList<>();
         for (Long slotId : request.getTimeSlotIds()) {
             AvailableSlotResponse choice = choices.stream().filter(slot -> slot.getTimeSlotId().equals(slotId)).findFirst()
                     .orElseThrow(() -> new ConflictException("Khung giờ không khả dụng trong lịch của sân."));
             LocalDateTime slotStart = request.getDate().atTime(choice.getStartTime());
-            if (!choice.isAvailable() || occupied.contains(slotId) || !slotStart.isAfter(LocalDateTime.now(BUSINESS_ZONE))) {
+            if (!choice.isAvailable() || !slotStart.isAfter(LocalDateTime.now(BUSINESS_ZONE))) {
                 throw new ConflictException("Khung giờ không còn hợp lệ hoặc đã qua.");
             }
             LocalDateTime slotEnd = request.getDate().atTime(choice.getEndTime());

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { scheduleDays, scheduleHour, selectionRanges, isCourtPeak } from './court-schedule-view.mjs';
-import { buildScheduleColumns, buildScheduleCells, scheduleCellState } from '../../admin/components/schedule/schedule-grid-utils.mjs';
+import { buildBookingColumns, buildScheduleCells, scheduleCellState } from '../../admin/components/schedule/schedule-grid-utils.mjs';
 
 test('seven day navigation crosses month and year boundaries without timezone drift', () => {
   const days = scheduleDays('2026-12-29');
@@ -36,7 +36,7 @@ test('30 and 90 minute courts share a timeline without catalog placeholders or r
   const short = { timeSlotId: 1, startTime: '15:00', endTime: '15:30', price: 100000, available: true };
   const long = { timeSlotId: 2, startTime: '15:00', endTime: '16:30', price: 200000, available: true };
   const rows = { 1: { slots: [short] }, 2: { slots: [long, { ...short, price: null, available: false }] } };
-  const columns = buildScheduleColumns(rows);
+  const columns = buildBookingColumns(rows);
   assert.equal(columns.length, 2);
   const cells = buildScheduleCells(columns, rows[2].slots);
   assert.equal(cells.length, 1);

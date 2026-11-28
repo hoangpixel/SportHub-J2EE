@@ -4,6 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { reviews } from '@/services/mock-data';
+import { showSuccessAlert } from '@/services/toast';
 
 export default function UserReviewPage() {
   const [rating, setRating] = useState(5);
@@ -25,7 +26,7 @@ export default function UserReviewPage() {
       comment,
     };
     setReviewsList([newRev, ...reviewsList]);
-    alert('Cảm ơn bạn đã gửi đánh giá!');
+    showSuccessAlert('Đã gửi đánh giá', 'Cảm ơn bạn đã gửi đánh giá!');
   };
 
   return (
@@ -53,7 +54,7 @@ export default function UserReviewPage() {
                   <div>
                     <h4 className="font-bold text-sm text-foreground">Sân bóng đá An Phú</h4>
                     <p className="text-xs text-muted-foreground">Sân bóng đá An Phú</p>
-                    <span className="inline-block rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 mt-1">
+                    <span className="inline-block rounded-full bg-success/10 px-2.5 py-0.5 text-[10px] font-bold text-success-ink mt-1">
                       ✓ Hoàn tất
                     </span>
                   </div>

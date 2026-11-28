@@ -1,3 +1,5 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -60,7 +62,7 @@ function TournamentDirectory({ base, admin }) {
     {admin && hasPermission('MANAGE_TOURNAMENTS') && (creating
       ? <TournamentEditor onCancel={() => setCreating(false)} onSave={(id) => navigate(`${base}/${id}`)} />
       : <Button onClick={() => setCreating(true)}>Tạo giải đấu</Button>)}
-    {error && <p role="alert">{error}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
     {!items && !error && <p>Đang tải giải đấu…</p>}
     {items && <>
       <div className="flex flex-wrap gap-3">
@@ -132,7 +134,7 @@ function TournamentDetails({ id, base, admin }) {
 
   return <>
     <Link className="hover:underline" to={base}>← Danh sách giải đấu</Link>
-    {error && <p role="alert" className="text-destructive">{error}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
     {!data && !error && <p>Đang tải giải đấu…</p>}
     {data && <>
       <h1 className="text-2xl font-bold">{data.tournament.name}</h1>
@@ -146,7 +148,7 @@ function TournamentDetails({ id, base, admin }) {
           mutate(reload, 'Không tải được giải đấu sau khi lưu.');
         }} />
         : <Button variant="outline" disabled={busy} onClick={() => setEditing(true)}>Sửa giải đấu</Button>)}
-      {manager && transitions[data.tournament.status] && <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+      {manager && transitions[data.tournament.status] && <CrudFormDialog title="Đổi trạng thái giải" busy={busy} error={error} className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
         event.preventDefault();
         mutate(async () => {
           await tournamentsApi.status(id, nextStatus, nextStatus === 'CANCELLED' ? reason : null);
@@ -163,7 +165,7 @@ function TournamentDetails({ id, base, admin }) {
         {nextStatus === 'CANCELLED' && <label>Lý do hủy <input required maxLength={500}
           className="rounded border bg-background p-2" value={reason} onChange={(event) => setReason(event.target.value)} /></label>}
         <Button type="submit" disabled={busy || !nextStatus}>Đổi trạng thái</Button>
-      </form>}
+      </CrudFormDialog>}
       {admin && hasPermission('DELETE_TOURNAMENTS') && ['DRAFT', 'UPCOMING', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'CANCELLED'].includes(data.tournament.status) &&
         (deleting ? <div className="flex flex-wrap items-center gap-2">
           <span>Xóa giải {data.tournament.name}?</span>

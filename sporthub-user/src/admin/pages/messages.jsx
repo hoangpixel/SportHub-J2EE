@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { canOpenSupport, canReplySupport } from '@/services/supportAccess';
 import CreateSupportDialog from "@/admin/components/create-support-dialog";
 import {
@@ -64,9 +65,9 @@ function statusLabel(status) {
 
 function statusClass(status) {
   if (status === "OPEN")
-    return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
+    return "bg-success/10 text-success-ink";
   if (status === "RESOLVED")
-    return "bg-amber-500/10 text-amber-600 dark:text-amber-400";
+    return "bg-warning/10 text-warning-ink";
   if (status === "CLOSED") return "bg-muted text-muted-foreground";
   return "bg-muted text-muted-foreground";
 }
@@ -643,7 +644,7 @@ export default function MessagesPage() {
                 Đang tải hội thoại...
               </div>
             ) : listError ? (
-              <div role="alert" className="p-5 text-xs text-destructive">{listError}</div>
+              <SweetNotice>{listError}</SweetNotice>
             ) : filtered.length === 0 ? (
               <div className="p-5 text-center text-xs text-muted-foreground">
                 Không có yêu cầu hỗ trợ.
@@ -853,7 +854,7 @@ export default function MessagesPage() {
                     do.
                   </div>
                 ) : !canReply ? (
-                  <div className="rounded-xl bg-amber-500/10 px-4 py-3 text-center text-xs font-medium text-amber-700 dark:text-amber-400">
+                  <div className="rounded-xl bg-warning/10 px-4 py-3 text-center text-xs font-medium text-warning-ink">
                     Bạn chưa được cấp quyền trả lời hội thoại này.
                   </div>
                 ) : (

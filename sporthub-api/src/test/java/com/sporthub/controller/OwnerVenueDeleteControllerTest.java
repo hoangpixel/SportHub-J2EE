@@ -41,7 +41,8 @@ class OwnerVenueDeleteControllerTest {
         @Bean
         OwnerCourtController controller(VenueService venueService, AuthHelper authHelper) {
             return new OwnerCourtController(venueService, mock(CourtService.class),
-                    mock(CourtScheduleService.class), mock(CourtPriceService.class), authHelper);
+                    mock(CourtScheduleService.class), mock(CourtPriceService.class), authHelper,
+                    mock(com.sporthub.service.ContractScope.class));
         }
     }
 

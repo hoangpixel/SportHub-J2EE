@@ -1,16 +1,19 @@
 import { canOpenSupport } from '@/services/supportAccess';
 import UserAvatar from '@/components/auth/UserAvatar';
+import { OwnerOperationsProvider } from '@/components/shared/owner-operations';
 import useCurrentUserProfile from '@/hooks/use-current-user-profile';
 ﻿import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 
 import {
   Activity,
+  ArrowUpRight,
   BarChart3,
   CalendarDays,
   Check,
   ChevronDown,
   CircleDollarSign,
+  FileSignature,
   Gamepad2,
   Goal,
   Home,
@@ -54,7 +57,6 @@ import {
 // ======================================================
 
 const operations = [
-  { title: 'Điều hành trận đấu', href: '/admin/matches', icon: Trophy, permissions: ['MANAGE_MATCHES'] },
   {
     title: 'Tổng quan',
     href: '/admin',
@@ -137,6 +139,12 @@ const operations = [
     href: '/admin/rank-seasons',
     icon: Trophy,
     permissions: ['MANAGE_RANK_SEASONS'],
+  },
+  {
+    title: 'Hợp đồng',
+    href: '/admin/contracts',
+    icon: FileSignature,
+    permissions: ['VIEW_VENUES'],
   },
 
   {
@@ -445,7 +453,8 @@ export function AdminShell({ children }) {
 
   const visibleOperations =
     operations.filter((item) =>
-      item.href === '/admin/messages' ? canOpenSupport(supportProfile) : hasAnyPermission(
+      item.href === '/admin/users' ? hasRole('ROLE_ADMIN') && hasAnyPermission(item.permissions)
+        : item.href === '/admin/messages' ? canOpenSupport(supportProfile) : hasAnyPermission(
         item.permissions
       )
     );
@@ -837,7 +846,7 @@ export function AdminShell({ children }) {
           {/* ========================================= */}
 
           <nav
-            className={cn('top-nav hidden lg:flex', venueModule && 'venue-hide-top-nav')}
+            className="top-nav hidden lg:flex"
             aria-label="Danh mục"
           >
             {visibleTopNav.map(
@@ -882,7 +891,6 @@ export function AdminShell({ children }) {
           {/* ========================================= */}
 
           <div className="ml-auto flex items-center gap-2">
-            {venueModule && <Link to="/" className="hidden rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground sm:block">Xem trang người dùng ↗</Link>}
 
             {/* DARK MODE */}
 
@@ -1099,6 +1107,14 @@ export function AdminShell({ children }) {
                       Hồ sơ cá nhân
                     </button>
 
+                    <Link
+                      to="/"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors hover:bg-accent"
+                    >
+                      <ArrowUpRight className="size-4" aria-hidden="true" />
+                      Giao diện người dùng
+                    </Link>
+
                     {/* LOGOUT */}
 
                     <button
@@ -1129,7 +1145,7 @@ export function AdminShell({ children }) {
           children
         ) : (
           <main className="flex min-h-[calc(100vh-70px)] w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
-            {children}
+            <OwnerOperationsProvider>{children}</OwnerOperationsProvider>
           </main>
         )}
 

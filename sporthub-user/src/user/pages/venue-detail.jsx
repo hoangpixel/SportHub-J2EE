@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { Link, useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { AlertCircle, Check, ChevronRight, Clock, MapPin, Phone } from 'lucide-react';
@@ -22,7 +23,7 @@ function VenueCourtPrice({ court }) {
       .catch(failure => { if (!controller.signal.aborted) setError(courtError(failure)); });
     return () => controller.abort();
   }, [court.id, revision]);
-  if (error) return <span role="alert" className="text-xs text-destructive">{error} <button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Thử lại</button></span>;
+  if (error) return <SweetNotice>{error} <button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Thử lại</button></SweetNotice>;
   if (!prices) return <span role="status" className="text-xs text-muted-foreground">Đang tải giá...</span>;
   const minimum = minimumCourtPrice(prices, court);
   if (!minimum && court.peakPricePerHour != null && court.pricePerHour != null) {
@@ -59,7 +60,7 @@ export default function UserVenueDetailPage() {
   }, [id, page, revision]);
 
   if (loading) return <div role="status" className="py-20 text-center"><span className="mb-4 inline-block size-8 animate-spin rounded-full border-2 border-foreground border-t-transparent" /><p className="text-sm text-muted-foreground">Đang tải dữ liệu cơ sở thể thao...</p></div>;
-  if (error || !venue) return <div role="alert" className="space-y-4 px-4 py-20 text-center"><AlertCircle className="mx-auto size-10 text-muted-foreground" /><h1 className="text-xl font-bold">{error || 'Không tìm thấy cơ sở'}</h1><div className="flex flex-wrap justify-center gap-3"><Button variant="outline" onClick={() => setRevision(value => value + 1)}>Thử lại</Button><Link className="rounded-lg border px-4 py-2 text-sm" to="/venues">Quay lại danh sách cơ sở</Link></div></div>;
+  if (error || !venue) return <SweetNotice><AlertCircle className="mx-auto size-10 text-muted-foreground" /><h1 className="text-xl font-bold">{error || 'Không tìm thấy cơ sở'}</h1><div className="flex flex-wrap justify-center gap-3"><Button variant="outline" onClick={() => setRevision(value => value + 1)}>Thử lại</Button><Link className="rounded-lg border px-4 py-2 text-sm" to="/venues">Quay lại danh sách cơ sở</Link></div></SweetNotice>;
   const description = cleanVenueDescription(venue.description);
   const facilities = facilityNamesFromDescription(venue.description);
 

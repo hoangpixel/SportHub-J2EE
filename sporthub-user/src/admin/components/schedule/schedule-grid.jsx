@@ -1,43 +1,47 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import { useOwnerOperations } from '@/components/shared/owner-operations';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { courtError, getCourtAvailability, getCourts, getOwnerCourts, getTimeSlots } from '@/services/courtService';
-import { getVenues } from '@/services/venueService';
+import { courtError, getCourtAvailability, getCourts, getOwnerCourts } from '@/services/courtService';
+import { getManagementVenues } from '@/services/venueService';
 import { hasPermission, hasRole } from '@/services/authz';
 import { VenuePagination, VenueStatus } from '@/admin/components/venue-ui';
 import { CourtConfigurationDialog } from './court-configuration-dialog';
+import { ScheduleBookingDialog } from './schedule-booking-dialog';
 import { TimeSlotManager } from './time-slot-manager';
-import { buildScheduleColumns, buildScheduleCells, scheduleSlotForColumn, scheduleCellState, timelineFocusIndex, formatScheduleDate } from './schedule-grid-utils.mjs';
+import { buildScheduleColumns, scheduleSlotForColumn, scheduleCellState, timelineFocusIndex, formatScheduleDate } from './schedule-grid-utils.mjs';
 
 const dateText = (value = new Date()) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 const minutes = (value) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
 const hourText = (value) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
 
 export function ScheduleGrid() {
+  const { allowed } = useOwnerOperations();
   const [params, setParams] = useSearchParams();
   const [venues, setVenues] = useState([]);
   const venueId = params.get('venueId') || '';
   const [result, setResult] = useState({ content: [], totalPages: 0 });
   const [page, setPage] = useState(0);
   const [date, setDate] = useState(dateText);
-  const [slots, setSlots] = useState([]);
   const [rows, setRows] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadingRows, setLoadingRows] = useState(false);
   const [error, setError] = useState('');
   const [venueError, setVenueError] = useState('');
-  const [slotError, setSlotError] = useState('');
   const [revision, setRevision] = useState(0);
   const [density, setDensity] = useState(100);
   const [configuration, setConfiguration] = useState(null);
+  const [booking, setBooking] = useState(null);
   const [managerOpen, setManagerOpen] = useState(false);
   const [now, setNow] = useState(new Date());
   const tableRef = useRef(null);
   const timelineScope = useRef('');
-  const canManage = hasPermission('MANAGE_OWN_COURTS');
+  const canManage = allowed && hasPermission('MANAGE_OWN_COURTS');
+  const canBook = allowed && hasPermission('MANAGE_BOOKINGS');
   const canManageSlots = canManage && hasRole(['ROLE_OWNER', 'ROLE_ADMIN']);
 
   useEffect(() => {
@@ -52,7 +56,7 @@ export function ScheduleGrid() {
       let next = 0;
       let totalPages = 1;
       do {
-        const { data } = await getVenues({ page: next, size: 100, sortBy: 'name', direction: 'asc' }, controller.signal);
+        const { data } = await getManagementVenues({ page: next, size: 100, sortBy: 'name', direction: 'asc' }, controller.signal);
         items.push(...data.content); totalPages = data.totalPages; next++;
       } while (!controller.signal.aborted && next < totalPages);
       if (!controller.signal.aborted) setVenues(items);
@@ -65,25 +69,18 @@ export function ScheduleGrid() {
       setParams((current) => { const next = new URLSearchParams(current); next.set('venueId', String(venues[0].id)); return next; }, { replace: true });
     }
   }, [venueId, venues, setParams]);
-  useEffect(() => { setPage(0); setConfiguration(null); }, [venueId]);
+  useEffect(() => { setPage(0); setConfiguration(null); setBooking(null); }, [venueId]);
   useEffect(() => {
     if (!venueId) { setLoading(false); return; }
     const controller = new AbortController();
     setLoading(true); setError(''); setResult({ content: [], totalPages: 0 });
-    const load = canManage && !hasRole(['ADMIN']) ? getOwnerCourts : getCourts;
+    const load = hasRole(['ROLE_OWNER']) && !hasRole(['ROLE_ADMIN']) ? getOwnerCourts : getCourts;
     load({ page, size: 50, venueId, sortBy: 'name', direction: 'asc' }, controller.signal)
       .then(({ data }) => { if (!controller.signal.aborted) setResult(data); })
       .catch((failure) => { if (!controller.signal.aborted) setError(courtError(failure)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [venueId, page, canManage, revision]);
-  useEffect(() => {
-    const controller = new AbortController();
-    setSlotError('');
-    getTimeSlots(controller.signal).then(({ data }) => { if (!controller.signal.aborted) setSlots(data.filter((slot) => slot.status === 'ACTIVE')); })
-      .catch((failure) => { if (!controller.signal.aborted) setSlotError(courtError(failure)); });
-    return () => controller.abort();
-  }, [revision]);
   useEffect(() => {
     const controller = new AbortController();
     setRows({});
@@ -96,7 +93,7 @@ export function ScheduleGrid() {
     return () => controller.abort();
   }, [result, date, revision]);
 
-  const columns = useMemo(() => buildScheduleColumns(rows, slots), [rows, slots]);
+  const columns = useMemo(() => buildScheduleColumns(rows), [rows]);
   const isPeak = (court, minute) => minute >= minutes(court.peakStartTime || '17:00') && minute < minutes(court.peakEndTime || '21:00');
   const currentMinute = now.getHours() * 60 + now.getMinutes();
   const focusIndex = date === dateText(now) ? timelineFocusIndex(columns, currentMinute) : 0;
@@ -132,7 +129,7 @@ export function ScheduleGrid() {
       <button className="venue-icon-button" onClick={refresh} aria-label="Tải lại lịch" title="Tải lại lịch"><RefreshCw /></button>
       <div className="venue-schedule-legend"><span><i className="legend-empty" />Trống theo lịch</span><span><i className="legend-past" />Đã qua giờ</span><span><i className="legend-current" />Đang trong giờ</span><span><i className="legend-peak" />Cao điểm theo sân</span></div>
     </div>
-    {(venueError || slotError || error) && <div className="venue-error" role="alert">{venueError || slotError || error} <button className="underline" onClick={refresh}>Thử lại</button></div>}
+    {(venueError || error) && <SweetNotice>{venueError || error} <button className="underline" onClick={refresh}>Thử lại</button></SweetNotice>}
     {!date && <p className="venue-error">Chọn ngày để xem lịch và giá.</p>}
     {loading ? <p className="venue-empty" role="status">Đang tải danh sách sân...</p> : !error && !result.content.length ? <p className="venue-empty">Không có sân trong phạm vi quyền của tài khoản tại cơ sở này.</p> : !error && <div className="venue-schedule-wrap" ref={tableRef} aria-busy={loadingRows}>
       {loadingRows && <p className="px-4 pb-2 text-xs text-muted-foreground" role="status">Đang tải lịch và giá...</p>}
@@ -144,22 +141,23 @@ export function ScheduleGrid() {
         })}</tr></thead>
         <tbody>{result.content.map((court) => <tr key={court.id}>
           <th scope="row"><button type="button" className="text-left" disabled={!canManage} title={canManage ? 'Cấu hình lịch và bảng giá' : court.name} onClick={() => setConfiguration(court)}><b>{court.name}</b><small>{court.courtType || court.sportName}</small></button>{court.status !== 'AVAILABLE' && <div className="mt-1"><VenueStatus status={court.status} /></div>}</th>
-          {rows[court.id]?.error ? <td colSpan={Math.max(columns.length, 1)} className="text-destructive">{rows[court.id].error}</td> : buildScheduleCells(columns, rows[court.id]?.slots).map((column) => {
-            const configured = column.slot;
+          {rows[court.id]?.error ? <td colSpan={Math.max(columns.length, 1)}><SweetNotice>{rows[court.id].error}</SweetNotice></td> : columns.map((column) => {
+            const configured = scheduleSlotForColumn(rows[court.id]?.slots, column);
             const state = scheduleCellState(court, column, rows[court.id]?.slots, date, now.getTime());
-            const label = court.name + ': ' + hourText(column.start) + '–' + hourText(column.end) + ', ' + state.label + '. Chưa kiểm tra Booking/Match.';
-            return <td key={column.id} colSpan={column.span} data-time-slot-id={configured?.timeSlotId} className={configured && isPeak(court, minutes(configured.startTime)) ? 'venue-hour-evening' : ''}>
-              {loadingRows ? <span role="status">·</span> : state.kind === 'empty' ? <button type="button" className="venue-schedule-unpriced h-full w-full" disabled={!canManage || !date} title={label} aria-label={label} onClick={() => setConfiguration(court)}>+</button>
+            const label = court.name + ': ' + hourText(column.start) + '–' + hourText(column.end) + ', ' + state.label;
+            return <td key={column.id} data-time-slot-id={configured?.timeSlotId} className={configured && isPeak(court, minutes(configured.startTime)) ? 'venue-hour-evening' : ''}>
+              {loadingRows ? <span role="status">·</span> : state.kind === 'empty' ? <button type="button" className="venue-schedule-unpriced h-full w-full" disabled={!canBook || !date} title={label} aria-label={label} onClick={() => setBooking({ court, date, slot: configured })}>+</button>
                 : <span className="venue-schedule-state" data-state={state.kind} title={label} aria-label={label}>{state.label}</span>}
             </td>;
           })}
         </tr>)}</tbody>
       </table>
-      {!columns.length && !loadingRows && <p className="venue-empty">Chưa có khung giờ. Mở Quản lý khung giờ để cấu hình.</p>}
+      {!columns.length && !loadingRows && <p className="venue-empty">Chưa có khung giờ đã cấu hình cho ngày này. Chọn tên sân để cấu hình lịch và giá.</p>}
     </div>}
-    <p className="venue-schedule-note">Ô dấu + là sân trống theo lịch cấu hình. Bấm tên sân hoặc ô trống để cấu hình lịch và giá. Vùng cam là giờ cao điểm. Chưa bao gồm trạng thái đặt sân hoặc xung đột Booking/Match.</p>
+    <p className="venue-schedule-note">Bấm ô dấu + để tạo phiếu đặt sân. Bấm tên sân để cấu hình lịch và giá. Vùng cam là giờ cao điểm.</p>
     <VenuePagination page={page} totalPages={result.totalPages} loading={loading} onChange={setPage} />
     {configuration && <CourtConfigurationDialog court={configuration} onClose={() => setConfiguration(null)} onSaved={refresh} />}
-    {managerOpen && <Dialog open onOpenChange={(open) => { if (!open) setManagerOpen(false); }}><DialogContent className="venue-dialog venue-dialog-wide"><DialogHeader><DialogTitle>Quản lý khung giờ</DialogTitle><DialogDescription>Danh mục dùng chung cho toàn hệ thống. Không tự kích hoạt lại khung giờ đã ngừng.</DialogDescription></DialogHeader><div className="venue-dialog-scroll"><TimeSlotManager expanded onChanged={refresh} /></div></DialogContent></Dialog>}
+    {booking && <ScheduleBookingDialog {...booking} venueName={venues.find((venue) => String(venue.id) === venueId)?.name} onClose={() => setBooking(null)} onBooked={refresh} />}
+    {managerOpen && allowed && <Dialog open onOpenChange={(open) => { if (!open) setManagerOpen(false); }}><DialogContent className="venue-dialog venue-dialog-wide"><DialogHeader><DialogTitle>Quản lý khung giờ</DialogTitle><DialogDescription>Danh mục dùng chung cho toàn hệ thống. Không tự kích hoạt lại khung giờ đã ngừng.</DialogDescription></DialogHeader><div className="venue-dialog-scroll"><TimeSlotManager expanded onChanged={refresh} /></div></DialogContent></Dialog>}
   </div>;
 }

@@ -1,10 +1,11 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Check, ChevronRight, Clock, MapPin, Phone, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { courtError, getCourts, getCourtAvailability } from '@/services/courtService';
-import { buildScheduleColumns, buildScheduleCells, scheduleCellState, timelineFocusIndex, timeMinutes } from '@/admin/components/schedule/schedule-grid-utils.mjs';
+import { buildBookingColumns, buildScheduleCells, scheduleCellState, timelineFocusIndex, timeMinutes } from '@/admin/components/schedule/schedule-grid-utils.mjs';
 import { scheduleDays, scheduleHour, selectionRanges, isCourtPeak } from './court-schedule-view.mjs';
 import './court-schedule-board.css';
 
@@ -49,7 +50,7 @@ export function CourtScheduleBoard({ court, venue, date, today, onDateChange, sl
   }, [courts, court.id, date, slots]);
   const rows = useMemo(() => ({ ...otherRows, [court.id]: { slots, error, loading } }), [otherRows, court.id, slots, error, loading]);
   const minute = timeMinutes(new Date(now).toLocaleTimeString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }));
-  const columns = useMemo(() => buildScheduleColumns(rows), [rows]);
+  const columns = useMemo(() => buildBookingColumns(rows), [rows]);
   const shownColumns = date === today && fromNow ? columns.filter(column => column.end > minute) : columns;
   useEffect(() => {
     if (timeline.current && date === today && !fromNow) timeline.current.scrollTo({ left: timelineFocusIndex(columns, minute) * density, behavior: 'auto' });
@@ -85,7 +86,7 @@ export function CourtScheduleBoard({ court, venue, date, today, onDateChange, sl
       <label className="user-court-date"><span><CalendarDays size={13} />Chọn ngày khác</span><Input aria-label="Ngày xem lịch" type="date" value={date} min={today} onChange={event => onDateChange(event.target.value)} /></label>
     </div>
     <p className="user-court-notice"><span aria-hidden="true">●</span><span><strong>Lưu ý:</strong> Khách hàng muốn đặt sân cố định vui lòng liên hệ trực tiếp với sân.</span></p>
-    {listError && <p role="alert" className="text-sm text-destructive">{listError} <Button variant="outline" onClick={onRefresh}>Thử lại</Button></p>}
+    {listError && <SweetNotice>{listError} <Button variant="outline" onClick={onRefresh}>Thử lại</Button></SweetNotice>}
     {!date ? <p role="status">Vui lòng chọn ngày.</p> : <section className="user-court-matrix" aria-label="Lịch sân theo ngày">
       <div ref={timeline} className="user-court-timeline" tabIndex={0} role="region" aria-label="Bảng lịch sân, cuộn ngang để xem giờ" aria-busy={loading}>
         <table style={{ width: 160 + shownColumns.length * density }}>
@@ -97,7 +98,7 @@ export function CourtScheduleBoard({ court, venue, date, today, onDateChange, sl
           <tbody>{courts.map(item => {
             const row = rows[item.id];
             return <tr key={item.id}><th scope="row"><Link to={'/court-booking/' + item.id} className="font-extrabold">{item.id === court.id && <span className="user-court-focus" />}{item.name}</Link><small>{item.courtType || item.sportName}</small></th>
-              {!row || row.loading || row.error ? <td colSpan={Math.max(shownColumns.length, 1)}>{row?.error ? <span role="alert" className="text-destructive">{row.error} <button type="button" onClick={onRefresh}>Thử lại</button></span> : <span role="status">Đang tải khung giờ...</span>}</td>
+              {!row || row.loading || row.error ? <td colSpan={Math.max(shownColumns.length, 1)}>{row?.error ? <SweetNotice>{row.error} <button type="button" onClick={onRefresh}>Thử lại</button></SweetNotice> : <span role="status">Đang tải khung giờ...</span>}</td>
                 : buildScheduleCells(shownColumns, row.slots).map(cell => {
                   const state = scheduleCellState(item, cell, row.slots, date, now);
                   const isSelected = item.id === court.id && cell.slot && selectedIds.includes(cell.slot.timeSlotId);

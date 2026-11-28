@@ -16,6 +16,30 @@ public interface VenueRepository
 
     Page<Venue> findByOwnerId(Long ownerId, Pageable pageable);
 
+    @Query("""
+        SELECT v FROM Venue v JOIN FETCH v.owner
+        WHERE v.owner.id = :ownerId
+        AND (:keyword IS NULL OR :keyword = '' OR LOWER(v.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+             OR LOWER(v.address) LIKE LOWER(CONCAT('%', :keyword, '%')))
+        AND (:status IS NULL OR v.status = :status)
+        AND (:sportId IS NULL OR EXISTS (SELECT c.id FROM Court c
+             WHERE c.venue = v AND c.sport.id = :sportId AND c.status = 'AVAILABLE'))
+        """)
+    Page<Venue> searchOwned(@Param("ownerId") Long ownerId, @Param("keyword") String keyword,
+            @Param("status") String status, @Param("sportId") Long sportId, Pageable pageable);
+
+    @Query("""
+        SELECT v FROM Venue v JOIN FETCH v.owner
+        WHERE v.id IN :venueIds
+        AND (:keyword = '' OR LOWER(v.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+             OR LOWER(v.address) LIKE LOWER(CONCAT('%', :keyword, '%')))
+        AND (:status IS NULL OR v.status = :status)
+        AND (:sportId IS NULL OR EXISTS (SELECT c.id FROM Court c
+             WHERE c.venue = v AND c.sport.id = :sportId AND c.status = 'AVAILABLE'))
+        """)
+    Page<Venue> searchAssigned(@Param("venueIds") List<Long> venueIds, @Param("keyword") String keyword,
+            @Param("status") String status, @Param("sportId") Long sportId, Pageable pageable);
+
     List<Venue> findByOwner_Id(Long ownerId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -1,3 +1,5 @@
+// Test feature state separately from SweetAlert presentation (covered by sweet-notice.test.jsx).
+vi.mock('@/components/shared/sweet-notice', () => ({ default: ({ children, icon }) => <div role={icon === 'success' ? 'status' : 'alert'}>{children}</div> }));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

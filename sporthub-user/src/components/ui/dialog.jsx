@@ -3,8 +3,21 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { XIcon } from "lucide-react";
-function Dialog({ ...props }) {
-    return <DialogPrimitive.Root data-slot="dialog" {...props}/>;
+const hasSweetModal = () => typeof document !== 'undefined'
+    && Boolean(document.querySelector('body > .swal2-container:not(.swal2-toast-shown) .swal2-modal'));
+function subscribeSweetModal(listener) {
+    const observer = new MutationObserver(listener);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+}
+function Dialog({ modal = true, onOpenChange, ...props }) {
+    const sweetOpen = React.useSyncExternalStore(subscribeSweetModal, hasSweetModal, () => false);
+    return <DialogPrimitive.Root data-slot="dialog" {...props} modal={sweetOpen ? false : modal}
+      onOpenChange={(open, details) => {
+        // SweetAlert owns focus and outside clicks until its popup is dismissed.
+        if (!open && hasSweetModal()) { details?.cancel?.(); return; }
+        onOpenChange?.(open, details);
+      }}/>;
 }
 function DialogTrigger({ asChild, children, render, ...props }) {
     return <DialogPrimitive.Trigger data-slot="dialog-trigger" render={asChild ? React.Children.only(children) : render} {...props}>{asChild ? undefined : children}</DialogPrimitive.Trigger>;

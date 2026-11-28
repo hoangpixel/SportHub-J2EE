@@ -1,3 +1,5 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import api from '@/config/axiosClient';
@@ -77,14 +79,14 @@ export default function RankSeasonsPage() {
 
   return <div className="space-y-5">
     <h1 className="text-2xl font-bold">Quản lý mùa xếp hạng</h1>
-    {error && <p role="alert" className="text-destructive">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
+    {notice && <SweetNotice icon="success">{notice}</SweetNotice>}
     <label>Môn thể thao <select className="ml-2 rounded border bg-background p-2" value={sport} disabled={busy}
       onChange={(event) => { setSport(event.target.value); setData(null); setPage(1); setError(''); setNotice(''); setAdoptLegacyRank(false); }}>
       {!sport && <option value="">Chọn môn</option>}
       {sports.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>
-    <form className="space-y-3 rounded-xl border p-4" onSubmit={create}>
+    <CrudFormDialog title="Tạo mùa xếp hạng" busy={busy} error={error} className="space-y-3 rounded-xl border p-4" onSubmit={create}>
       <h2 className="font-semibold">Tạo mùa</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>Tên mùa <input required maxLength={150} className="block w-full rounded border bg-background p-2"
@@ -97,7 +99,7 @@ export default function RankSeasonsPage() {
           value={form.endAt} onChange={(event) => setForm({ ...form, endAt: event.target.value })} /></label>
       </div>
       <Button type="submit" disabled={busy || !sport}>Tạo mùa</Button>
-    </form>
+    </CrudFormDialog>
     {sport && !data && !error && <p>Đang tải mùa xếp hạng…</p>}
     {data?.items.length === 0 && <p>Môn này chưa có mùa xếp hạng.</p>}
     {data?.items.some((season) => season.status === 'UPCOMING') && <label className="flex items-center gap-2">
@@ -141,7 +143,7 @@ export default function RankSeasonsPage() {
           {canVoid && voidId !== season.id && <Button variant="outline" disabled={busy} onClick={() => {
             setVoidId(season.id); setVoidReason('');
           }}>Hủy mùa</Button>}
-          {canVoid && voidId === season.id && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+          {canVoid && voidId === season.id && <CrudFormDialog title="Hủy mùa xếp hạng" defaultOpen busy={busy} error={error} onDismiss={() => setVoidId(null)} className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
             event.preventDefault();
             mutate(async () => {
               await api.post('/rank-seasons/' + season.id + '/void', { reason: voidReason.trim() });
@@ -152,7 +154,7 @@ export default function RankSeasonsPage() {
               value={voidReason} onChange={(event) => setVoidReason(event.target.value)} /></label>
             <Button variant="destructive" type="submit" disabled={busy || !voidReason.trim()}>Xác nhận hủy</Button>
             <Button variant="outline" type="button" disabled={busy} onClick={() => setVoidId(null)}>Giữ lại</Button>
-          </form>}
+          </CrudFormDialog>}
         </li>;
       })}
     </ul>

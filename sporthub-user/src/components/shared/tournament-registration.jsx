@@ -1,3 +1,5 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { tournamentsApi } from '@/services/tournamentService';
@@ -49,7 +51,7 @@ export default function TournamentRegistration({ tournament, manager = false }) 
 
   return <section className="space-y-4 rounded-xl border p-4">
     <h2 className="text-lg font-semibold">{manager ? 'Hồ sơ đăng ký' : 'Đăng ký đội'}</h2>
-    {error && <p role="alert" className="text-destructive">{error}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
     {ready && entries.length === 0 && <p>Chưa có hồ sơ đăng ký.</p>}
     {entries.map((entry) => <article key={entry.id} className="space-y-2 border-b pb-3">
       <p className="font-medium">{entry.teamName} · {({ PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Đã từ chối' })[entry.status]}</p>
@@ -71,7 +73,7 @@ export default function TournamentRegistration({ tournament, manager = false }) 
           }}>Sửa đội hình</Button>}
       </div>}
     </article>)}
-    {!manager && open && ready && <form className="space-y-3" onSubmit={(event) => {
+    {!manager && open && ready && <CrudFormDialog title="Đăng ký đội hình" busy={busy} error={error} openKey={editing} className="space-y-3" onSubmit={(event) => {
       event.preventDefault();
       if (!team || selected.length === 0) return;
       mutate(() => editing
@@ -99,6 +101,6 @@ export default function TournamentRegistration({ tournament, manager = false }) 
       {editing && <Button type="button" variant="outline" disabled={busy} onClick={() => {
         setEditing(null); setChoice(''); setSelected([]);
       }}>Hủy sửa</Button>}
-    </form>}
+    </CrudFormDialog>}
   </section>;
 }

@@ -1,3 +1,5 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import api from '@/config/axiosClient';
@@ -59,9 +61,9 @@ export default function TournamentEditor({ tournament, onSave, onCancel }) {
     onSave(id);
   }
 
-  return <form className="space-y-4 rounded-xl border p-4" onSubmit={submit}>
+  return <CrudFormDialog title="Lưu thông tin giải đấu" defaultOpen busy={busy} error={error} onDismiss={onCancel} className="space-y-4 rounded-xl border p-4" onSubmit={submit}>
     <h2 className="font-semibold">{tournament ? 'Sửa giải đấu' : 'Tạo giải đấu'}</h2>
-    {error && <p role="alert" className="text-destructive">{error}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
     <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
       <label>Tên giải<input className={inputClass} value={form.name} required maxLength={200}
         onChange={(event) => change('name', event.target.value)} /></label>
@@ -104,5 +106,5 @@ export default function TournamentEditor({ tournament, onSave, onCancel }) {
       <Button type="submit" disabled={busy || !catalog}>Lưu giải</Button>
       <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Đóng</Button>
     </div>
-  </form>;
+  </CrudFormDialog>;
 }

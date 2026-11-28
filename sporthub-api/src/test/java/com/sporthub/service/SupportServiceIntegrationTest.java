@@ -51,6 +51,7 @@ class SupportServiceIntegrationTest {
   @Autowired PlatformTransactionManager txManager;
   @Autowired Capture capture;
   @MockBean PermissionRepository permissions;
+  @MockBean ContractScope contracts;
 
   @TestConfiguration
   static class Config {
@@ -81,6 +82,12 @@ class SupportServiceIntegrationTest {
 
   @BeforeEach
   void setup() {
+    when(contracts.entitled(anyLong())).thenReturn(true);
+    when(contracts.customerAtVenue(anyLong(), anyLong())).thenReturn(true);
+    when(contracts.activeStaffContract(anyLong(), anyLong())).thenReturn(100L);
+    when(contracts.staffContractIds(anyLong())).thenReturn(List.of(100L));
+    when(contracts.staffVenues(anyLong())).thenAnswer(invocation ->
+        venues.findAll().stream().map(Venue::getId).toList());
     Permission p = new Permission();
     p.setCode("MANAGE_SUPPORT");
     when(permissions.findPermissionsByUsername(anyString())).thenReturn(List.of(p));
@@ -610,6 +617,25 @@ class SupportServiceIntegrationTest {
     assertThrows(ForbiddenException.class, () -> service.createStaffConversation(actor.getUsername(), staffRequest()));
     assertEquals(cs,conversations.count()); assertEquals(ms,messages.count()); assertEquals(es,events.count());
     assertTrue(capture.changes.isEmpty()); assertTrue(capture.committed.isEmpty()); assertTrue(capture.emails.isEmpty());
+  }
+
+  @Test void assignedStaffCanContactBookedCustomerWithoutGrant() {
+    var venue = new Venue();
+    venue.setOwner(owner);
+    venue.setName("Assigned venue");
+    venue.setAddress("Fixture");
+    Long venueId = venues.saveAndFlush(venue).getId();
+    when(contracts.hasEmploymentHistory(staff.getId())).thenReturn(true);
+    when(contracts.staffVenues(staff.getId())).thenReturn(List.of(venueId));
+    explicitPermissions(staff, "MANAGE_SUPPORT");
+
+    var conversation = service.createStaffConversation(staff.getUsername(), staffRequest());
+    assertEquals(venueId, conversation.getVenueId());
+    assertEquals(conversation.getId(), service.getConversation(staff.getUsername(), conversation.getId()).getId());
+
+    when(contracts.staffVenues(staff.getId())).thenReturn(List.of());
+    assertCreateDeniedWithoutSideEffects(staff);
+    assertThrows(ForbiddenException.class, () -> service.getConversation(staff.getUsername(), conversation.getId()));
   }
 
   @Test void pb01ScopedManageCannotWriteGeneralWithGeneralViewOnly() {

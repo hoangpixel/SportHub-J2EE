@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -63,7 +64,7 @@ export default function UserCourtBookingPage() {
   } });
 
   if (loading) return <p role="status" className="mx-auto max-w-6xl px-4 py-8">Đang tải thông tin sân...</p>;
-  if (error) return <div role="alert" className="mx-auto max-w-6xl space-y-3 px-4 py-8"><p className="text-destructive">{error}</p><Button onClick={() => setRevision(value => value + 1)}>Thử lại</Button></div>;
+  if (error) return <SweetNotice><SweetNotice>{error}</SweetNotice><Button onClick={() => setRevision(value => value + 1)}>Thử lại</Button></SweetNotice>;
   return court && venue ? <CourtScheduleBoard court={court} venue={venue} date={date} today={today()} onDateChange={setDate}
     slots={slots} loading={slotLoading} error={slotError} onRefresh={() => setRevision(value => value + 1)}
     selectedIds={selectedIds} onToggle={id => setSelectedIds(ids => ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id])}

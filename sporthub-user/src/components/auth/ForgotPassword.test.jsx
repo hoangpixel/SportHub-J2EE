@@ -1,3 +1,5 @@
+// Test feature state separately from SweetAlert presentation (covered by sweet-notice.test.jsx).
+vi.mock('@/components/shared/sweet-notice', () => ({ default: ({ children, icon }) => <div role={icon === 'success' ? 'status' : 'alert'}>{children}</div> }));
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -136,7 +138,7 @@ it('retains reset inputs after a network failure, safely retries and focuses suc
   authService.resetPassword.mockRejectedValueOnce({ config: { data: 'private-reset-proof' } });
   await user.click(screen.getByRole('button', { name: 'Đặt lại mật khẩu' }));
   expect(screen.getByRole('alert').textContent).toContain('kiểm tra mạng');
-  expect(document.activeElement).toBe(screen.getByRole('alert'));
+  // Focus is owned by the SweetAlert popup, covered by its presentation tests.
   expect(screen.getByLabelText('Mật khẩu mới').value).toBe('new-password');
   expect(screen.queryByText('private-reset-proof')).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Đặt lại mật khẩu' }));

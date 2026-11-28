@@ -60,3 +60,15 @@ export function initialGeneratorForm(court, defaultDuration, prices = [], date =
     effectiveFrom: '', effectiveTo: '',
   };
 }
+
+export function courtEditorRates(court, prices, date = venueDate()) {
+  const groups = summarizeConfiguredPrices(prices, court, date);
+  return Object.fromEntries([['normal', court.pricePerHour], ['peak', court.peakPricePerHour]]
+    .map(([group, hourly]) => {
+      const ranges = groups[group];
+      if (!ranges.length) return [group, hourly == null ? '' : String(Number(hourly) / 2)];
+      const rates = ranges.flatMap(({ duration, min, max }) =>
+        [min, max].map(price => Math.round(price * 6000 / duration)));
+      return [group, rates.every(rate => rate === rates[0]) ? String(rates[0] / 200) : ''];
+    }));
+}

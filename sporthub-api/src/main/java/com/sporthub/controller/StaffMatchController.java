@@ -15,19 +15,19 @@ import org.springframework.web.bind.annotation.*;
 public class StaffMatchController {
     private final MatchLifecycleService matches;
     @GetMapping
-    @PreAuthorize("hasAuthority('VIEW_MATCHES') or hasAuthority('MANAGE_MATCHES')")
+    @PreAuthorize("hasRole('ADMIN') and (hasAuthority('VIEW_MATCHES') or hasAuthority('MANAGE_MATCHES'))")
     public Page<MatchDto> list(@RequestParam(required = false) Long tournamentId,
         @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return matches.list(tournamentId, page, size);
     }
     @GetMapping("/roster/{tournamentTeamId}")
-    @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('MANAGE_MATCHES')")
     public List<Long> roster(@PathVariable Long tournamentTeamId) { return matches.roster(tournamentTeamId); }
     @PutMapping("/{id}/start")
-    @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
+    @PreAuthorize("hasAuthority('MANAGE_MATCHES') and @contractScope.matchAllowed(authentication, #id)")
     public MatchDto start(@PathVariable Long id) { return matches.start(id); }
     @PutMapping("/{id}/result")
-    @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
+    @PreAuthorize("hasAuthority('MANAGE_MATCHES') and @contractScope.matchAllowed(authentication, #id)")
     public MatchDto result(@PathVariable Long id, @Valid @RequestBody MatchResultRequest request, Authentication auth) {
         return matches.complete(id, request, auth.getName());
     }

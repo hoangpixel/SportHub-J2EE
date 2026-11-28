@@ -1,3 +1,5 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import api from '@/config/axiosClient';
@@ -19,14 +21,14 @@ function ScheduleForm({ game, tournament, submit, busy }) {
     return () => request.abort();
   }, [tournament.sportId]);
 
-  return <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+  return <CrudFormDialog title="Xếp sân và giờ" defaultOpen busy={busy} error={error} className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
     event.preventDefault();
     if (!courtId || !start) return;
     const end = new Date(new Date(start + 'Z').getTime() + tournament.matchDurationMinutes * 60000)
       .toISOString().slice(0, 19);
     submit(() => tournamentsApi.schedule(game.id, { courtId: Number(courtId), scheduledStartAt: start, scheduledEndAt: end }));
   }}>
-    {error && <p role="alert">{error}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
     <label>Sân <select className={inputClass} value={courtId} required onChange={(event) => setCourtId(event.target.value)}>
       <option value="">Chọn sân</option>
       {courts.map((court) => <option key={court.id} value={court.id}>{court.name}</option>)}
@@ -34,7 +36,7 @@ function ScheduleForm({ game, tournament, submit, busy }) {
     <label>Bắt đầu (giờ Việt Nam) <input type="datetime-local" className={inputClass} required value={start}
       onChange={(event) => setStart(event.target.value)} /></label>
     <Button type="submit" disabled={busy || !courtId || !start}>Lưu lịch</Button>
-  </form>;
+  </CrudFormDialog>;
 }
 
 function ResultForm({ game, group, submit, busy, starting = false }) {
@@ -77,8 +79,8 @@ function ResultForm({ game, group, submit, busy, starting = false }) {
     }, locked));
   }
 
-  return <form className="space-y-3" onSubmit={save}>
-    {error && <p role="alert">{error}</p>}
+  return <CrudFormDialog title={starting ? "Chọn đội hình bắt đầu" : "Ghi kết quả trận"} defaultOpen busy={busy} error={error} className="space-y-3" onSubmit={save}>
+    {error && <SweetNotice>{error}</SweetNotice>}
     <div className="grid gap-3 sm:grid-cols-2">
       {[game.team1Name, game.team2Name].map((name, index) => <fieldset key={index} className="space-y-2 rounded border p-2">
         <legend>{name}</legend>
@@ -100,7 +102,7 @@ function ResultForm({ game, group, submit, busy, starting = false }) {
       </fieldset>)}
     </div>
     <Button type="submit" disabled={busy || chosen.some((ids) => ids.length === 0)}>{starting ? 'Bắt đầu trận' : 'Ghi kết quả'}</Button>
-  </form>;
+  </CrudFormDialog>;
 }
 
 export default function TournamentMatchControls({ game, round, tournament, onChange }) {
@@ -126,7 +128,7 @@ export default function TournamentMatchControls({ game, round, tournament, onCha
     }
   }
   return <div className="space-y-2 pt-2">
-    {error && <p role="alert" className="text-destructive">{error}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
     <div className="flex flex-wrap gap-2">
       {schedulable && <Button variant="outline" size="sm" disabled={busy}
         onClick={() => setMode(mode === 'schedule' ? '' : 'schedule')}>Xếp sân và giờ</Button>}
@@ -142,7 +144,7 @@ export default function TournamentMatchControls({ game, round, tournament, onCha
       group={Boolean(round.groupName)} submit={submit} busy={busy} />}
     {mode === 'result' && game.status === 'IN_PROGRESS' && <ResultForm game={game} group={Boolean(round.groupName)}
       submit={submit} busy={busy} />}
-    {mode === 'forfeit' && (walkover || forfeit) && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+    {mode === 'forfeit' && (walkover || forfeit) && <CrudFormDialog title="Ghi nhận bỏ cuộc" defaultOpen busy={busy} error={error} onDismiss={() => setMode("")} className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
       event.preventDefault();
       submit(() => tournamentsApi.result(game.id, {
         kind: walkover ? 'WALKOVER' : 'FORFEIT', forfeitingTeamId: Number(forfeitingTeam), reason: reason.trim(),
@@ -157,6 +159,6 @@ export default function TournamentMatchControls({ game, round, tournament, onCha
       <label>Lý do <input className={inputClass} required maxLength={500} value={reason}
         onChange={(event) => setReason(event.target.value)} /></label>
       <Button type="submit" disabled={busy || !forfeitingTeam || !reason.trim()}>Ghi nhận bỏ cuộc</Button>
-    </form>}
+    </CrudFormDialog>}
   </div>;
 }

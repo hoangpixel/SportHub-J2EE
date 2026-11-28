@@ -1,3 +1,5 @@
+import SweetNotice from '@/components/shared/sweet-notice';
+import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -72,9 +74,9 @@ export default function UserOpenPlayPage() {
         {publishing ? 'Đóng biểu mẫu' : 'Mở kèo từ lượt đặt sân'}
       </Button>}
     </div>
-    {error && <p role="alert" className="text-destructive">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {publishing && <form className="space-y-3 rounded-xl border p-4" onSubmit={publish}>
+    {error && <SweetNotice>{error}</SweetNotice>}
+    {notice && <SweetNotice icon="success">{notice}</SweetNotice>}
+    {publishing && <CrudFormDialog title="Mở kèo Open Play" defaultOpen busy={busy} error={error} onDismiss={() => setPublishing(false)} className="space-y-3 rounded-xl border p-4" onSubmit={publish}>
       <h2 className="font-semibold">Mở kèo</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>Mã đặt sân<input className={input} required maxLength={40} value={form.bookingCode}
@@ -92,7 +94,7 @@ export default function UserOpenPlayPage() {
           onChange={(event) => change('description', event.target.value)} /></label>
       </div>
       <Button type="submit" disabled={busy}>Đăng kèo</Button>
-    </form>}
+    </CrudFormDialog>}
     <div className="grid gap-3 sm:grid-cols-4">
       <label>Tìm kèo<input className={input} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       <label>Môn<select className={input} value={sport} onChange={(event) => setSport(event.target.value)}>

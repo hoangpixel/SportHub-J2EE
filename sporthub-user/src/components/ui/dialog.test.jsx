@@ -16,6 +16,25 @@ function TestDialog({ trigger }) {
   );
 }
 
+it('lets SweetAlert render above a scrolling form without closing the form', async () => {
+  const { default: Swal } = await import('sweetalert2');
+  const user = userEvent.setup();
+  render(<TestDialog trigger={<DialogTrigger>Open form</DialogTrigger>} />);
+  await user.click(screen.getByRole('button', { name: 'Open form' }));
+  const originalDialog = screen.getByRole('dialog');
+  const alert = Swal.fire({ title: 'Lỗi thử nghiệm', text: 'Kiểm tra lại ngày chốt lương.', confirmButtonText: 'Đã hiểu', heightAuto: false });
+  try {
+    const confirm = await screen.findByRole('button', { name: 'Đã hiểu' });
+    expect(document.body.querySelector(':scope > .swal2-container')).not.toBeNull();
+    expect(originalDialog.contains(confirm)).toBe(false);
+    await user.click(confirm);
+    await alert;
+    await waitFor(() => expect(screen.getByRole('dialog')).toBe(originalDialog));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  } finally { Swal.close(); }
+});
+
 it('renders asChild as one button and preserves click handlers, styling and dialog state', async () => {
   const user = userEvent.setup();
   const onClick = vi.fn();

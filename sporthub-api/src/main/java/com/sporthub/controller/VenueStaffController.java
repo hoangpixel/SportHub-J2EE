@@ -4,6 +4,7 @@ import com.sporthub.constant.Roles;
 import com.sporthub.dto.response.StaffVenueResponse;
 import com.sporthub.dto.response.VenuePersonResponse;
 import com.sporthub.dto.response.VenueStaffResponse;
+import com.sporthub.dto.response.VenueResponse;
 import com.sporthub.entity.VenueStaffAssignment;
 import com.sporthub.entity.VenueStaffAssignmentId;
 import com.sporthub.exception.ConflictException;
@@ -13,12 +14,15 @@ import com.sporthub.repository.UserRepository;
 import com.sporthub.repository.VenueRepository;
 import com.sporthub.repository.VenueStaffAssignmentRepository;
 import com.sporthub.security.AuthHelper;
+import com.sporthub.service.ContractScope;
+import com.sporthub.service.VenueService;
 import com.sporthub.entity.Venue;
 import com.sporthub.entity.User;
 import com.sporthub.enums.UserStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -39,11 +43,14 @@ public class VenueStaffController {
     private final VenueStaffAssignmentRepository assignmentRepository;
     private final UserRepository userRepository;
     private final AuthHelper authHelper;
+    private final ContractScope contracts;
+    private final VenueService venueService;
 
     @GetMapping("/venue-people")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_OWN_VENUE)")
     public List<VenuePersonResponse> findPeople(@RequestParam(defaultValue = "STAFF") String role,
-            @RequestParam(defaultValue = "") String keyword, Authentication authentication) {
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(required = false) Long venueId, Authentication authentication) {
         String requestedRole = role.trim().toUpperCase(Locale.ROOT);
         if (!Roles.STAFF.equals(requestedRole) && !Roles.OWNER.equals(requestedRole)) {
             throw new IllegalArgumentException("Vai trò tìm kiếm không hợp lệ.");
@@ -55,7 +62,23 @@ public class VenueStaffController {
             throw new ForbiddenException("Chỉ quản trị viên mới được tìm chủ cơ sở.");
         }
         String normalizedKeyword = keyword == null ? "" : keyword.trim();
-        return userRepository.findActivePeopleByRole(requestedRole, normalizedKeyword, PageRequest.of(0, 50)).stream()
+        List<User> people;
+        if (Roles.STAFF.equals(requestedRole)) {
+            Long employer;
+            if (venueId != null) {
+                Venue venue = getVenue(venueId);
+                requireVenueManager(venue, authentication);
+                employer = venue.getOwner().getId();
+            } else {
+                if (isAdmin(authentication)) throw new IllegalArgumentException("Vui lòng chọn cơ sở để tìm nhân viên của chủ sở hữu.");
+                employer = authHelper.getCurrentUserId();
+            }
+            var ids = contracts.activeEmployees(employer);
+            people = ids.isEmpty() ? List.of() : userRepository.findActiveEmployees(ids, normalizedKeyword, PageRequest.of(0, 50));
+        } else {
+            people = userRepository.findActivePeopleByRole(requestedRole, normalizedKeyword, PageRequest.of(0, 50));
+        }
+        return people.stream()
                 .map(user -> new VenuePersonResponse(user.getId(), user.getUsername(),
                         user.getProfile() == null ? null : user.getProfile().getFullName()))
                 .toList();
@@ -66,11 +89,15 @@ public class VenueStaffController {
     public List<VenueStaffResponse> listAssignments(@PathVariable Long venueId, Authentication authentication) {
         Venue venue = getVenue(venueId);
         requireVenueManager(venue, authentication);
-        return assignmentRepository.findForVenue(venueId).stream().map(assignment ->
+        var eligibleStaffIds = java.util.Set.copyOf(contracts.activeEmployees(venue.getOwner().getId()));
+        return assignmentRepository.findForVenue(venueId).stream()
+                .filter(assignment -> eligibleStaffIds.contains(assignment.getUser().getId())
+                        && isValidStaff(assignment.getUser()))
+                .map(assignment ->
                 new VenueStaffResponse(assignment.getUser().getId(), assignment.getUser().getUsername(),
                         assignment.getUser().getProfile() == null ? null : assignment.getUser().getProfile().getFullName(),
                         assignment.isActive(), assignment.getAssignedAt(), assignment.getRevokedAt(),
-                        assignment.isActive() && isValidStaff(assignment.getUser()))).toList();
+                        contracts.staffVenues(assignment.getUser().getId()).contains(venueId))).toList();
     }
 
     @PutMapping("/owner/venues/{venueId}/staff/{userId}")
@@ -85,6 +112,9 @@ public class VenueStaffController {
         User user = userRepository.findWithRolesById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên"));
         if (!isValidStaff(user)) throw new IllegalArgumentException("Tài khoản phải là STAFF đang hoạt động.");
+        userRepository.findLockedById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên"));
+        long contractId = contracts.activeStaffContract(venue.getOwner().getId(), userId);
 
         VenueStaffAssignmentId id = new VenueStaffAssignmentId(venueId, userId);
         VenueStaffAssignment assignment = assignmentRepository.findById(id).orElseGet(() -> {
@@ -94,12 +124,14 @@ public class VenueStaffController {
             created.setUser(user);
             return created;
         });
-        if (!assignment.isActive() || assignment.getAssignedAt() == null) {
+        if (!assignment.isActive() || assignment.getAssignedAt() == null
+                || !java.util.Objects.equals(assignment.getStaffContractId(), contractId)) {
             assignment.setAssignedAt(LocalDateTime.now(ZoneOffset.UTC));
         }
         assignment.setActive(true);
+        assignment.setStaffContractId(contractId);
         assignment.setRevokedAt(null);
-        assignmentRepository.save(assignment);
+        assignmentRepository.saveAndFlush(assignment);
         return ResponseEntity.noContent().build();
     }
 
@@ -115,7 +147,7 @@ public class VenueStaffController {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân công nhân viên"));
         if (assignment.isActive()) assignment.setRevokedAt(LocalDateTime.now(ZoneOffset.UTC));
         assignment.setActive(false);
-        assignmentRepository.save(assignment);
+        assignmentRepository.saveAndFlush(assignment);
         return ResponseEntity.noContent().build();
     }
 
@@ -126,12 +158,26 @@ public class VenueStaffController {
             throw new ForbiddenException("Chức năng này chỉ dành cho nhân viên.");
         }
         Long userId = authHelper.getCurrentUserId();
-        return assignmentRepository.findActiveVenueIdsByUserId(userId).stream()
+        return contracts.staffVenues(userId).stream()
                 .map(this::getVenue)
                 .sorted(Comparator.comparing(Venue::getName))
                 .map(venue -> new StaffVenueResponse(venue.getId(), venue.getName(), venue.getAddress(),
                         venue.getCity(), venue.getDistrict(), venue.getWard(), venue.getStatus()))
                 .toList();
+    }
+
+    @GetMapping("/staff/venues/management")
+    @PreAuthorize("hasRole('STAFF') and hasAuthority(T(com.sporthub.constant.Permissions).VIEW_VENUES)")
+    public Page<VenueResponse> managedVenues(@RequestParam(defaultValue = "") String keyword,
+            @RequestParam(required = false) String status, @RequestParam(required = false) Long sportId,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "12") int size) {
+        return venueService.searchAssignedVenues(authHelper.getCurrentUserId(), keyword, status, sportId, page, size);
+    }
+
+    @GetMapping("/staff/venues/{id}")
+    @PreAuthorize("hasRole('STAFF') and hasAuthority(T(com.sporthub.constant.Permissions).VIEW_VENUES)")
+    public VenueResponse assignedVenue(@PathVariable Long id) {
+        return venueService.getAssignedVenue(authHelper.getCurrentUserId(), id);
     }
 
     private Venue getVenue(Long id) {

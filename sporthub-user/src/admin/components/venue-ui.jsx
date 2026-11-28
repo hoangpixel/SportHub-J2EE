@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ImageOff } from 'lucide-react';
+import { StatusBadge } from '@/components/shared';
 
 export function VenueImage({ src, name, className = '' }) {
   const [failedSource, setFailedSource] = useState(null);
@@ -9,13 +10,13 @@ export function VenueImage({ src, name, className = '' }) {
 }
 
 const statuses = {
-  ACTIVE: ['Hoạt động', 'active'], AVAILABLE: ['Hoạt động', 'active'],
-  INACTIVE: ['Tạm ngưng', 'inactive'], MAINTENANCE: ['Bảo trì', 'maintenance'], PENDING: ['Chờ duyệt', 'maintenance'],
+  ACTIVE: ['Hoạt động', 'success'], AVAILABLE: ['Hoạt động', 'success'],
+  INACTIVE: ['Tạm ngưng', 'neutral'], UNAVAILABLE: ['Tạm ngưng hoạt động', 'neutral'], MAINTENANCE: ['Bảo trì', 'warning'], PENDING: ['Chờ duyệt', 'warning'],
 };
 
 export function VenueStatus({ status }) {
-  const [label, tone] = statuses[status] || [status || 'Chưa cập nhật', 'inactive'];
-  return <span className={`venue-status venue-status-${tone}`}><span />{label}</span>;
+  const [label, tone] = statuses[status] || [status || 'Chưa cập nhật', 'neutral'];
+  return <StatusBadge tone={tone}>{label}</StatusBadge>;
 }
 
 export const venueAddress = (venue) => [venue.address, venue.ward, venue.district, venue.city].filter(Boolean).join(', ');

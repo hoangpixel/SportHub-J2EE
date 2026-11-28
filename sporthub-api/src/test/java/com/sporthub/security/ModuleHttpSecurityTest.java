@@ -27,6 +27,7 @@ class ModuleHttpSecurityTest {
     @MockBean UserService users;
     @MockBean MatchHistoryService history;
     @MockBean AccessControlService access;
+    @MockBean(name = "contractScope") ContractScope contractScope;
 
     @Test void anonymousHas401ForPrivateEndpoints() throws Exception {
         for (String path : new String[]{"/api/ranks/me?sportId=1", "/api/ranks/leaderboard?sportId=1", "/api/users/me", "/api/users/me/match-history", "/api/admin/users", "/api/staff/matches"}) mvc.perform(get(path)).andExpect(status().isUnauthorized());
@@ -38,9 +39,16 @@ class ModuleHttpSecurityTest {
         verifyNoInteractions(matches, users, access);
     }
     @Test @WithMockUser(authorities = "MANAGE_MATCHES") void permissionAllowsStartAndValidResult() throws Exception {
+        when(contractScope.matchAllowed(any(), eq(1L))).thenReturn(true);
         mvc.perform(put("/api/staff/matches/1/start")).andExpect(status().isOk());
         mvc.perform(put("/api/staff/matches/1/result").contentType("application/json").content("{\"team1Score\":11,\"team2Score\":7,\"team1PlayerIds\":[1],\"team2PlayerIds\":[2]}")).andExpect(status().isOk());
         verify(matches).start(1L); verify(matches).complete(eq(1L), any(), eq("user"));
+    }
+    @Test @WithMockUser(authorities = {"ROLE_STAFF", "MANAGE_MATCHES", "VIEW_USERS"})
+    void staffPermissionDoesNotExposeUnassignedMatchesOrGlobalCustomers() throws Exception {
+        mvc.perform(put("/api/staff/matches/1/start")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/users")).andExpect(status().isForbidden());
+        verifyNoInteractions(matches, users);
     }
     @Test @WithMockUser(authorities = "MANAGE_MATCHES") void invalidResultBodyHas400() throws Exception {
         mvc.perform(put("/api/staff/matches/1/result").contentType("application/json").content("{\"team1Score\":-1,\"team2Score\":7,\"team1PlayerIds\":[],\"team2PlayerIds\":[2]}")).andExpect(status().isBadRequest());
@@ -55,7 +63,7 @@ class ModuleHttpSecurityTest {
         when(details.loadUserByUsername("gone")).thenThrow(new org.springframework.security.core.userdetails.UsernameNotFoundException("gone"));
         mvc.perform(get("/api/users/me").header("Authorization", "Bearer deleted")).andExpect(status().isUnauthorized());
     }
-    @Test @WithMockUser(authorities = "VIEW_USERS") void adminUserSearchFiltersArePassedThrough() throws Exception {
+    @Test @WithMockUser(authorities = {"ROLE_ADMIN", "VIEW_USERS"}) void adminUserSearchFiltersArePassedThrough() throws Exception {
         mvc.perform(get("/api/admin/users?keyword=abc&status=ACTIVE&role=STAFF&sortBy=username&direction=asc")).andExpect(status().isOk());
         verify(users).getUsers("abc", 0, 10, com.sporthub.enums.UserStatus.ACTIVE, "STAFF", "username", "asc");
     }

@@ -1,10 +1,15 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import SupportCustomerSelect from "./support-customer-select";
 import { useEffect, useRef, useState } from "react";
 import { createStaffSupportConversation } from "@/services/supportService";
+import api from "@/config/axiosClient";
+import { hasRole } from "@/services/authz";
 export default function CreateSupportDialog({ onClose, onCreated }) {
   const ref = useRef(null);
   const returnFocus = useRef(document.activeElement);
   const [customer, setCustomer] = useState(null);
+  const [venues, setVenues] = useState([]);
+  const [venueId, setVenueId] = useState("");
   const [topic, setTopic] = useState("Đặt sân"),
     [title, setTitle] = useState(""),
     [text, setText] = useState(""),
@@ -17,6 +22,16 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
       if (trigger?.isConnected && trigger.getClientRects().length && !trigger.disabled)
         trigger.focus({ preventScroll: true });
     };
+  }, []);
+  useEffect(() => {
+    if (!hasRole(["ROLE_STAFF"]) || hasRole(["ROLE_ADMIN", "ROLE_OWNER"])) return;
+    const request = new AbortController();
+    api.get("/staff/venues", { signal: request.signal }).then(({ data }) => {
+      if (!request.signal.aborted) setVenues(data);
+    }).catch(() => {
+      if (!request.signal.aborted) setError("Không tải được cơ sở đã phân công.");
+    });
+    return () => request.abort();
   }, []);
   const dismiss = () => {
     if (busy) return;
@@ -35,6 +50,7 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
     try {
       const { data } = await createStaffSupportConversation({
         customerUserId: customer.id,
+        ...(venueId ? { venueId: Number(venueId) } : {}),
         subject: title.trim() ? topic + " · " + title.trim() : topic,
         initialMessage: text.trim(),
       });
@@ -66,6 +82,14 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
           disabled={busy}
           portalContainer={ref}
         />
+        {venues.length > 0 && <label className="block text-sm font-semibold">
+          Cơ sở
+          <select className="mt-1 block w-full rounded-lg border border-input bg-background p-2"
+            value={venueId} onChange={(event) => setVenueId(event.target.value)}>
+            <option value="">Dùng phạm vi đã cấp cho khách</option>
+            {venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+          </select>
+        </label>}
         <label className="block text-sm font-semibold">
           Chủ đề
           <select
@@ -101,9 +125,9 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
           />
         </label>
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <SweetNotice>
             {error}
-          </p>
+          </SweetNotice>
         )}
         <div className="flex justify-end gap-3">
           <button

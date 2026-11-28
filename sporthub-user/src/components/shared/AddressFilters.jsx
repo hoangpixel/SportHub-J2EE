@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useState } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getVietnamProvinces, getVietnamWards } from '@/services/vietnam-address';
@@ -42,9 +43,9 @@ function AddressField({ label, value, options, onChange, disabled, loading, erro
         </SelectContent>
       </Select>
       {error ? (
-        <p role="alert" className="text-xs text-destructive">
+        <SweetNotice>
           Không tải được địa chỉ. <button type="button" onClick={onRetry} className="underline">Thử lại</button>
-        </p>
+        </SweetNotice>
       ) : hint ? <p className="text-[11px] text-muted-foreground">{hint}</p> : null}
     </div>
   );
