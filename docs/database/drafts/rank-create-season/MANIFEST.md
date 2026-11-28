@@ -1,5 +1,37 @@
 # Rank creation / Season persistence — READY-FOR-REVIEW, NOT FOR APPLY
 
+## J7I.2B roster draft update — 2026-11-28
+
+Owner approved the seven ranked-roster V1 business rules and this three-file documentation/draft
+scope only. See [ROSTER_CONTRACT.md](ROSTER_CONTRACT.md) for APPROVED versus OPEN decisions.
+Earlier dated status records below remain historical; this addition does not overwrite evidence.
+
+| Order | Draft location relative to this manifest | Status |
+|---|---|---|
+| Proposed V10, after approved V1-V9 | `V10__tournament_roster_snapshot.READY-FOR-REVIEW.sql` | READY-FOR-REVIEW; NON-DEPLOYABLE; NOT APPLIED |
+
+V10 proposes team_members, tournament_roster_submissions completion headers and immutable
+tournament_team_members, plus a referenced composite entry key on tournament_teams. Actual V1
+signed BIGINT parent types are used, not DBML INTs. No legacy row is backfilled or certified.
+Header technical states, six integrity triggers and restricted privilege design require owner review.
+Invitation/acceptance mechanics, exact eligibility/date semantics, scoped organizer permission codes,
+and complete membership/registration audit persistence remain blockers to a production writer.
+
+No V1-V9 bytes/checksums/pins change. Runtime Flyway remains V1-V4; V5-V10 remain documentation
+drafts. Prior isolated V1-V9 acceptance is not V10 acceptance or deployment approval. Existing
+SeasonRuntimePrerequisites requires EXACTLY pinned V1-V9 history, and the guarded MySQL acceptance
+harness resolves/pins EXACTLY V1-V9. Neither is modified or bypassed here. Applying V10 would
+currently fail that runtime history check. A separately approved coordinated guard/inventory/hash
+review and new isolated acceptance are required before execution; do not merely relax checks.
+
+Prerequisites: approved target/schema/backup/recovery, V1-V9 history, no table/index/trigger collisions,
+reviewed nonsecret runtime identity and no-DELETE/DDL privileges, legitimate membership writers,
+scoped persisted permissions, frozen-roster gateway integration and approved shared UTC behavior.
+Static source review ONLY: Flyway parser and actual MySQL V10 DDL/constraints/triggers/rollback/
+concurrency validation NOT RUN. No runtime wiring, API, seeder or migration is executed/promoted.
+On partial DDL failure STOP and preserve schema/history/evidence; no automatic clean/repair/retry,
+DROP, baseline or assumed implicit-commit rollback. Separate approval is required for recovery.
+
 ## Status update — 2026-11-23
 
 This dated update supersedes earlier NOT RUN/BLOCKED status statements only for the gates listed
