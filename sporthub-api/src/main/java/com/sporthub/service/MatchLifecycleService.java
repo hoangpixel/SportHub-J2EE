@@ -46,15 +46,19 @@ public class MatchLifecycleService {
     private java.time.Clock legacyClock = java.time.Clock.systemDefaultZone();
 
     /** Explicit opt-in after schema approval; no coordinator bean is registered by this module. */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
     public synchronized void configureSeasonCoordinator(com.sporthubrank.persistence.JpaMatchSeasonCoordinator coordinator) {
         if (seasonCoordinator != null && seasonCoordinator != coordinator)
             throw new IllegalStateException("Match coordinator cannot be replaced");
         coordinator.bindWriter(this);
         seasonCoordinator = Objects.requireNonNull(coordinator);
     }
+    /** Explicit runtime wiring uses this exact shared proxy, preserving coordinator provenance.
+     * Not an HTTP surface. Installation is owned by the disabled-by-default Season configuration,
+     * rather than optional autowiring (which would create a Match/coordinator dependency cycle).
+     */
+    public EntityManager seasonPersistenceContext() { return em; }
     /** Checks the actual execution-path field, not a coordinator's registration claim. */
-    public final boolean usesSeasonCoordinator(com.sporthubrank.persistence.JpaMatchSeasonCoordinator candidate, EntityManager unit) {
+    public boolean usesSeasonCoordinator(com.sporthubrank.persistence.JpaMatchSeasonCoordinator candidate, EntityManager unit) {
         return seasonCoordinator == candidate && em == unit;
     }
 
