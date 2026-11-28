@@ -1,11 +1,14 @@
 package com.sporthub.controller;
 
 import com.sporthub.domain.ranking.SeasonLifecyclePolicy;
+import com.sporthub.domain.ranking.SeasonEvidencePort;
 import com.sporthub.domain.ranking.SeasonAuthorizationPort.Grant;
+import com.sporthub.exception.ConflictException;
 import com.sporthub.exception.ResourceNotFoundException;
 import com.sporthub.security.CustomUserDetails;
 import com.sporthubrank.persistence.*;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.constraints.*;
 import java.net.URI;
 import java.time.Instant;
@@ -64,6 +67,32 @@ public class SeasonLifecycleController {
     private long sport(long season) {
         var repository=seasons.getIfAvailable(); if(repository==null) throw unavailable();
         return repository.findSportIdBySeasonId(season).orElseThrow(()->new ResourceNotFoundException("Season not found"));
+    }
+    public record PreviewResponse(String operation,long sportId,long seasonId,int expectedVersion,
+            SeasonEvidencePort.Status evidenceStatus,String expectedEvidenceFingerprint,
+            SeasonEvidencePort.EmptyClassification classification) {}
+
+    @GetMapping({"/{seasonId}/finalize-preview","/{seasonId}/finalize-preview/"})
+    public PreviewResponse finalizePreview(Authentication auth,@PathVariable @Positive long seasonId,HttpServletResponse response) {
+        return preview(auth,seasonId,true,response);
+    }
+    @GetMapping({"/{seasonId}/void-preview","/{seasonId}/void-preview/"})
+    public PreviewResponse voidPreview(Authentication auth,@PathVariable @Positive long seasonId,HttpServletResponse response) {
+        return preview(auth,seasonId,false,response);
+    }
+    private PreviewResponse preview(Authentication auth,long seasonId,boolean finalize,HttpServletResponse response) {
+        response.setHeader("Cache-Control","no-store"); // Also retained for downstream mapped errors.
+        long actor=actor(auth);
+        var writer=writer(actor,finalize?Grant.FINALIZE_RANK_SEASONS:Grant.MANAGE_RANK_SEASONS);
+        var result=writer.terminalEvidence(sport(seasonId),seasonId,actor,finalize);
+        var scope=result.scope();
+        switch(scope.status()) {
+            case MISSING -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"SEASON_EVIDENCE_UNAVAILABLE");
+            case UNKNOWN, BLOCKED -> throw new ConflictException("SEASON_EVIDENCE_"+scope.status());
+            case VERIFIED -> { /* Only this status may expose the writer's canonical fingerprint. */ }
+        }
+        return new PreviewResponse(finalize?"FINALIZE":"VOID",scope.sportId(),scope.seasonId(),scope.version(),
+            scope.status(),result.fingerprint(),result.classification());
     }
     @PostMapping({"","/"})
     public ResponseEntity<JpaSeasonLifecycleWriter.Receipt> create(Authentication auth,@Valid @RequestBody CreateRequest request) {

@@ -4,7 +4,7 @@ The five POST routes use `/api/rank-seasons`, following the .NET controllers at
 `5e9a1c6c8dd62fc5811cccc36d9b50bb4f12b032`. The response is the existing Java
 `Receipt(seasonId, sportId, status, version, changed, auditId)` after commit.
 Create returns 201 with Location when changed, 200 for an exact retry. Other commands return 200.
-No GET resource/admin reader, preview, scheduler, Rank-create POST or `/complete` operation is added.
+At J7H.2, no GET resource/admin reader, preview, scheduler, Rank-create POST or `/complete` operation was added. See J7I.2A below for the subsequent preview-only addition.
 Each of the five POST operations supports both its canonical path and an explicit trailing-slash
 alias. No global MVC matching or global error handling is changed.
 
@@ -85,7 +85,7 @@ target. The production EntityScan registration supplies the mapping packages.
 Only three exact prerequisite metadata reads have fixture results: successful pinned V1–V9
 history, roster column count and Match provenance column count. The production guard is not
 replaced. These results isolate bean construction; they do **not** certify any deployed schema or
-production roster. Every other JdbcTemplate SQL operation fails immediately in this fixture.
+production roster. The fixture rejects other query/update/batch/execute operations; the known LOW `JdbcTemplate.call(...)` tripwire coverage gap remains deferred. The throwing DataSource remains the zero-connection boundary.
 
 Both DataSource.getConnection overloads always throw and count attempts. All three smoke cases
 observed zero attempts, including context destruction. The test factory disables JDBC metadata
@@ -111,3 +111,56 @@ timezone compatibility with legacy data, the production roster schema/semantics,
 and verification (including separate FINALIZE_RANK_SEASONS), runtime account privileges and migration
 deployment. The Finalize/VOID fingerprint REST workflow remains missing. V5–V9 remain drafts;
 neither this smoke test nor its fixture metadata authorizes deployment or feature activation.
+
+
+## J7I.2A terminal evidence preview REST — 2026-11-28
+
+The missing fingerprint workflow described above is now implemented offline via two authenticated
+GET routes, each with an explicit trailing-slash alias:
+
+| GET | Required current persisted grant |
+|---|---|
+| `/api/rank-seasons/{seasonId}/finalize-preview` | `FINALIZE_RANK_SEASONS` |
+| `/api/rank-seasons/{seasonId}/void-preview` | `MANAGE_RANK_SEASONS` |
+
+The server principal supplies the actor. The default-disabled gate and persisted authorization
+precheck run before Season lookup; ADMIN/JWT authority strings cannot substitute for either grant.
+The existing writer then rechecks authorization before and after computing evidence. Its existing
+CLOSING/proof/complete-baseline checks are unchanged. Unauthorized existing and absent IDs both
+return 403; an authorized absent ID returns 404.
+
+A VERIFIED response contains `operation` (FINALIZE or VOID), `sportId`, `seasonId`, `expectedVersion`,
+`evidenceStatus`, `expectedEvidenceFingerprint`, and `classification` (VOID A/B when available,
+otherwise null). Scope, version, fingerprint and classification come from one writer preview result.
+The controller neither queries another version nor implements hashing. UNKNOWN/BLOCKED return 409;
+MISSING returns 503, without a usable fingerprint. Existing typed conflicts, schema failures,
+authentication and input errors retain their existing HTTP mappings; unexpected errors remain errors.
+Preview handlers set `Cache-Control: no-store` before persistence, including mapped errors; Spring
+Security supplies no-store headers for authentication rejection. MVC validation can reject before
+handler entry and retains the existing security cache policy.
+
+Workflow: GET the appropriate preview, retain its exact version/fingerprint, then POST Finalize with
+`confirmation: FINALIZE_SEASON_V1`, or POST VOID with the required reason. POST still revalidates
+state, authorization, version, fingerprint and all command-specific requirements. Concurrent Match
+or lifecycle changes can invalidate the preview even without a version change: obtain a new preview
+after a rejected initial command. For a retry of an already committed command, retain the original
+accepted command identity, version, fingerprint, confirmation/reason; do not request a new preview
+of CLOSED/VOIDED state. Exact-command retry semantics are unchanged.
+
+Preview reuses the writer's own READ_COMMITTED Sport/Season/Rank locking transaction, with no
+controller transaction or read-only annotation. No business mutation, reset or audit is requested.
+Locks are released before HTTP response delivery: this is no reservation or readiness guarantee.
+A VERIFIED completion fingerprint does not guarantee that every additional Finalize condition will
+pass. No `readyToFinalize` flag is returned. The existing versioned, length-prefixed Java SHA256
+encoding is not byte-identical to .NET JSON serialization; clients must use this Java preview hash.
+
+Focused MockMvc tests exercise actual route/security/error dispatch with mocked writer, repository
+and grant precheck. They prove HTTP delegation and absence of mutation calls, not actual database
+non-mutation, locking, transaction commit or concurrent behavior. Prior J7I.1 10/10, J7H.2 126/126
+and J7H.1-DB 22/22 evidence remains separate; no MySQL acceptance is rerun here.
+
+Production roster schema/semantics, shared UTC compatibility with legacy LocalDateTime data, runtime
+grant provisioning (including separate finalize permission), no-DELETE/runtime privileges and schema
+rollout still require owner approval and verification. V5–V9 remain READY-FOR-REVIEW drafts; runtime
+flags remain disabled by default. Swagger and full HTTP-to-MySQL acceptance remain unverified.
+The J7I.1 LOW JdbcTemplate.call(...) tripwire coverage gap is recorded, not changed in this patch.

@@ -6,12 +6,14 @@ import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.*;
 import com.sporthub.config.SecurityConfig;
 import com.sporthub.domain.ranking.RankCreationPolicy.SeasonStatus;
 import com.sporthub.domain.ranking.SeasonAuthorizationPort.Grant;
+import com.sporthub.domain.ranking.SeasonEvidencePort.*;
 import com.sporthub.exception.*;
 import com.sporthub.security.*;
 import com.sporthubrank.persistence.*;
@@ -72,6 +74,99 @@ class SeasonLifecycleControllerTest {
         when(seasons.findSportIdBySeasonId(9)).thenReturn(Optional.of(3L));
     }
     @AfterEach void close() { if(context!=null) context.close(); }
+    @Test void previewAuthenticationAndDisabledGateNeverAccessPersistence() throws Exception {
+        open(false);
+        for(String operation:List.of("finalize","void")) for(String suffix:List.of("","/")) {
+            String path=ROOT+"/9/"+operation+"-preview"+suffix;
+            mvc.perform(get(path)).andExpect(status().isUnauthorized())
+                .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store")));
+            mvc.perform(get(path).with(user(operator()))).andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Cache-Control","no-store"));
+        }
+        verifyNoInteractions(writer,seasons,authorization);
+    }
+    @Test void previewDeniedExistingAndMissingIdsDoNotDiscloseExistence() throws Exception {
+        open(true); doThrow(new SecurityException("Denied")).when(authorization).require(eq(42L),any(Grant.class));
+        for(long id:List.of(9L,999L)) for(String operation:List.of("finalize","void"))
+            mvc.perform(get(ROOT+"/"+id+"/"+operation+"-preview").with(user(operator("ROLE_ADMIN","FINALIZE_RANK_SEASONS"))))
+                .andExpect(status().isForbidden()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.expectedEvidenceFingerprint").doesNotExist());
+        verify(authorization,times(2)).require(42,Grant.FINALIZE_RANK_SEASONS);
+        verify(authorization,times(2)).require(42,Grant.MANAGE_RANK_SEASONS);
+        verifyNoInteractions(writer,seasons);
+    }
+    @Test void previewUsesSeparateFinalizeGrantEvenForAdminWithManageAuthority() throws Exception {
+        open(true); doThrow(new SecurityException("No finalize grant")).when(authorization).require(42,Grant.FINALIZE_RANK_SEASONS);
+        mvc.perform(get(ROOT+"/9/finalize-preview").with(user(operator("ROLE_ADMIN","MANAGE_RANK_SEASONS"))))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(writer,seasons);
+    }
+    @Test void authorizedMissingPreviewSeasonIs404AfterGrantPrecheck() throws Exception {
+        open(true);
+        for(String operation:List.of("finalize","void"))
+            mvc.perform(get(ROOT+"/999/"+operation+"-preview").with(user(operator())))
+                .andExpect(status().isNotFound()).andExpect(header().string("Cache-Control","no-store"));
+        var order=inOrder(authorization,seasons);
+        order.verify(authorization).require(42,Grant.FINALIZE_RANK_SEASONS); order.verify(seasons).findSportIdBySeasonId(999);
+        order.verify(authorization).require(42,Grant.MANAGE_RANK_SEASONS); order.verify(seasons).findSportIdBySeasonId(999);
+        verifyNoInteractions(writer);
+    }
+    @Test void verifiedPreviewAliasesForwardOneWriterResultAndNeverMutate() throws Exception {
+        open(true);
+        when(writer.terminalEvidence(3,9,42,true)).thenReturn(new TerminalEvidence(new Evidence(Status.VERIFIED,3,9,17),FP,null));
+        when(writer.terminalEvidence(3,9,42,false)).thenReturn(new TerminalEvidence(new Evidence(Status.VERIFIED,3,9,23),"b".repeat(64),EmptyClassification.B));
+        for(String suffix:List.of("","/")) {
+            mvc.perform(get(ROOT+"/9/finalize-preview"+suffix).with(user(operator())))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.operation").value("FINALIZE")).andExpect(jsonPath("$.sportId").value(3))
+                .andExpect(jsonPath("$.seasonId").value(9)).andExpect(jsonPath("$.expectedVersion").value(17))
+                .andExpect(jsonPath("$.evidenceStatus").value("VERIFIED")).andExpect(jsonPath("$.expectedEvidenceFingerprint").value(FP))
+                .andExpect(jsonPath("$.classification").isEmpty()).andExpect(jsonPath("$.readyToFinalize").doesNotExist());
+            mvc.perform(get(ROOT+"/9/void-preview"+suffix).with(user(operator())))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.operation").value("VOID")).andExpect(jsonPath("$.sportId").value(3))
+                .andExpect(jsonPath("$.seasonId").value(9)).andExpect(jsonPath("$.expectedVersion").value(23))
+                .andExpect(jsonPath("$.evidenceStatus").value("VERIFIED")).andExpect(jsonPath("$.expectedEvidenceFingerprint").value("b".repeat(64)))
+                .andExpect(jsonPath("$.classification").value("B"));
+        }
+        var order=inOrder(authorization,seasons,writer);
+        order.verify(authorization).require(42,Grant.FINALIZE_RANK_SEASONS); order.verify(seasons).findSportIdBySeasonId(9);
+        order.verify(writer).terminalEvidence(3,9,42,true);
+        verify(writer,times(2)).terminalEvidence(3,9,42,true); verify(writer,times(2)).terminalEvidence(3,9,42,false);
+        verifyNoMoreInteractions(writer); // No Create/Activate/Close/Finalize/VOID mutation calls.
+        verify(authorization,times(2)).require(42,Grant.MANAGE_RANK_SEASONS);
+    }
+    @Test void nonVerifiedPreviewNeverExposesEvenAnAccidentallySuppliedFingerprint() throws Exception {
+        open(true);
+        for(Status evidence:List.of(Status.UNKNOWN,Status.BLOCKED,Status.MISSING)) for(boolean finalize:List.of(true,false)) {
+            when(writer.terminalEvidence(3,9,42,finalize)).thenReturn(new TerminalEvidence(new Evidence(evidence,3,9,3),FP,null));
+            mvc.perform(get(ROOT+"/9/"+(finalize?"finalize":"void")+"-preview").with(user(operator())))
+                .andExpect(status().is(evidence==Status.MISSING?503:409)).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.expectedEvidenceFingerprint").doesNotExist())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(FP))));
+        }
+        verify(writer,times(3)).terminalEvidence(3,9,42,true); verify(writer,times(3)).terminalEvidence(3,9,42,false);
+        verifyNoMoreInteractions(writer);
+    }
+    @Test void previewPreservesTypedWriterFailuresAndUnexpectedFailureIsNotAConflict() throws Exception {
+        open(true);
+        for(RuntimeException failure:List.of(new ConflictException("Terminal evidence requires CLOSING"),
+                new RankPersistenceException(RankPersistenceException.Kind.MISSING_SCHEMA,new RuntimeException()),
+                new IllegalStateException("internal test detail"))) {
+            doThrow(failure).when(writer).terminalEvidence(3,9,42,true);
+            mvc.perform(get(ROOT+"/9/finalize-preview").with(user(operator())))
+                .andExpect(status().is(failure instanceof ConflictException?409:failure instanceof RankPersistenceException?503:500))
+                .andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.expectedEvidenceFingerprint").doesNotExist())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("internal test detail"))));
+        }
+    }
+    @Test void invalidPreviewSeasonIdIs400WithoutPersistence() throws Exception {
+        open(true);
+        mvc.perform(get(ROOT+"/0/finalize-preview").with(user(operator()))).andExpect(status().isBadRequest());
+        mvc.perform(get(ROOT+"/not-a-number/void-preview").with(user(operator()))).andExpect(status().isBadRequest());
+        verifyNoInteractions(writer,seasons,authorization);
+    }
     @Test void everyCommandRequiresAuthentication() throws Exception {
         open(true);
         for(String path:List.of("","/9/activate","/9/close","/9/finalize","/9/void"))
