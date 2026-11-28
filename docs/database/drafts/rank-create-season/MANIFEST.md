@@ -1,5 +1,40 @@
 # Rank creation / Season persistence — READY-FOR-REVIEW, NOT FOR APPLY
 
+## J7I.3.1 membership/audit extension — 2026-11-28
+
+Owner approved decisions A-G and in-app invitation/no-expiry/re-invitation details. The current
+[ROSTER_CONTRACT.md](ROSTER_CONTRACT.md) supersedes the earlier OPEN business decisions below;
+historical records and V10 SQL bytes remain unchanged. Approval does not deploy either draft.
+
+| Order | Draft | Status |
+|---|---|---|
+| V11 after eventual approved V10 | `V11__membership_registration_audits.READY-FOR-REVIEW.sql` | READY-FOR-REVIEW / NON-DEPLOYABLE / NOT APPLIED |
+
+V11 is an additive schema proposal: membership generation/version and state guards, captured
+membership generation, nullable legacy entry version, two append-only typed audit streams and
+dual header sport-identity composite RESTRICT FKs. A precondition routine refuses populated V10
+membership/header/snapshot tables; no generation/history/sport backfill is approved. Requires a
+quiescent migration window before V10 writers are enabled. Never run against populated V10 on the
+assumption that ALTER fills safe defaults. Legacy tournament entries remain untrusted, version NULL.
+
+The temporary migration precondition routine requires reviewed routine creation/execution/removal
+privileges and name-collision checks. Partial DDL can remain after failure, including the helper
+routine; preserve state/history/evidence and STOP. Do not repair, clean, retry or drop artifacts
+automatically as recovery. Its normal scripted removal is not approval for recovery cleanup.
+
+V1-V9 contents, checksums and raw SHA pins remain unchanged; V10 SQL remains unchanged. Runtime
+Flyway still contains V1-V4 only. V10 and V11 are separate UNAPPROVED migration drafts; V5-V11 stay
+outside runtime. SeasonRuntimePrerequisites and the MySQL harness still pin EXACT V1-V9. Neither
+guard/pins/inventory is altered. Later acceptance requires an explicitly reviewed complete chain
+and separate approval to extend guards/hashes or execute migrations, including ephemeral tests.
+
+Sport immutability has a proposed FK remedy, not an implemented/accepted runtime guarantee. Real
+authenticated consent, current persisted grants, exact-command retry validation, same-transaction
+audit writes, gateway FROZEN checks, privilege verification and concurrency/rollback proof still
+require implementation and acceptance. MySQL TRUNCATE uses DROP privilege and bypasses DELETE
+triggers: runtime must lack inappropriate DROP/ALTER/TRIGGER privileges. No GRANT is issued here.
+Parser/MySQL validation NOT RUN. No production code, writer, runtime flag or SQL execution changed.
+
 ## J7I.2B roster draft update — 2026-11-28
 
 Owner approved the seven ranked-roster V1 business rules and this three-file documentation/draft
