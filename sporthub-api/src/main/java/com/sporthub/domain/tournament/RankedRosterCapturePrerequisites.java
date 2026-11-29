@@ -66,6 +66,13 @@ public final class RankedRosterCapturePrerequisites {
         return new CapturePrerequisites(declaredCount, eligible);
     }
 
+    /** Reusable consent-only proof for V2 approval, including unranked players; no actor/grant claim. */
+    public static void requireConsent(PlayerEvidence evidence, Instant capturedAt) {
+        require(evidence != null && evidence.player() != null && evidence.player().membership() != null
+            && evidence.player().membership().status() == Status.ACTIVE, "ACTIVE_MEMBERSHIP_REQUIRED");
+        consent(evidence, capturedAt, new HashSet<>());
+    }
+
     private static void consent(PlayerEvidence evidence, Instant capturedAt, Set<Long> auditIds) {
         Membership member = evidence.player().membership(); // Required by submission() above.
         MembershipAudit invite = evidence.invitation(), accept = evidence.acceptance();

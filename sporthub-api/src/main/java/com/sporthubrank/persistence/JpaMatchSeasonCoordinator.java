@@ -17,17 +17,25 @@ public final class JpaMatchSeasonCoordinator {
     private final JpaSportTransactionRunner runner;
     private final EntityManager em;
     private final Clock clock;
+    private final WorkflowRosterReader workflowRosters;
     private com.sporthub.service.MatchLifecycleService installedWriter;
 
     public JpaMatchSeasonCoordinator(JpaSportTransactionRunner runner, EntityManager em, Clock clock) {
+        this(runner,em,clock,null);
+    }
+    /** Current-lineage composition; reader is an actual immutable V2 bridge, not a capability flag. */
+    public JpaMatchSeasonCoordinator(JpaSportTransactionRunner runner,EntityManager em,Clock clock,WorkflowRosterReader workflowRosters) {
+        this.workflowRosters=workflowRosters;
         this.runner = Objects.requireNonNull(runner); this.em = Objects.requireNonNull(em); this.clock = Objects.requireNonNull(clock);
     }
     public synchronized void bindWriter(com.sporthub.service.MatchLifecycleService writer) {
         if (installedWriter != null && installedWriter != writer) throw new IllegalStateException("Coordinator already bound");
+        if(workflowRosters!=null&&!runner.configuredMatchUnit(em,writer.seasonTransactionManager()))throw new IllegalStateException("MATCH_WRITER_MANAGER_OR_UNIT_MISMATCH");
         installedWriter = Objects.requireNonNull(writer);
     }
     synchronized boolean covers(EntityManager candidate) {
-        return candidate == em && installedWriter != null && installedWriter.usesSeasonCoordinator(this, em);
+        return candidate == em && installedWriter != null && installedWriter.usesSeasonCoordinator(this, em)
+            &&(workflowRosters==null||runner.configuredMatchUnit(em,installedWriter.seasonTransactionManager()));
     }
 
     record Provenance(long sport, boolean ranked, Long season, Long sequence, Integer version, String policy, LocalDateTime startedAt) {}
@@ -67,6 +75,7 @@ public final class JpaMatchSeasonCoordinator {
                         .anyMatch(s -> s.getStatus() == SeasonStatus.ACTIVE || s.getStatus() == SeasonStatus.CLOSING)))
                     throw new ConflictException("No ACTIVE Season for ranked Match");
             }
+            if(workflowRosters!=null&&current.ranked()&&season==null)throw new ConflictException("Workflow Match requires a bound ACTIVE Season");
             if (season != null) {
                 requireActive(season, occurred, completion);
                 Number audit = (Number) em.createNativeQuery("SELECT COUNT(*) FROM rank_season_lifecycle_audits WHERE season_id=:season "
@@ -88,6 +97,16 @@ public final class JpaMatchSeasonCoordinator {
             if ((!completion || season == null) && (current.season() != null || current.sequence() != null
                     || current.version() != null || current.policy() != null))
                 throw new ConflictException("Unexpected existing Match provenance");
+            WorkflowProof proof=workflowRosters==null?null:workflowProof(id,current);
+            if(proof!=null){
+                if(!runner.ownsMatchTransaction()||!covers(em))throw new IllegalStateException("ACTUAL_MATCH_TRANSACTION_REQUIRED");
+                if(current.ranked()&&proof.season()!=season.getId())throw new ConflictException("Tournament bound Season differs from Match Season");
+                if((!completion&&current.startedAt()!=null)||(completion&&current.startedAt()==null))throw new ConflictException("Workflow Match start evidence missing or unexpected");
+                Instant start=completion?current.startedAt().toInstant(ZoneOffset.UTC):occurred;
+                if(start.isBefore(proof.approvedAt()))throw new ConflictException("Match cannot precede approved frozen roster");
+                Set<Long> roster=new HashSet<>(proof.firstPlayers());roster.addAll(proof.secondPlayers());
+                if(actualPlayers.stream().anyMatch(u->u==null||u<=0||!roster.contains(u)))throw new ConflictException("Actual player is outside frozen rosters");
+            }
             var ranks = new LinkedHashMap<Long, UserSportRank>();
             if (completion && current.ranked()) for (long user : new TreeSet<>(actualPlayers)) {
                 var rank = scope.lockRank(user).orElse(null);
@@ -104,12 +123,15 @@ public final class JpaMatchSeasonCoordinator {
                 }
                 ranks.put(user, rank);
             }
+            if(proof!=null)lockWorkflowTeams(proof);
             Match match = em.find(Match.class, id, LockModeType.PESSIMISTIC_WRITE);
             if (match == null) throw new ResourceNotFoundException("Match not found");
             em.refresh(match, LockModeType.PESSIMISTIC_WRITE);
             if (!read(id).equals(current) || match.getTournament().getSport().getId() != current.sport()
                     || Boolean.TRUE.equals(match.getTournament().getRanked()) != current.ranked())
                 throw new ConflictException("Match changed after routing");
+            if(proof!=null&&(!proof.equals(workflowProof(id,current))||match.getTournament().getId()!=proof.tournament()
+                ||match.getTeam1TournamentTeam()==null||match.getTeam2TournamentTeam()==null||match.getTeam1TournamentTeam().getId()!=proof.first()||match.getTeam2TournamentTeam().getId()!=proof.second()))throw new ConflictException("Workflow Match route changed");
             Supplier<T> result = Objects.requireNonNull(action.apply(ranks, occurred));
             // Synchronize managed timestamps before flush; native Timestamp binding below preserves
             // UTC DATETIME(6) despite legacy LocalDateTime JDBC/JVM timezone conversion.
@@ -147,8 +169,44 @@ public final class JpaMatchSeasonCoordinator {
                     if (changed != 1) throw new ConflictException("Match sequence write did not affect one row");
                 }
             }
+            if(proof!=null&&completion&&current.ranked()){em.flush();verifyWorkflowMatchEvidence(id,current.sport(),season.getId());}
             return result.get(); // Construct immutable DTO after all persistence steps, still before owning commit.
         });
+    }
+    boolean requiresWorkflowRosters(){return workflowRosters!=null;}
+    boolean ownsWorkflowTransaction(){return workflowRosters!=null&&runner.ownsMatchTransaction();}
+    private record WorkflowProof(long tournament,long first,long second,long firstTeam,long secondTeam,long season,
+        List<Long> firstPlayers,List<Long> secondPlayers,Instant approvedAt) {}
+    private WorkflowProof workflowProof(long match,Provenance provenance){
+        var rows=em.createNativeQuery("SELECT tournament_id,tournament_team1_id,tournament_team2_id FROM matches WHERE id=:id").setParameter("id",match).getResultList();
+        if(rows.size()!=1)throw new ConflictException("Exact canonical Match route required");Object[] row=(Object[])rows.getFirst();
+        if(row.length!=3||!(row[0] instanceof Number t)||!(row[1] instanceof Number a)||!(row[2] instanceof Number b)||t.longValue()<=0||a.longValue()<=0||b.longValue()<=0||a.longValue()==b.longValue())throw new ConflictException("Two canonical official entries required");
+        var first=workflowRosters.entry(a.longValue());var second=workflowRosters.entry(b.longValue());
+        var x=first.receipt();var y=second.receipt();
+        if(!x.tournamentId().equals(Long.toString(t.longValue()))||!y.tournamentId().equals(x.tournamentId())||!x.sportId().equals(Long.toString(provenance.sport()))||!y.sportId().equals(x.sportId())
+            ||!x.seasonId().equals(y.seasonId())||x.teamId().equals(y.teamId())||!x.tournamentTeamId().equals(Long.toString(a.longValue()))||!y.tournamentTeamId().equals(Long.toString(b.longValue()))
+            ||first.players().isEmpty()||second.players().isEmpty()||first.players().stream().anyMatch(p->p.ranked()!=provenance.ranked())||second.players().stream().anyMatch(p->p.ranked()!=provenance.ranked()))throw new ConflictException("Frozen Match scope mismatch");
+        List<Long> left=first.players().stream().map(com.sporthub.domain.tournament.SeasonRegistrationPolicy.FrozenPlayer::userId).toList();List<Long> right=second.players().stream().map(com.sporthub.domain.tournament.SeasonRegistrationPolicy.FrozenPlayer::userId).toList();
+        if(left.size()!=new HashSet<>(left).size()||right.size()!=new HashSet<>(right).size()||!Collections.disjoint(left,right))throw new ConflictException("Frozen Match player identity mismatch");
+        return new WorkflowProof(t.longValue(),a.longValue(),b.longValue(),Long.parseLong(x.teamId()),Long.parseLong(y.teamId()),Long.parseLong(x.seasonId()),left,right,x.occurredAt().isAfter(y.occurredAt())?x.occurredAt():y.occurredAt());
+    }
+    private void lockWorkflowTeams(WorkflowProof proof){
+        var tournament=em.find(Tournament.class,proof.tournament(),LockModeType.PESSIMISTIC_WRITE);if(tournament==null)throw new ConflictException("Tournament missing");em.refresh(tournament,LockModeType.PESSIMISTIC_WRITE);
+        for(long id:new TreeSet<>(List.of(proof.firstTeam(),proof.secondTeam()))){var team=em.find(Team.class,id,LockModeType.PESSIMISTIC_WRITE);if(team==null)throw new ConflictException("Team missing");em.refresh(team,LockModeType.PESSIMISTIC_WRITE);}
+        for(long id:new TreeSet<>(List.of(proof.first(),proof.second()))){var entry=em.find(TournamentTeam.class,id,LockModeType.PESSIMISTIC_WRITE);if(entry==null)throw new ConflictException("Official entry missing");em.refresh(entry,LockModeType.PESSIMISTIC_WRITE);}
+    }
+    /** Read-side validation runs in the caller's same-unit transaction, never starts another runner. */
+    void verifyWorkflowMatchEvidence(long match,long sport,long season){
+        if(!requiresWorkflowRosters()||!covers(em)||!ownsWorkflowTransaction())throw new IllegalStateException("ACTUAL_WORKFLOW_EVIDENCE_CONTEXT_REQUIRED");
+        Provenance current=read(match);WorkflowProof proof=workflowProof(match,current);
+        if(!current.ranked()||current.sport()!=sport||current.season()==null||current.season()!=season||proof.season()!=season||current.startedAt()==null||current.startedAt().toInstant(ZoneOffset.UTC).isBefore(proof.approvedAt()))throw new ConflictException("Match/roster Season provenance mismatch");
+        var rows=em.createNativeQuery("SELECT user_id,tournament_team_id FROM match_participants WHERE match_id=:id ORDER BY user_id").setParameter("id",match).getResultList();
+        Set<Long> unique=new HashSet<>();int left=0,right=0;
+        for(Object value:rows){Object[] row=(Object[])value;if(row.length!=2||!(row[0] instanceof Number u)||!(row[1] instanceof Number entry)||!unique.add(u.longValue()))throw new ConflictException("Invalid actual participant identity");
+            if(entry.longValue()==proof.first()&&proof.firstPlayers().contains(u.longValue()))left++;
+            else if(entry.longValue()==proof.second()&&proof.secondPlayers().contains(u.longValue()))right++;
+            else throw new ConflictException("Actual participant is outside original frozen roster");}
+        if(left==0||right==0)throw new ConflictException("Complete actual participant evidence required");
     }
     static void requireActive(RankSeasonEntity season, Instant now, boolean completion) {
         if (season.getStatus() != SeasonStatus.ACTIVE || season.getEnrollmentActivatedAt() == null

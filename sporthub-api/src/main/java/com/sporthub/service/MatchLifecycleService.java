@@ -57,6 +57,7 @@ public class MatchLifecycleService {
      * rather than optional autowiring (which would create a Match/coordinator dependency cycle).
      */
     public EntityManager seasonPersistenceContext() { return em; }
+    public org.springframework.transaction.PlatformTransactionManager seasonTransactionManager() { return transactionManager; }
     /** Checks the actual execution-path field, not a coordinator's registration claim. */
     public boolean usesSeasonCoordinator(com.sporthubrank.persistence.JpaMatchSeasonCoordinator candidate, EntityManager unit) {
         return seasonCoordinator == candidate && em == unit;
@@ -66,6 +67,8 @@ public class MatchLifecycleService {
             java.util.function.BiFunction<Map<Long, UserSportRank>, java.time.Instant, java.util.function.Supplier<T>> action) {
         if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Match writer requires its own clean transaction");
+        if (seasonCoordinator == null && rosters.requiresSeasonCoordinator())
+            throw new ConflictException("Coordinated Match evidence unavailable; workflow Match execution is not ready");
         if (seasonCoordinator != null) return seasonCoordinator.execute(id, players, completion, action);
         var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -90,6 +93,8 @@ public class MatchLifecycleService {
         Match m = locked(id);
         if (!"SCHEDULED".equals(m.getStatus())) throw new ConflictException("Match must be SCHEDULED");
         teams(m);
+        requireTrustedRoster(m.getTeam1TournamentTeam());
+        requireTrustedRoster(m.getTeam2TournamentTeam());
         if (m.getCourt() == null || m.getScheduledStartAt() == null || m.getScheduledEndAt() == null
             || !m.getScheduledEndAt().isAfter(m.getScheduledStartAt())) throw new ConflictException("Match is not scheduled completely");
         m.setStatus("IN_PROGRESS"); m.setActualStartAt(matchTime(occurred));
@@ -149,6 +154,11 @@ public class MatchLifecycleService {
         return () -> dto(m);
     }
 
+    private void requireTrustedRoster(TournamentTeam entry) {
+        List<Long> approved=rosters.rosterUserIds(entry.getId());
+        if(approved==null||approved.isEmpty()||new HashSet<>(approved).size()!=approved.size())
+            throw new ConflictException("Complete trusted tournament roster required");
+    }
     private List<Long> players(List<Long> ids, TournamentTeam team, Tournament tournament) {
         if (ids == null || ids.isEmpty() || ids.size() > 100 || ids.stream().anyMatch(Objects::isNull)
             || new HashSet<>(ids).size() != ids.size()) throw new IllegalArgumentException("Unique actual players required");

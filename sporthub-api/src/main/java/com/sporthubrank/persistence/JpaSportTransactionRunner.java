@@ -23,9 +23,20 @@ public final class JpaSportTransactionRunner {
     private final UserRepository users;
     private final UserSportRankRepository ranks;
     private final TransactionTemplate transaction;
+    private final MatchTransactionIdentity matchIdentity;
 
     public JpaSportTransactionRunner(EntityManager em, PlatformTransactionManager manager, SportRepository sports,
             RankSeasonJpaRepository seasons, UserRepository users, UserSportRankRepository ranks) {
+        this(em,manager,sports,seasons,users,ranks,false);
+    }
+    /** Current-lineage Match composition, same existing manager; no historical context-clear behavior. */
+    public static JpaSportTransactionRunner forWorkflowMatches(EntityManager em,org.springframework.orm.jpa.JpaTransactionManager manager,
+            SportRepository sports,RankSeasonJpaRepository seasons,UserRepository users,UserSportRankRepository ranks){
+        return new JpaSportTransactionRunner(em,manager,sports,seasons,users,ranks,true);
+    }
+    private JpaSportTransactionRunner(EntityManager em,PlatformTransactionManager manager,SportRepository sports,
+            RankSeasonJpaRepository seasons,UserRepository users,UserSportRankRepository ranks,boolean workflow){
+        this.matchIdentity=workflow?new MatchTransactionIdentity(em,(org.springframework.orm.jpa.JpaTransactionManager)manager):null;
         this.em = em; this.sports = sports; this.seasons = seasons; this.users = users; this.ranks = ranks;
         transaction = new TransactionTemplate(manager);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -48,7 +59,8 @@ public final class JpaSportTransactionRunner {
                 if (!status.isNewTransaction()) throw new IllegalStateException("A new transaction is required");
                 Scope scope = null; Throwable primary = null;
                 try {
-                    em.clear();
+                    if(matchIdentity==null)em.clear();
+                    var owned=matchIdentity==null?null:matchIdentity.capture();
                     Sport sport = sports.findLockedById(sportId)
                         .orElseThrow(() -> new ResourceNotFoundException("Sport not found"));
                     em.refresh(sport, LockModeType.PESSIMISTIC_WRITE);
@@ -63,13 +75,15 @@ public final class JpaSportTransactionRunner {
                         throw new ResourceNotFoundException("Season not found for Sport");
                     scope = new Scope(sport, seasons.findBySportIdOrderByIdAsc(sportId));
                     T result = work.apply(scope);
+                    if(owned!=null)owned.requireUnchanged();
                     em.flush();
+                    if(owned!=null)owned.requireUnchanged();
                     return result;
                 } catch (RuntimeException | Error failure) {
                     primary = failure; throw failure;
                 } finally {
                     if (scope != null) scope.open = false;
-                    try { em.clear(); }
+                    try { if(matchIdentity==null)em.clear(); }
                     catch (RuntimeException cleanup) {
                         if (primary != null) primary.addSuppressed(cleanup); else throw cleanup;
                     }
@@ -78,6 +92,8 @@ public final class JpaSportTransactionRunner {
         } catch (RuntimeException failure) { throw translated(failure); }
     }
 
+    boolean configuredMatchUnit(EntityManager candidate,PlatformTransactionManager manager){return matchIdentity!=null&&matchIdentity.configured(candidate,manager);}
+    boolean ownsMatchTransaction(){return matchIdentity!=null&&matchIdentity.owns();}
     static RuntimeException translated(RuntimeException failure) {
         var kind = RankPersistenceException.classify(failure);
         if (kind != RankPersistenceException.Kind.OTHER || failure instanceof DataAccessException

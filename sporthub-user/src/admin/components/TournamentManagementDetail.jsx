@@ -1,6 +1,6 @@
 import {CalendarDays,Clock3,MapPin,Users,Trophy} from 'lucide-react';
 import TournamentFormatOptions from './TournamentFormatOptions';
-import TournamentRegistrationInventory from './TournamentRegistrationInventory';
+import RegistrationWorkflowV2 from './RegistrationWorkflowV2';
 import {formatOptions} from '@/services/tournamentFormats';
 import {TournamentStatus,dateRange} from './TournamentManagementCards';
 function Section({title,icon:Icon,children}){return <section className="grid min-w-0 gap-3 rounded-xl border border-border/60 p-4"><h3 className="flex items-center gap-2 text-sm font-semibold"><Icon aria-hidden="true" className="size-4 text-primary"/>{title}</h3>{children}</section>;}
@@ -11,7 +11,7 @@ export default function TournamentManagementDetail({row,statusNames}){return <di
   <Section title="Sức chứa" icon={Users}><dl className="grid grid-cols-3 gap-2"><Stat label="Tối đa" value={row.maxTeams}/><Stat label="Đã đăng ký" value={row.registeredTeams}/><Stat label="Được duyệt" value={row.approvedTeams}/></dl></Section>
   <Section title="Cấu hình thi đấu" icon={Clock3}><dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><div><dt className="text-xs text-muted-foreground">Thời lượng snapshot</dt><dd className="mt-1 font-medium">{row.matchDurationMinutes??'—'} phút/trận</dd></div><div><dt className="text-xs text-muted-foreground">Nghỉ giữa trận</dt><dd className="mt-1 font-medium">{row.breakDurationMinutes} phút</dd></div><div><dt className="text-xs text-muted-foreground">Phân loại</dt><dd className="mt-1 font-medium">{row.ranked?'Xếp hạng':'Phong trào'}</dd></div><div><dt className="text-xs text-muted-foreground">Trận đã tạo</dt><dd className="mt-1 font-medium">{row.matches}</dd></div></dl></Section>
   {row.options&&<Section title="Thể thức giải đấu" icon={Trophy}><TournamentFormatOptions options={formatOptions(row.options,row.maxTeams)} maxTeams={row.maxTeams} readOnly/></Section>}
-  <TournamentRegistrationInventory key={row.id} tournamentId={row.id}/>
+  <RegistrationWorkflowV2 key={row.id} tournamentId={row.id}/>
   {row.cancellationReason&&<section className="rounded-xl bg-destructive/5 p-4"><h3 className="text-sm font-semibold text-destructive">Lý do hủy</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm">{row.cancellationReason}</p></section>}
   <p className="text-xs text-muted-foreground">Phiên bản quản lý: {row.version??'Dữ liệu cũ — chỉ đọc'}</p>
 </div>;}

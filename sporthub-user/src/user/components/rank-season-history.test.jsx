@@ -1,3 +1,4 @@
+vi.mock('@/services/seasonRegistrationV2',()=>({capabilities:async()=>({available:false,protocol:'SEASON_REGISTRATION_V2',reason:'NOT_READY'})}));
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';

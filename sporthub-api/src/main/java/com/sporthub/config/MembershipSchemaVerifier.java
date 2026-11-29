@@ -22,6 +22,8 @@ public final class MembershipSchemaVerifier {
         String schema=PortableDevelopmentGuard.configured(env).schema();
         verify(query,sources,schema,env.getProperty("spring.datasource.username"));
     }
+    /** V2 calls only after separately validating the complete exact nine-version history. */
+    static void verifyWorkflowPrefix(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String runtimeUser){verify(query,sources,schema,runtimeUser);}
     private static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String developmentUser){
         require(schema!=null&&schema.matches("[a-zA-Z0-9_]+"),"Invalid schema scope");
         var history=query.apply("SELECT version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank");

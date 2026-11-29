@@ -22,6 +22,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class AccountRankInitialization {
     @PersistenceContext private EntityManager em;
+    private com.sporthubrank.persistence.AccountSeasonEnrollment seasonEnrollment;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void seasonEnrollment(com.sporthubrank.persistence.AccountSeasonEnrollment participant){this.seasonEnrollment=participant;}
     public AccountRankInitialization() {}
     public AccountRankInitialization(EntityManager em) { this.em = Objects.requireNonNull(em); }
 
@@ -29,6 +32,8 @@ public class AccountRankInitialization {
     public Prepared prepare() {
         EntityManagerHolder holder = transaction();
         if (em.unwrap(Session.class).isDirty()) throw new IllegalStateException("Prepare Rank initialization before account mutations");
+        if(seasonEnrollment!=null)seasonEnrollment.verifyLineage(em);
+        else {
         requireBaseLineage();
         boolean seasonMapping = em.getMetamodel().getEntities().stream()
             .anyMatch(t -> Set.of("RankSeasonEntity", "UserSeasonEnrollmentEntity").contains(t.getJavaType().getSimpleName()));
@@ -36,6 +41,7 @@ public class AccountRankInitialization {
             + "AND LOWER(TABLE_NAME) IN ('rank_seasons','user_season_enrollments')").getResultList();
         if (seasonMapping || !seasonTables.isEmpty())
             throw new IllegalStateException("Account Rank initialization requires approved Season-aware integration for this schema");
+        }
         var locked = em.createQuery("select s from Sport s where s.status=:status order by s.id", Sport.class)
             .setParameter("status", SportStatus.ACTIVE).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
         var sports = new LinkedHashMap<Long, Sport>();
@@ -46,7 +52,8 @@ public class AccountRankInitialization {
             if (sport.getId() == null || sport.getId() <= last) throw new IllegalStateException("Invalid ACTIVE Sport inventory");
             sports.put(sport.getId(), sport); last = sport.getId();
         }
-        var prepared = new Prepared(holder, sports);
+        var activeSeasons=seasonEnrollment==null?Map.<Long,Optional<RankCreationPolicy.Season>>of():seasonEnrollment.lockSeasons(sports.keySet());
+        var prepared = new Prepared(holder, sports,activeSeasons);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void afterCompletion(int status) { prepared.open = false; }
         });
@@ -83,10 +90,12 @@ public class AccountRankInitialization {
     public final class Prepared implements RankInitializationParticipant {
         private final EntityManagerHolder holder;
         private final Map<Long, Sport> sports;
+        private final Map<Long,Optional<RankCreationPolicy.Season>> activeSeasons;
         private final Thread owner = Thread.currentThread();
         private boolean open = true;
         private long lastUser;
-        private Prepared(EntityManagerHolder holder, Map<Long, Sport> sports) {
+        private Prepared(EntityManagerHolder holder, Map<Long, Sport> sports,Map<Long,Optional<RankCreationPolicy.Season>> activeSeasons) {
+            this.activeSeasons=activeSeasons;
             this.holder = holder; this.sports = Collections.unmodifiableMap(new LinkedHashMap<>(sports));
         }
         public void initialize(User user) {
@@ -95,7 +104,8 @@ public class AccountRankInitialization {
                 if (user == null || user.getId() == null || user.getId() <= 0 || !em.contains(user) || user.getId() < lastUser)
                     throw new IllegalStateException("Managed accounts in ascending ID order required");
                 em.lock(user, LockModeType.PESSIMISTIC_WRITE); lastUser = user.getId();
-                RankCreationCore.initializeAccount(user.getId(), this);
+                var results=RankCreationCore.initializeAccount(user.getId(), this);
+                if(seasonEnrollment!=null)for(var result:results){var season=activeSeasons.get(result.rank().sportId());if(season==null)throw new IllegalStateException("UNLOCKED_SEASON_INVENTORY");seasonEnrollment.complete(result.rank(),result.createdByRequest(),season);}
                 em.flush(); // Failure propagates to the owning account/seeder transaction.
             } catch (RuntimeException | Error failure) {
                 try { holder.getEntityManager().getTransaction().setRollbackOnly(); }

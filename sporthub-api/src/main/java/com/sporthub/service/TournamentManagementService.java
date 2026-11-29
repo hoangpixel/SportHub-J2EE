@@ -34,6 +34,9 @@ public class TournamentManagementService {
     private final TournamentLocationService locations;
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
+    private com.sporthubrank.persistence.TournamentSeasonBinding workflowBinding;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void workflowBinding(com.sporthubrank.persistence.TournamentSeasonBinding binding){this.workflowBinding=binding;}
 
     public TournamentManagementService(JdbcTemplate jdbc, ObjectMapper json, com.sporthub.config.TournamentSchemaVerifier schema, TournamentLocationService locations) {
         this.locations = locations;
@@ -150,11 +153,13 @@ public class TournamentManagementService {
             throw new IllegalArgumentException("CREATE_VERSION_MUST_BE_ABSENT");
         var input = request.tournament();
         Sport sport = lockSport(input.sportId());
+        var seasonBinding=workflowBinding==null?null:workflowBinding.lock(sport);
         authorize(actor, true);
         String fingerprint = hash("CREATE", 0, actor, request);
         var previous = receipt(request.commandId(), fingerprint);
         if (previous != null)
             return previous;
+        if(seasonBinding!=null)seasonBinding.validate(input.startDate(),input.endDate(),null);
         duration(sport);
         var row = new Tournament();
         row.setSport(sport);
@@ -165,6 +170,7 @@ public class TournamentManagementService {
         row.setAutoGenerateBracket(false);
         em.persist(row);
         em.flush();
+        if(seasonBinding!=null)seasonBinding.bind(row,actor,Instant.now());
         if(input.location()!=null)locations.afterFlush(row,input.location());
         var options=input.options().forCapacity(input.maxTeams());
         jdbc.update(
@@ -182,7 +188,8 @@ public class TournamentManagementService {
         if (request.expectedVersion() == null)
             throw new IllegalArgumentException("EXPECTED_VERSION_REQUIRED");
         var input = request.tournament();
-        lockSport(input.sportId());
+        var lockedSport=lockSport(input.sportId());
+        var seasonBinding=workflowBinding==null?null:workflowBinding.lock(lockedSport);
         authorize(actor, true);
         String fingerprint = hash("UPDATE", id, actor, request);
         var previous = receipt(request.commandId(), fingerprint);
@@ -191,6 +198,7 @@ public class TournamentManagementService {
         var row = tournament(id, true);
         if (row.getSport().getId() != input.sportId())
             throw new ConflictException("TOURNAMENT_SPORT_IMMUTABLE");
+        if(seasonBinding!=null)seasonBinding.validate(input.startDate(),input.endDate(),id);
         var state = state(id, true);
         unchanged(row, state, request.expectedVersion());
         if(input.location()!=null){var venue=locations.validateAndLock(input.sportId(),input.location());locations.beforeVenueChange(row);row.setVenue(venue);}
@@ -213,7 +221,8 @@ public class TournamentManagementService {
     public View cancel(long actor, long id, Cancel request) {
         requireV6();
         long sportId = tournament(id, false).getSport().getId();
-        lockSport(sportId);
+        var lockedSport=lockSport(sportId);
+        var seasonBinding=workflowBinding==null?null:workflowBinding.lock(lockedSport);
         authorize(actor, true);
         String fingerprint = hash("CANCEL", id, actor, request);
         var previous = receipt(request.commandId(), fingerprint);
@@ -222,6 +231,7 @@ public class TournamentManagementService {
         var row = tournament(id, true);
         if (row.getSport().getId() != sportId)
             throw new ConflictException("TOURNAMENT_SCOPE_CHANGED");
+        if(seasonBinding!=null)seasonBinding.requireNoRequests(id);
         var state = state(id, true);
         unchanged(row, state, request.expectedVersion());
         row.setStatus("CANCELLED");

@@ -1,3 +1,4 @@
+vi.mock('@/services/seasonRegistrationV2',()=>({capabilities:async()=>({available:false,protocol:'SEASON_REGISTRATION_V2',reason:'NOT_READY'})}));
 vi.mock('@/services/tournamentRegistrationService',()=>({registrationCapabilities:async()=>({submitAvailable:false,approveAvailable:false,inventoryAvailable:false}),registrationInventory:vi.fn(),approveRegistration:vi.fn(),registrationError:()=> 'Đăng ký chưa khả dụng',registrationUnknown:()=>false}));
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';

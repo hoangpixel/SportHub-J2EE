@@ -29,6 +29,9 @@ class JpaMatchSeasonCoordinatorTest {
     @BeforeEach void setup() {
         em = mock(EntityManager.class); manager = mock(PlatformTransactionManager.class); tx = new SimpleTransactionStatus(true);
         when(manager.getTransaction(any())).thenReturn(tx); when(em.getEntityManagerFactory()).thenReturn(mock(EntityManagerFactory.class));
+        when(em.isJoinedToTransaction()).thenReturn(true);
+        when(em.unwrap(org.hibernate.Session.class)).thenReturn(mock(org.hibernate.Session.class));
+        org.springframework.transaction.support.TransactionSynchronizationManager.bindResource(em.getEntityManagerFactory(),new org.springframework.orm.jpa.EntityManagerHolder(em));
         var sports = mock(SportRepository.class); var seasons = mock(RankSeasonJpaRepository.class);
         users = mock(UserRepository.class); ranks = mock(UserSportRankRepository.class);
         Sport sport = new Sport(); sport.setId(2L); when(sports.findLockedById(2L)).thenReturn(Optional.of(sport));
@@ -54,6 +57,7 @@ class JpaMatchSeasonCoordinatorTest {
         runner = new JpaSportTransactionRunner(em, manager, sports, seasons, users, ranks);
         coordinator = new JpaMatchSeasonCoordinator(runner, em, Clock.fixed(now, ZoneOffset.UTC));
     }
+    @AfterEach void releaseOwningUnitFixture(){org.springframework.transaction.support.TransactionSynchronizationManager.unbindResourceIfPossible(em.getEntityManagerFactory());}
     @Test void startCapturesActiveSeasonAfterMatchWriteAndBeforeCommit() {
         assertEquals("started", coordinator.execute(9, List.of(), false, (r, time) -> { match.setStatus("IN_PROGRESS"); return () -> "started"; }));
         verify(update).setParameter("season", 5L); verify(update).setParameter("version", 2);

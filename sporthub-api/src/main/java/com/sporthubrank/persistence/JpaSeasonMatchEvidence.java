@@ -21,7 +21,7 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
         if (present.intValue() == 4) {
             status = Status.UNKNOWN;
             if (coordinator != null && coordinator.covers(em)
-                    && org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+                    && ownsPersistenceTransaction()) {
                 @SuppressWarnings("unchecked")
                 List<Object[]> rows = em.createNativeQuery("SELECT m.id,t.sport_id,m.rank_season_id,m.start_version,m.result_sequence,m.policy_id,"
                     + "m.status,m.result_recorded_at,m.rating_processed_at,m.actual_start_at,m.team1_score,m.team2_score,m.winner_tournament_team_id,"
@@ -44,9 +44,24 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
                     .setParameter("start", java.sql.Timestamp.from(season.season().startAt()))
                     .setParameter("end", java.sql.Timestamp.from(season.season().endAt())).getResultList();
                 status = inventory(context, season, rows);
+                if(status==Status.VERIFIED&&coordinator.requiresWorkflowRosters()){
+                    try{for(Object[] row:rows)coordinator.verifyWorkflowMatchEvidence(n(row[0]),context.sportId(),season.season().id());}
+                    catch(com.sporthub.exception.ConflictException|com.sporthub.exception.ResourceNotFoundException invalid){status=Status.BLOCKED;}
+                }
             }
         }
         return new Evidence(status, context.sportId(), season.season().id(), season.season().version());
+    }
+    private boolean ownsPersistenceTransaction(){
+        if(coordinator!=null&&coordinator.requiresWorkflowRosters())return coordinator.ownsWorkflowTransaction();
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
+            ||org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()||!em.isJoinedToTransaction())return false;
+        Object resource=org.springframework.transaction.support.TransactionSynchronizationManager.getResource(em.getEntityManagerFactory());
+        if(!(resource instanceof org.springframework.orm.jpa.EntityManagerHolder holder))return false;
+        EntityManager target=em instanceof org.springframework.orm.jpa.EntityManagerProxy proxy?proxy.getTargetEntityManager():em;
+        if(target==holder.getEntityManager())return true;
+        var session=target.unwrap(org.hibernate.Session.class);
+        return session!=null&&holder.getEntityManager().unwrap(org.hibernate.Session.class)==session;
     }
     static Status inventory(SeasonLifecycleStore.Context context, SeasonLifecyclePolicy.State state, List<Object[]> rows) {
         var season = state.season();

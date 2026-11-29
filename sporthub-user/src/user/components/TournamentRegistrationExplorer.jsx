@@ -1,3 +1,4 @@
+import RegistrationNominationV2 from './RegistrationNominationV2';
 import {useEffect,useRef,useState} from 'react';
 import {Card,CardContent} from '@/components/ui/card';
 import {Button} from '@/components/ui/button';
@@ -20,13 +21,13 @@ export default function TournamentRegistrationExplorer(){
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{listing?.content.map(t=><Card key={t.id}><CardContent className="grid gap-2"><h3 className="font-semibold">{t.name}</h3><p>{t.sportName} · {t.ranked?'Xếp hạng':'Phong trào'} · {t.status}</p><p>Đăng ký: {t.registrationStart||'Chưa cấu hình'} – {t.registrationEnd||'Chưa cấu hình'} (UTC)</p><p>{t.registeredTeams}/{t.maxTeams??'—'} đội · {t.venueName||'Chưa chọn cơ sở'}</p><Button disabled={detailBusy} onClick={()=>detail(t)}>Xem giải thật</Button></CardContent></Card>)}</div>
     {listing?.totalElements>20&&<nav aria-label="Phân trang giải thật"><Button disabled={loading||page===0} onClick={()=>setPage(n=>n-1)}>Trước</Button><span>{page+1}/{listing.totalPages}</span><Button disabled={loading||page+1>=listing.totalPages} onClick={()=>setPage(n=>n+1)}>Sau</Button></nav>}
     {detailError&&<p role="alert">{detailError}</p>}{detailBusy&&<p role="status">Đang tải đội/thành viên thật…</p>}
-    {selected&&<section aria-label="Chuẩn bị đăng ký" className="grid gap-3 rounded-xl border p-4"><h3>{selected.name}</h3><p>Chỉ hỗ trợ Ranked; người gửi phải sở hữu đội, có quyền REGISTER_TOURNAMENT và mọi người được chọn phải có Rank cùng môn. Owner không tự là thành viên.</p>
+    {selected&&<section aria-label="Chuẩn bị đăng ký" className="grid gap-3 rounded-xl border p-4"><h3>{selected.name}</h3><p>Người gửi phải sở hữu đội và có quyền REGISTER_TOURNAMENT. Với Ranked, máy chủ kiểm tra Rank/enrollment cùng môn tại APPROVE. Owner không tự là thành viên.</p>
       <label className="grid gap-1">Đội sở hữu cùng môn<select value={teamId} disabled={detailBusy} onChange={e=>selectTeam(e.target.value)}><option value="">Chọn đội của tôi</option>{teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
       {teams.length===0&&<p>Không có đội ACTIVE sở hữu cùng môn.</p>}
       {members.map(m=><label key={m.membershipId} className="flex gap-2"><input type="checkbox" checked={chosen.includes(m.userId)} onChange={e=>setChosen(ids=>e.target.checked?[...ids,m.userId]:ids.filter(id=>id!==m.userId))}/>{m.displayName} · ACTIVE</label>)}
       {teamId&&members.length===0&&!detailBusy&&<p>Không có thành viên ACTIVE trên đội đã chọn.</p>}
       <p role="status">Đây chỉ là lựa chọn chuẩn bị; trạng thái ACTIVE hiện tại không chứng minh đủ điều kiện Rank/audit. Chưa tạo PENDING, chưa đóng băng roster. Máy chủ phải xác minh lại trong transaction khi runtime được duyệt.</p>
-      <Button disabled title="Schema FROZEN và registration runtime chưa được phê duyệt">Gửi đăng ký — chưa khả dụng</Button>
+      <RegistrationNominationV2 key={selected.id} tournamentId={selected.id} teamId={teamId} memberUserIds={chosen}/>
     </section>}
   </section>;
 }
