@@ -51,7 +51,7 @@ final class TeamMembershipMysqlAcceptanceSupport {
     }
     static final String V10 = "V10__tournament_roster_snapshot.READY-FOR-REVIEW.sql";
     static final String V11 = "V11__membership_registration_audits.READY-FOR-REVIEW.sql";
-    // Exact current Windows checkout bytes at 72f5c6b; no normalization or pin replacement.
+    // Canonical LF-pinned draft bytes on every checkout; no normalization or pin replacement.
     static final Map<String, String> EXTRA_SHA = Map.of(
         V10, "ffc3b888f99921e95c79a3c74988c8f75adc33cec6a7ab8cd7a65648dc5ed1a1",
         V11, "69d3b6722a7b08c079533b67b1c2552abe7c2183aea79d3ed4b71c533f0d8f8e");
