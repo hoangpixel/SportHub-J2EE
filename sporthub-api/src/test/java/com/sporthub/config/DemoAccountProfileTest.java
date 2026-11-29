@@ -12,6 +12,7 @@ class DemoAccountProfileTest {
   ApplicationContextRunner context(String profile) {
     return new ApplicationContextRunner().withUserConfiguration(LocalDemoAccountStartup.class)
       .withPropertyValues("spring.profiles.active="+profile)
+      .withBean(com.sporthub.service.AccountRankInitialization.class,()->mock(com.sporthub.service.AccountRankInitialization.class))
       .withBean(FreshE2eGuard.class,()->mock(FreshE2eGuard.class))
       .withBean(javax.sql.DataSource.class,()->mock(javax.sql.DataSource.class))
       .withBean(org.springframework.transaction.PlatformTransactionManager.class,()->mock(org.springframework.transaction.PlatformTransactionManager.class))

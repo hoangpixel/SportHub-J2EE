@@ -39,6 +39,8 @@ class MatchRankIntegrationTest {
     @Autowired UserRepository users;
     @Autowired EntityManager em;
     @Autowired PlatformTransactionManager manager;
+    @MockBean AccountRankInitialization rankInitialization;
+    AccountRankInitialization.Prepared rankScope;
     @MockBean TournamentRosterGateway rosters;
     @MockBean AzureBlobStorageService storage;
     @MockBean org.springframework.security.crypto.password.PasswordEncoder encoder;
@@ -72,6 +74,8 @@ class MatchRankIntegrationTest {
         Match m = new Match(); m.setTournament(tournament); m.setRound(round); m.setMatchNumber(1); m.setStatus("CREATED"); return save(m);
     }
     @BeforeEach void setup() {
+        rankScope = mock(AccountRankInitialization.Prepared.class);
+        when(rankInitialization.prepare()).thenReturn(rankScope);
         auth("MANAGE_MATCHES", "MANAGE_TOURNAMENTS", "VIEW_MATCHES");
         tx(() -> {
             a = user(); b = user(); substitute = user(); recorder = user(); sport = sport(); secondSport = sport();
@@ -256,7 +260,10 @@ class MatchRankIntegrationTest {
         when(encoder.encode("Password123!")).thenReturn("hashed-password");
         var create = new CreateAdminUserRequest(); create.setUsername("new"+UUID.randomUUID().toString().replace("-", "")); create.setEmail(create.getUsername()+"@test.invalid");
         create.setPassword("Password123!"); create.setFullName("New User"); create.setRoles(Set.of(first));
-        var created = userService.createUser(create); assertEquals(List.of(first), created.getRoles());
+        var created = userService.createUser(create);
+        verify(rankInitialization).prepare();
+        verify(rankScope).initialize(argThat(u -> u.getId().equals(created.getId())));
+        assertEquals(List.of(first), created.getRoles());
         var roles = new UpdateUserRolesRequest(); roles.setRoles(Set.of(first,second));
         assertEquals(2, userService.updateRoles(created.getId(), roles).getRoles().size());
         roles.setRoles(Set.of(second)); assertEquals(List.of(second), userService.updateRoles(created.getId(),roles).getRoles());
