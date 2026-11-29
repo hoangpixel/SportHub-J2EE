@@ -8,7 +8,7 @@ import org.springframework.transaction.support.*;
 
 /** HTTP precheck only: reuses the persisted grant queries, with no Season/Rank inventory or locks.
  * Its short transaction ends before routing/the owning writer starts. Writer grant rechecks remain
- * authoritative for revocation races. No role-name/JWT fallback and no unconditional Spring bean.
+ * authoritative for revocation races. No client role-name/JWT fallback and no unconditional Spring bean.
  */
 public final class SeasonCommandAuthorization {
     private final JpaSeasonAuthorization grants;

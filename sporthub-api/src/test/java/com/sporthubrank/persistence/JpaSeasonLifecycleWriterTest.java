@@ -142,6 +142,8 @@ class JpaSeasonLifecycleWriterTest {
 
     @Test void persistedGrantAdapterRequiresActiveAccountAndExactGrantInsideTransaction() {
         var account = mock(Query.class); var permission = mock(Query.class);
+        var roles = mock(Query.class, RETURNS_SELF);
+        when(em.createNativeQuery(startsWith("SELECT r.id"))).thenReturn(roles);
         when(em.createNativeQuery(startsWith("SELECT id FROM users"))).thenReturn(account);
         when(em.createNativeQuery(startsWith("SELECT p.id"))).thenReturn(permission);
         when(account.setParameter("actor", 9L)).thenReturn(account);

@@ -1,7 +1,7 @@
 package com.sporthub.domain.ranking;
 
-/** J7 adapter must check current ACTIVE account and exact persisted grants inside the locked
- * transaction, including retries. No ADMIN/role-name shortcut, permission seeding or JWT-only proof.
+/** J7 adapter must check current ACTIVE account and canonical persisted ADMIN role OR exact persisted grants inside the locked
+ * transaction, including retries. No client role claims, permission seeding or JWT-only proof.
  * actorId comes from current principal, never a request-body identity. No scheduler adapter in J7B.
  */
 @FunctionalInterface

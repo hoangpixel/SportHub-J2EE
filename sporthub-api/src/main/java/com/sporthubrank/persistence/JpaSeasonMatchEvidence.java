@@ -1,6 +1,7 @@
 package com.sporthubrank.persistence;
 
 import com.sporthub.domain.ranking.*;
+import com.sporthub.service.EloPolicy;
 import jakarta.persistence.EntityManager;
 import java.util.*;
 import com.sporthub.domain.ranking.RankCreationPolicy.SeasonStatus;
@@ -92,6 +93,9 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
         var scope = unboundMatches(c, s);
         if (scope.status() != Status.VERIFIED) return new TerminalEvidence(scope, null, null);
         if (s.season().status() != SeasonStatus.CLOSING || !terminalAudits(c, s)) return blocked(c, s, Status.BLOCKED);
+        // A verified empty inventory is valid for activation/VOID, never proof of rated activity.
+        // inventory() has already reconciled this sequence with scoped completed Match rows.
+        if (s.resultSequence() <= 0) return blocked(c, s, Status.BLOCKED);
         // Reconcile every lifetime delta against actual persisted participant receipts, not just row counts.
         @SuppressWarnings("unchecked") List<Object[]> totals = em.createNativeQuery("SELECT p.user_id,COUNT(*),"
             + "SUM(p.result='WIN'),SUM(p.result='LOSS'),SUM(p.result='DRAW'),SUM(p.rating_change) "
@@ -114,7 +118,9 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
         if (!byUser.isEmpty() || !receiptChains(c,s)) return blocked(c,s,Status.BLOCKED);
         var matches=canonicalMatches(c,s);
         if (!completeMetadata(s,matches)) return blocked(c,s,Status.BLOCKED);
-        return new TerminalEvidence(scope, fingerprint(c,s,"FINALIZE",null,matches), null);
+        var participants=canonicalParticipants(c,s);
+        if (!replaysRatedPolicy(c,s,matches,participants)) return blocked(c,s,Status.BLOCKED);
+        return new TerminalEvidence(scope, fingerprint(c,s,"FINALIZE",null,matches,participants), null);
     }
     @Override public TerminalEvidence emptySeason(SeasonLifecycleStore.Context c, SeasonLifecyclePolicy.State s) {
         var scope = unboundMatches(c,s);
@@ -205,18 +211,90 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
             .setParameter("season",s.season().id()).setParameter("sport",c.sportId()).getResultList();
         return matches;
     }
+    private record PolicyReceipt(long user, long team, int before, int delta, int after,
+                                 String result, String beforeTier, String afterTier) {}
+    /** Replay only the coordinated Java WIN/LOSS policy, using historical receipt BEFORE values.
+     * No current Rank, registration snapshot or zero-sum assumption supplies a policy input.
+     */
+    private static boolean replaysRatedPolicy(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s,
+            List<Object[]> matches,List<Object[]> participants) {
+        try {
+            var byMatch=new HashMap<Long,Object[]>();
+            for(var m:matches) if(m==null || m.length!=17 || exact(m[0])<=0 || byMatch.put(exact(m[0]),m)!=null) return false;
+            var ratings=new HashMap<Long,Integer>();
+            for(var e:c.enrollments()) if(ratings.put(e.userId(),e.initialRating())!=null) return false;
+            var receipts=new HashMap<Long,List<PolicyReceipt>>(); var receiptIds=new HashSet<Long>();
+            for(var p:participants) {
+                if(p==null || p.length!=10 || exact(p[0])<=0 || !receiptIds.add(exact(p[0]))) return false;
+                long match=exact(p[1]); var m=byMatch.get(match);
+                if(m==null) return false;
+                if(m[2]==null) continue; // Unbound legacy scope remains subject to the existing inventory gate.
+                long user=exact(p[2]), team=exact(p[3]);
+                if(user<=0 || team<=0 || !ratings.containsKey(user)) return false;
+                var r=new PolicyReceipt(user,team,Math.toIntExact(exact(p[5])),Math.toIntExact(exact(p[6])),
+                    Math.toIntExact(exact(p[7])),p[4] instanceof String v?v:null,
+                    p[8] instanceof String v?v:null,p[9] instanceof String v?v:null);
+                receipts.computeIfAbsent(match,k -> new ArrayList<>()).add(r);
+            }
+            var ordered=matches.stream().filter(m -> m[2]!=null)
+                .sorted(Comparator.comparingLong(m -> exact(m[4]))).toList();
+            if(ordered.isEmpty()) return false;
+            for(var m:ordered) {
+                if(exact(m[1])!=c.sportId() || exact(m[2])!=s.season().id()
+                        || exact(m[3])!=s.season().version()-1 || exact(m[11])<=0
+                        || !JpaMatchSeasonCoordinator.POLICY.equals(m[5])) return false;
+                long a=exact(m[15]), b=exact(m[16]), winner=exact(m[14]);
+                int scoreA=Math.toIntExact(exact(m[12])), scoreB=Math.toIntExact(exact(m[13]));
+                if(a<=0 || b<=0 || a==b || scoreA<0 || scoreB<0 || scoreA==scoreB
+                        || winner!=(scoreA>scoreB?a:b)) return false; // No draw/forfeit/walkover expansion.
+                var selected=receipts.remove(exact(m[0])); if(selected==null) return false;
+                var users=new HashSet<Long>(); var beforeA=new ArrayList<Integer>(); var beforeB=new ArrayList<Integer>();
+                for(var r:selected) {
+                    if(!users.add(r.user()) || !Objects.equals(ratings.get(r.user()),r.before())
+                            || !EloPolicy.tier(r.before()).equals(r.beforeTier())
+                            || !EloPolicy.tier(r.after()).equals(r.afterTier())
+                            || EloPolicy.applyDelta(r.before(),r.delta())!=r.after()) return false;
+                    if(r.team()==a) beforeA.add(r.before()); else if(r.team()==b) beforeB.add(r.before()); else return false;
+                    if(!(r.team()==winner?"WIN":"LOSS").equals(r.result())) return false;
+                }
+                double averageA=EloPolicy.teamAverage(beforeA), averageB=EloPolicy.teamAverage(beforeB);
+                // MatchLifecycleService calls EloService.delta separately for each side. Preserve that exact direction.
+                int deltaA=EloPolicy.calculate(averageA,averageB,winner==a?EloPolicy.Outcome.TEAM_A_WIN:EloPolicy.Outcome.TEAM_B_WIN).deltaA();
+                int deltaB=EloPolicy.calculate(averageB,averageA,winner==b?EloPolicy.Outcome.TEAM_A_WIN:EloPolicy.Outcome.TEAM_B_WIN).deltaA();
+                for(var r:selected) {
+                    if(r.delta()!=(r.team()==a?deltaA:deltaB)) return false;
+                    ratings.put(r.user(),r.after());
+                }
+            }
+            return receipts.isEmpty() && c.ranks().stream().allMatch(r -> Objects.equals(ratings.get(r.userId()),r.ratingPoints()));
+        } catch(IllegalArgumentException | ArithmeticException malformed) { return false; }
+    }
+    /** JDBC integral values only; never truncate decimals, NaN, infinity or out-of-range numbers. */
+    private static long exact(Object value) {
+        if(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) return ((Number)value).longValue();
+        if(value instanceof java.math.BigInteger integer) return integer.longValueExact();
+        if(value instanceof java.math.BigDecimal decimal) return decimal.longValueExact();
+        throw new IllegalArgumentException("Integral persisted evidence required");
+    }
     private String fingerprint(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s,String operation,EmptyClassification classification) {
         return fingerprint(c,s,operation,classification,canonicalMatches(c,s));
     }
     private String fingerprint(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s,String operation,EmptyClassification classification,List<Object[]> matches) {
-        var fields=new ArrayList<Object>(List.of("JAVA_SEASON_EVIDENCE_V1",operation,s.season(),s.resultSequence(),String.valueOf(classification)));
-        c.enrollments().stream().sorted(Comparator.comparingLong(com.sporthub.domain.ranking.RankCreationPolicy.Enrollment::userId)).forEach(fields::add);
-        for(Object[] row:matches) fields.addAll(Arrays.asList(row));
+        return fingerprint(c,s,operation,classification,matches,canonicalParticipants(c,s));
+    }
+    private List<Object[]> canonicalParticipants(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s) {
         @SuppressWarnings("unchecked") List<Object[]> participants=em.createNativeQuery("SELECT p.id,p.match_id,p.user_id,p.tournament_team_id,p.result,"
             + "p.rating_before,p.rating_change,p.rating_after,p.rank_tier_before,p.rank_tier_after FROM match_participants p "
             + "JOIN matches m ON m.id=p.match_id JOIN tournaments t ON t.id=m.tournament_id "
             + "WHERE m.rank_season_id=:season OR (t.sport_id=:sport AND t.is_ranked=1 AND m.rank_season_id IS NULL) ORDER BY p.match_id,p.user_id,p.id")
             .setParameter("season",s.season().id()).setParameter("sport",c.sportId()).getResultList();
+        return participants;
+    }
+    private String fingerprint(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s,String operation,EmptyClassification classification,
+            List<Object[]> matches,List<Object[]> participants) {
+        var fields=new ArrayList<Object>(List.of("JAVA_SEASON_EVIDENCE_V1",operation,s.season(),s.resultSequence(),String.valueOf(classification)));
+        c.enrollments().stream().sorted(Comparator.comparingLong(com.sporthub.domain.ranking.RankCreationPolicy.Enrollment::userId)).forEach(fields::add);
+        for(Object[] row:matches) fields.addAll(Arrays.asList(row));
         for(Object[] row:participants) fields.addAll(Arrays.asList(row));
         return SeasonFingerprint.hash(fields);
     }

@@ -83,6 +83,7 @@ class JpaSeasonTerminalWriterTest {
         return evidence.fingerprint();
     }
     @Test void finalizeSnapshotsBeforeSignedResetAndPreservesEveryLifetimeCounter() {
+        ratedResult();
         String hash=fingerprint(true); clearInvocations(base.tx,base.em);
         var observed=new ArrayList<String>();
         doAnswer(call->{observed.add(low.getRatingPoints()+":"+high.getRatingPoints()+":"+snapshots.size());return null;}).when(base.em).flush();
@@ -90,20 +91,21 @@ class JpaSeasonTerminalWriterTest {
         assertTrue(result.changed()); assertEquals(SeasonStatus.CLOSED,result.status()); assertEquals(4,result.version());
         assertEquals(List.of(3L,7L),snapshots.stream().map(UserSeasonRankResultEntity::getUserId).toList());
         assertEquals(List.of(1,2),snapshots.stream().map(UserSeasonRankResultEntity::getFinalPosition).toList());
-        assertEquals(List.of(-1,-101),snapshots.stream().map(UserSeasonRankResultEntity::getFinalRating).toList());
-        assertEquals(List.of(-1,-51),snapshots.stream().map(UserSeasonRankResultEntity::getNextSeasonInitialRating).toList());
-        assertEquals("-101:-1:2",observed.getFirst()); assertEquals(-51,low.getRatingPoints()); assertEquals(-1,high.getRatingPoints());
-        assertEquals(3,low.getRankedMatches()); assertEquals(3,low.getWins()); assertEquals(0,low.getLosses()); assertEquals(0,low.getDraws());
-        assertEquals(0,high.getRankedMatches()); assertEquals("IRON",low.getRankTier()); assertEquals(JpaSeasonLifecycleWriterTest.END,base.season.getClosedAt());
+        assertEquals(List.of(11,-113),snapshots.stream().map(UserSeasonRankResultEntity::getFinalRating).toList());
+        assertEquals(List.of(5,-57),snapshots.stream().map(UserSeasonRankResultEntity::getNextSeasonInitialRating).toList());
+        assertEquals("-113:11:2",observed.getFirst()); assertEquals(-57,low.getRatingPoints()); assertEquals(5,high.getRatingPoints());
+        assertEquals(4,low.getRankedMatches()); assertEquals(3,low.getWins()); assertEquals(1,low.getLosses()); assertEquals(0,low.getDraws());
+        assertEquals(1,high.getRankedMatches()); assertEquals("IRON",low.getRankTier()); assertEquals(JpaSeasonLifecycleWriterTest.END,base.season.getClosedAt());
         assertEquals(1,finals.size()); assertEquals(hash,finals.getFirst().getEvidenceFingerprint());
         assertEquals(JpaSeasonTerminalWriter.snapshotHash(snapshots),finals.getFirst().getSnapshotFingerprint());
         var order=inOrder(base.em,base.tx); order.verify(base.em,times(2)).persist(any(UserSeasonRankResultEntity.class)); order.verify(base.em).flush();
         order.verify(base.em).persist(any(RankSeasonFinalizationAuditEntity.class)); order.verify(base.tx).commit(base.status);
     }
     @Test void finalizedRetryChecksOriginalReceiptAndSnapshotsAndNeverResetsAgain() {
+        ratedResult();
         String hash=fingerprint(true); var original=writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1");
         clearInvocations(base.em,base.tx); var retry=writer.finalizeSeason(2,5,3,9,hash.toLowerCase(Locale.ROOT),"FINALIZE_SEASON_V1");
-        assertFalse(retry.changed()); assertEquals(original.auditId(),retry.auditId()); assertEquals(-51,low.getRatingPoints());
+        assertFalse(retry.changed()); assertEquals(original.auditId(),retry.auditId()); assertEquals(-57,low.getRatingPoints());
         verify(base.em,never()).persist(any());
         assertThrows(ConflictException.class,()->writer.finalizeSeason(2,5,4,9,hash,"FINALIZE_SEASON_V1"));
         assertThrows(ConflictException.class,()->writer.finalizeSeason(2,5,3,9,"F".repeat(64),"FINALIZE_SEASON_V1"));
@@ -111,15 +113,17 @@ class JpaSeasonTerminalWriterTest {
         assertThrows(ConflictException.class,()->writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1"));
     }
     @Test void snapshotFailureRequestsRollbackBeforeAnyResetOrSuccess() {
+        ratedResult();
         String hash=fingerprint(true); clearInvocations(base.tx);
         doThrow(new IllegalStateException("snapshot failure")).when(base.em).persist(any(UserSeasonRankResultEntity.class));
         assertThrows(IllegalStateException.class,()->writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1"));
-        assertEquals(-101,low.getRatingPoints()); assertEquals(SeasonStatus.CLOSING,base.season.getStatus());
+        assertEquals(-113,low.getRatingPoints()); assertEquals(SeasonStatus.CLOSING,base.season.getStatus());
         verify(base.tx).rollback(base.status); verify(base.tx,never()).commit(any());
     }
     @Test void auditFailureAfterResetRequestsRollbackAndCannotReturnReceipt() {
+        ratedResult();
         String hash=fingerprint(true); clearInvocations(base.tx);
-        doAnswer(call->{assertEquals(-51,low.getRatingPoints());assertEquals(2,snapshots.size());throw new IllegalStateException("audit failure");})
+        doAnswer(call->{assertEquals(-57,low.getRatingPoints());assertEquals(2,snapshots.size());throw new IllegalStateException("audit failure");})
             .when(base.em).persist(any(RankSeasonFinalizationAuditEntity.class));
         assertThrows(IllegalStateException.class,()->writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1"));
         verify(base.tx).rollback(base.status); verify(base.tx,never()).commit(any()); // Mockito does NOT prove DB rollback.
@@ -140,31 +144,61 @@ class JpaSeasonTerminalWriterTest {
         assertThrows(ConflictException.class,()->writer.voidSeason(2,5,3,9,hash,"Empty")); verify(base.em,never()).persist(any());
     }
     @Test void mismatchedEvidenceAndRevokedGrantCannotWriteAndRetryNeedsCurrentGrant() {
+        ratedResult();
         String hash=fingerprint(true);
         assertThrows(ConflictException.class,()->writer.finalizeSeason(2,5,3,9,"0".repeat(64),"FINALIZE_SEASON_V1")); verify(base.em,never()).persist(any());
         writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1");
         when(base.grants.hasCurrentGrant(any(),anyLong(),any())).thenReturn(false);
         assertThrows(SecurityException.class,()->writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1"));
     }
+    // Real ADMIN authorization adapter + real evidence/writer, mocked DB only. Never reset in these cases.
+    void useCurrentPersistedAdminAuthorization() {
+        var active=mock(Query.class,RETURNS_SELF); var admin=mock(Query.class,RETURNS_SELF);
+        when(active.getResultList()).thenReturn(List.of(9L)); when(admin.getResultList()).thenReturn(List.of(1L));
+        when(base.em.createNativeQuery(startsWith("SELECT id FROM users"))).thenReturn(active);
+        when(base.em.createNativeQuery(startsWith("SELECT r.id FROM roles"))).thenReturn(admin);
+        writer=new JpaSeasonLifecycleWriter(base.store,base.em,new JpaSeasonAuthorization(base.em),
+            (SeasonEvidencePort)ReflectionTestUtils.getField(writer,"evidence"),Clock.fixed(JpaSeasonLifecycleWriterTest.END,ZoneOffset.UTC));
+    }
+    @Test void persistedAdminCannotBypassEmptySeasonGuard() {
+        useCurrentPersistedAdminAuthorization(); assertFinalizationRejectedWithoutMutation();
+        verify(base.em,atLeastOnce()).createNativeQuery(startsWith("SELECT r.id FROM roles"));
+    }
+    @Test void persistedAdminCannotBypassEloReplayIntegrity() {
+        useCurrentPersistedAdminAuthorization(); ratedResult(); high.setRatingPoints(12);
+        canonicalParticipantRows.get(0)[6]=13; canonicalParticipantRows.get(0)[7]=12;
+        totals=List.of(new Object[]{3L,1L,1L,0L,0L,13L},new Object[]{7L,1L,0L,1L,0L,-12L});
+        chains=List.of(new Object[]{3L,-1,13,12,"IRON","IRON"},new Object[]{7L,-101,-12,-113,"IRON","IRON"});
+        assertFinalizationRejectedWithoutMutation(rawCanonicalFingerprint());
+    }
+    @Test void persistedAdminCannotBypassStaleVersionOrFingerprint() {
+        useCurrentPersistedAdminAuthorization(); ratedResult(); String hash=fingerprint(true);
+        var before=List.of(high.getRatingPoints(),low.getRatingPoints()); clearInvocations(base.em,base.tx);
+        assertThrows(ConflictException.class,()->writer.finalizeSeason(2,5,2,9,hash,"FINALIZE_SEASON_V1"));
+        assertThrows(ConflictException.class,()->writer.finalizeSeason(2,5,3,9,"0".repeat(64),"FINALIZE_SEASON_V1"));
+        assertEquals(before,List.of(high.getRatingPoints(),low.getRatingPoints()));
+        assertEquals(SeasonStatus.CLOSING,base.season.getStatus()); assertEquals(3,base.season.getVersion());
+        assertTrue(snapshots.isEmpty()); assertTrue(finals.isEmpty()); verify(base.em,never()).persist(any()); verify(base.tx,never()).commit(any());
+    }
     void ratedResult() {
         ReflectionTestUtils.setField(base.season,"resultSequence",1L);
-        high.setRatingPoints(15); high.setRankedMatches(1); high.setWins(1);
-        low.setRatingPoints(-117); low.setRankedMatches(4); low.setLosses(1);
+        high.setRatingPoints(11); high.setRankedMatches(1); high.setWins(1);
+        low.setRatingPoints(-113); low.setRankedMatches(4); low.setLosses(1);
         matchRows=Collections.singletonList(new Object[]{1L,2L,5L,2,1L,JpaMatchSeasonCoordinator.POLICY,"COMPLETED",
             JpaSeasonLifecycleWriterTest.END,JpaSeasonLifecycleWriterTest.END,JpaSeasonLifecycleWriterTest.START,11,7,20L,2L,0L,1L,1L});
         // Canonical SQL returns UTC DATE_FORMAT strings + author/team IDs, NOT inventory counts.
         canonicalMatchRows=Collections.singletonList(new Object[]{1L,2L,5L,2,1L,JpaMatchSeasonCoordinator.POLICY,"COMPLETED",
             "2026-11-27 08:00:00.000000","2026-11-27 09:00:00.000000","2026-11-27 09:00:00.000000","2026-11-27 09:00:00.000000",
             9L,11,7,20L,20L,21L});
-        canonicalParticipantRows=List.of(new Object[]{1001L,1L,3L,20L,"WIN",-1,16,15,"IRON","IRON"},
-            new Object[]{1002L,1L,7L,21L,"LOSS",-101,-16,-117,"IRON","IRON"});
-        totals=List.of(new Object[]{3L,1L,1L,0L,0L,16L},new Object[]{7L,1L,0L,1L,0L,-16L});
-        chains=List.of(new Object[]{3L,-1,16,15,"IRON","IRON"},new Object[]{7L,-101,-16,-117,"IRON","IRON"});
+        canonicalParticipantRows=List.of(new Object[]{1001L,1L,3L,20L,"WIN",-1,12,11,"IRON","IRON"},
+            new Object[]{1002L,1L,7L,21L,"LOSS",-101,-12,-113,"IRON","IRON"});
+        totals=List.of(new Object[]{3L,1L,1L,0L,0L,12L},new Object[]{7L,1L,0L,1L,0L,-12L});
+        chains=List.of(new Object[]{3L,-1,12,11,"IRON","IRON"},new Object[]{7L,-101,-12,-113,"IRON","IRON"});
     }
     @Test void ratedFinalizeReconcilesPersistedReceiptsAndSubtractsLifetimeBaselines() {
         ratedResult(); String hash=fingerprint(true); assertEquals(hash,fingerprint(true),"Identical persisted evidence has stable fingerprint");
         writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1");
-        assertEquals(7,high.getRatingPoints()); assertEquals(-59,low.getRatingPoints());
+        assertEquals(5,high.getRatingPoints()); assertEquals(-57,low.getRatingPoints());
         assertEquals(List.of(1,1),snapshots.stream().map(UserSeasonRankResultEntity::getRankedMatches).toList());
         assertEquals(List.of(1,0),snapshots.stream().map(UserSeasonRankResultEntity::getWins).toList());
         assertEquals(List.of(0,1),snapshots.stream().map(UserSeasonRankResultEntity::getLosses).toList());
@@ -172,7 +206,7 @@ class JpaSeasonTerminalWriterTest {
         assertFalse(writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1").changed());
     }
     @Test void corruptReceiptChainCannotBeUsedAsTerminalEvidence() {
-        ratedResult(); chains=List.of(new Object[]{3L,0,15,15,"IRON","IRON"},new Object[]{7L,-101,-16,-117,"IRON","IRON"});
+        ratedResult(); chains=List.of(new Object[]{3L,0,15,15,"IRON","IRON"},new Object[]{7L,-101,-12,-113,"IRON","IRON"});
         var result=writer.terminalEvidence(2,5,9,true); assertEquals(SeasonEvidencePort.Status.BLOCKED,result.scope().status());
         assertNull(result.fingerprint());
         assertThrows(ConflictException.class,()->writer.finalizeSeason(2,5,3,9,"A".repeat(64),"FINALIZE_SEASON_V1"));
@@ -189,6 +223,200 @@ class JpaSeasonTerminalWriterTest {
         String hash=fingerprint(false); writer.voidSeason(2,5,3,9,hash,"Empty");
         low.setRatingPoints(200); low.setRankTier("SILVER");
         assertFalse(writer.voidSeason(2,5,3,9,hash,"Empty").changed()); assertEquals(200,low.getRatingPoints());
+    }
+    /** Mocked DB boundaries prove rejection BEFORE mutations, not actual database rollback. */
+    void assertFinalizationRejectedWithoutMutation() {
+        assertFinalizationRejectedWithoutMutation("A".repeat(64));
+    }
+    void assertFinalizationRejectedWithoutMutation(String suppliedFingerprint) {
+        var before=List.of(low.getRatingPoints(),low.getRankTier(),low.getRankedMatches(),low.getWins(),low.getLosses(),low.getDraws(),
+            high.getRatingPoints(),high.getRankTier(),high.getRankedMatches(),high.getWins(),high.getLosses(),high.getDraws());
+        var preview=writer.terminalEvidence(2,5,9,true);
+        assertNotEquals(SeasonEvidencePort.Status.VERIFIED,preview.scope().status()); assertNull(preview.fingerprint());
+        clearInvocations(base.em,base.tx);
+        assertThrows(ConflictException.class,()->writer.finalizeSeason(2,5,3,9,suppliedFingerprint,"FINALIZE_SEASON_V1"));
+        assertEquals(before,List.of(low.getRatingPoints(),low.getRankTier(),low.getRankedMatches(),low.getWins(),low.getLosses(),low.getDraws(),
+            high.getRatingPoints(),high.getRankTier(),high.getRankedMatches(),high.getWins(),high.getLosses(),high.getDraws()));
+        assertTrue(snapshots.isEmpty()); assertTrue(finals.isEmpty()); assertTrue(voids.isEmpty());
+        assertEquals(SeasonStatus.CLOSING,base.season.getStatus()); assertEquals(3,base.season.getVersion());
+        assertNull(base.season.getClosedAt()); assertNull(base.season.getVoidedAt());
+        verify(base.em,never()).persist(any()); verify(base.tx,never()).commit(any());
+    }
+    @Test void emptyMatchInventoryWithExistingBaselinesCannotFinalizeOrReset() {
+        assertEquals(2,base.enrollments.findBySeasonIdOrderByUserIdAsc(5L).size());
+        assertTrue(matchRows.isEmpty()); assertTrue(canonicalMatchRows.isEmpty());
+        assertFinalizationRejectedWithoutMutation();
+    }
+    @Test void nonemptyStandingsAreNotEvidenceOfRatedActivity() {
+        var standings=base.store.inspectLocked(2L,5L,c -> SeasonLifecyclePolicy.previewFinalization(c,
+            c.history().stream().filter(s -> s.season().id()==5).findFirst().orElseThrow()));
+        assertEquals(2,standings.size()); assertEquals(List.of(-1,-101),standings.stream().map(v -> v.lifetime().ratingPoints()).toList());
+        assertTrue(snapshots.isEmpty(),"A pure standing preview is not a persisted result");
+        assertFinalizationRejectedWithoutMutation();
+    }
+    @Test void sequenceCounterWithoutAnyPersistedMatchesCannotProveActivity() {
+        ReflectionTestUtils.setField(base.season,"resultSequence",1L);
+        assertFinalizationRejectedWithoutMutation();
+    }
+    enum InvalidActivity { ZERO_SEQUENCE, OTHER_SEASON, OTHER_SPORT, UNBOUND, IN_PROGRESS, CANCELLED,
+        UNKNOWN_POLICY, MISSING_SEQUENCE, CANONICAL_OTHER_SEASON, CANONICAL_CANCELLED, CANONICAL_MISSING }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(InvalidActivity.class)
+    void unrelatedUnsupportedOrContradictoryActivityCannotUnlockFinalization(InvalidActivity invalid) {
+        ratedResult(); var inventory=matchRows.getFirst(); var canonical=canonicalMatchRows.getFirst();
+        switch(invalid) {
+            case ZERO_SEQUENCE -> ReflectionTestUtils.setField(base.season,"resultSequence",0L);
+            case OTHER_SEASON -> inventory[2]=6L;
+            case OTHER_SPORT -> inventory[1]=99L;
+            case UNBOUND -> inventory[2]=null;
+            case IN_PROGRESS -> inventory[6]="IN_PROGRESS";
+            case CANCELLED -> inventory[6]="CANCELLED";
+            case UNKNOWN_POLICY -> inventory[5]="UNAPPROVED_POLICY";
+            case MISSING_SEQUENCE -> inventory[4]=null;
+            case CANONICAL_OTHER_SEASON -> canonical[2]=6L;
+            case CANONICAL_CANCELLED -> canonical[6]="CANCELLED";
+            case CANONICAL_MISSING -> canonicalMatchRows=List.of();
+        }
+        assertFinalizationRejectedWithoutMutation();
+    }
+    String rawCanonicalFingerprint() {
+        var fields=new ArrayList<Object>(List.of("JAVA_SEASON_EVIDENCE_V1","FINALIZE",base.season.snapshot(),base.season.getResultSequence(),"null"));
+        base.enrollments.findBySeasonIdOrderByUserIdAsc(5L).forEach(e -> fields.add(e.snapshot()));
+        canonicalMatchRows.forEach(r -> fields.addAll(Arrays.asList(r)));
+        canonicalParticipantRows.forEach(r -> fields.addAll(Arrays.asList(r)));
+        return SeasonFingerprint.hash(fields); // Content identity only, deliberately NOT trusted evidence.
+    }
+    @Test void coherentWrongZeroSumPolicyAndRehashedFingerprintCannotAuthorizeFinalize() {
+        ratedResult(); String valid=fingerprint(true);
+        high.setRatingPoints(15); low.setRatingPoints(-117);
+        canonicalParticipantRows.get(0)[6]=16; canonicalParticipantRows.get(0)[7]=15;
+        canonicalParticipantRows.get(1)[6]=-16; canonicalParticipantRows.get(1)[7]=-117;
+        totals=List.of(new Object[]{3L,1L,1L,0L,0L,16L},new Object[]{7L,1L,0L,1L,0L,-16L});
+        chains=List.of(new Object[]{3L,-1,16,15,"IRON","IRON"},new Object[]{7L,-101,-16,-117,"IRON","IRON"});
+        assertEquals(0,(int)canonicalParticipantRows.get(0)[6]+(int)canonicalParticipantRows.get(1)[6]);
+        assertEquals(12,new EloService().delta(-1,-101,true));
+        String forged=rawCanonicalFingerprint(); assertNotEquals(valid,forged); assertTrue(forged.matches("[0-9A-F]{64}"));
+        assertFinalizationRejectedWithoutMutation(forged);
+    }
+    @Test void coherentOneSidedDeltaTamperCannotAuthorizeFinalize() {
+        ratedResult(); high.setRatingPoints(12);
+        canonicalParticipantRows.get(0)[6]=13; canonicalParticipantRows.get(0)[7]=12;
+        totals=List.of(new Object[]{3L,1L,1L,0L,0L,13L},new Object[]{7L,1L,0L,1L,0L,-12L});
+        chains=List.of(new Object[]{3L,-1,13,12,"IRON","IRON"},new Object[]{7L,-101,-12,-113,"IRON","IRON"});
+        assertFinalizationRejectedWithoutMutation(rawCanonicalFingerprint());
+    }
+    enum InvalidReceipt { WRONG_MATCH, WRONG_USER, WRONG_TEAM, DUPLICATE_USER, DUPLICATE_RECEIPT,
+        MISSING_POLICY, UNKNOWN_POLICY, MISSING_BEFORE, MISSING_AFTER, MISSING_DELTA, MALFORMED_DELTA,
+        NONFINITE_DELTA, FRACTIONAL_DELTA, OUT_OF_INT_RANGE, OVERFLOW, WRONG_BEFORE_TIER, WRONG_AFTER_TIER,
+        WRONG_RESULT, UNSUPPORTED_DRAW, ARITHMETIC, MISSING_SIDE, CONTRADICTORY_WINNER, SHORT_ROW }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(InvalidReceipt.class)
+    void malformedOrUnsupportedCanonicalReceiptsFailBeforeFingerprintAndWrites(InvalidReceipt invalid) {
+        ratedResult(); var r=canonicalParticipantRows.getFirst();
+        switch(invalid) {
+            case WRONG_MATCH -> r[1]=99L;
+            case WRONG_USER -> r[2]=99L;
+            case WRONG_TEAM -> r[3]=99L;
+            case DUPLICATE_USER -> canonicalParticipantRows.get(1)[2]=3L;
+            case DUPLICATE_RECEIPT -> canonicalParticipantRows.get(1)[0]=r[0];
+            case MISSING_POLICY -> canonicalMatchRows.getFirst()[5]=null;
+            case UNKNOWN_POLICY -> canonicalMatchRows.getFirst()[5]="UNAPPROVED_POLICY";
+            case MISSING_BEFORE -> r[5]=null;
+            case MISSING_AFTER -> r[7]=null;
+            case MISSING_DELTA -> r[6]=null;
+            case MALFORMED_DELTA -> r[6]="12";
+            case NONFINITE_DELTA -> r[6]=Double.NaN;
+            case FRACTIONAL_DELTA -> r[6]=new java.math.BigDecimal("12.5");
+            case OUT_OF_INT_RANGE -> r[5]=(long)Integer.MAX_VALUE+1;
+            case OVERFLOW -> { r[5]=Integer.MAX_VALUE; r[6]=16; r[7]=Integer.MIN_VALUE+15; }
+            case WRONG_BEFORE_TIER -> r[8]="BRONZE";
+            case WRONG_AFTER_TIER -> r[9]="BRONZE";
+            case WRONG_RESULT -> r[4]="LOSS";
+            case UNSUPPORTED_DRAW -> { r[4]="DRAW"; canonicalMatchRows.getFirst()[13]=11; }
+            case ARITHMETIC -> r[7]=12;
+            case MISSING_SIDE -> canonicalParticipantRows=Collections.singletonList(r);
+            case CONTRADICTORY_WINNER -> canonicalMatchRows.getFirst()[14]=21L;
+            case SHORT_ROW -> canonicalParticipantRows=Collections.singletonList(new Object[]{1001L,1L});
+        }
+        assertFinalizationRejectedWithoutMutation();
+    }
+    void twoRatedMatches(boolean breakHistoricalBefore) {
+        ratedResult(); ReflectionTestUtils.setField(base.season,"resultSequence",2L);
+        high.setRatingPoints(22); high.setRankedMatches(2); high.setWins(2);
+        low.setRatingPoints(-124); low.setRankedMatches(5); low.setLosses(2);
+        var first=matchRows.getFirst().clone(); first[0]=20L; first[7]=JpaSeasonLifecycleWriterTest.START.plusSeconds(1800); first[8]=first[7];
+        var second=matchRows.getFirst().clone(); second[0]=10L; second[4]=2L; second[9]=JpaSeasonLifecycleWriterTest.START.plusSeconds(1860);
+        matchRows=List.of(second,first); // Canonical SQL orders by ID, not result sequence.
+        var firstCanonical=canonicalMatchRows.getFirst().clone(); firstCanonical[0]=20L;
+        firstCanonical[8]="2026-11-27 08:30:00.000000"; firstCanonical[9]=firstCanonical[8]; firstCanonical[10]=firstCanonical[8];
+        var secondCanonical=canonicalMatchRows.getFirst().clone(); secondCanonical[0]=10L; secondCanonical[4]=2L;
+        secondCanonical[7]="2026-11-27 08:31:00.000000";
+        canonicalMatchRows=List.of(secondCanonical,firstCanonical);
+        canonicalParticipantRows=List.of(new Object[]{1003L,10L,3L,20L,"WIN",11,11,22,"IRON","IRON"},
+            new Object[]{1004L,10L,7L,21L,"LOSS",-113,-11,-124,"IRON","IRON"},
+            new Object[]{1001L,20L,3L,20L,"WIN",-1,12,11,"IRON","IRON"},
+            new Object[]{1002L,20L,7L,21L,"LOSS",-101,-12,-113,"IRON","IRON"});
+        totals=List.of(new Object[]{3L,2L,2L,0L,0L,23L},new Object[]{7L,2L,0L,2L,0L,-23L});
+        chains=List.of(new Object[]{3L,-1,12,11,"IRON","IRON"},new Object[]{7L,-101,-12,-113,"IRON","IRON"},
+            new Object[]{3L,11,11,22,"IRON","IRON"},new Object[]{7L,-113,-11,-124,"IRON","IRON"});
+        if(breakHistoricalBefore) { canonicalParticipantRows.getFirst()[5]=12; canonicalParticipantRows.getFirst()[6]=10; }
+    }
+    @Test void multipleMatchesReplayHistoricalBeforeInSequenceOrderNotCurrentRankOrMatchId() {
+        twoRatedMatches(false); assertEquals(11,new EloService().delta(11,-113,true));
+        String hash=fingerprint(true); assertEquals(hash,rawCanonicalFingerprint());
+        var receipt=writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1");
+        assertTrue(receipt.changed()); assertEquals(11,high.getRatingPoints()); assertEquals(-62,low.getRatingPoints());
+        assertEquals(List.of(22,-124),snapshots.stream().map(UserSeasonRankResultEntity::getFinalRating).toList());
+        assertEquals(List.of(2,2),snapshots.stream().map(UserSeasonRankResultEntity::getRankedMatches).toList());
+        assertEquals(2,high.getWins()); assertEquals(3,low.getWins()); assertEquals(2,low.getLosses());
+    }
+    @Test void laterMatchCoherentBeforeAfterCannotBypassEstablishedCanonicalReceiptChain() {
+        twoRatedMatches(true); assertEquals(22,(int)canonicalParticipantRows.getFirst()[5]+(int)canonicalParticipantRows.getFirst()[6]);
+        assertFinalizationRejectedWithoutMutation(rawCanonicalFingerprint());
+    }
+    @Test void signedEqualRatingLossAndOddFloorResetRetainTheCanonicalRounding() {
+        ratedResult(); low.setRatingPoints(15); low.setWins(4); low.setLosses(0);
+        high.setRatingPoints(-17); high.setWins(0); high.setLosses(1);
+        var start=JpaSeasonLifecycleWriterTest.START;
+        when(base.enrollments.findBySeasonIdOrderByUserIdAsc(5L)).thenReturn(List.of(
+            UserSeasonEnrollmentEntity.from(new Enrollment(5,2,3,33,2,-1,"IRON",0,0,0,0,EnrollmentSource.FRESH_START,start,start)),
+            UserSeasonEnrollmentEntity.from(new Enrollment(5,2,7,77,2,-1,"IRON",3,3,0,0,EnrollmentSource.LEGACY_CARRY_FORWARD,start,start))));
+        matchRows.getFirst()[10]=7; matchRows.getFirst()[11]=11; matchRows.getFirst()[12]=21L;
+        canonicalMatchRows.getFirst()[12]=7; canonicalMatchRows.getFirst()[13]=11; canonicalMatchRows.getFirst()[14]=21L;
+        canonicalParticipantRows=List.of(new Object[]{1001L,1L,3L,20L,"LOSS",-1,-16,-17,"IRON","IRON"},
+            new Object[]{1002L,1L,7L,21L,"WIN",-1,16,15,"IRON","IRON"});
+        totals=List.of(new Object[]{3L,1L,0L,1L,0L,-16L},new Object[]{7L,1L,1L,0L,0L,16L});
+        chains=List.of(new Object[]{3L,-1,-16,-17,"IRON","IRON"},new Object[]{7L,-1,16,15,"IRON","IRON"});
+        assertEquals(-16,new EloService().delta(-1,-1,false));
+        String hash=fingerprint(true); writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1");
+        assertEquals(-9,high.getRatingPoints()); assertEquals(7,low.getRatingPoints());
+        assertEquals(List.of(15,-17),snapshots.stream().map(UserSeasonRankResultEntity::getFinalRating).toList());
+        assertEquals(4,low.getWins()); assertEquals(1,high.getLosses());
+    }
+    @Test void unequalTeamSizesUseHistoricalMeansAndFullDeltaForEachPlayer() {
+        ratedResult();
+        var extraUser=new User(); extraUser.setId(4L);
+        var extra=new UserSportRank(); extra.setId(44L); extra.setUser(extraUser); extra.setSport(base.sport);
+        extra.setRatingPoints(17); extra.setRankTier("IRON"); extra.setRankedMatches(1); extra.setWins(1);
+        when(base.ids.getResultList()).thenReturn(List.of(3L,4L,7L)); when(base.users.findLockedById(4L)).thenReturn(Optional.of(extraUser));
+        when(base.ranks.findLockedByUserAndSport(4L,2L)).thenReturn(Optional.of(extra)); when(base.em.find(UserSportRank.class,44L)).thenReturn(extra);
+        high.setRatingPoints(15); low.setRatingPoints(-16);
+        var start=JpaSeasonLifecycleWriterTest.START;
+        when(base.enrollments.findBySeasonIdOrderByUserIdAsc(5L)).thenReturn(List.of(
+            UserSeasonEnrollmentEntity.from(new Enrollment(5,2,3,33,2,-1,"IRON",0,0,0,0,EnrollmentSource.FRESH_START,start,start)),
+            UserSeasonEnrollmentEntity.from(new Enrollment(5,2,4,44,2,1,"IRON",0,0,0,0,EnrollmentSource.FRESH_START,start,start)),
+            UserSeasonEnrollmentEntity.from(new Enrollment(5,2,7,77,2,0,"IRON",3,3,0,0,EnrollmentSource.LEGACY_CARRY_FORWARD,start,start))));
+        matchRows.getFirst()[13]=3L; matchRows.getFirst()[15]=2L;
+        canonicalParticipantRows=List.of(new Object[]{1001L,1L,3L,20L,"WIN",-1,16,15,"IRON","IRON"},
+            new Object[]{1003L,1L,4L,20L,"WIN",1,16,17,"IRON","IRON"},
+            new Object[]{1002L,1L,7L,21L,"LOSS",0,-16,-16,"IRON","IRON"});
+        totals=List.of(new Object[]{3L,1L,1L,0L,0L,16L},new Object[]{4L,1L,1L,0L,0L,16L},new Object[]{7L,1L,0L,1L,0L,-16L});
+        chains=List.of(new Object[]{3L,-1,16,15,"IRON","IRON"},new Object[]{4L,1,16,17,"IRON","IRON"},new Object[]{7L,0,-16,-16,"IRON","IRON"});
+        assertEquals(16,new EloService().delta(0,0,true));
+        String hash=fingerprint(true); assertTrue(writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1").changed());
+        assertEquals(List.of(4L,3L,7L),snapshots.stream().map(UserSeasonRankResultEntity::getUserId).toList());
+        assertEquals(List.of(8,7,-8),snapshots.stream().map(UserSeasonRankResultEntity::getNextSeasonInitialRating).toList());
+        assertEquals(4,low.getRankedMatches()); assertEquals(1,extra.getWins());
     }
     enum InvalidCompletion { MISSING_END, MISSING_AUTHOR, MISSING_START, MISSING_RECORDED, MISSING_PROCESSED,
         END_BEFORE_START, RECORDED_DIFFERS_FROM_END, PROCESSED_DIFFERS_FROM_RECORDED, MALFORMED_END, NON_MICROSECOND_END, INVALID_AUTHOR }
@@ -215,7 +443,7 @@ class JpaSeasonTerminalWriterTest {
         assertEquals(SeasonEvidencePort.Status.BLOCKED,result.scope().status()); assertNull(result.fingerprint());
         assertThrows(ConflictException.class,()->writer.finalizeSeason(2,5,3,9,"A".repeat(64),"FINALIZE_SEASON_V1"));
         assertTrue(snapshots.isEmpty()); assertTrue(finals.isEmpty()); assertTrue(voids.isEmpty());
-        assertEquals(15,high.getRatingPoints()); assertEquals(-117,low.getRatingPoints());
+        assertEquals(11,high.getRatingPoints()); assertEquals(-113,low.getRatingPoints());
         assertEquals(1,high.getRankedMatches()); assertEquals(4,low.getRankedMatches());
         assertEquals(SeasonStatus.CLOSING,base.season.getStatus()); assertEquals(3,base.season.getVersion());
         assertNull(base.season.getClosedAt()); assertNull(base.season.getVoidedAt());
@@ -235,6 +463,6 @@ class JpaSeasonTerminalWriterTest {
         canonicalParticipantRows.forEach(row->fields.addAll(Arrays.asList(row)));
         assertEquals(SeasonFingerprint.hash(fields),hash,"Fingerprint field order/serialization is unchanged");
         assertTrue(writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1").changed());
-        assertEquals(SeasonStatus.CLOSED,base.season.getStatus()); assertEquals(7,high.getRatingPoints()); assertEquals(-59,low.getRatingPoints());
+        assertEquals(SeasonStatus.CLOSED,base.season.getStatus()); assertEquals(5,high.getRatingPoints()); assertEquals(-57,low.getRatingPoints());
     }
 }

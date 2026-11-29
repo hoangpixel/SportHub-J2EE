@@ -176,7 +176,7 @@ class SeasonLifecycleControllerTest {
     @Test void disabledByDefaultReturnsNotReadyWithoutResolvingPersistence() throws Exception {
         open(false); assertEquals(1,context.getBeansOfType(SeasonLifecycleController.class).size());
         for(String path:List.of("","/","/9/activate","/9/activate/","/9/close","/9/close/","/9/finalize","/9/finalize/","/9/void","/9/void/"))
-            mvc.perform(post(ROOT+path).with(user(operator())).contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post(ROOT+path).with(user(operator("ROLE_ADMIN","MANAGE_RANK_SEASONS","FINALIZE_RANK_SEASONS"))).contentType(MediaType.APPLICATION_JSON)
                 .content(path.isEmpty() || path.equals("/")?CREATE:path.contains("finalize")?FINALIZE:path.contains("void")?VOID:"{}"))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.message").value("SEASON_RUNTIME_NOT_READY"));
         verifyNoInteractions(writer,seasons,authorization);
