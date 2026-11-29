@@ -128,7 +128,7 @@ public class PermissionSeeder {
         if (newlyCreatedRoles.contains(Roles.OWNER)) assignDefaultsIfEmpty(ownerRole, ownerPermissions);
         if (newlyCreatedRoles.contains(Roles.STAFF)) assignDefaultsIfEmpty(staffRole, staffPermissions);
 
-        // Initial legacy grants only. Persisted ACTIVE ADMIN has all CATALOG effective privileges.
+        // Initial legacy grants only. Persisted ACTIVE ADMIN has ADMIN_EFFECTIVE privileges; Rank reads are never auto-granted.
         if (newlyCreatedRoles.contains(Roles.ADMIN)) assignDefaultsIfEmpty(adminRole, Permissions.ALL);
     }
 

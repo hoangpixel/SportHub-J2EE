@@ -56,11 +56,14 @@ class AuthServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock private AccountRankInitialization rankInitialization;
+    @Mock private AccountRankInitialization.Prepared rankScope;
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, roleRepository, userRoleRepository, authenticationManager, jwtService, passwordEncoder);
+        authService = new AuthService(userRepository, roleRepository, userRoleRepository, authenticationManager, jwtService, passwordEncoder, rankInitialization);
+        lenient().when(rankInitialization.prepare()).thenReturn(rankScope);
     }
 
     // Đăng ký thành công
@@ -94,6 +97,9 @@ class AuthServiceTest {
 
         verify(userRepository).save(any(User.class));
         verify(userRoleRepository).save(any(UserRole.class));
+        verify(rankScope).initialize(any(User.class));
+        var order=inOrder(rankInitialization,userRepository,rankScope);
+        order.verify(rankInitialization).prepare();order.verify(userRepository).save(any(User.class));order.verify(rankScope).initialize(any(User.class));
     }
 
     // Đăng ký thất bại do username đã tồn tại

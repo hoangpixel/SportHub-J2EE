@@ -21,9 +21,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 public final class LocalDemoAccountStartup implements CommandLineRunner {
     private final Environment environment;private final DataSource datasource;
     private final PlatformTransactionManager manager;private final PasswordEncoder encoder;private final Validator validator;
+    private final com.sporthub.service.AccountRankInitialization rankInitialization;
     @PersistenceContext private EntityManager em;
-    public LocalDemoAccountStartup(Environment environment,DataSource datasource,PlatformTransactionManager manager,PasswordEncoder encoder,Validator validator) {
-        this.environment=environment;this.datasource=datasource;this.manager=manager;this.encoder=encoder;this.validator=validator;
+    public LocalDemoAccountStartup(Environment environment,DataSource datasource,PlatformTransactionManager manager,PasswordEncoder encoder,Validator validator,com.sporthub.service.AccountRankInitialization rankInitialization) {
+        this.environment=environment;this.datasource=datasource;this.manager=manager;this.encoder=encoder;this.validator=validator;this.rankInitialization=rankInitialization;
     }
     @Override public void run(String... args) {
         if(!environment.getProperty("app.demo-accounts.enabled",Boolean.class,false)||!PortableDevelopmentGuard.active(environment))return;
@@ -39,7 +40,7 @@ public final class LocalDemoAccountStartup implements CommandLineRunner {
         approved.getPropertySources().addLast(new PropertySource<Environment>("verified-development-startup",environment) {
             public Object getProperty(String key) {return policy.containsKey(key)?policy.get(key):source.getProperty(key);}
         });
-        var result=new DevelopmentDemoAccountSeeder(em,manager,encoder,validator,approved).execute();
+        var result=new DevelopmentDemoAccountSeeder(em,manager,encoder,validator,approved,rankInitialization).execute();
         if(!"COMMITTED".equals(result.mode()))throw new IllegalStateException("Local development accounts were not committed");
         // No password/hash/entity/receipt log. Boot readiness follows successful completion of all runners.
     }

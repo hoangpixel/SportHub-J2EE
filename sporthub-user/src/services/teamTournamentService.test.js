@@ -17,10 +17,10 @@ it('sends each membership route with only the exact immutable command payload', 
 
 it('uses tournament entry ID for approval and never sends actor/rating/grant facts', async () => {
   axiosClient.post.mockRejectedValue({ response: { status: 503 } });
-  await expect(submitTournamentRegistration(4, { teamId: 2, memberUserIds: [8, 5], actorUserId: 999 })).rejects.toEqual({ response: { status: 503 } });
-  expect(axiosClient.post).toHaveBeenLastCalledWith('/tournaments/4/registrations', { teamId: 2, memberUserIds: [8, 5] });
-  await expect(approveTournamentRegistration(4, 7, { expectedVersion: 1, actorUserId: 999 })).rejects.toEqual({ response: { status: 503 } });
-  expect(axiosClient.post).toHaveBeenLastCalledWith('/tournaments/4/registrations/7/approve', { expectedVersion: 1 });
+  await expect(submitTournamentRegistration(4, { commandId: 'a8d5650d-a343-426d-b0af-af19e1a6bd1b', teamId: 2, memberUserIds: [8, 5], actorUserId: 999 })).rejects.toEqual({ response: { status: 503 } });
+  expect(axiosClient.post).toHaveBeenLastCalledWith('/tournaments/4/registrations', { commandId: 'a8d5650d-a343-426d-b0af-af19e1a6bd1b', teamId: 2, memberUserIds: [8, 5] }, {timeout:15000});
+  await expect(approveTournamentRegistration(4, 7, { commandId: 'a8d5650d-a343-426d-b0af-af19e1a6bd1b', expectedVersion: 1, actorUserId: 999 })).rejects.toEqual({ response: { status: 503 } });
+  expect(axiosClient.post).toHaveBeenLastCalledWith('/tournaments/4/registrations/7/approve', { commandId: 'a8d5650d-a343-426d-b0af-af19e1a6bd1b', expectedVersion: 1 }, {timeout:15000});
 });
 
 it.each([400, 401, 403, 404, 409, 503, 500])('rejects %s without generating success, cache state or automatic retries', async status => {

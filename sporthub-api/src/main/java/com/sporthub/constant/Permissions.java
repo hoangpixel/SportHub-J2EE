@@ -98,6 +98,8 @@ public final class Permissions {
     public static final String VIEW_MATCHES = "VIEW_MATCHES";
     public static final String MANAGE_MATCHES = "MANAGE_MATCHES";
 
+    public static final String VIEW_USER_SPORT_RANKS = "VIEW_USER_SPORT_RANKS";
+
     public static final String MANAGE_RANK_SEASONS = "MANAGE_RANK_SEASONS";
     public static final String FINALIZE_RANK_SEASONS = "FINALIZE_RANK_SEASONS";
 
@@ -187,11 +189,15 @@ public final class Permissions {
     /** Non-ADMIN requires explicit grants. Kept out of legacy ALL to prevent automatic provisioning. */
     public static final List<String> EXPLICIT_GRANT_ONLY = List.of(MANAGE_RANK_SEASONS, FINALIZE_RANK_SEASONS);
 
-    /** Full metadata/explicit-save allowlist and effective ADMIN authority; not DB assignments. */
-    public static final List<String> CATALOG = java.util.stream.Stream.concat(ALL.stream(), EXPLICIT_GRANT_ONLY.stream()).toList();
+    /** Existing Phase12E ADMIN privileges remain unchanged. */
+    public static final List<String> ADMIN_EFFECTIVE = java.util.stream.Stream.concat(ALL.stream(), EXPLICIT_GRANT_ONLY.stream()).toList();
+
+    /** Metadata/save allowlist. Rank reads require an actual grant even for ADMIN. */
+    public static final List<String> CATALOG = java.util.stream.Stream.concat(ADMIN_EFFECTIVE.stream(), java.util.stream.Stream.of(VIEW_USER_SPORT_RANKS)).toList();
 
     public static String catalogDescription(String code, String persistedDescription) {
         return switch (code) {
+            case VIEW_USER_SPORT_RANKS -> "Read persisted user Sport Ranks; explicit grant required for every role, including ADMIN";
             case MANAGE_RANK_SEASONS -> "Quản lý vòng đời mùa xếp hạng; không bao gồm chốt mùa và reset Elo";
             case FINALIZE_RANK_SEASONS -> "Chốt mùa xếp hạng và reset Elo; ADMIN có quyền hiệu lực; tài khoản khác cần grant riêng";
             default -> persistedDescription;

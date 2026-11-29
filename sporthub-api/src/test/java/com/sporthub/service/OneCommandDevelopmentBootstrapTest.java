@@ -72,7 +72,7 @@ class OneCommandDevelopmentBootstrapTest {
         assertEquals(1,DatabaseSeeder.class.getAnnotation(Order.class).value());assertEquals(3,TimeSlotSeeder.class.getAnnotation(Order.class).value());assertEquals(4,LocalDemoAccountStartup.class.getAnnotation(Order.class).value());
         var env=environment().withProperty("app.demo-accounts.enabled","true");var ds=mock(DataSource.class);var manager=mock(PlatformTransactionManager.class);var encoder=mock(PasswordEncoder.class);var validator=mock(Validator.class);
         try(var constructed=mockConstruction(DevelopmentDemoAccountSeeder.class)){
-            new LocalDemoAccountStartup(env,ds,manager,encoder,validator).run();assertTrue(constructed.constructed().isEmpty());verifyNoInteractions(ds,manager,encoder,validator);
+            new LocalDemoAccountStartup(env,ds,manager,encoder,validator,mock(AccountRankInitialization.class)).run();assertTrue(constructed.constructed().isEmpty());verifyNoInteractions(ds,manager,encoder,validator);
         }
     }
     @Test void bootMigrationStrategyAllowsOnlyOriginalV1V4AndCallsOneEngine() throws Exception {

@@ -85,7 +85,7 @@ public final class DevelopmentAccountsBootstrap {
             factory.setDataSource(datasource);factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             // One standalone accounts-only JPA unit, no production unit running beside it.
             factory.setManagedTypes(PersistenceManagedTypes.of(User.class.getName(),UserProfile.class.getName(),UserRole.class.getName(),
-                Role.class.getName(),RolePermission.class.getName(),Permission.class.getName()));
+                Role.class.getName(),RolePermission.class.getName(),Permission.class.getName(),Sport.class.getName(),UserSportRank.class.getName()));
             factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto","validate","hibernate.show_sql","false"));
             factory.afterPropertiesSet();EntityManagerFactory emf=Objects.requireNonNull(factory.getObject());
             validator=Validation.buildDefaultValidatorFactory();var validation=validator;

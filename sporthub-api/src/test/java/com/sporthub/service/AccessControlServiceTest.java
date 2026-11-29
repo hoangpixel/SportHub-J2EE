@@ -45,7 +45,7 @@ class AccessControlServiceTest {
         assertEquals("MANAGE_RANK_SEASONS",Permissions.MANAGE_RANK_SEASONS);
         assertEquals("FINALIZE_RANK_SEASONS",Permissions.FINALIZE_RANK_SEASONS);
         assertEquals(Permissions.CATALOG.size(),new HashSet<>(Permissions.CATALOG).size());
-        assertEquals(42,Permissions.ALL.size()); assertEquals(44,Permissions.CATALOG.size());
+        assertEquals(42,Permissions.ALL.size()); assertEquals(45,Permissions.CATALOG.size());
         for(var code:Permissions.EXPLICIT_GRANT_ONLY) {
             assertEquals(1,Collections.frequency(Permissions.CATALOG,code)); assertFalse(Permissions.ALL.contains(code));
         }
@@ -68,13 +68,13 @@ class AccessControlServiceTest {
     }
     @Test void adminRoleListingShowsEffectiveCatalogWithoutClaimingOrCreatingLinks() {
         var admin=role("ADMIN"); when(roles.findAll()).thenReturn(List.of(admin));
-        var result=service.getRoles().getFirst(); assertEquals(Permissions.CATALOG,result.getPermissions());
-        noAssignmentWrites(); verifyNoInteractions(links,permissions);
+        var result=service.getRoles().getFirst(); assertEquals(Permissions.ADMIN_EFFECTIVE,result.getPermissions());
+        noAssignmentWrites(); verify(links).findByRole_Id(2L); verifyNoInteractions(permissions);
     }
     @Test void adminEffectiveRightsDoNotDependOnAnExplicitSeasonLink() {
         var admin=role("ADMIN"); when(roles.findAll()).thenReturn(List.of(admin));
         assertEquals(44,service.getRoles().getFirst().getPermissions().size());
-        noAssignmentWrites(); verifyNoInteractions(links,permissions);
+        noAssignmentWrites(); verify(links).findByRole_Id(2L); verifyNoInteractions(permissions);
     }
     @Test void missingExplicitSaveRowCannotDeleteOrInventGrants() {
         var staff=role("STAFF"); when(roles.findById(2L)).thenReturn(Optional.of(staff));

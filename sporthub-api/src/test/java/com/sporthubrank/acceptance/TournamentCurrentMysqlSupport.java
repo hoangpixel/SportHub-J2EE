@@ -1,0 +1,174 @@
+package com.sporthubrank.acceptance;
+
+import com.sporthub.config.*;
+import com.sporthub.entity.*;
+import com.sporthub.repository.*;
+import com.sporthubrank.persistence.*;
+import jakarta.persistence.*;
+import java.lang.reflect.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.sql.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.*;
+import java.util.function.Supplier;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.ResourceProvider;
+import org.flywaydb.core.api.resource.LoadableResource;
+import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
+import org.springframework.jdbc.datasource.AbstractDataSource;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.orm.jpa.*;
+import org.springframework.orm.jpa.persistenceunit.*;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.support.*;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.utility.DockerImageName;
+
+/** CURRENT lineage only. Never calls historical Rank/Membership acceptance support. */
+final class TournamentCurrentMysqlSupport {
+    static final String PROPERTY="sporthub.tournament.mysql.acceptance", CONSENT="APPLY_CURRENT_V1_V9_IN_EPHEMERAL_MYSQL";
+    static final String IMAGE="mysql:8.0.46", SCHEMA="tournament_registration_acceptance", TICK=String.valueOf((char)96);
+    static final Instant NOW=Instant.parse("2026-11-29T10:00:00.123456Z");
+    static final Clock CLOCK=Clock.fixed(NOW,ZoneOffset.UTC);
+    enum Identity { BOOTSTRAP, MIGRATOR, FIXTURE, RUNTIME }
+    static String user(Identity id){return switch(id){case BOOTSTRAP->"root";case MIGRATOR->"tc_tr_migrator";case FIXTURE->"tc_tr_fixture";case RUNTIME->"tc_tr_runtime";};}
+    static void consent(){require(CONSENT.equals(System.getProperty(PROPERTY)),"EXPLICIT_CURRENT_LINEAGE_CONSENT_REQUIRED");}
+    static <T>T afterConsent(Supplier<T> action){consent();return action.get();}
+    static void endpoint(String host,int port,String schema,boolean running,String containerId){
+        require(Set.of("localhost","127.0.0.1").contains(host)&&port>0&&port<=65535&&port!=3306&&SCHEMA.equals(schema)
+            &&running&&containerId!=null&&containerId.matches("[0-9a-f]{64}"),"EPHEMERAL_CONTAINER_TARGET_REQUIRED");
+    }
+    static SortedMap<String,byte[]> sources()throws Exception{
+        var sources=new TreeMap<String,byte[]>();
+        for(var resource:new PathMatchingResourcePatternResolver().getResources("classpath*:db/migration/*")){
+            String name=resource.getFilename();require(name!=null&&name.endsWith(".sql")&&!sources.containsKey(name),"UNEXPECTED_RUNTIME_RESOURCE");
+            try(var in=resource.getInputStream()){sources.put(name,in.readAllBytes());}
+        }
+        require(sources.keySet().equals(SeasonCompatibilityCandidate.baseline().keySet()),"EXACT_RUNTIME_V1_V7_REQUIRED");
+        Path root=Path.of("..").toRealPath(),drafts=root.resolve("docs/database/drafts/tournament-registration").toRealPath();require(drafts.startsWith(root),"CANDIDATE_PATH_OUTSIDE_WORKSPACE");
+        sources.put(SeasonCompatibilityCandidate.SCRIPT,candidate(drafts,"V8__season_compatibility.READY-FOR-REVIEW.sql"));
+        sources.put(TournamentRegistrationCandidate.SCRIPT,candidate(drafts,"V9__tournament_registration.READY-FOR-REVIEW.sql"));
+        TournamentRegistrationCandidate.inventory(sources);return sources;
+    }
+    private static byte[] candidate(Path dir,String name)throws Exception{Path f=dir.resolve(name).toRealPath();require(f.getParent().equals(dir),"CANDIDATE_SYMLINK_REJECTED");return Files.readAllBytes(f);}
+    static MySQLContainer<?> container(){return afterConsent(()->{
+        MySQLContainer<?> c=new MySQLContainer<>(DockerImageName.parse(IMAGE));c.withDatabaseName(SCHEMA);c.withUsername("root");
+        c.withPassword(UUID.randomUUID().toString());c.withReuse(false);c.withCommand("--log-bin-trust-function-creators=1","--performance-schema=ON");return c;
+    });}
+    static final class Target {
+        final MySQLContainer<?> container;final AtomicReference<String> uuid=new AtomicReference<>();
+        Target(MySQLContainer<?> c){consent();container=Objects.requireNonNull(c);check();}
+        void check(){consent();endpoint(container.getHost(),container.getMappedPort(3306),container.getDatabaseName(),container.isRunning(),container.getContainerId());require(IMAGE.equals(container.getDockerImageName()),"PINNED_IMAGE_REQUIRED");}
+    }
+    static final class BoundDataSource extends AbstractDataSource {
+        private final Target target;private final Identity identity;private final DriverManagerDataSource delegate;
+        private boolean retired;final Map<Long,Long> connections=new ConcurrentHashMap<>();
+        BoundDataSource(Target t,Identity id,String password){t.check();target=t;identity=id;
+            delegate=new DriverManagerDataSource("jdbc:mysql://"+t.container.getHost()+":"+t.container.getMappedPort(3306)+"/"+SCHEMA
+                +"?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&useSSL=false&allowPublicKeyRetrieval=true",user(id),password);
+        }
+        void retire(){retired=true;}
+        @Override public Connection getConnection()throws SQLException{
+            require(!retired,"RETIRED_DATASOURCE");target.check();Connection c=delegate.getConnection();
+            try(var s=c.createStatement();var r=s.executeQuery("SELECT DATABASE(),VERSION(),@@server_uuid,CURRENT_USER(),@@foreign_key_checks,@@unique_checks,@@session.time_zone,CONNECTION_ID()")){
+                require(r.next()&&SCHEMA.equals(c.getCatalog())&&SCHEMA.equals(r.getString(1))&&"8.0.46".equals(r.getString(2))
+                    &&r.getString(4).startsWith(user(identity)+"@")&&r.getInt(5)==1&&r.getInt(6)==1&&"+00:00".equals(r.getString(7)),"CONNECTION_IDENTITY_REJECTED");
+                String uuid=r.getString(3);require(uuid!=null&&uuid.matches("[0-9a-f-]{36}"),"SERVER_UUID_REQUIRED");target.uuid.compareAndSet(null,uuid);require(uuid.equals(target.uuid.get()),"SERVER_UUID_CHANGED");
+                connections.put(Thread.currentThread().threadId(),r.getLong(8));return c;
+            }catch(Throwable failure){try{c.close();}catch(SQLException suppressed){failure.addSuppressed(suppressed);}if(failure instanceof SQLException sql)throw sql;if(failure instanceof RuntimeException runtime)throw runtime;throw new SQLException("CONNECTION_GUARD_FAILED");}
+        }
+        @Override public Connection getConnection(String u,String p)throws SQLException{throw new SQLFeatureNotSupportedException("CREDENTIAL_OVERRIDE_FORBIDDEN");}
+    }
+    static BoundDataSource datasource(Target t,Identity id,String password){return new BoundDataSource(t,id,password);}
+    static List<List<Object>> rows(DataSource ds,String sql,Object...args)throws SQLException{try(var c=ds.getConnection()){return rows(c,sql,args);}}
+    static List<List<Object>> rows(Connection c,String sql,Object...args)throws SQLException{
+        try(var s=c.prepareStatement(sql)){bind(s,args);try(var r=s.executeQuery()){var all=new ArrayList<List<Object>>();while(r.next()){var row=new ArrayList<Object>();for(int i=1;i<=r.getMetaData().getColumnCount();i++)row.add(r.getObject(i));all.add(Collections.unmodifiableList(row));}return List.copyOf(all);}}
+    }
+    static long number(DataSource ds,String sql,Object...args)throws SQLException{return ((Number)rows(ds,sql,args).getFirst().getFirst()).longValue();}
+    static int sql(DataSource ds,String sql,Object...args)throws SQLException{try(var c=ds.getConnection()){return sql(c,sql,args);}}
+    static int sql(Connection c,String sql,Object...args)throws SQLException{try(var s=c.prepareStatement(sql)){bind(s,args);return s.executeUpdate();}}
+    static long insert(Connection c,String sql,Object...args)throws SQLException{try(var s=c.prepareStatement(sql,Statement.RETURN_GENERATED_KEYS)){bind(s,args);s.executeUpdate();try(var r=s.getGeneratedKeys()){require(r.next(),"GENERATED_ID_REQUIRED");return r.getLong(1);}}}
+    private static void bind(PreparedStatement s,Object[]args)throws SQLException{for(int i=0;i<args.length;i++)s.setObject(i+1,args[i]);}
+    static String table(String name){require(name.matches("[a-z_]+"),"INVALID_TABLE");return TICK+SCHEMA+TICK+"."+TICK+name+TICK;}
+    static String scope(){return TICK+SCHEMA.replace("_","\\_")+TICK+".*";}
+    static String account(Identity id){return "'"+user(id)+"'@'%'";}
+    static void provision(BoundDataSource root,Map<Identity,String> passwords)throws SQLException{
+        require(root.identity==Identity.BOOTSTRAP,"BOOTSTRAP_ONLY");require(number(root,"SELECT @@partial_revokes")==0,"PARTIAL_REVOKES_UNSUPPORTED");
+        for(Identity id:List.of(Identity.MIGRATOR,Identity.FIXTURE,Identity.RUNTIME)){String password=passwords.get(id);require(password!=null&&password.matches("[0-9a-f]{32}"),"EPHEMERAL_PASSWORD_REQUIRED");sql(root,"CREATE USER "+account(id)+" IDENTIFIED BY '"+password+"'");}
+        sql(root,"GRANT CREATE,ALTER,INDEX,REFERENCES,SELECT,INSERT,TRIGGER,CREATE VIEW,SHOW VIEW ON "+scope()+" TO "+account(Identity.MIGRATOR));
+        for(String name:List.of("court_schedules","flyway_schema_history"))sql(root,"GRANT CREATE,UPDATE ON "+table(name)+" TO "+account(Identity.MIGRATOR));
+    }
+    static void scenarioGrants(BoundDataSource root)throws SQLException{
+        require(root.identity==Identity.BOOTSTRAP,"BOOTSTRAP_ONLY");sql(root,"GRANT SELECT,INSERT,UPDATE,DELETE ON "+scope()+" TO "+account(Identity.FIXTURE));
+        for(String name:List.of("data_locks","data_lock_waits","threads"))sql(root,"GRANT SELECT ON "+TICK+"performance_schema"+TICK+"."+TICK+name+TICK+" TO "+account(Identity.FIXTURE));
+        sql(root,"GRANT SELECT ON "+scope()+" TO "+account(Identity.RUNTIME));
+        for(String name:List.of("team_members","tournament_teams","tournament_roster_submissions"))sql(root,"GRANT INSERT,UPDATE ON "+table(name)+" TO "+account(Identity.RUNTIME));
+        for(String name:List.of("team_membership_audits","tournament_team_members","tournament_registration_audits"))sql(root,"GRANT INSERT ON "+table(name)+" TO "+account(Identity.RUNTIME));
+    }
+
+    static void verifyGrants(BoundDataSource ds)throws SQLException {
+        grantFacts(ds.identity,rows(ds,"SHOW GRANTS").stream().map(r->r.getFirst().toString()).toList());
+    }
+    static Map<String,Set<String>> expectedGrants(Identity id){
+        require(id!=Identity.BOOTSTRAP,"SCOPED_IDENTITY_REQUIRED");var expected=new TreeMap<String,Set<String>>();
+        expected.put("*.*",Set.of("USAGE"));
+        if(id==Identity.MIGRATOR){expected.put(SCHEMA+".*",Set.of("CREATE","ALTER","INDEX","REFERENCES","SELECT","INSERT","TRIGGER","CREATE VIEW","SHOW VIEW"));for(String t:List.of("court_schedules","flyway_schema_history"))expected.put(SCHEMA+"."+t,Set.of("CREATE","UPDATE"));}
+        else if(id==Identity.FIXTURE){expected.put(SCHEMA+".*",Set.of("SELECT","INSERT","UPDATE","DELETE"));for(String t:List.of("data_locks","data_lock_waits","threads"))expected.put("performance_schema."+t,Set.of("SELECT"));}
+        else {expected.put(SCHEMA+".*",Set.of("SELECT"));for(String t:List.of("team_members","tournament_teams","tournament_roster_submissions"))expected.put(SCHEMA+"."+t,Set.of("INSERT","UPDATE"));for(String t:List.of("team_membership_audits","tournament_team_members","tournament_registration_audits"))expected.put(SCHEMA+"."+t,Set.of("INSERT"));}
+        return expected;
+    }
+    static void grantFacts(Identity id,List<String> grants){
+        var actual=new TreeMap<String,Set<String>>();
+        for(String grant:grants){var m=java.util.regex.Pattern.compile("^GRANT (.+) ON (.+) TO (.+)$").matcher(grant);require(m.matches(),"ROLE_OR_UNVERIFIABLE_GRANT_REJECTED");
+            String object=m.group(2).replace(TICK,"").replace("\\_","_");String recipient=m.group(3).replace(TICK,"").replace("'","");
+            require(recipient.equals(user(id)+"@%"),"GRANT_IDENTITY_REJECTED");var rights=new TreeSet<>(Arrays.asList(m.group(1).split(",\\s*")));
+            require(actual.put(object,rights)==null,"DUPLICATE_GRANT_SCOPE_REJECTED");
+        }require(actual.equals(expectedGrants(id)),"EXACT_SCOPED_GRANTS_REQUIRED");
+    }
+
+    static Flyway flyway(DataSource ds,SortedMap<String,byte[]> sources,int target){
+        consent();require(Set.of(7,8,9).contains(target),"EXACT_MIGRATION_TARGET_REQUIRED");require(ds instanceof BoundDataSource b&&b.identity==Identity.MIGRATOR,"MIGRATOR_REQUIRED");TournamentRegistrationCandidate.inventory(sources);
+        var resources=new TreeMap<String,LoadableResource>();sources.forEach((n,b)->resources.put(n,MembershipMigrationManifest.resource(n,new String(b,StandardCharsets.UTF_8))));
+        ResourceProvider provider=new ResourceProvider(){public LoadableResource getResource(String n){return resources.get(n);}public Collection<LoadableResource> getResources(String p,String[]s){return resources.values().stream().filter(r->r.getFilename().startsWith(p)&&Arrays.stream(s).anyMatch(r.getFilename()::endsWith)).toList();}};
+        return Flyway.configure().dataSource(ds).locations("classpath:current-tournament-acceptance-only").resourceProvider(provider)
+            .javaMigrationClassProvider(()->List.of()).callbacks(new org.flywaydb.core.api.callback.Callback[0]).skipDefaultCallbacks(true)
+            .placeholderReplacement(false).cleanDisabled(true).baselineOnMigrate(false).createSchemas(false).outOfOrder(false).validateOnMigrate(true)
+            .validateMigrationNaming(true).target(Integer.toString(target)).load();
+    }
+    static List<SeasonCompatibilityCandidate.Applied> history(DataSource ds)throws SQLException{
+        return rows(ds,"SELECT installed_rank,version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank").stream().map(r->new SeasonCompatibilityCandidate.Applied(((Number)r.get(0)).intValue(),(String)r.get(1),(String)r.get(2),((Number)r.get(3)).intValue(),Boolean.TRUE.equals(r.get(4))||r.get(4) instanceof Number n&&n.intValue()==1,(String)r.get(5))).toList();
+    }
+    static final class CommitManager extends JpaTransactionManager {
+        final AtomicBoolean loseAcknowledgment=new AtomicBoolean();
+        CommitManager(EntityManagerFactory emf,DataSource ds){super(emf);setDataSource(ds);}
+        @Override protected void doCommit(DefaultTransactionStatus status){super.doCommit(status);if(loseAcknowledgment.compareAndSet(true,false))throw new TransactionSystemException("INJECTED_ACK_LOSS_AFTER_REAL_COMMIT");}
+    }
+    static final class Unit implements AutoCloseable {
+        final LocalContainerEntityManagerFactoryBean factory=new LocalContainerEntityManagerFactoryBean();final EntityManagerFactory emf;final EntityManager em;final CommitManager manager;
+        Unit(BoundDataSource ds){
+            consent();require(ds.identity==Identity.RUNTIME,"RUNTIME_UNIT_ONLY");var origin=User.class.getProtectionDomain().getCodeSource().getLocation();
+            var scanner=new PersistenceManagedTypesScanner(new DefaultResourceLoader(),name->{try{return origin.equals(Class.forName(name,false,User.class.getClassLoader()).getProtectionDomain().getCodeSource().getLocation());}catch(ClassNotFoundException e){throw new IllegalStateException("MANAGED_TYPE_UNAVAILABLE");}});
+            var base=SeasonCompatibilityCandidate.managedTypes(scanner.scan("com.sporthub"));var names=new ArrayList<>(base.getManagedClassNames());
+            for(Class<?> type:List.of(RankedRegistrationEntryEntity.class,TournamentRosterCaptureEntity.class,TournamentRosterMemberEntity.class,TournamentRegistrationAuditEntity.class))names.add(type.getName());
+            factory.setManagedTypes(PersistenceManagedTypes.of(names,base.getManagedPackages()));factory.setPersistenceUnitName("current-tournament-v1-v9-only");factory.setDataSource(ds);
+            var vendor=new HibernateJpaVendorAdapter();vendor.setDatabasePlatform("org.hibernate.dialect.MySQLDialect");vendor.setGenerateDdl(false);factory.setJpaVendorAdapter(vendor);
+            factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto","validate","hibernate.jdbc.time_zone","UTC","hibernate.physical_naming_strategy","org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy"));
+            try{factory.afterPropertiesSet();emf=Objects.requireNonNull(factory.getObject());}catch(RuntimeException|Error failure){factory.destroy();throw failure;}
+            em=SharedEntityManagerCreator.createSharedEntityManager(emf);manager=new CommitManager(emf,ds);SeasonCompatibilityCandidate.inspectUnit(em,manager,ds);
+            require(emf.getMetamodel().getEntities().stream().noneMatch(t->t.getJavaType().equals(UserSeasonEnrollmentEntity.class)),"BROAD_SEASON_MAPPING_FORBIDDEN");
+        }
+        JpaTournamentRegistrationWriter writer(EntityManager context){var repos=new JpaRepositoryFactory(context);return new JpaTournamentRegistrationWriter(new JpaSportTransactionRunner(context,manager,repos.getRepository(SportRepository.class),repos.getRepository(RankSeasonJpaRepository.class),repos.getRepository(UserRepository.class),repos.getRepository(UserSportRankRepository.class)),context,CLOCK);}
+        JpaTeamMembershipWriter membership(){return new JpaTeamMembershipWriter(new JpaTeamMembershipTransaction(em,manager,new JpaRepositoryFactory(em).getRepository(SportRepository.class)),em,CLOCK);}
+        @Override public void close(){factory.destroy();}
+    }
+    @FunctionalInterface interface Hook {void after(String method,Object[]args,Object result);}
+    static EntityManager intercept(EntityManager delegate,Hook hook){return (EntityManager)Proxy.newProxyInstance(EntityManager.class.getClassLoader(),new Class<?>[]{EntityManager.class},(proxy,method,args)->{try{Object result=method.invoke(delegate,args);hook.after(method.getName(),args==null?new Object[0]:args,result);return result;}catch(InvocationTargetException failure){throw failure.getCause();}});}
+    static void require(boolean ok,String code){if(!ok)throw new IllegalStateException(code);}
+}

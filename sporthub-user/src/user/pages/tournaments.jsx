@@ -1,3 +1,4 @@
+import TournamentRegistrationExplorer from '../components/TournamentRegistrationExplorer';
 import DemoDataNotice, { TEAM_TOURNAMENT_UNAVAILABLE } from '@/components/shared/DemoDataNotice';
 import { useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
@@ -45,6 +46,9 @@ export default function UserTournamentsPage() {
     <div className="py-8 bg-background">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
         
+        <TournamentRegistrationExplorer />
+        <hr className="border-border"/>
+        <h2 className="text-lg font-semibold">Khu vực minh họa — không dùng để đăng ký</h2>
         <DemoDataNotice detail />
         {feedback && <p role="alert" className="rounded-lg border border-border p-3 text-sm">{feedback}</p>}
         {/* Header */}

@@ -25,7 +25,12 @@ public final class DevelopmentDemoAccountSeeder {
     private final PasswordEncoder encoder;
     private final Validator validator;
     private final Environment env;
+    private final com.sporthub.service.AccountRankInitialization rankInitialization;
     public DevelopmentDemoAccountSeeder(EntityManager em,PlatformTransactionManager manager,PasswordEncoder encoder,Validator validator,Environment env) {
+        this(em,manager,encoder,validator,env,new com.sporthub.service.AccountRankInitialization(em));
+    }
+    public DevelopmentDemoAccountSeeder(EntityManager em,PlatformTransactionManager manager,PasswordEncoder encoder,Validator validator,Environment env,com.sporthub.service.AccountRankInitialization rankInitialization) {
+        this.rankInitialization=Objects.requireNonNull(rankInitialization);
         this.em=Objects.requireNonNull(em);this.manager=Objects.requireNonNull(manager);this.encoder=Objects.requireNonNull(encoder);
         this.validator=Objects.requireNonNull(validator);this.env=Objects.requireNonNull(env);
     }
@@ -44,6 +49,7 @@ public final class DevelopmentDemoAccountSeeder {
             if(!status.isNewTransaction()||em.unwrap(Session.class).isDirty())throw blocked();
             var identity=em.createNativeQuery("SELECT DATABASE(),@@server_uuid").getResultList();
             if(identity.size()!=1||!(identity.getFirst() instanceof Object[] row)||row.length!=2||!schema.equals(row[0])||!server.equals(row[1]))throw blocked();
+            var rankScope=rankInitialization.prepare(); // Sport locks before any existing demo User locks.
             var specs=DevelopmentDemoAccounts.accounts();
             var roles=em.createQuery("select r from Role r where lower(r.name) in :roles order by r.id",Role.class)
                 .setParameter("roles",List.of("user","admin","owner","staff")).setLockMode(LockModeType.PESSIMISTIC_READ).getResultList();
@@ -52,12 +58,14 @@ public final class DevelopmentDemoAccountSeeder {
                 .setParameter("emails",specs.stream().map(DevelopmentDemoAccounts.Specification::email).toList()).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
             var plans=DevelopmentDemoAccounts.buildMissing(existing,roles,env.getProperty(PREFIX+"shared-password"),encoder,validator);
             var created=new ArrayList<String>();
+            var initialized=new ArrayList<User>(existing);
             for(var plan:plans) {
                 var u=plan.user();em.persist(u);em.flush(); // Real IDENTITY User ID, profile cascades as in normal registration.
                 if(u.getId()==null||u.getId()<=0)throw new IllegalStateException("DEVELOPMENT_DEMO_GENERATED_ID_REQUIRED");
                 var link=new UserRole();link.setId(new UserRoleId(u.getId(),plan.role().getId()));link.setUser(u);link.setRole(plan.role());
-                em.persist(link);u.getUserRoles().add(link);created.add(u.getUsername());
+                em.persist(link);u.getUserRoles().add(link);created.add(u.getUsername());initialized.add(u);
             }
+            initialized.stream().sorted(Comparator.comparing(User::getId)).forEach(rankScope::initialize);
             em.flush();return new Result("COMMITTED",created,specs.stream().map(DevelopmentDemoAccounts.Specification::username).filter(n->!created.contains(n)).toList());
         }); // Receipt is returned only after the transaction manager confirms commit.
     }

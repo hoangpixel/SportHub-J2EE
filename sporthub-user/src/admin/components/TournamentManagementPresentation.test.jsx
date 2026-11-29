@@ -1,3 +1,4 @@
+vi.mock('@/services/tournamentRegistrationService',()=>({registrationCapabilities:async()=>({submitAvailable:false,approveAvailable:false,inventoryAvailable:false}),registrationInventory:vi.fn(),approveRegistration:vi.fn(),registrationError:()=> 'Đăng ký chưa khả dụng',registrationUnknown:()=>false}));
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import Cards from './TournamentManagementCards';

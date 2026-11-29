@@ -37,8 +37,9 @@ public class AuthService {
   private final AuthenticationManager authenticationManager;
   private final JwtService jwtService;
   private final PasswordEncoder passwordEncoder;
+  private final AccountRankInitialization rankInitialization;
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public RegisterResponse register(RegisterRequest request) {
     if (userRepository.existsByUsername(request.getUsername())) {
       throw new ConflictException("Username đã tồn tại");
@@ -48,6 +49,7 @@ public class AuthService {
       throw new ConflictException("Email đã tồn tại");
     }
 
+    var rankScope = rankInitialization.prepare();
     User user = new User();
     user.setUsername(request.getUsername());
     user.setEmail(request.getEmail());
@@ -72,6 +74,7 @@ public class AuthService {
     userRoleEntity.setRole(userRole);
     userRoleRepository.save(userRoleEntity);
 
+    rankScope.initialize(user);
     return new RegisterResponse(
         user.getId(), user.getUsername(), user.getEmail(), user.getProfile().getFullName());
   }

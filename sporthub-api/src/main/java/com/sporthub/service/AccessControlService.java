@@ -174,7 +174,10 @@ public class AccessControlService {
 
         // Effective ADMIN authority; these codes do not assert persisted role_permission links.
         if (Roles.ADMIN.equals(role.getName())) {
-                permissions = Permissions.CATALOG;
+                permissions = java.util.stream.Stream.concat(Permissions.ADMIN_EFFECTIVE.stream(),
+                        rolePermissionRepository.findByRole_Id(role.getId()).stream()
+                                .map(RolePermission::getPermission).map(Permission::getCode)
+                                .filter(Permissions.VIEW_USER_SPORT_RANKS::equals)).distinct().toList();
         } else {
                 permissions = rolePermissionRepository
                         .findByRole_Id(role.getId())

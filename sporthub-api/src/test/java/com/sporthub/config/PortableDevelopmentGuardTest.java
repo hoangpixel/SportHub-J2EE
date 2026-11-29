@@ -70,7 +70,7 @@ class PortableDevelopmentGuardTest {
     }
     @Test void portableDevWithDemoDisabledDoesNotTouchDatabase()throws Exception{
         var ds=mock(javax.sql.DataSource.class);
-        var runner=new com.sporthub.seeder.LocalDemoAccountStartup(env(),ds,mock(org.springframework.transaction.PlatformTransactionManager.class),mock(org.springframework.security.crypto.password.PasswordEncoder.class),mock(jakarta.validation.Validator.class));
+        var runner=new com.sporthub.seeder.LocalDemoAccountStartup(env(),ds,mock(org.springframework.transaction.PlatformTransactionManager.class),mock(org.springframework.security.crypto.password.PasswordEncoder.class),mock(jakarta.validation.Validator.class),mock(com.sporthub.service.AccountRankInitialization.class));
         runner.run();verifyNoInteractions(ds);
     }
     @Test void membershipVerifierStillChecksSchemaAndAcceptsIndependentPermissionManagementGrants(){

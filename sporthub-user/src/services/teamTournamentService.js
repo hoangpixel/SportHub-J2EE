@@ -32,14 +32,5 @@ export async function membershipCommand(operation, teamId, userId, request) {
   return response.data;
 }
 
-export async function submitTournamentRegistration(tournamentId, { teamId, memberUserIds }) {
-  const response = await axiosClient.post(`/tournaments/${id(tournamentId)}/registrations`, {
-    teamId: id(teamId), memberUserIds: memberUserIds.map(id),
-  });
-  return response.data;
-}
-
-export async function approveTournamentRegistration(tournamentId, entryId, { expectedVersion }) {
-  const response = await axiosClient.post(`/tournaments/${id(tournamentId)}/registrations/${id(entryId)}/approve`, { expectedVersion });
-  return response.data;
-}
+// Same approved SUBMIT_V1/APPROVE_V1 transport; no legacy command-less payload may mutate.
+export {submitRegistration as submitTournamentRegistration,approveRegistration as approveTournamentRegistration} from './tournamentRegistrationService';

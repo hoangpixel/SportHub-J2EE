@@ -1,3 +1,4 @@
+import AdminRanksPage from '@/admin/pages/ranks';
 import {RankSeasonDetailPage, RankReadinessPage, RankSchedulerPage} from '@/admin/pages/rank-seasons';
 import RankSeasonsPage from '@/admin/pages/rank-seasons';
 import ProfileHistoryPage from '@/user/pages/profile-history';
@@ -59,6 +60,7 @@ export default function App() {
       {/* ===== User Facing Routes ===== */}
       <Route path="/account-links" element={<ProtectedRoute><UserLayout><AccountLinksPage /></UserLayout></ProtectedRoute>} />
       <Route path="/profile/season-history" element={<ProtectedRoute><UserLayout><ProfileHistoryPage /></UserLayout></ProtectedRoute>} />
+      <Route path="/admin/ranks" element={<AccessRoute allowedPermissions={['VIEW_USER_SPORT_RANKS']}><AdminShell><AdminRanksPage/></AdminShell></AccessRoute>}/>
       <Route path="/admin/rank-seasons" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankSeasonsPage/></AdminShell></AccessRoute>}/>
       <Route path="/admin/rank-seasons/readiness" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankReadinessPage/></AdminShell></AccessRoute>}/>
       <Route path="/admin/rank-seasons/scheduler" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankSchedulerPage/></AdminShell></AccessRoute>}/>

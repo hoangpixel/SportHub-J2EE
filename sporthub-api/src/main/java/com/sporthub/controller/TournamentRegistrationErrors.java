@@ -10,13 +10,19 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestControllerAdvice(assignableTypes = TournamentRegistrationController.class)
+@RestControllerAdvice(assignableTypes = {TournamentRegistrationController.class,TournamentDiscoveryController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class TournamentRegistrationErrors {
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErrorResponse> authentication() { return error(401, "TOURNAMENT_AUTHENTICATION_REQUIRED"); }
     @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ErrorResponse> input() { return error(400, "INVALID_TOURNAMENT_REGISTRATION_COMMAND"); }
+    @ExceptionHandler(SecurityException.class)
+    public ResponseEntity<ErrorResponse> forbidden(){return error(403,"TOURNAMENT_ACCESS_FORBIDDEN");}
+    @ExceptionHandler(com.sporthub.exception.ResourceNotFoundException.class)
+    public ResponseEntity<ErrorResponse> missing(){return error(404,"TOURNAMENT_NOT_FOUND");}
+    @ExceptionHandler(com.sporthub.exception.ConflictException.class)
+    public ResponseEntity<ErrorResponse> conflict(){return error(409,"TOURNAMENT_REGISTRATION_CONFLICT");}
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> unavailable(ResponseStatusException failure) {
         return failure.getStatusCode().value() == 503 ? error(503, "TOURNAMENT_REGISTRATION_RUNTIME_NOT_READY") : internal();

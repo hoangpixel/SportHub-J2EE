@@ -65,20 +65,16 @@ public class CustomUserDetailsService implements UserDetailsService {
         if (isAdmin) {
 
             // Effective authority from the freshly loaded persisted ADMIN role, not DB assignments.
-            for (String permissionCode : Permissions.CATALOG) {
+            for (String permissionCode : Permissions.ADMIN_EFFECTIVE) {
                 authorities.add(new SimpleGrantedAuthority(permissionCode));
             }
 
-        } else {
+        }
 
-            for (Permission permission :
-                    permissionRepository.findPermissionsByUsername(username)) {
-
-                authorities.add(
-                        new SimpleGrantedAuthority(
-                                permission.getCode()
-                        )
-                );
+        // Never synthesize the new Rank read grant from ADMIN identity.
+        for (Permission permission : permissionRepository.findPermissionsByUsername(username)) {
+            if (!isAdmin || Permissions.VIEW_USER_SPORT_RANKS.equals(permission.getCode())) {
+                authorities.add(new SimpleGrantedAuthority(permission.getCode()));
             }
         }
 

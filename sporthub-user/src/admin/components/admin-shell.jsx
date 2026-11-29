@@ -54,6 +54,7 @@ import {
 
 const operations = [
   { title: 'Tổng quan', href: '/admin', icon: Home },
+  { title: 'Quản lý Rank', href: '/admin/ranks', icon: Trophy, permissions: ['VIEW_USER_SPORT_RANKS'], strictPermission: true },
   { title: 'Mùa xếp hạng', href: '/admin/rank-seasons', icon: Trophy, permissions: ['MANAGE_RANK_SEASONS'], strictPermission: true },
   { title: 'Cơ sở & Sân', href: '/admin/venues', icon: Goal, permissions: ['VIEW_VENUES'] },
   { title: 'Lịch sân', href: '/admin/schedule', icon: CalendarDays, permissions: ['VIEW_COURTS'] },

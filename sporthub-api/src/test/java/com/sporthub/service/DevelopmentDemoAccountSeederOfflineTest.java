@@ -79,6 +79,8 @@ class DevelopmentDemoAccountSeederOfflineTest {
     }
     @Test void allNewAccountsUseSameConfiguredInputIndependentBcryptHashesAndAtomicRoleProfileCreation() {
         var f=new Fixture();f.approve();var result=f.seed.execute();assertTrue(f.committed);assertEquals("COMMITTED",result.mode());assertEquals(23,result.created().size());assertTrue(result.skipped().isEmpty());
+        assertEquals(46,f.ranks.size());
+        var order=inOrder(f.rankInitialization,f.em);order.verify(f.rankInitialization).prepare();order.verify(f.em).createQuery(startsWith("select u from User"),eq(User.class));
         assertEquals(23,f.encoder.count);assertTrue(f.encoder.sameInput);assertEquals(23,f.users.size());assertEquals(23,f.links.size());
         assertEquals(23,f.users.stream().map(User::getPasswordHash).distinct().count());
         for(var u:f.users) {assertTrue(f.encoder.matches(configuredInput(),u.getPasswordHash()));assertSame(u,u.getProfile().getUser());assertEquals(1,u.getUserRoles().size());assertSame(u,u.getUserRoles().getFirst().getUser());assertNotNull(u.getId());}
@@ -86,13 +88,34 @@ class DevelopmentDemoAccountSeederOfflineTest {
         // Mock retains partial state: orchestration only, NOT actual MySQL rollback proof.
         var wrong=new Fixture();wrong.approve();wrong.liveSchema="other_database";assertThrows(IllegalStateException.class,()->wrong.seed.execute());verify(wrong.em,never()).persist(any());
     }
+    @Test void repeatSeederCreatesOnlyMissingRanksPreservingAllAccountDataAndNonzeroRating(){
+        var f=new Fixture();f.approve();f.seed.execute();assertEquals(46,f.ranks.size());
+        var hashes=f.users.stream().map(User::getPasswordHash).toList();var profiles=f.users.stream().map(User::getProfile).toList();var links=List.copyOf(f.links);
+        var nonzero=new com.sporthub.domain.ranking.RankCreationPolicy.Rank(1,1,1,-351,"IRON",9,2,6,1);f.ranks.put("1:1",nonzero);f.ranks.remove("1:3");
+        var second=f.seed.execute();assertTrue(second.created().isEmpty());assertEquals(23,second.skipped().size());assertEquals(46,f.ranks.size());assertSame(nonzero,f.ranks.get("1:1"));
+        assertEquals(hashes,f.users.stream().map(User::getPasswordHash).toList());assertEquals(profiles,f.users.stream().map(User::getProfile).toList());assertEquals(links,f.links);assertEquals(23,f.encoder.count);
+        verify(f.rankScope,times(46)).initialize(any(User.class));verify(f.tx,times(2)).commit(any());
+    }
+    @Test void rankFailureNeverReportsSeederCommitted(){
+        var f=new Fixture();f.approve();doThrow(new IllegalStateException("injected Rank failure")).when(f.rankScope).initialize(any());
+        assertThrows(IllegalStateException.class,()->f.seed.execute());verify(f.tx).rollback(any());verify(f.tx,never()).commit(any());assertFalse(f.committed);
+    }
     static class Fixture {
         final EntityManager em=mock(EntityManager.class);final PlatformTransactionManager tx=mock(PlatformTransactionManager.class);
         final MockEnvironment env=new MockEnvironment();final Encoding encoder=new Encoding();final List<User> users=new ArrayList<>();final List<UserRole> links=new ArrayList<>();
         String liveSchema="sporthub_dev_unit_only";boolean committed,failAudit;
-        final DevelopmentDemoAccountSeeder seed=new DevelopmentDemoAccountSeeder(em,tx,encoder,VALIDATOR,env);
+        final AccountRankInitialization rankInitialization=mock(AccountRankInitialization.class);
+        final AccountRankInitialization.Prepared rankScope=mock(AccountRankInitialization.Prepared.class);
+        final java.util.Map<String,com.sporthub.domain.ranking.RankCreationPolicy.Rank> ranks=new java.util.HashMap<>();
+        final DevelopmentDemoAccountSeeder seed=new DevelopmentDemoAccountSeeder(em,tx,encoder,VALIDATOR,env,rankInitialization);
         String key(String suffix) {return DevelopmentDemoAccountSeeder.PREFIX+suffix;}
         @SuppressWarnings("unchecked") Fixture() {
+            when(rankInitialization.prepare()).thenReturn(rankScope);
+            doAnswer(call->{User user=call.getArgument(0);com.sporthub.domain.ranking.RankCreationCore.initializeAccount(user.getId(),new com.sporthub.domain.ranking.RankInitializationParticipant(){
+                public void requireAccountTransaction(){} public List<Long> lockedActiveSportIds(){return List.of(1L,3L);}
+                public Optional<com.sporthub.domain.ranking.RankCreationPolicy.Rank> findRank(long u,long sport){return Optional.ofNullable(ranks.get(u+":"+sport));}
+                public com.sporthub.domain.ranking.RankCreationPolicy.Rank insertInitialRank(com.sporthub.domain.ranking.RankCreationPolicy.Rank r){var saved=new com.sporthub.domain.ranking.RankCreationPolicy.Rank(ranks.size()+1,r.userId(),r.sportId(),r.ratingPoints(),r.rankTier(),r.rankedMatches(),r.wins(),r.losses(),r.draws());ranks.put(r.userId()+":"+r.sportId(),saved);return saved;}
+            });return null;}).when(rankScope).initialize(any(User.class));
             when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus(true));doAnswer(c->{committed=true;return null;}).when(tx).commit(any());
             var session=mock(Session.class);when(em.unwrap(Session.class)).thenReturn(session);
             var identity=mock(Query.class);when(em.createNativeQuery("SELECT DATABASE(),@@server_uuid")).thenReturn(identity);
@@ -112,7 +135,7 @@ class DevelopmentDemoAccountSeederOfflineTest {
             .withProperty("spring.datasource.username","root").withProperty("spring.datasource.password","synthetic-only")
             .withProperty("spring.jpa.hibernate.ddl-auto","validate").withProperty("spring.flyway.enabled","true")
             .withProperty("app.demo-accounts.enabled","true").withProperty(f.key("shared-password"),configuredInput());
-        var ds=portableDataSource(schema);var runner=new com.sporthub.seeder.LocalDemoAccountStartup(f.env,ds,f.tx,f.encoder,VALIDATOR);
+        var ds=portableDataSource(schema);var runner=new com.sporthub.seeder.LocalDemoAccountStartup(f.env,ds,f.tx,f.encoder,VALIDATOR,f.rankInitialization);
         org.springframework.test.util.ReflectionTestUtils.setField(runner,"em",f.em);
         runner.run();assertEquals(23,f.users.size());assertEquals(23,f.links.size());assertEquals(23,f.encoder.count);assertTrue(f.committed);
         assertEquals(20,f.links.stream().filter(l->"USER".equals(l.getRole().getName())).count());
@@ -127,7 +150,7 @@ class DevelopmentDemoAccountSeederOfflineTest {
         var ds=mock(javax.sql.DataSource.class);var tx=mock(PlatformTransactionManager.class);var encoder=mock(PasswordEncoder.class);
         var env=new MockEnvironment().withProperty("app.demo-accounts.enabled","true").withProperty("spring.datasource.url","jdbc:mysql://localhost:3306/sporthub_demo_acceptance_2026")
             .withProperty("spring.jpa.hibernate.ddl-auto","validate").withProperty("spring.flyway.enabled","true");env.setActiveProfiles("dev");
-        var runner=new com.sporthub.seeder.LocalDemoAccountStartup(env,ds,tx,encoder,VALIDATOR);
+        var runner=new com.sporthub.seeder.LocalDemoAccountStartup(env,ds,tx,encoder,VALIDATOR,mock(AccountRankInitialization.class));
         assertThrows(IllegalStateException.class,()->runner.run());
         env.setActiveProfiles("dev","qa");assertThrows(IllegalStateException.class,()->runner.run());
         for(String profile:List.of("production","local-e2e","qa")){env.setActiveProfiles(profile);assertDoesNotThrow(()->runner.run());}

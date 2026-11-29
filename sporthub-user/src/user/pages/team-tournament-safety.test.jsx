@@ -1,3 +1,4 @@
+vi.mock('@/services/tournamentDiscoveryService',()=>({discoverTournaments:async()=>({content:[],totalElements:0,totalPages:0,number:0}),discoverTournament:vi.fn()}));
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -7,7 +8,10 @@ import AdminTeams from '@/admin/pages/teams';
 import AdminTournaments from '@/admin/pages/tournaments';
 import AdminTournamentDetail from '@/admin/pages/tournament-detail';
 import DemoDataNotice from '@/components/shared/DemoDataNotice';
+import * as tournamentApi from '@/services/tournamentManagementService';
 
+vi.mock('@/services/tournamentManagementService',()=>({listTournaments:async()=>({content:[],totalElements:0,totalPages:0,number:0}),getTournament:vi.fn(),createTournament:vi.fn(),updateTournament:vi.fn(),cancelTournament:vi.fn(),previewTournament:vi.fn(),tournamentError:()=> 'Không tải được giải'}));
+vi.mock('@/services/sportService',()=>({getSports:async()=>({data:{content:[],totalPages:0}})}));
 vi.mock('@/services/parity-adapters',()=>({getPublicSports:vi.fn().mockResolvedValue({data:[]})}));
 vi.mock('@/services/teamService', () => ({ getOwnTeams: async () => ({ content: [], totalElements: 0, totalPages: 0, number: 0 }), getTeam: vi.fn(), getTeamSports: vi.fn(), createTeam: vi.fn(), updateTeam: vi.fn(), uncertainTeamMutation: vi.fn(), teamApiError: () => 'Không tải được đội' }));
 vi.mock('../components/rank-panel', () => ({ default: () => <div data-testid="real-rank-panel">RankPanel API integration</div> }));
@@ -35,14 +39,18 @@ it('tournament registration cannot simulate success or navigate to a successful 
   expect(alert).not.toHaveBeenCalled();
 });
 
-it('admin demo pages disable creation instead of implying persistence', () => {
+it('admin Team demo remains disabled while real Tournament metadata UI never fabricates a write', async () => {
   const first = open(<AdminTeams />);
   fireEvent.click(screen.getByRole('button', { name: /Tạo đội/ }));
   expect(screen.getByRole('button', { name: 'Lưu đội' }).disabled).toBe(true);
   first.unmount();
   open(<AdminTournaments />);
-  expect(screen.getByRole('button', { name: /Tạo giải đấu/ }).disabled).toBe(true);
-  expect(screen.getByRole('note').textContent).toContain('không phải dữ liệu tài khoản');
+  await screen.findByText('Chưa có giải đấu phù hợp.');
+  expect(screen.queryByRole('note')).toBeNull();
+  expect(tournamentApi.createTournament).not.toHaveBeenCalled();
+  expect(tournamentApi.updateTournament).not.toHaveBeenCalled();
+  expect(tournamentApi.cancelTournament).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button',{name:'Duyệt đội'})).toBeNull();
 });
 
 it('demo notice never represents status labels as real eligibility or permissions', () => {

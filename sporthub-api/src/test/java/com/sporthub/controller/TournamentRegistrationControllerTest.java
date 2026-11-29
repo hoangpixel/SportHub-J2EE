@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class TournamentRegistrationControllerTest {
     private MockMvc mvc;
     private static final String ROOT = "/api/tournaments/4/registrations";
-    private static final String SUBMIT = "{\"teamId\":2,\"memberUserIds\":[5,8]}";
+    private static final String SUBMIT = "{\"commandId\":\"a8d5650d-a343-426d-b0af-af19e1a6bd1b\",\"teamId\":2,\"memberUserIds\":[5,8]}";
     @BeforeEach void setup() {
         mvc = MockMvcBuilders.standaloneSetup(new TournamentRegistrationController())
             .setControllerAdvice(new TournamentRegistrationErrors())
@@ -33,7 +33,7 @@ class TournamentRegistrationControllerTest {
             mvc.perform(post(ROOT + slash).principal(principal(1L, true)).contentType(MediaType.APPLICATION_JSON).content(SUBMIT))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.message").value("TOURNAMENT_REGISTRATION_RUNTIME_NOT_READY"))
                 .andExpect(jsonPath("$.entryId").doesNotExist());
-            mvc.perform(post(ROOT + "/7/approve" + slash).principal(principal(9L, true)).contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":1}"))
+            mvc.perform(post(ROOT + "/7/approve" + slash).principal(principal(9L, true)).contentType(MediaType.APPLICATION_JSON).content("{\"commandId\":\"a8d5650d-a343-426d-b0af-af19e1a6bd1b\",\"expectedVersion\":1}"))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.newVersion").doesNotExist());
         }
     }
@@ -53,4 +53,15 @@ class TournamentRegistrationControllerTest {
         mvc.perform(post(ROOT + "/7/approve").principal(principal(9L, true)).contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":0}"))
             .andExpect(status().isBadRequest());
     }
+
+    @Test void authenticatedCapabilitiesAndBlockedInventoryNeverFabricateAnEmptyList()throws Exception{
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT+"/capabilities").principal(principal(1L,true))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.submitAvailable").value(false)).andExpect(jsonPath("$.approveAvailable").value(false)).andExpect(jsonPath("$.inventoryAvailable").value(false));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT).principal(principal(9L,true))).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.content").doesNotExist());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT+"/capabilities")).andExpect(status().isUnauthorized());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT).param("status","WITHDRAWN").principal(principal(1L,true))).andExpect(status().isBadRequest());
+    }
+    @Test void strictApprovedCommandCodecRejectsUnknownCoercionDuplicateFieldsAndMissingCommand()throws Exception{
+        for(String body:List.of(SUBMIT.replace("[5,8]","[5.0,8]"),SUBMIT.replace("[5,8]","[\"5\",8]"),SUBMIT.replace("a8d5650d","A8D5650D"),SUBMIT.replace("\"teamId\":2","\"teamId\":2,\"teamId\":3"),"{\"teamId\":2,\"memberUserIds\":[5,8]}"))mvc.perform(post(ROOT).principal(principal(1L,true)).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
+    }
+
 }

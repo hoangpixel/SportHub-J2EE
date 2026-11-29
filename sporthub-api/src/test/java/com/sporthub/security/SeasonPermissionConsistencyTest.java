@@ -40,8 +40,9 @@ class SeasonPermissionConsistencyTest {
     @Test void activePersistedAdminHasFullCatalogWithoutCreatingPermissionRows() {
         role("ADMIN"); var actual=authorities(load());
         assertTrue(actual.contains("ROLE_ADMIN")); assertTrue(actual.containsAll(Permissions.ALL));
-        assertTrue(actual.containsAll(Permissions.CATALOG));
-        verify(permissions,never()).findPermissionsByUsername(account.getUsername()); verify(permissions,never()).save(any());
+        assertTrue(actual.containsAll(Permissions.ADMIN_EFFECTIVE));
+        assertFalse(actual.contains(Permissions.VIEW_USER_SPORT_RANKS));
+        verify(permissions).findPermissionsByUsername(account.getUsername()); verify(permissions,never()).save(any());
     }
     @Test void adminManageAssignmentDoesNotLimitEffectiveFinalize() {
         role("ADMIN"); var actual=authorities(load(Permissions.MANAGE_RANK_SEASONS));
