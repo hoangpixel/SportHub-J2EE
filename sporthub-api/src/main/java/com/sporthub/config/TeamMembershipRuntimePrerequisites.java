@@ -25,7 +25,7 @@ public final class TeamMembershipRuntimePrerequisites {
         verify(env);
         if(PortableDevelopmentGuard.active(env))PortableDevelopmentGuard.connection(env,ds,false);
         else {LocalDevelopmentTargetGuard.verify(env,ds);new FreshE2eGuard(ds,env).verify();}
-        var sources=MembershipMigrationManifest.load(env);
+        var sources=PortableDevelopmentGuard.active(env)?RuntimeMigrationManifest.load(env):MembershipMigrationManifest.load(env);
         if(PortableDevelopmentGuard.active(env))MembershipSchemaVerifier.verifyDevelopment(env,ds,sources);
         else MembershipSchemaVerifier.verify(ds,sources);
         MembershipMigrationManifest.validate(ds,sources);

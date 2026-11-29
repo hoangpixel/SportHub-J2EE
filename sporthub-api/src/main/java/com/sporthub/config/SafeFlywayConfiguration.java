@@ -26,10 +26,10 @@ public class SafeFlywayConfiguration {
             throw new IllegalStateException("V5 migration requires exact explicit development approval with runtime OFF");
         return true;
     }
-    /** Pending V5 is ABOVE_TARGET on ordinary startup; never enable it by directory presence. */
+    /** Dev selects V6, protected legacy paths stay V4/V5. Guard owns explicit upgrade consent. */
     @Bean FlywayConfigurationCustomizer membershipMigrationTarget(Environment env){
         return config->{
-            String target=PortableDevelopmentGuard.active(env)||deployV5(env)||env.getProperty("sporthub.team.membership.rollout-approved",Boolean.class,false)?"5":"4";
+            String target=PortableDevelopmentGuard.active(env)?"6":deployV5(env)||env.getProperty("sporthub.team.membership.rollout-approved",Boolean.class,false)?"5":"4";
             if(env.containsProperty("spring.flyway.target")&&!target.equals(env.getProperty("spring.flyway.target")))
                 throw new IllegalStateException("Flyway target conflicts with approved migration scope");
             config.target(target);
@@ -52,8 +52,8 @@ public class SafeFlywayConfiguration {
                 ||env.containsProperty("spring.flyway.init-sqls")||env.getProperty("spring.flyway.skip-executing-migrations",Boolean.class,false)
                 ||config.getLocations().length!=1||!"classpath:db/migration".equals(config.getLocations()[0].getDescriptor()))
                 throw new IllegalStateException("Flyway must retain approved target, validation and shared datasource; clean/baseline/drift forbidden");
-            // Raw source hashes, including parked V5, are checked before any migrate call.
-            var sources=MembershipMigrationManifest.load(env);
+            // Pinned sources, including parked V5/V6 on legacy paths, are checked before any migrate call.
+            var sources=RuntimeMigrationManifest.load(env);
             var inventory=flyway.info().all();
             requireInventory(inventory,sources);
             boolean local=LocalDevelopmentTargetGuard.isLocal(env);
@@ -81,7 +81,8 @@ public class SafeFlywayConfiguration {
         };
     }
     static void requireInventory(MigrationInfo[] migrations,SortedMap<String,String> sources){
-        if(migrations.length!=5)throw new IllegalStateException("Exact V1-V5 source inventory required");int i=0;
+        RuntimeMigrationManifest.requireV6Source(sources);
+        if(migrations.length!=6)throw new IllegalStateException("Exact V1-V6 source inventory required");int i=0;
         for(var source:sources.entrySet()){
             var migration=migrations[i++];
             if(migration.getVersion()==null||!Integer.toString(i).equals(migration.getVersion().getVersion())

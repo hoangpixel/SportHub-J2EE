@@ -25,7 +25,8 @@ public final class MembershipSchemaVerifier {
     private static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String developmentUser){
         require(schema!=null&&schema.matches("[a-zA-Z0-9_]+"),"Invalid schema scope");
         var history=query.apply("SELECT version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank");
-        require(history.size()==5,"Exact V1-V5 history required");int version=0;
+        require((sources.size()==5||sources.size()==6)&&history.size()==sources.size(),"Exact approved migration history required");
+        if(sources.size()==6)RuntimeMigrationManifest.requireV6Source(sources);int version=0;
         for(var source:sources.entrySet()){
             var row=history.get(version++);
             require(Integer.toString(version).equals(text(row,"version"))&&source.getKey().equals(text(row,"script"))
@@ -124,6 +125,7 @@ public final class MembershipSchemaVerifier {
                 &&pattern.group(2).equals(text(row,"EVENT_MANIPULATION"))&&canonical(pattern.group(4)).equals(canonical(text(row,"ACTION_STATEMENT"))),"Audit/membership trigger mismatch");
         }
         require(count==5&&triggers.size()==5,"Exact membership triggers required");
+        if(sources.size()==6)TournamentSchemaVerifier.verify(query,sources,schema);
     }
     private static List<String> names(String names){return Arrays.stream(names.split(",")).map(String::strip).toList();}
     private static String expression(String sql,int start){

@@ -12,7 +12,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** dev only: developer-owned schema, shared local credentials, no fixed UUID or DDL helper. */
 public final class PortableDevelopmentGuard {
     public static final String PROFILE="dev";
-    public enum Plan { FRESH, UPGRADE_V4, VALIDATE }
+    public enum Plan { FRESH, UPGRADE_V4, UPGRADE_V5, VALIDATE }
     public record Target(String url,String schema,int port) {}
     public record Applied(String version,String script,int checksum,boolean success,String type) {}
     private PortableDevelopmentGuard(){}
@@ -61,15 +61,21 @@ public final class PortableDevelopmentGuard {
         }catch(SQLException failure){throw new IllegalStateException("Local-dev connection preflight failed; provider details withheld");}
     }
     public static Plan plan(List<Applied> history,int objectCount,SortedMap<String,String> sources,boolean upgrade){
+        RuntimeMigrationManifest.requireV6Source(sources);
         if(history.isEmpty()){require(objectCount==0,"Unknown/populated database without trusted history");return Plan.FRESH;}
-        require(history.size()==4||history.size()==5,"Partial/conflicting migration history requires manual review");int i=0;
+        require(history.size()==4||history.size()==5||history.size()==6,"Partial/conflicting migration history requires manual review");int i=0;
         for(var entry:sources.entrySet()){
             if(i==history.size())break;var row=history.get(i++);
             require(Integer.toString(i).equals(row.version())&&entry.getKey().equals(row.script())&&row.success()&&"SQL".equals(row.type())
                 &&row.checksum()==MembershipMigrationManifest.checksum(entry.getKey(),entry.getValue()),"History/source checksum or identity mismatch");
         }
-        if(history.size()==5)return Plan.VALIDATE;
-        require(upgrade,"Existing V1-V4 requires explicit DEV_V5_UPGRADE_APPROVED before V5");return Plan.UPGRADE_V4;
+        if(history.size()==6)return Plan.VALIDATE;
+        require(upgrade,"Existing schema requires explicit V6 target consent; V1-V4 also requires legacy V5 consent");return history.size()==4?Plan.UPGRADE_V4:Plan.UPGRADE_V5;
+    }
+    static boolean upgradeApproved(Environment env,int applied){
+        // A stale V5 approval must never authorize V6. Reuse the standard Flyway target option.
+        return "6".equals(env.getProperty("spring.flyway.target"))
+            &&(applied!=4||env.getProperty("sporthub.development.upgrade-v4-approved",Boolean.class,false));
     }
     static List<Applied> history(JdbcTemplate jdbc){
         Integer exists=jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='flyway_schema_history'",Integer.class);
@@ -83,24 +89,28 @@ public final class PortableDevelopmentGuard {
     static void migrate(Environment env,DataSource runtime,Flyway flyway){
         Target target=configured(env);var config=flyway.getConfiguration();var migration=config.getDataSource();
         require(migration==runtime&&config.isCleanDisabled()&&!config.isBaselineOnMigrate()&&!config.isCreateSchemas()&&!config.isOutOfOrder()&&config.isValidateOnMigrate()
-            &&"flyway_schema_history".equals(config.getTable())&&config.getSchemas().length==0&&config.getDefaultSchema()==null&&config.getTarget()!=null&&"5".equals(config.getTarget().getVersion())
+            &&"flyway_schema_history".equals(config.getTable())&&config.getSchemas().length==0&&config.getDefaultSchema()==null&&config.getTarget()!=null&&"6".equals(config.getTarget().getVersion())
             &&config.getLocations().length==1&&"classpath:db/migration".equals(config.getLocations()[0].getDescriptor())&&!env.getProperty("spring.flyway.skip-executing-migrations",Boolean.class,false),"Unapproved Flyway configuration");
         connection(env,runtime,false);
-        var sources=MembershipMigrationManifest.load(env);SafeFlywayConfiguration.requireInventory(flyway.info().all(),sources);
+        var sources=RuntimeMigrationManifest.load(env);SafeFlywayConfiguration.requireInventory(flyway.info().all(),sources);
         var jdbc=new JdbcTemplate(migration);var history=history(jdbc);
-        Plan plan=plan(history,history.isEmpty()?objects(jdbc):0,sources,env.getProperty("sporthub.development.upgrade-v4-approved",Boolean.class,false));
+        Plan plan=plan(history,history.isEmpty()?objects(jdbc):0,sources,upgradeApproved(env,history.size()));
         var privileges=developmentPrivileges(jdbc.query("SHOW GRANTS FOR CURRENT_USER()",(r,n)->r.getString(1)),target.schema(),"root".equals(env.getProperty("spring.datasource.username")),plan!=Plan.VALIDATE);
         if(plan!=Plan.VALIDATE)require(privileges.contains("SUPER")||!Boolean.TRUE.equals(jdbc.queryForObject("SELECT @@log_bin",Boolean.class))||Boolean.TRUE.equals(jdbc.queryForObject("SELECT @@log_bin_trust_function_creators",Boolean.class)),"MySQL trigger privilege prerequisite unavailable; no global settings are changed");
         if(plan!=Plan.VALIDATE){
+            TournamentSchemaVerifier.requireNoObjects(jdbc::queryForList);
             if(plan==Plan.UPGRADE_V4)require(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('team_members','team_membership_audits','team_membership_schema_triggers')",Integer.class)==0,"Conflicting Membership objects");
         }
+        if(plan==Plan.UPGRADE_V4||plan==Plan.UPGRADE_V5)TournamentSchemaVerifier.verifyParents(jdbc::queryForList);
+        // Verify existing Membership BEFORE upgrade DDL; do not operate on a drifted V5.
+        if(plan==Plan.UPGRADE_V5)MembershipSchemaVerifier.verifyDevelopment(env,runtime,MembershipMigrationManifest.load(env));
         executePlan(plan,flyway);
         require(plan(history(jdbc),0,sources,false)==Plan.VALIDATE,"Migration postflight failed");
         MembershipSchemaVerifier.verifyDevelopment(env,runtime,sources);
     }
     static void executePlan(Plan plan,Flyway flyway){
         if(plan==Plan.VALIDATE){flyway.validate();return;}
-        require(flyway.migrate().migrationsExecuted==(plan==Plan.FRESH?5:1),"Unexpected migration count; STOP without retry");
+        require(flyway.migrate().migrationsExecuted==(plan==Plan.FRESH?6:plan==Plan.UPGRADE_V4?2:1),"Unexpected migration count; STOP without retry");
         flyway.validate();
     }
     /** Dev-only privilege coverage. Root/global grants never authorize another datasource target. */

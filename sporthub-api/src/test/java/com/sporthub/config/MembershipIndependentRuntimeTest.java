@@ -36,7 +36,7 @@ class MembershipIndependentRuntimeTest {
     @Test void missingHistoryFailsBeforeSchemaPrivilegesOrOtherMetadata(){
         var sources=MembershipMigrationManifest.load(approved());var queries=new ArrayList<String>();
         var failure=assertThrows(IllegalStateException.class,()->MembershipSchemaVerifier.verify(sql->{queries.add(sql);return List.of();},sources));
-        assertEquals("Exact V1-V5 history required",failure.getMessage());assertEquals(1,queries.size());
+        assertEquals("Exact approved migration history required",failure.getMessage());assertEquals(1,queries.size());
     }
     @Test void validHistoryButMissingTablesFailsClosed(){
         var sources=MembershipMigrationManifest.load(approved());var history=new ArrayList<Map<String,Object>>();int i=0;
@@ -225,7 +225,7 @@ class MembershipIndependentRuntimeTest {
             try(var query=keepAlive.createStatement();var rows=query.executeQuery("SELECT \"checksum\" FROM \"flyway_schema_history\" WHERE \"version\"='5'")){assertTrue(rows.next());assertEquals(0,rows.getInt(1));}
         }
     }
-    private static void createManifestHistory(java.sql.Connection connection,SortedMap<String,String> sources)throws java.sql.SQLException{
+    static void createManifestHistory(java.sql.Connection connection,SortedMap<String,String> sources)throws java.sql.SQLException{
         try(var sql=connection.createStatement()){
             sql.execute("CREATE TABLE \"flyway_schema_history\" (\"installed_rank\" INT NOT NULL PRIMARY KEY,\"version\" VARCHAR(50),\"description\" VARCHAR(200) NOT NULL,\"type\" VARCHAR(20) NOT NULL,\"script\" VARCHAR(1000) NOT NULL,\"checksum\" INT,\"installed_by\" VARCHAR(100) NOT NULL,\"installed_on\" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\"execution_time\" INT NOT NULL,\"success\" BOOLEAN NOT NULL)");
         }

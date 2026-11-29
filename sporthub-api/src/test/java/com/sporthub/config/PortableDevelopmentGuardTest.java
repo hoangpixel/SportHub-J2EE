@@ -17,7 +17,7 @@ class PortableDevelopmentGuardTest {
         .withProperty("spring.datasource.password","synthetic-runtime-only")
         .withProperty("spring.jpa.hibernate.ddl-auto","validate").withProperty("spring.flyway.enabled","true");env.setActiveProfiles("dev");return env;}
     List<PortableDevelopmentGuard.Applied> history(int count){var rows=new ArrayList<PortableDevelopmentGuard.Applied>();int i=0;
-        for(var e:MembershipMigrationManifest.load(env()).entrySet()){if(i++==count)break;rows.add(new PortableDevelopmentGuard.Applied(""+i,e.getKey(),MembershipMigrationManifest.checksum(e.getKey(),e.getValue()),true,"SQL"));}return rows;}
+        for(var e:RuntimeMigrationManifest.load(env()).entrySet()){if(i++==count)break;rows.add(new PortableDevelopmentGuard.Applied(""+i,e.getKey(),MembershipMigrationManifest.checksum(e.getKey(),e.getValue()),true,"SQL"));}return rows;}
     @Test void localRootAllowedButOwnerRemoteAndMixedProfilesReject(){
         assertEquals("sporthub_dev_alice",PortableDevelopmentGuard.configured(env()).schema());
         for(String url:List.of("jdbc:mysql://localhost:3306/sporthub_demo_acceptance_2026","jdbc:mysql://remote:3306/sporthub_dev_alice","jdbc:mysql://localhost:3306/sporthub_dev_alice?createDatabaseIfNotExist=true")){
@@ -26,15 +26,15 @@ class PortableDevelopmentGuardTest {
         var mixed=env();mixed.setActiveProfiles("dev","prod");assertThrows(IllegalStateException.class,()->PortableDevelopmentGuard.configured(mixed));
         var same=env().withProperty("spring.flyway.user","app_alice");assertThrows(IllegalStateException.class,()->PortableDevelopmentGuard.configured(same));
     }
-    @Test void freshSelectsAllFiveAndKnownV5IsValidationOnly(){
-        var sources=MembershipMigrationManifest.load(env());assertEquals(PortableDevelopmentGuard.Plan.FRESH,PortableDevelopmentGuard.plan(List.of(),0,sources,false));
-        assertEquals(PortableDevelopmentGuard.Plan.VALIDATE,PortableDevelopmentGuard.plan(history(5),40,sources,false));
-        var flyway=mock(Flyway.class);var result=new MigrateResult("9.22.3","sporthub_dev_alice",null);result.migrationsExecuted=5;when(flyway.migrate()).thenReturn(result);
+    @Test void freshSelectsAllSixAndKnownV6IsValidationOnly(){
+        var sources=RuntimeMigrationManifest.load(env());assertEquals(PortableDevelopmentGuard.Plan.FRESH,PortableDevelopmentGuard.plan(List.of(),0,sources,false));
+        assertEquals(PortableDevelopmentGuard.Plan.VALIDATE,PortableDevelopmentGuard.plan(history(6),40,sources,false));
+        var flyway=mock(Flyway.class);var result=new MigrateResult("9.22.3","sporthub_dev_alice",null);result.migrationsExecuted=6;when(flyway.migrate()).thenReturn(result);
         PortableDevelopmentGuard.executePlan(PortableDevelopmentGuard.Plan.FRESH,flyway);verify(flyway,times(1)).migrate();verify(flyway).validate();
         clearInvocations(flyway);PortableDevelopmentGuard.executePlan(PortableDevelopmentGuard.Plan.VALIDATE,flyway);verify(flyway,never()).migrate();verify(flyway).validate();
     }
     @Test void existingV4RequiresExplicitUpgradeAndUnknownOrCorruptHistoryRejects(){
-        var sources=MembershipMigrationManifest.load(env());assertThrows(IllegalStateException.class,()->PortableDevelopmentGuard.plan(history(4),0,sources,false));
+        var sources=RuntimeMigrationManifest.load(env());assertThrows(IllegalStateException.class,()->PortableDevelopmentGuard.plan(history(4),0,sources,false));
         assertEquals(PortableDevelopmentGuard.Plan.UPGRADE_V4,PortableDevelopmentGuard.plan(history(4),0,sources,true));
         assertThrows(IllegalStateException.class,()->PortableDevelopmentGuard.plan(List.of(),1,sources,true));assertThrows(IllegalStateException.class,()->PortableDevelopmentGuard.plan(history(2),0,sources,true));
         var rows=history(5);rows.set(0,new PortableDevelopmentGuard.Applied("1","V1__core_schema.sql",0,true,"SQL"));assertThrows(IllegalStateException.class,()->PortableDevelopmentGuard.plan(rows,0,sources,true));
@@ -81,10 +81,10 @@ class PortableDevelopmentGuardTest {
         assertDoesNotThrow(()->MembershipSchemaVerifier.verify(sql->sql.startsWith("SHOW GRANTS")?grants:fixture.metadataQuery(sql,data),sources,"sporthub_dev_alice"));
         data.get("triggers").clear();assertThrows(IllegalStateException.class,()->MembershipSchemaVerifier.verify(sql->sql.startsWith("SHOW GRANTS")?grants:fixture.metadataQuery(sql,data),sources,"sporthub_dev_alice"));
     }
-    @Test void targetCustomizerKeepsOwnerDefaultFourAndDevFive(){
+    @Test void targetCustomizerKeepsOwnerDefaultFourAndDevSix(){
         var config=new org.flywaydb.core.api.configuration.FluentConfiguration();var owner=new MockEnvironment();
         org.springframework.boot.autoconfigure.flyway.FlywayConfigurationCustomizer customize=ReflectionTestUtils.invokeMethod(new SafeFlywayConfiguration(),"membershipMigrationTarget",owner);customize.customize(config);assertEquals("4",config.getTarget().getVersion());
-        customize=ReflectionTestUtils.invokeMethod(new SafeFlywayConfiguration(),"membershipMigrationTarget",env());customize.customize(config);assertEquals("5",config.getTarget().getVersion());
+        customize=ReflectionTestUtils.invokeMethod(new SafeFlywayConfiguration(),"membershipMigrationTarget",env());customize.customize(config);assertEquals("6",config.getTarget().getVersion());
     }
 
     @Test void localRootPrivilegesAreCheckedWithoutRequiringAdditionalAccounts(){
