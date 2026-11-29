@@ -35,6 +35,12 @@ public class Booking {
     @Column(name = "booking_code", nullable = false, unique = true, length = 50)
     private String bookingCode;
 
+    @Column(name = "request_fingerprint", length = 64, updatable = false)
+    private String requestFingerprint;
+
+    @Column(name = "quote_revision", length = 64, updatable = false)
+    private String quoteRevision;
+
     @Column(name = "booking_date", nullable = false)
     private LocalDate bookingDate;
 

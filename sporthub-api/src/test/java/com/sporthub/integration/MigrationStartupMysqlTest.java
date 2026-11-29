@@ -29,7 +29,7 @@ class MigrationStartupMysqlTest {
     }
     @Test void restartValidatesBothMigrationHistoryAndAllMappedEntities() {
         assertTrue(entities.isOpen());
-        assertEquals("6",flyway.info().current().getVersion().toString());
+        assertEquals("7",flyway.info().current().getVersion().toString());
         assertDoesNotThrow(flyway::validate);
         assertEquals(0,flyway.info().pending().length);
     }

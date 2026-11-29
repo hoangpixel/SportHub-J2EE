@@ -2,7 +2,8 @@ param(
     [ValidateSet('Bootstrap', 'Verify', 'Serve')]
     [string]$Mode = 'Verify',
     [string]$JavaHome = $env:JAVA_HOME,
-    [string]$BuildDirectory = 'target'
+    [string]$BuildDirectory = 'target',
+    [string]$SessionFile = 'target/mysql-test-session.json'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,8 +40,8 @@ try {
     } finally { $zip.Dispose() }
     $classpath = "$buildPath\test-classes;$buildPath\classes;$libs\*"
     switch ($Mode) {
-        'Bootstrap' { & $java -cp $classpath com.sporthub.integration.MysqlTestEnvironment }
-        'Verify' { & $java -cp $classpath com.sporthub.integration.MysqlTestEnvironment --verify }
+        'Bootstrap' { & $java "-Dsporthub.mysql-test.session=$SessionFile" -cp $classpath com.sporthub.integration.MysqlTestEnvironment }
+        'Verify' { & $java "-Dsporthub.mysql-test.session=$SessionFile" -cp $classpath com.sporthub.integration.MysqlTestEnvironment --verify }
         'Serve' {
             # Only fixtures belong on this runtime classpath. Test @Configuration classes
             # from other modules must never be discovered by the application's scan.
@@ -51,7 +52,7 @@ try {
                 Where-Object { $_.Name -match '^(MysqlTestEnvironment|J2eeMysqlBrowserServer|J2eeBookingFixtures)(\$|\.class)' } |
                 Copy-Item -Destination $fixtureClasses
             Copy-Item -LiteralPath (Join-Path $buildPath 'test-classes\application.properties') -Destination $browserClasses
-            & $java -cp "$browserClasses;$buildPath\classes;$libs\*" com.sporthub.integration.J2eeMysqlBrowserServer
+            & $java "-Dsporthub.mysql-test.session=$SessionFile" -cp "$browserClasses;$buildPath\classes;$libs\*" com.sporthub.integration.J2eeMysqlBrowserServer
         }
     }
     if ($LASTEXITCODE -ne 0) { throw "MySQL test command failed (exit $LASTEXITCODE); inspect the specific error." }

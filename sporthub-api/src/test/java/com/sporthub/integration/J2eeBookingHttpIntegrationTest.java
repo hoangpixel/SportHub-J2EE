@@ -71,6 +71,135 @@ class J2eeBookingHttpIntegrationTest {
         return request(HttpMethod.POST, "/payments", token, Map.of("bookingId", id, "paymentMethod", "BANK_TRANSFER"));
     }
 
+    private Map<String,Object> confirmed(String voucher) {
+        var body=new java.util.LinkedHashMap<String,Object>(booking(fixture.courtId(),voucher));
+        return confirm(body);
+    }
+    private Map<String,Object> confirm(Map<String,Object> body) {
+        var quote=request(HttpMethod.POST,"/bookings/quote",fixture.bookerToken(),body);
+        assertEquals(200,quote.getStatusCode().value(),quote.toString());
+        assertTrue(quote.getBody().path("voucherValid").asBoolean(),quote.toString());
+        var result=new java.util.LinkedHashMap<String,Object>(body);
+        result.put("expectedTotal",quote.getBody().path("totalAmount").decimalValue());
+        result.put("revision",quote.getBody().path("revision").asText());
+        result.put("requestId",UUID.randomUUID().toString());return result;
+    }
+    private void changePrice(java.math.BigDecimal price) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> manager.createQuery(
+                "select p from CourtPrice p where p.court.id=:court", CourtPrice.class).setParameter("court",fixture.courtId())
+                .getResultList().forEach(p->p.setPrice(price)));
+    }
+    private Map<String,Object> reservation(Map<String,Object> body) {
+        var result=new java.util.LinkedHashMap<String,Object>(body);result.put("date",result.remove("bookingDate"));
+        result.remove("courtId");result.remove("bookingType");return result;
+    }
+    private String makeVoucher() {
+        String code=("QUOTE_"+UUID.randomUUID().toString().substring(0,8)).toUpperCase(java.util.Locale.ROOT);
+        var response=request(HttpMethod.POST,"/admin/vouchers",fixture.adminToken(),Map.of("code",code,
+                "discountType","FIXED","discountValue",10000,"startAt",NOW.minusDays(1).toString(),
+                "endAt",NOW.plusDays(3).toString(),"usageLimit",1,"perUserLimit",1));
+        assertEquals(201,response.getStatusCode().value());return code;
+    }
+    @Test void quotePriceChangeRequiresExplicitReconfirmationAndRollsBackUsage() {
+        String voucher=makeVoucher();var body=confirmed(voucher);changePrice(new BigDecimal("120000"));
+        var conflict=request(HttpMethod.POST,"/bookings",fixture.bookerToken(),body);
+        assertEquals(409,conflict.getStatusCode().value());assertEquals("QUOTE_CHANGED",conflict.getBody().path("code").asText());
+        assertEquals(0,new BigDecimal("110000").compareTo(conflict.getBody().path("currentQuote").path("totalAmount").decimalValue()));
+        var jdbc=context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+        assertEquals(0,jdbc.queryForObject("select count(*) from voucher_usages u join vouchers v on v.id=u.voucher_id where v.code=?",Integer.class,voucher));
+        body.put("expectedTotal",conflict.getBody().path("currentQuote").path("totalAmount").decimalValue());
+        body.put("revision",conflict.getBody().path("currentQuote").path("revision").asText());
+        var created=request(HttpMethod.POST,"/bookings",fixture.bookerToken(),body);
+        assertEquals(201,created.getStatusCode().value(),created.toString());
+        assertEquals(0,new BigDecimal("110000").compareTo(created.getBody().path("totalAmount").decimalValue()));
+        assertEquals(201,pay(created.getBody().path("id").asLong(),fixture.bookerToken()).getStatusCode().value());
+    }
+    @Test void revisionDetectsSameTotalWhenSlotPricesAreRedistributed() {
+        long extra=new TransactionTemplate(transactions).execute(status->{
+            var slot=new TimeSlot();slot.setStartTime(java.time.LocalTime.of(19,0));slot.setEndTime(java.time.LocalTime.of(20,0));
+            var found=manager.createQuery("select s from TimeSlot s where s.startTime=:start and s.endTime=:end",TimeSlot.class)
+                    .setParameter("start",slot.getStartTime()).setParameter("end",slot.getEndTime()).getResultList();
+            if(found.isEmpty())manager.persist(slot);else slot=found.getFirst();
+            var p=new CourtPrice();p.setCourt(manager.find(Court.class,fixture.courtId()));p.setTimeSlot(slot);p.setPrice(new BigDecimal("100000"));manager.persist(p);return slot.getId();
+        });
+        var input=new java.util.LinkedHashMap<String,Object>(booking(fixture.courtId(),""));input.put("timeSlotIds",List.of(fixture.slotId(),extra));
+        var body=confirm(input);
+        new TransactionTemplate(transactions).executeWithoutResult(status->manager.createQuery("select p from CourtPrice p where p.court.id=:court",CourtPrice.class)
+                .setParameter("court",fixture.courtId()).getResultList().forEach(p->p.setPrice(new BigDecimal(p.getTimeSlot().getId().equals(extra)?"80000":"120000"))));
+        var response=request(HttpMethod.POST,"/bookings",fixture.bookerToken(),body);
+        assertEquals(409,response.getStatusCode().value());assertEquals("QUOTE_CHANGED",response.getBody().path("code").asText());
+        assertEquals(0,new BigDecimal("200000").compareTo(response.getBody().path("currentQuote").path("totalAmount").decimalValue()));
+        assertNotEquals(body.get("revision"),response.getBody().path("currentQuote").path("revision").asText());
+    }
+    @Test void voucherOnlyChangeAtSameTotalAlsoInvalidatesRevision() {
+        String code=makeVoucher();var body=confirmed(code);
+        new TransactionTemplate(transactions).executeWithoutResult(status->manager.createQuery("select v from Voucher v where v.code=:code",Voucher.class)
+                .setParameter("code",code).getSingleResult().setEndAt(NOW.plusDays(4)));
+        var response=request(HttpMethod.POST,"/bookings",fixture.bookerToken(),body);
+        assertEquals(409,response.getStatusCode().value());assertEquals("QUOTE_CHANGED",response.getBody().path("code").asText());
+        assertEquals(0,new BigDecimal("90000").compareTo(response.getBody().path("currentQuote").path("totalAmount").decimalValue()));
+    }
+    @Test void retryAcrossEndpointsReturnsOriginalEvenAfterVoucherExpiresAndDatePasses() {
+        var body=confirmed(makeVoucher());
+        var created=request(HttpMethod.POST,"/bookings",fixture.bookerToken(),body);assertEquals(201,created.getStatusCode().value());
+        doReturn(NOW.plusDays(5)).when(time).now();changePrice(new BigDecimal("130000"));
+        var replay=request(HttpMethod.POST,"/courts/"+fixture.courtId()+"/reservations",fixture.bookerToken(),reservation(body));
+        assertEquals(200,replay.getStatusCode().value(),replay.toString());assertEquals(created.getBody().path("id"),replay.getBody().path("id"));
+        var denied=request(HttpMethod.POST,"/bookings",fixture.strangerToken(),body);assertEquals(409,denied.getStatusCode().value());
+        body.put("note","different request");assertEquals(409,request(HttpMethod.POST,"/bookings",fixture.bookerToken(),body).getStatusCode().value());
+    }
+    @Test void expiredVoucherReturnsCurrentQuoteWithoutReservingOrSilentlyDroppingCode() {
+        var body=confirmed(makeVoucher());doReturn(NOW.plusDays(4)).when(time).now();
+        // Keep booking date in future; the quote voucher expires first.
+        body.put("bookingDate",NOW.plusDays(6).toLocalDate().toString());
+        // There may be no court schedule six days later: use the original day a week later.
+        body.put("bookingDate",fixture.date().plusWeeks(1).toString());
+        var preview=request(HttpMethod.POST,"/bookings/quote",fixture.bookerToken(),body);
+        assertEquals(200,preview.getStatusCode().value(),preview.toString());
+        assertFalse(preview.getBody().path("voucherValid").asBoolean());
+        var response=request(HttpMethod.POST,"/bookings",fixture.bookerToken(),body);
+        assertEquals(409,response.getStatusCode().value());assertEquals("QUOTE_CHANGED",response.getBody().path("code").asText());
+        assertFalse(response.getBody().path("currentQuote").path("voucherValid").asBoolean());
+        assertEquals(body.get("voucherCode"),response.getBody().path("currentQuote").path("voucherCode").asText());
+    }
+    @Test void simultaneousSameIdentityAcrossApisCreatesOneBookingAndUsage() throws Exception {
+        var body=confirmed(makeVoucher());
+        try(var executor=Executors.newFixedThreadPool(2)) {
+            var start=new CountDownLatch(1);
+            var first=executor.submit(()->{start.await();return request(HttpMethod.POST,"/bookings",fixture.bookerToken(),body);});
+            var second=executor.submit(()->{start.await();return request(HttpMethod.POST,"/courts/"+fixture.courtId()+"/reservations",fixture.bookerToken(),reservation(body));});
+            start.countDown();var a=first.get(20,TimeUnit.SECONDS);var b=second.get(20,TimeUnit.SECONDS);
+            assertEquals(201,a.getStatusCode().value(),a.toString());assertTrue(List.of(200,201).contains(b.getStatusCode().value()),b.toString());
+            assertEquals(a.getBody().path("id"),b.getBody().path("id"));
+            var jdbc=context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+            assertEquals(1,jdbc.queryForObject("select count(*) from voucher_usages where booking_id=?",Integer.class,a.getBody().path("id").asLong()));
+        }
+    }
+    @Test void quoteRequiresCurrentCreatePermission() {
+        assertEquals(401,request(HttpMethod.POST,"/bookings/quote",null,booking(fixture.courtId(),"")).getStatusCode().value());
+        // A legacy OWNER role may legitimately include CREATE_BOOKING. Revoke only this synthetic user's role.
+        var jdbc=context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+        String role="NO_BOOK_"+UUID.randomUUID().toString().substring(0,8);
+        jdbc.update("insert into roles(name) values(?)",role);
+        Long roleId=jdbc.queryForObject("select id from roles where name=?",Long.class,role);
+        jdbc.update("update user_roles set role_id=? where user_id=?",roleId,fixture.ownerId());
+        assertEquals(403,request(HttpMethod.POST,"/bookings/quote",fixture.ownerToken(),booking(fixture.courtId(),"")).getStatusCode().value());
+    }
+    @Test void differentCustomersAcrossApisCannotReserveTheSameSlot() throws Exception {
+        var firstBody=confirmed("");
+        var otherQuote=request(HttpMethod.POST,"/bookings/quote",fixture.strangerToken(),booking(fixture.courtId(),""));
+        assertEquals(200,otherQuote.getStatusCode().value());
+        var otherBody=new java.util.LinkedHashMap<String,Object>(firstBody);
+        otherBody.put("requestId",UUID.randomUUID().toString());otherBody.put("revision",otherQuote.getBody().path("revision").asText());
+        try(var executor=Executors.newFixedThreadPool(2)) {
+            var start=new CountDownLatch(1);
+            var a=executor.submit(()->{start.await();return request(HttpMethod.POST,"/bookings",fixture.bookerToken(),firstBody).getStatusCode().value();});
+            var b=executor.submit(()->{start.await();return request(HttpMethod.POST,"/courts/"+fixture.courtId()+"/reservations",fixture.strangerToken(),reservation(otherBody)).getStatusCode().value();});
+            start.countDown();var statuses=new java.util.ArrayList<>(List.of(a.get(20,TimeUnit.SECONDS),b.get(20,TimeUnit.SECONDS)));statuses.sort(Integer::compareTo);
+            assertEquals(List.of(201,409),statuses);
+        }
+    }
+
     @Test
     void reservationEndpointSharesHoldPaymentAndIdempotencyWithBookingEndpoint() {
         String path = "/courts/" + fixture.courtId() + "/reservations";

@@ -16,6 +16,55 @@ assert.equal(session.api, 'http://127.0.0.1:18086/api');
 const fixture = session.fixture;
 const frontend = 'http://127.0.0.1:5173';
 
+test('P1.1 price reconfirmation and lost-response reload recover one pending booking', async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const context = await browser.newContext({ viewport: { width: 1365, height: 1000 } });
+  await context.addInitScript(token => localStorage.setItem('accessToken', token), fixture.bookerToken);
+  const page = await context.newPage();
+  const bodies = [];
+  let loseNextResponse = false, savedId;
+  await page.route(session.api + '/bookings', async route => {
+    bodies.push(route.request().postDataJSON());
+    if (!loseNextResponse) return route.continue();
+    loseNextResponse = false;
+    const response = await route.fetch();
+    assert.equal(response.status(), 201);savedId = (await response.json()).id;
+    await route.abort('failed');
+  });
+  const updatePrice = async price => {
+    const response = await fetch(session.api + '/owner/courts/' + fixture.courtId + '/prices', {
+      method: 'PUT', headers: { Authorization: 'Bearer ' + fixture.adminToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify([{ timeSlotId: fixture.slotId, price }]),
+    });assert.equal(response.status, 200);
+  };
+  try {
+    await page.goto(frontend + '/court-booking/' + fixture.courtId);
+    await page.getByLabel('Ngày xem lịch', { exact: true }).fill(fixture.date);
+    const court = await (await fetch(session.api + '/courts/' + fixture.courtId)).json();
+    const slot = page.locator('button.user-court-time-cell[aria-label^=' + JSON.stringify(court.name + ', 18:00') + ']');
+    await expect(slot).toBeEnabled();await slot.click();
+    await page.getByRole('button', { name: /Tiếp tục/ }).click();
+    const create = page.getByRole('button', { name: 'Tạo booking và thanh toán', exact: true });
+    await expect(create).toBeEnabled();await updatePrice(120000);await create.click();
+    const confirm = page.getByRole('button', { name: 'Xác nhận báo giá mới', exact: true });
+    await expect(confirm).toBeVisible();assert.equal(bodies.length, 1);
+    loseNextResponse = true;await confirm.click();
+    await expect(page.getByRole('button', { name: 'Thử lại yêu cầu', exact: true })).toBeVisible();
+    await page.reload();await page.getByRole('button', { name: 'Thử lại yêu cầu', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp('payment\\?bookingId=' + savedId));
+    assert.equal(bodies.length, 3);assert.equal(bodies[0].requestId, bodies[1].requestId);
+    assert.notEqual(bodies[0].revision, bodies[1].revision);assert.deepEqual(bodies[1], bodies[2]);
+    const get = await fetch(session.api + '/bookings/' + savedId, { headers: { Authorization: 'Bearer ' + fixture.bookerToken } });
+    const booking = await get.json();assert.equal(booking.status, 'PENDING');assert.equal(Number(booking.totalAmount), 120000);
+    await page.reload();await expect(page.getByRole('button', { name: 'Thanh toán mock', exact: true })).toBeVisible();
+    assert.equal(bodies.length, 3);await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    const cancel = await fetch(session.api + '/bookings/' + savedId + '/cancel', {
+      method: 'PUT', headers: { Authorization: 'Bearer ' + fixture.bookerToken, 'Content-Type': 'application/json' }, body: '{}',
+    });assert.equal(cancel.status, 200);
+  } finally { await updatePrice(100000);await browser.close(); }
+});
+
 test('J2EE React to real HTTP and isolated ' + (mysql ? 'MySQL' : 'H2') + ' booking payment refund workflow', async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const context = await browser.newContext({ viewport: { width: 1365, height: 1000 } });

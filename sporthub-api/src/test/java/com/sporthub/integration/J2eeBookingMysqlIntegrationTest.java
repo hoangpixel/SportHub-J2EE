@@ -27,7 +27,7 @@ class J2eeBookingMysqlIntegrationTest extends J2eeBookingHttpIntegrationTest {
         var session = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.nio.file.Path.of(
                 System.getProperty("sporthub.mysql-test.session")).toFile());
         var jdbc=context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
-        assertEquals("6", jdbc.queryForObject("select version from flyway_schema_history where success=1 order by installed_rank desc limit 1", String.class));
+        assertEquals("7", jdbc.queryForObject("select version from flyway_schema_history where success=1 order by installed_rank desc limit 1", String.class));
         assertEquals(0, jdbc.queryForObject("select count(*) from information_schema.routines where routine_schema=database() and routine_name like 'sporthub_v5_%'", Integer.class));
         assertEquals(1, jdbc.queryForObject("select count(distinct index_name) from information_schema.statistics where table_schema=database() and table_name='payments' and index_name='uk_payments_booking' and non_unique=0", Integer.class));
         long bookingId=create();

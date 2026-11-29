@@ -171,7 +171,7 @@ public final class MigrationRehearsal {
     void session(String schema,String label)throws Exception{
         try(var c=connect(schema)){verify(c,schema);sql(c,"CREATE TABLE codex_test_schema_identity(server_uuid VARCHAR(64) NOT NULL,schema_name VARCHAR(64) NOT NULL)");
             try(var s=c.prepareStatement("INSERT INTO codex_test_schema_identity VALUES(?,?)")){s.setString(1,server);s.setString(2,schema);s.executeUpdate();}}
-        JSON.writerWithDefaultPrettyPrinter().writeValue(OUTPUT.resolve(label+"-session.json").toFile(),Map.of("schema",schema,"url",url(schema),"serverUuid",server,"sharedSchemaNotModified",source,"provisioning","flyway-v1-v6"));
+        JSON.writerWithDefaultPrettyPrinter().writeValue(OUTPUT.resolve(label+"-session.json").toFile(),Map.of("schema",schema,"url",url(schema),"serverUuid",server,"sharedSchemaNotModified",source,"provisioning","flyway-v1-v7"));
     }
     @SuppressWarnings("unchecked") void verifySourceUnchanged() throws Exception {
         try(var c=connect(source)) {
@@ -196,8 +196,8 @@ public final class MigrationRehearsal {
         if(!"true".equals(System.getProperty("sporthub.migration.rehearsal")))throw new IllegalStateException("Explicit rehearsal opt-in required");
         try {
         var run=new MigrationRehearsal();run.exportSchema(run.source,"source");String reference=run.create("v4");run.migrate(reference,"4");run.exportSchema(reference,"v4");
-        String fresh=run.create("fresh");run.migrate(fresh,"6");run.migrate(fresh,"6");run.session(fresh,"fresh");
-        String clone=run.create("clone");run.cloneSource(clone);run.adoptClone(clone,reference);run.migrate(clone,"6");run.migrate(clone,"6");run.verifyCopiedData(clone);run.session(clone,"clone");
+        String fresh=run.create("fresh");run.migrate(fresh,"7");run.migrate(fresh,"7");run.session(fresh,"fresh");
+        String clone=run.create("clone");run.cloneSource(clone);run.adoptClone(clone,reference);run.migrate(clone,"7");run.migrate(clone,"7");run.verifyCopiedData(clone);run.session(clone,"clone");
         run.exportSchema(fresh,"fresh");run.exportSchema(clone,"clone");run.verifySourceUnchanged();
         System.out.println("P0_PREPARE_PASS fresh="+fresh+" clone="+clone);
         } catch (Exception failure) {

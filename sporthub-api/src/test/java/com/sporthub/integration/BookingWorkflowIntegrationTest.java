@@ -37,7 +37,7 @@ import static org.mockito.Mockito.*;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "sporthub.payment.mock-enabled=true"
 })
-@Import({BookingService.class, BookingAvailabilityService.class, BookingTime.class,
+@Import({BookingService.class, BookingQuoteService.class, BookingAvailabilityService.class, BookingTime.class,
         PaymentService.class, ReviewService.class, VoucherService.class, DashboardService.class,
         BookingCancellationService.class, BookingRefundPolicy.class, ReviewManagementService.class})
 class BookingWorkflowIntegrationTest {

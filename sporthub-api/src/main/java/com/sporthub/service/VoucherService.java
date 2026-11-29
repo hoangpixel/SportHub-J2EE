@@ -126,6 +126,16 @@ public class VoucherService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void applyVoucher(Booking booking, String code) {
+        priceVoucher(booking,code);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY,
+            noRollbackFor = {ConflictException.class, ResourceNotFoundException.class})
+    public void applyForQuote(Booking booking, String code) {
+        priceVoucher(booking,code);
+    }
+
+    private void priceVoucher(Booking booking, String code) {
         if (code == null || code.isBlank()) {
             return;
         }
