@@ -9,7 +9,7 @@ import org.springframework.core.env.Environment;
 @Configuration
 public class SafeFlywayConfiguration {
     @Bean
-    FlywayMigrationStrategy safeMigrationStrategy(FreshE2eGuard guard, DataSource dataSource, Environment env) {
+    public FlywayMigrationStrategy safeMigrationStrategy(FreshE2eGuard guard, DataSource dataSource, Environment env) {
         return flyway -> {
             var config = flyway.getConfiguration();
             if (config.getDataSource() != dataSource || !config.isCleanDisabled()

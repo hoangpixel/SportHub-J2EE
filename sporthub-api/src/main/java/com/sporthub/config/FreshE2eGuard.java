@@ -55,11 +55,25 @@ public class FreshE2eGuard {
         if (seeding && !dev) throw new IllegalStateException("Development seeding is forbidden outside development.");
         if (seeding && !env.getProperty("spring.flyway.enabled", Boolean.class, true))
             throw new IllegalStateException("Development seeding requires Flyway initialization.");
-        if (!dev && !env.getProperty("app.migration.production-enabled", Boolean.class, false))
+        boolean migration = env.acceptsProfiles(org.springframework.core.env.Profiles.of("migrate"))
+                && env.getProperty("sporthub.migration.enabled", Boolean.class, false);
+        if (migration && env.acceptsProfiles(org.springframework.core.env.Profiles.of("prod", "production"))
+                && !env.getProperty("app.migration.production-enabled", Boolean.class, false))
+            throw new IllegalStateException("Production migration still requires explicit deployment opt-in.");
+        if (!dev && !migration && !env.getProperty("app.migration.production-enabled", Boolean.class, false))
             throw new IllegalStateException("Non-development migration requires explicit deployment opt-in.");
         try (Connection c = dataSource.getConnection()) {
             if (!jdbc.equals(c.getMetaData().getURL()) || !schema.equals(c.getCatalog()))
                 throw new IllegalStateException("Effective JDBC connection differs from approved configuration.");
+            if (migration) {
+                String expectedSchema = env.getProperty("sporthub.migration.schema", "");
+                String expectedServer = env.getProperty("sporthub.migration.server-uuid", "");
+                try (var st = c.createStatement(); var rs = st.executeQuery("SELECT @@server_uuid")) {
+                    if (!schema.equals(expectedSchema) || expectedServer.isBlank() || !rs.next()
+                            || !expectedServer.equals(rs.getString(1)))
+                        throw new IllegalStateException("Migration target identity differs from explicit expectation.");
+                }
+            }
             try (var st = c.createStatement(); var rs = st.executeQuery(
                     "SELECT @@foreign_key_checks,@@unique_checks,@@sql_mode")) {
                 if (!rs.next() || rs.getInt(1) != 1 || rs.getInt(2) != 1

@@ -21,6 +21,32 @@ import static org.mockito.Mockito.doReturn;
 
 @EnabledIfSystemProperty(named = "sporthub.mysql-test.run", matches = "true")
 class J2eeBookingMysqlIntegrationTest extends J2eeBookingHttpIntegrationTest {
+    @Test
+    void migratedSchemaReadsLegacyBookingsAndEnforcesConstraints() throws Exception {
+        if (!System.getProperty("sporthub.mysql-test.session", "").contains("p0/")) return;
+        var session = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.nio.file.Path.of(
+                System.getProperty("sporthub.mysql-test.session")).toFile());
+        var jdbc=context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+        assertEquals("6", jdbc.queryForObject("select version from flyway_schema_history where success=1 order by installed_rank desc limit 1", String.class));
+        assertEquals(0, jdbc.queryForObject("select count(*) from information_schema.routines where routine_schema=database() and routine_name like 'sporthub_v5_%'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("select count(distinct index_name) from information_schema.statistics where table_schema=database() and table_name='payments' and index_name='uk_payments_booking' and non_unique=0", Integer.class));
+        long bookingId=create();
+        assertEquals(201,pay(bookingId,fixture.bookerToken()).getStatusCode().value());
+        assertThrows(org.springframework.dao.DuplicateKeyException.class, () -> jdbc.update(
+                "insert into payments(amount,booking_id,user_id,payment_method,status,created_at,refunded_amount) select amount,booking_id,user_id,payment_method,status,created_at,0 from payments where booking_id=?",bookingId));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> jdbc.update(
+                "insert into reviews(booking_id,court_id,user_id,rating,created_at) values(-1,?,?,5,'2026-11-01')",fixture.courtId(),fixture.bookerId()));
+        if (session.path("schema").asText().endsWith("_clone")) {
+            var snapshot = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.nio.file.Path.of("target/p0/source-copy-fingerprints.json").toFile());
+            assertTrue(snapshot.path("bookings").path("rows").asLong() > 0, "A genuine preexisting booking is required for clone acceptance");
+            // Original IDs precede newly generated fixtures. This GET maps old rows through the real API.
+            Long id=jdbc.queryForObject("select min(id) from bookings",Long.class);
+            var response=request(HttpMethod.GET,"/bookings/"+id,fixture.adminToken(),null);
+            assertEquals(200,response.getStatusCode().value(),response.toString());
+            assertEquals(id.longValue(),response.getBody().path("id").asLong());
+            assertFalse(response.getBody().path("details").isEmpty());
+        }
+    }
     @DynamicPropertySource
     static void mysql(DynamicPropertyRegistry registry) throws Exception {
         MysqlTestEnvironment.verifiedProperties().forEach((key, value) -> registry.add(key, () -> value));

@@ -28,6 +28,7 @@ Thumbs.db
 /docs/evidence/integration-dat/
 
 /J2EE_BASELINE_AUDIT.md
+/J2EE_P0_MIGRATION_AUDIT.md
 *.log
 *.sql.bak
 *.dump

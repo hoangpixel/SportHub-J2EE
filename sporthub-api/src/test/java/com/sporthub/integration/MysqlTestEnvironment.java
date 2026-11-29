@@ -17,7 +17,7 @@ import java.util.Properties;
 import java.util.UUID;
 
 public final class MysqlTestEnvironment {
-    private static final Path SESSION = Path.of("target/mysql-test-session.json");
+    private static final Path SESSION = Path.of(System.getProperty("sporthub.mysql-test.session", "target/mysql-test-session.json"));
     private static final String PREFIX = "sporthub_j2ee_test_";
 
     private MysqlTestEnvironment() {}
