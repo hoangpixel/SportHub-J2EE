@@ -1,5 +1,5 @@
 import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import {
   Search, Bell, User, Menu, X, Moon, Sun, ChevronDown, Send, Paperclip,
   LogOut, Shield, KeyRound, CalendarDays, Users, Trophy
@@ -7,6 +7,7 @@ import {
 import { cn } from '@/services/utils';
 import { jwtDecode } from "jwt-decode";
 import axiosClient from '@/config/axiosClient';
+import { adminPaymentApi, paymentSessionToken, subscribePaymentSession } from '@/services/adminPaymentService';
 import { UserFooter } from './user-footer';
 
 import { getMySupportConversations, createSupportConversation, getSupportMessages, sendSupportMessage } from '@/services/supportService';
@@ -20,12 +21,15 @@ const navLinks = [
   { title: 'Giải đấu', href: '/tournaments' },
   { title: 'Đội của tôi', href: '/my-teams' },
   { title: 'Lịch đặt của tôi', href: '/my-bookings' },
+  { title: 'Thanh toán', href: '/payment-history' },
 ];
 
 function activePath(pathname, href) {
   if (href === '/') return pathname === '/';
   return pathname.startsWith(href);
 }
+
+const noSessionSubscription = () => () => {};
 
 export function UserLayout({ children }) {
   const { pathname } = useLocation();
@@ -35,7 +39,7 @@ export function UserLayout({ children }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [chatWidgetOpen, setChatWidgetOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
-  const [userProfile, setUserProfile] = useState(null);
+  const [profileState, setUserProfile] = useState(null);
 
   const [widgetMessages, setWidgetMessages] = useState([]);
   const [supportConversations, setSupportConversations] = useState([]);
@@ -48,7 +52,9 @@ export function UserLayout({ children }) {
   const supportSubscriptionRef = useRef(null);
   const activeConversationIdRef = useRef(null);
 
-  const token = localStorage.getItem('accessToken');
+  const sessionScoped = pathname.startsWith('/review-court') || ['/payment-history', '/my-bookings', '/payment', '/booking-confirm'].includes(pathname);
+  const token = useSyncExternalStore(sessionScoped ? subscribePaymentSession : noSessionSubscription, paymentSessionToken);
+  const userProfile = sessionScoped && profileState?.sessionToken !== token ? null : profileState;
   const isAuthenticated = Boolean(token && token !== 'undefined' && token !== 'null');
 
   let username = '';
@@ -212,11 +218,14 @@ const getSupportRoleLabel = (roles = []) => {
   useEffect(() => {
     if (!token) return;
 
+    let active = true;
+    if (sessionScoped) setUserProfile(null);
+
     // Lấy thông tin người dùng từ backend khi vừa vào trang
     const fetchUserHeader = async () => {
       try {
-        const response = await axiosClient.get("/users/me");
-        setUserProfile(response.data);
+        const response = sessionScoped ? { data: await adminPaymentApi.profile(token) } : await axiosClient.get("/users/me");
+        if (active && token === paymentSessionToken()) setUserProfile(sessionScoped ? { ...response.data, sessionToken: token } : response.data);
       } catch (err) {
         console.error("Không thể tải avatar trên header:", err);
       }
@@ -226,16 +235,17 @@ const getSupportRoleLabel = (roles = []) => {
     // Lắng nghe sự kiện cập nhật profile từ ProfilePage
     const handleProfileUpdated = (e) => {
       if (e.detail) {
-        setUserProfile(e.detail);
+        if (token === paymentSessionToken()) setUserProfile(sessionScoped ? { ...e.detail, sessionToken: token } : e.detail);
       }
     };
 
     window.addEventListener('userProfileUpdated', handleProfileUpdated);
 
     return () => {
+      active = false;
       window.removeEventListener('userProfileUpdated', handleProfileUpdated);
     };
-  }, [token]);
+  }, [token, sessionScoped, pathname]);
 
   useEffect(() => {
     if (isDark) {

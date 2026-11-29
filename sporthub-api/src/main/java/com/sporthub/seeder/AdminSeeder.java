@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "sporthub.seed.enabled", havingValue = "true")
 @Order(2)
 @RequiredArgsConstructor
 @Slf4j

@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { tournaments, tournamentBrackets, sports, teams } from '@/services/mock-data';
+import { tournaments, tournamentBrackets, sports } from '@/services/mock-data';
 import { cn } from '@/services/utils';
 
 export default function UserTournamentsPage() {
@@ -17,8 +17,6 @@ export default function UserTournamentsPage() {
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [search, setSearch] = useState('');
 
-  const [selectedTeamId, setSelectedTeamId] = useState('1'); // Saigon Smash
-  const [agreed, setAgreed] = useState(true);
 
   const tournament = tournaments.find((t) => t.id === Number(id || 1)) || tournaments[0];
 
@@ -32,11 +30,6 @@ export default function UserTournamentsPage() {
     return true;
   });
 
-  const handleConfirmRegister = (e) => {
-    e.preventDefault();
-    alert('Đăng ký đội tham gia giải đấu thành công!');
-    setView('bracket');
-  };
 
   return (
     <div className="py-8">
@@ -168,7 +161,7 @@ export default function UserTournamentsPage() {
                 </div>
               </div>
 
-              <Button onClick={() => setView('register')} className="font-bold text-sm px-6 size-11 shadow-lg">
+              <Button onClick={() => navigate('/my-registrations')} className="font-bold text-sm px-6 size-11 shadow-lg">
                 🏆 Đăng ký đội
               </Button>
             </div>
@@ -226,7 +219,7 @@ export default function UserTournamentsPage() {
                     <span className="text-2xl font-black text-primary font-mono">{tournament.entryFeeText}</span>
                   </div>
 
-                  <Button onClick={() => setView('register')} className="w-full font-bold size-11 text-sm shadow-md mt-2">
+                  <Button onClick={() => navigate('/my-registrations')} className="w-full font-bold size-11 text-sm shadow-md mt-2">
                     Đăng ký đội
                   </Button>
 
@@ -250,132 +243,6 @@ export default function UserTournamentsPage() {
           </div>
         )}
 
-        {/* TRANG 23: ĐĂNG KÝ THAM GIA GIẢI (Matching Mockup 23) */}
-        {view === 'register' && (
-          <div className="space-y-6">
-            <div>
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block">
-                23. ĐĂNG KÝ THAM GIA GIẢI
-              </span>
-              <h2 className="text-2xl font-black text-foreground">Đưa đội của bạn vào cuộc chơi.</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">Chọn đội của bạn để tham gia giải đấu và cùng chinh phục thử thách mới.</p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-              <div className="lg:col-span-7 space-y-6">
-                <Card className="rounded-2xl border-border shadow-sm">
-                  <CardContent className="p-6 space-y-6">
-                    <h3 className="font-bold text-sm text-foreground">Chọn đội tham gia</h3>
-
-                    <div className="space-y-3">
-                      {teams.map((t) => (
-                        <label
-                          key={t.id}
-                          className={cn(
-                            'flex items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer',
-                            selectedTeamId === t.id.toString()
-                              ? 'border-primary bg-primary/10 shadow-sm'
-                              : 'border-border hover:bg-muted'
-                          )}
-                        >
-                          <div className="flex items-center gap-3">
-                            <input
-                              type="radio"
-                              name="teamSelect"
-                              checked={selectedTeamId === t.id.toString()}
-                              onChange={() => setSelectedTeamId(t.id.toString())}
-                              className="accent-primary"
-                            />
-                            <div className="flex size-10 items-center justify-center rounded-xl bg-primary/20 font-bold text-primary text-xs">
-                              {t.shortName}
-                            </div>
-                            <div>
-                              <p className="font-bold text-sm text-foreground">{t.name}</p>
-                              <p className="text-[10px] text-muted-foreground">🏸 {t.sportName} • {t.memberCount} thành viên</p>
-                            </div>
-                          </div>
-                        </label>
-                      ))}
-                    </div>
-
-                    <div className="border-t border-border pt-4 space-y-3">
-                      <h4 className="font-bold text-xs text-foreground uppercase">Thành viên trong đội</h4>
-                      <div className="grid grid-cols-2 gap-3 text-xs">
-                        <div className="p-3 rounded-xl bg-muted font-semibold flex items-center justify-between">
-                          <span>M. Minh Huy</span>
-                          <span className="text-[10px] text-amber-600 font-bold">Đội trưởng</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-muted font-semibold flex items-center justify-between">
-                          <span>H. Hoàng</span>
-                          <span className="text-[10px] text-muted-foreground">Thành viên</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-muted font-semibold flex items-center justify-between">
-                          <span>Đ. Đạt</span>
-                          <span className="text-[10px] text-muted-foreground">Thành viên</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-muted font-semibold flex items-center justify-between">
-                          <span>T. Tuấn</span>
-                          <span className="text-[10px] text-muted-foreground">Thành viên</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="pt-2">
-                      <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={agreed}
-                          onChange={(e) => setAgreed(e.target.checked)}
-                          className="accent-primary rounded"
-                        />
-                        Tôi đã đọc và đồng ý với thể lệ giải đấu.
-                      </label>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Right Summary & Confirm Button (Matching Mockup 23) */}
-              <div className="lg:col-span-5 space-y-6">
-                <Card className="rounded-2xl border-border shadow-sm p-6 space-y-4">
-                  <h3 className="font-bold text-base text-foreground">Thông tin giải đấu</h3>
-
-                  <div className="flex items-center gap-3">
-                    <img src={tournament.banner} alt={tournament.name} className="size-16 rounded-xl object-cover" />
-                    <div>
-                      <h4 className="font-bold text-sm text-foreground">{tournament.name}</h4>
-                      <span className="inline-block rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 mt-1">
-                        {tournament.statusLabel}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 text-xs border-t border-border pt-3 font-mono">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">📅 Ngày bắt đầu</span>
-                      <span className="font-bold">{tournament.startDate}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">💰 Phí đăng ký</span>
-                      <span className="font-bold text-primary text-sm">{tournament.entryFeeText}</span>
-                    </div>
-                  </div>
-
-                  <Button onClick={handleConfirmRegister} className="w-full font-bold size-11 text-sm shadow-md">
-                    Xác nhận đăng ký
-                  </Button>
-                  <Button variant="outline" className="w-full text-xs font-bold" onClick={() => setView('detail')}>
-                    Quay lại
-                  </Button>
-
-                  <p className="text-[10px] text-muted-foreground text-center">
-                    ℹ️ Đội đã đăng ký không thể đăng ký lại.
-                  </p>
-                </Card>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* TRANG 24: SƠ ĐỒ VÒNG ĐẤU & LỊCH THI ĐẤU (Matching Mockup 24) */}
         {view === 'bracket' && (

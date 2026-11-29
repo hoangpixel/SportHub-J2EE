@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalTime;
 
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "sporthub.seed.enabled", havingValue = "true")
 @Order(3)
 @RequiredArgsConstructor
 @Slf4j

@@ -43,7 +43,7 @@ public class PublicCourtDataController {
         );
     }
 
-    @GetMapping("/courts/{id}/availability")
+    @GetMapping(value = "/courts/{id}/availability", params = "!date")
     public ResponseEntity<List<AvailableSlotResponse>> getAvailability(
             @PathVariable Long id,
 

@@ -17,10 +17,15 @@ export default function UserHomePage() {
   const featuredVenues = venues.slice(0, 3);
 
   const handleSearch = () => {
-    const params = new URLSearchParams({ sport: selectedSport });
+    const params = new URLSearchParams({ mode: 'court' });
+    if (selectedSport !== 'all') {
+      const selected = sports.find((sport) => sport.code === selectedSport);
+      if (selected?.id) params.set('sportId', String(selected.id));
+      // Keep the legacy code for bookmarked URLs while the landing page uses sportId.
+      params.set('sport', selectedSport);
+    }
     if (location.province) params.set('city', location.province.replace('Thành phố Hồ Chí Minh', 'TP. Hồ Chí Minh').replace(/^(Thành phố |Tỉnh )/, ''));
     if (location.district) params.set('district', location.district.replace('Thành phố Thủ Đức', 'TP. Thủ Đức'));
-    if (location.ward) params.set('ward', location.ward);
     if (selectedDate) params.set('date', selectedDate);
     navigate('/venues?' + params.toString());
   };

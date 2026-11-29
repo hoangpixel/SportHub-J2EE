@@ -1,0 +1,194 @@
+package com.sporthub.integration;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.sporthub.entity.*;
+import com.sporthub.enums.UserStatus;
+import com.sporthub.service.BookingTime;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.context.ApplicationContext;
+import org.springframework.http.*;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.doReturn;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "spring.datasource.url=jdbc:h2:mem:j2ee_http;MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
+        "sporthub.payment.mock-enabled=true"
+})
+class J2eeBookingHttpIntegrationTest {
+    protected static final LocalDateTime NOW = LocalDateTime.of(2030, 1, 1, 10, 0);
+    @Autowired protected ApplicationContext context;
+    @Autowired protected TestRestTemplate http;
+    @Autowired protected EntityManager manager;
+    @Autowired protected PlatformTransactionManager transactions;
+    @SpyBean protected BookingTime time;
+    protected J2eeBookingFixtures.Fixture fixture;
+
+    @BeforeEach
+    void setUp() {
+        http.getRestTemplate().setRequestFactory(new JdkClientHttpRequestFactory());
+        doReturn(NOW).when(time).now();
+        fixture = J2eeBookingFixtures.create(context, NOW);
+    }
+
+    protected ResponseEntity<JsonNode> request(HttpMethod method, String path, String token, Object body) {
+        HttpHeaders headers = new HttpHeaders();
+        if (token != null) headers.setBearerAuth(token);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return http.exchange("/api" + path, method, new HttpEntity<>(body, headers), JsonNode.class);
+    }
+
+    protected Map<String, Object> booking(Long courtId, String voucher) {
+        return Map.of("courtId", courtId, "bookingDate", fixture.date().toString(),
+                "timeSlotIds", List.of(fixture.slotId()), "bookingType", "PRIVATE", "voucherCode", voucher);
+    }
+
+    protected long create() {
+        var response = request(HttpMethod.POST, "/bookings", fixture.bookerToken(), booking(fixture.courtId(), ""));
+        assertEquals(201, response.getStatusCode().value(), response.toString());
+        return response.getBody().get("id").asLong();
+    }
+
+    protected ResponseEntity<JsonNode> pay(long id, String token) {
+        return request(HttpMethod.POST, "/payments", token, Map.of("bookingId", id, "paymentMethod", "BANK_TRANSFER"));
+    }
+
+    @Test
+    void realHttpBookingPaymentCompletionReviewAndDashboard() {
+        long id = create();
+        assertEquals(409, request(HttpMethod.POST, "/bookings", fixture.bookerToken(), booking(fixture.courtId(), "")).getStatusCode().value());
+        assertEquals(403, pay(id, fixture.strangerToken()).getStatusCode().value());
+        assertEquals(201, pay(id, fixture.bookerToken()).getStatusCode().value());
+        assertEquals(409, pay(id, fixture.bookerToken()).getStatusCode().value());
+        var review = Map.of("bookingId", id, "courtId", fixture.courtId(), "rating", 5, "comment", "J2EE isolated HTTP check");
+        assertEquals(409, request(HttpMethod.POST, "/reviews", fixture.bookerToken(), review).getStatusCode().value());
+        assertEquals(409, request(HttpMethod.PUT, "/bookings/" + id + "/complete", fixture.ownerToken(), null).getStatusCode().value());
+        doReturn(fixture.date().atTime(20, 0)).when(time).now();
+        assertEquals(200, request(HttpMethod.PUT, "/bookings/" + id + "/complete", fixture.ownerToken(), null).getStatusCode().value());
+        assertEquals(403, request(HttpMethod.POST, "/reviews", fixture.strangerToken(), review).getStatusCode().value());
+        assertEquals(201, request(HttpMethod.POST, "/reviews", fixture.bookerToken(), review).getStatusCode().value());
+        assertEquals(409, request(HttpMethod.POST, "/reviews", fixture.bookerToken(), review).getStatusCode().value());
+        var rating = request(HttpMethod.GET, "/courts/" + fixture.courtId() + "/rating", null, null);
+        assertEquals(5.0, rating.getBody().asDouble());
+        var dashboard = request(HttpMethod.GET, "/owner/dashboard", fixture.ownerToken(), null);
+        assertEquals(200, dashboard.getStatusCode().value());
+        assertEquals(1, dashboard.getBody().get("completedBookingCount").asInt());
+        assertEquals(0, new BigDecimal("100000").compareTo(dashboard.getBody().get("revenue").decimalValue()));
+    }
+
+    @Test
+    void refundIsQuotedOwnedAndIdempotent() {
+        long id = create();
+        assertEquals(201, pay(id, fixture.bookerToken()).getStatusCode().value());
+        var quote = request(HttpMethod.GET, "/bookings/" + id + "/cancellation-quote", fixture.bookerToken(), null);
+        assertEquals(200, quote.getStatusCode().value());
+        var body = Map.of("expectedRefundAmount", quote.getBody().get("refundAmount").decimalValue());
+        assertEquals(403, request(HttpMethod.PUT, "/bookings/" + id + "/cancel", fixture.strangerToken(), body).getStatusCode().value());
+        assertEquals(200, request(HttpMethod.PUT, "/bookings/" + id + "/cancel", fixture.bookerToken(), body).getStatusCode().value());
+        assertEquals(200, request(HttpMethod.PUT, "/bookings/" + id + "/cancel", fixture.bookerToken(), body).getStatusCode().value());
+        var payments = request(HttpMethod.GET, "/payments/my", fixture.bookerToken(), null).getBody().get("content");
+        assertEquals(1, payments.size());
+        assertEquals("REFUNDED", payments.get(0).get("status").asText());
+    }
+
+    @Test
+    void holdExpiresAndDisabledJwtLosesWritePermission() {
+        long id = create();
+        assertEquals(401, request(HttpMethod.POST, "/bookings", null, booking(fixture.secondCourtId(), "")).getStatusCode().value());
+        assertEquals(403, request(HttpMethod.GET, "/admin/payments", fixture.bookerToken(), null).getStatusCode().value());
+        doReturn(NOW.plusMinutes(15)).when(time).now();
+        assertEquals(409, pay(id, fixture.bookerToken()).getStatusCode().value());
+        assertEquals("EXPIRED", request(HttpMethod.GET, "/bookings/" + id, fixture.bookerToken(), null).getBody().get("status").asText());
+        assertEquals(201, request(HttpMethod.POST, "/bookings", fixture.strangerToken(), booking(fixture.courtId(), "")).getStatusCode().value());
+        new TransactionTemplate(transactions).executeWithoutResult(status -> manager.find(User.class, fixture.bookerId()).setStatus(UserStatus.INACTIVE));
+        assertEquals(401, request(HttpMethod.POST, "/bookings", fixture.bookerToken(), booking(fixture.secondCourtId(), "")).getStatusCode().value());
+    }
+
+    @Test
+    void concurrentBookingAndPaymentDoNotDuplicateRows() throws Exception {
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            CountDownLatch start = new CountDownLatch(1);
+            var first = executor.submit(() -> { start.await(); return request(HttpMethod.POST, "/bookings", fixture.bookerToken(), booking(fixture.courtId(), "")); });
+            var second = executor.submit(() -> { start.await(); return request(HttpMethod.POST, "/bookings", fixture.bookerToken(), booking(fixture.courtId(), "")); });
+            start.countDown();
+            var replies = List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+            assertEquals(List.of(201, 409), replies.stream().map(reply -> reply.getStatusCode().value()).sorted().toList());
+            long id = replies.stream().filter(reply -> reply.getStatusCode().value() == 201).findFirst().orElseThrow().getBody().get("id").asLong();
+            CountDownLatch payStart = new CountDownLatch(1);
+            var firstPay = executor.submit(() -> { payStart.await(); return pay(id, fixture.bookerToken()).getStatusCode().value(); });
+            var secondPay = executor.submit(() -> { payStart.await(); return pay(id, fixture.bookerToken()).getStatusCode().value(); });
+            payStart.countDown();
+            assertEquals(List.of(201, 409), List.of(firstPay.get(20, TimeUnit.SECONDS), secondPay.get(20, TimeUnit.SECONDS)).stream().sorted().toList());
+        }
+    }
+
+    @Test
+    void voucherQuotaSerializesAcrossDifferentCourts() throws Exception {
+        String code = "CHECK_" + UUID.randomUUID().toString().substring(0, 8);
+        var voucher = Map.of("code", code, "discountType", "FIXED", "discountValue", 10000,
+                "minOrderAmount", 100000, "startAt", NOW.minusDays(1).toString(), "endAt", NOW.plusDays(3).toString(),
+                "usageLimit", 1, "perUserLimit", 1);
+        assertEquals(201, request(HttpMethod.POST, "/admin/vouchers", fixture.adminToken(), voucher).getStatusCode().value());
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            CountDownLatch start = new CountDownLatch(1);
+            var first = executor.submit(() -> { start.await(); return request(HttpMethod.POST, "/bookings", fixture.bookerToken(), booking(fixture.courtId(), code)).getStatusCode().value(); });
+            var second = executor.submit(() -> { start.await(); return request(HttpMethod.POST, "/bookings", fixture.strangerToken(), booking(fixture.secondCourtId(), code)).getStatusCode().value(); });
+            start.countDown();
+            assertEquals(List.of(201, 409), List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)).stream().sorted().toList());
+        }
+    }
+
+    @Test
+    void matchOccupancyBlocksCreateAndPaymentButAllowsAdjacentSlot() {
+        long id = create();
+        Long matchId = new TransactionTemplate(transactions).execute(status -> {
+            Tournament tournament = new Tournament();
+            tournament.setName("Synthetic tournament");
+            tournament.setSport(manager.find(Sport.class, fixture.sportId()));
+            tournament.setCreatedBy(manager.find(User.class, fixture.ownerId()));
+            tournament.setStartDate(fixture.date());
+            tournament.setEndDate(fixture.date());
+            manager.persist(tournament);
+            TournamentRound round = new TournamentRound();
+            round.setTournament(tournament);
+            round.setRoundNumber(1);
+            manager.persist(round);
+            Match match = new Match();
+            match.setTournament(tournament);
+            match.setRound(round);
+            match.setMatchNumber(1);
+            match.setCourt(manager.find(Court.class, fixture.courtId()));
+            match.setScheduledStartAt(fixture.date().atTime(18, 30));
+            match.setScheduledEndAt(fixture.date().atTime(19, 30));
+            manager.persist(match);
+            return match.getId();
+        });
+        assertEquals(409, pay(id, fixture.bookerToken()).getStatusCode().value());
+        doReturn(NOW.plusMinutes(16)).when(time).now();
+        assertEquals(409, request(HttpMethod.POST, "/bookings", fixture.bookerToken(), booking(fixture.courtId(), "")).getStatusCode().value());
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            Match match = manager.find(Match.class, matchId);
+            match.setScheduledStartAt(fixture.date().atTime(19, 0));
+            match.setScheduledEndAt(fixture.date().atTime(20, 0));
+        });
+        assertEquals(201, request(HttpMethod.POST, "/bookings", fixture.bookerToken(), booking(fixture.courtId(), "")).getStatusCode().value());
+    }
+}

@@ -7,6 +7,9 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "tournament_teams",
@@ -37,6 +40,31 @@ public class TournamentTeam {
 
     @Column(name = "seed_number")
     private Integer seedNumber;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "submitted_by", updatable = false)
+    private User submittedBy;
+
+    @Column(name = "team_name_snapshot", length = 150, updatable = false)
+    private String teamNameSnapshot;
+
+    @Column(name = "registration_policy_version", length = 100, updatable = false)
+    private String registrationPolicyVersion;
+
+    @Column(name = "roster_locked_at", updatable = false)
+    private Instant rosterLockedAt;
+
+    @Column(name = "reviewed_by")
+    private Long reviewedBy;
+
+    @Column(name = "reviewed_at")
+    private Instant reviewedAt;
+
+    @Column(name = "decision_reason", length = 500)
+    private String decisionReason;
+
+    @OneToMany(mappedBy = "registration", cascade = CascadeType.PERSIST)
+    private List<TournamentTeamMember> roster = new ArrayList<>();
 
     @CreationTimestamp
     @Column(name = "registered_at", updatable = false)
