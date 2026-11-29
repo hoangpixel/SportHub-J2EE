@@ -152,6 +152,19 @@ class RankMysqlHarnessSafetyTest {
         assertThrows(AssertionError.class, () -> stagedInventory(staged, input));
     }
 
+    @Test void historicalProjectionDoesNotImportCurrentRuntimeVersionsAndStillRejectsDuplicateOrMissingCore()throws Exception{
+        assertEquals(Set.of(BASE),historicalCoreInventory(getClass().getClassLoader()).keySet());
+        assertEquals(9,resolvedInventory(sources()).size());
+        Path directory=fixtures.resolve("historical");writeDirectory(directory,List.of(BASE));
+        Path jar=fixtures.resolve("historical-duplicate.jar");writeJar(jar,List.of(BASE[0]));
+        try(var loader=loader(directory,jar)){assertThrows(AssertionError.class,()->historicalCoreInventory(loader));}
+        Files.delete(directory.resolve("db/migration/"+BASE[3]));
+        try(var loader=loader(directory)){assertThrows(AssertionError.class,()->historicalCoreInventory(loader));}
+        // The raw inventory API remains strict: known future/runtime names must not enter legacy input.
+        writeDirectory(directory,List.of(BASE));Files.writeString(directory.resolve("db/migration/V6__tournament_management.sql"),"SELECT 1;");
+        try(var loader=loader(directory)){assertThrows(AssertionError.class,()->runtimeInventory(loader));}
+    }
+
     @Test void cleanupAlwaysStopsAndPreservesOriginalOrCleanupFailures() {
         var primary = new IllegalStateException("acceptance failure");
         var closing = new IllegalStateException("PU close failure");

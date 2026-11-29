@@ -12,7 +12,7 @@ import static org.mockito.Mockito.*;
 
 /** Loads real config data and profile conditions, without app main, JPA or MySQL. */
 class DefaultDevelopmentProfileTest {
-  @Configuration(proxyBeanMethods=false)
+  @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
   static class ProfileProbe {
     @Bean @Profile({"dev","local-e2e"}) String developmentSeederProbe() { return "dev-only"; }
   }
@@ -22,8 +22,8 @@ class DefaultDevelopmentProfileTest {
           "synthetic-owner-environment", active == null ? Map.of() : Map.of("SPRING_PROFILES_ACTIVE", active)));
       new ConfigDataApplicationContextInitializer().initialize(ctx);
     }).withUserConfiguration(ProfileProbe.class)
-      .withPropertyValues("spring.datasource.url=jdbc:mysql://localhost/team",
-          "spring.jpa.hibernate.ddl-auto=validate", "spring.flyway.enabled=true");
+      .withPropertyValues("spring.datasource.url=jdbc:mysql://localhost:3306/sporthub_dev_profile",
+          "spring.jpa.hibernate.ddl-auto=validate", "spring.flyway.enabled=true", "spring.datasource.username=ci_runtime", "spring.datasource.password=synthetic-only");
   }
   @Test void defaultDevActivatesProfileAndAllowsSeedGuardWithoutExplicitActiveProfile() {
     context(null).run(ctx -> {
@@ -31,7 +31,7 @@ class DefaultDevelopmentProfileTest {
       assertTrue(ctx.containsBean("developmentSeederProbe"));
       var env=ctx.getEnvironment();
       assertTrue(env.matchesProfiles("dev"));
-      var ds=new DatabaseMigrationGuardTest().database("jdbc:mysql://localhost/team","team");
+      var ds=new DatabaseMigrationGuardTest().database("jdbc:mysql://localhost:3306/sporthub_dev_profile","sporthub_dev_profile");
       assertDoesNotThrow(()->new FreshE2eGuard(ds,env).verify(true));
     });
   }

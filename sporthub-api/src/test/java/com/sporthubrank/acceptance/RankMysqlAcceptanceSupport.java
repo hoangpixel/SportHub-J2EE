@@ -113,6 +113,21 @@ final class RankMysqlAcceptanceSupport {
         return Map.copyOf(inventory);
     }
 
+    /** Historical acceptance lineage: project exactly the four original named core sources.
+     * Current runtime V5+ belongs to a different lineage and is never fed to this resolver.
+     * Duplicate/missing named core resources and unpinned bytes still fail closed. */
+    static Map<String,Resource> historicalCoreInventory(ClassLoader loader)throws IOException {
+        var result=new LinkedHashMap<String,Resource>();
+        for(String name:BASE){
+            var urls=Collections.list(loader.getResources("db/migration/"+name)).stream().distinct().toList();
+            assertEquals(1,urls.size(),"Missing/duplicate historical core resource: "+name);
+            var url=urls.getFirst();assertTrue(Set.of("file","jar").contains(url.getProtocol()),"Unsupported historical resource protocol");
+            var connection=url.openConnection();connection.setUseCaches(false);
+            try(var in=connection.getInputStream()){runtimeResource(result,name,in.readAllBytes(),url.toString());}
+        }
+        assertEquals(Set.of(BASE),result.keySet());return Map.copyOf(result);
+    }
+
     private static void runtimeName(String name) {
         assertTrue(Arrays.asList(BASE).contains(name), "Unexpected classpath migration resource: " + name);
     }
@@ -132,7 +147,7 @@ final class RankMysqlAcceptanceSupport {
     /** Reads exact bytes; no rewriting, renaming, regex SQL splitter or JDBC. */
     static List<Source> sources() throws Exception {
         var result = new ArrayList<Source>();
-        var runtime = runtimeInventory(RankMysqlAcceptanceSupport.class.getClassLoader());
+        var runtime = historicalCoreInventory(RankMysqlAcceptanceSupport.class.getClassLoader());
         for (int i = 0; i < BASE.length; i++) {
             try (var in = runtime.get(BASE[i]).getInputStream()) {
                 byte[] bytes = in.readAllBytes();

@@ -34,7 +34,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /** Real HTTP/security boundary; writer/repository mocked. Not HTTP-to-MySQL acceptance. */
 class SeasonLifecycleControllerTest {
-    @Configuration(proxyBeanMethods=false) @EnableWebMvc @EnableWebSecurity
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false) @EnableWebMvc @EnableWebSecurity
     @Import({SecurityConfig.class,SeasonLifecycleController.class,SeasonLifecycleErrors.class,GlobalExceptionHandler.class})
     static class Beans {
         @Bean static org.springframework.validation.beanvalidation.MethodValidationPostProcessor methodValidation() {

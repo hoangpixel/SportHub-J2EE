@@ -5,3 +5,7 @@
 /sporthub-api/src/main/resources/db/migration/V4__court_reservations.sql text eol=crlf
 /sporthub-api/src/main/resources/db/migration/V5__team_membership.sql text eol=lf
 /docs/database/drafts/team-membership-only/V5__team_membership.READY-FOR-REVIEW.sql text eol=lf
+
+# Historical acceptance V10/V11 retain their existing exact raw-byte pins on Linux CI.
+/docs/database/drafts/rank-create-season/V10__tournament_roster_snapshot.READY-FOR-REVIEW.sql text eol=crlf
+/docs/database/drafts/rank-create-season/V11__membership_registration_audits.READY-FOR-REVIEW.sql text eol=crlf

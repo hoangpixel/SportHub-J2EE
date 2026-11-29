@@ -8,7 +8,7 @@ import static org.mockito.Mockito.*;
 
 class DatabaseMigrationGuardTest {
   MockEnvironment env(String url,String profile) {
-    var e=new MockEnvironment().withProperty("spring.datasource.url",url).withProperty("spring.jpa.hibernate.ddl-auto","validate");
+    var e=new MockEnvironment().withProperty("spring.datasource.url",url).withProperty("spring.jpa.hibernate.ddl-auto","validate").withProperty("spring.datasource.username","ci_runtime").withProperty("spring.datasource.password","synthetic-only").withProperty("spring.flyway.enabled","true");
     e.setActiveProfiles(profile); return e;
   }
   DataSource database(String url,String catalog) throws Exception {
@@ -16,14 +16,30 @@ class DatabaseMigrationGuardTest {
     var st=mock(Statement.class);var rs=mock(ResultSet.class);
     when(ds.getConnection()).thenReturn(c);when(c.getMetaData()).thenReturn(m);when(m.getURL()).thenReturn(url);
     when(c.getCatalog()).thenReturn(catalog);when(c.createStatement()).thenReturn(st);
-    when(st.executeQuery(anyString())).thenReturn(rs);when(rs.next()).thenReturn(true);
+    when(st.executeQuery(anyString())).thenAnswer(call->{
+      if(!((String)call.getArgument(0)).startsWith("SELECT VERSION()"))return rs;
+      var identity=mock(ResultSet.class);when(identity.next()).thenReturn(true);
+      when(identity.getString(1)).thenReturn("8.0.46");when(identity.getInt(2)).thenReturn(3306);
+      when(identity.getString(3)).thenReturn(catalog);when(identity.getString(4)).thenReturn("ci_runtime@localhost");
+      when(identity.getString(5)).thenReturn("NONE");when(identity.getString(6)).thenReturn("");
+      when(identity.getInt(7)).thenReturn(0);when(identity.getInt(8)).thenReturn(1);when(identity.getInt(9)).thenReturn(1);
+      when(identity.getString(10)).thenReturn("STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION");return identity;
+    });when(rs.next()).thenReturn(true);
+    var schemaQuery=mock(PreparedStatement.class);var schemaResult=mock(ResultSet.class);
+    when(c.prepareStatement(anyString())).thenReturn(schemaQuery);when(schemaQuery.executeQuery()).thenReturn(schemaResult);
+    when(schemaResult.next()).thenReturn(true);when(schemaResult.getString(1)).thenReturn("utf8mb4");when(schemaResult.getString(2)).thenReturn("utf8mb4_0900_ai_ci");
     when(rs.getInt(1)).thenReturn(1);when(rs.getInt(2)).thenReturn(1);
     when(rs.getString(3)).thenReturn("STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION");return ds;
   }
-  @Test void anyExplicitSingleSchemaWorksInDevelopmentWithoutUuidOrAllowlist() throws Exception {
-    for(String schema:new String[]{"team_alice","team_bob"}) {
+  @Test void developerOwnedSingleSchemaWorksInDevelopmentWithoutUuidOrAllowlist() throws Exception {
+    for(String schema:new String[]{"sporthub_dev_alice","sporthub_dev_bob"}) {
       String url="jdbc:mysql://localhost:3306/"+schema;
       assertDoesNotThrow(() -> new FreshE2eGuard(database(url,schema),env(url,"dev")).verify());
+    }
+  }
+  @Test void ordinaryDevelopmentRejectsLegacyOwnerAndApplicationSchemasBeforeConnection(){
+    for(String schema:new String[]{"team_alice","sporthub","sporthub_demo_acceptance_2026"}){
+      var ds=mock(DataSource.class);assertThrows(IllegalStateException.class,()->new FreshE2eGuard(ds,env("jdbc:mysql://localhost:3306/"+schema,"dev")).verify());verifyNoInteractions(ds);
     }
   }
   @Test void creationReconnectAndMultiQueryOptionsAreForbidden() {

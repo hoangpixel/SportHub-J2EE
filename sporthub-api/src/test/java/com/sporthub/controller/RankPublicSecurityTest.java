@@ -34,7 +34,7 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 /** Actual SecurityConfig + JWT filter + method security; mocked services, no Boot/server/DB. */
 class RankPublicSecurityTest {
-    @Configuration(proxyBeanMethods = false)
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
     @EnableWebMvc
     @EnableWebSecurity
     @Import({SecurityConfig.class, RankController.class})

@@ -68,9 +68,12 @@ class DemoAccountSeederTest {
   }
   @Test void privateDefaultSecretCreatesAccountsWithoutPerAccountPasswordOverrides() {
     values.clear(); String privateSecret=UUID.randomUUID().toString()+"Aa!";
-    values.put("DEMO_DEFAULT_PASSWORD", privateSecret); seed.run();
-    var expected=Map.of("admin01","sporthubsuporttt@gmail.com","owner01","owner@gmail.com",
-        "staff01","staff@gmail.com","user01","user@gmail.com");
+    values.put("DEMO_DEFAULT_PASSWORD", privateSecret);
+    // Explicit synthetic email config keeps this password-fallback test independent of dev defaults.
+    for(String role:List.of("ADMIN","OWNER","STAFF","USER"))values.put("DEMO_"+role+"_EMAIL",role.toLowerCase(Locale.ROOT)+"@example.invalid");
+    var expected=Map.of("admin01","admin@example.invalid","owner01","owner@example.invalid",
+        "staff01","staff@example.invalid","user01","user@example.invalid");
+    seed.run();
     expected.forEach((name,email)->{
       var u=users.findByUsername(name).orElseThrow();assertEquals(email,u.getEmail());
       assertTrue(encoder.matches(privateSecret,u.getPasswordHash()));

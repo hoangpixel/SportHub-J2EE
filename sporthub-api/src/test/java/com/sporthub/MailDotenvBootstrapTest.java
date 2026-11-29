@@ -28,24 +28,29 @@ class MailDotenvBootstrapTest {
     }
 
     @Test void mainLoadsDotenvBeforeSpringAndPreservesSystemPropertyOverrides() {
-        String added = "SPORTHUB_MAIL_TEST_ADDED_7D4F";
-        String overridden = "SPORTHUB_MAIL_TEST_OVERRIDE_7D4F";
-        String oldAdded = System.getProperty(added), oldOverride = System.getProperty(overridden);
-        try(var dotenvStatic = mockStatic(Dotenv.class); var spring = mockStatic(SpringApplication.class)) {
-            var builder = mock(DotenvBuilder.class);var dotenv = mock(Dotenv.class);
-            dotenvStatic.when(Dotenv::configure).thenReturn(builder);
-            when(builder.ignoreIfMalformed()).thenReturn(builder);when(builder.ignoreIfMissing()).thenReturn(builder);
-            when(builder.load()).thenReturn(dotenv);
-            when(dotenv.entries()).thenReturn(Set.of(new DotenvEntry(added,"synthetic-added"), new DotenvEntry(overridden,"synthetic-file")));
-            System.clearProperty(added);System.setProperty(overridden,"synthetic-override");
-            String[] args = {};
-            spring.when(() -> SpringApplication.run(SporthubApiApplication.class,args)).thenAnswer(call -> {
-                assertEquals("synthetic-added",System.getProperty(added));
-                assertEquals("synthetic-override",System.getProperty(overridden));
-                return null;
-            });
+        String added="GOOGLE_CLIENT_ID",overridden="JWT_EXPIRATION";
+        String oldAdded=System.getProperty(added),oldOverride=System.getProperty(overridden);
+        String[] args={"--spring.profiles.active=dev","--JWT_EXPIRATION=789"};
+        // Mock file existence and dotenv reads: no developer file is opened, even if one exists.
+        try(var files=mockStatic(Files.class,CALLS_REAL_METHODS);var dotenvStatic=mockStatic(Dotenv.class);
+            var applications=mockConstruction(SpringApplication.class)) {
+            files.when(()->Files.isRegularFile(Path.of(".env"))).thenReturn(true);
+            var builder=mock(DotenvBuilder.class,RETURNS_SELF);var dotenv=mock(Dotenv.class);
+            dotenvStatic.when(Dotenv::configure).thenReturn(builder);when(builder.load()).thenReturn(dotenv);
+            when(dotenv.entries()).thenReturn(Set.of(new DotenvEntry(added,"synthetic-added"),new DotenvEntry(overridden,"456"),new DotenvEntry("SPORTHUB_MAIL_UNRELATED","ignored")));
+            System.clearProperty(added);System.setProperty(overridden,"123");
             SporthubApiApplication.main(args);
-            spring.verify(() -> SpringApplication.run(SporthubApiApplication.class,args));
+            assertEquals(1,applications.constructed().size());var application=applications.constructed().getFirst();
+            @SuppressWarnings("unchecked") org.mockito.ArgumentCaptor<java.util.Map<String,Object>> defaults=org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
+            var order=inOrder(builder,application);order.verify(builder).load();order.verify(application).setDefaultProperties(defaults.capture());order.verify(application).run(args);
+            assertEquals(java.util.Map.of(added,"synthetic-added",overridden,"456"),defaults.getValue());
+            assertNull(System.getProperty(added));assertEquals("123",System.getProperty(overridden));
+            var environment=new org.springframework.core.env.StandardEnvironment();
+            environment.getPropertySources().addLast(new org.springframework.core.env.MapPropertySource("defaultProperties",defaults.getValue()));
+            assertEquals("123",environment.getProperty(overridden));
+            environment.getPropertySources().addFirst(new org.springframework.core.env.SimpleCommandLinePropertySource(args));
+            assertEquals("789",environment.getProperty(overridden));
+            verify(application,times(1)).run(args);verify(dotenv).entries();
         } finally {
             if(oldAdded==null)System.clearProperty(added);else System.setProperty(added,oldAdded);
             if(oldOverride==null)System.clearProperty(overridden);else System.setProperty(overridden,oldOverride);

@@ -35,7 +35,7 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 /** Real MVC + existing SecurityConfig. MOCK delegation success/errors are transport evidence ONLY,
  * never proof of persisted authorization, idempotency, commit, rollback or MySQL acceptance. */
 class TeamMembershipControllerTest {
-    @Configuration(proxyBeanMethods = false) @EnableWebMvc @EnableWebSecurity
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false) @EnableWebMvc @EnableWebSecurity
     @Import({SecurityConfig.class, TeamMembershipController.class, TeamMembershipErrors.class, GlobalExceptionHandler.class})
     static class Beans {
         @Bean CustomUserDetailsService details() { return mock(CustomUserDetailsService.class); }

@@ -59,7 +59,7 @@ class SeasonEnabledContextSmokeTest {
         Map<String,Object> factoryProperties;
         Boundary(String zone,int rosterColumns) { this.zone=zone; this.rosterColumns=rosterColumns; }
     }
-    @Configuration(proxyBeanMethods=false)
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
     @EnableTransactionManagement(proxyTargetClass=true) @EnableMethodSecurity
     @Import({SeasonLifecycleConfiguration.class,SeasonLifecycleController.class,SeasonLifecycleErrors.class,
         MatchLifecycleService.class,RankService.class,EloService.class,MatchHistoryService.class,JdbcTournamentRosterGateway.class})
@@ -68,8 +68,18 @@ class SeasonEnabledContextSmokeTest {
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource datasource,BeanFactory beans,Boundary boundary) {
             var factory=new LocalContainerEntityManagerFactoryBean();
             factory.setPersistenceUnitName("season-offline-context"); factory.setDataSource(datasource);
-            // Use the production @EntityScan registration, not a test's hand-picked entity subset.
-            factory.setPackagesToScan(EntityScanPackages.get(beans).getPackageNames().toArray(String[]::new));
+            // Scan all production @EntityScan packages, excluding entities compiled only in test output.
+            // Routing fixtures use entity name Team in their own isolated PU; they are not production mappings.
+            var origin=User.class.getProtectionDomain().getCodeSource().getLocation();
+            var scanner=new org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypesScanner(
+                new org.springframework.core.io.DefaultResourceLoader(),name->{
+                    try{return origin.equals(Class.forName(name,false,User.class.getClassLoader()).getProtectionDomain().getCodeSource().getLocation());}
+                    catch(ClassNotFoundException invalid){throw new IllegalStateException("Managed production class unavailable",invalid);}
+                });
+            var types=scanner.scan(EntityScanPackages.get(beans).getPackageNames().toArray(String[]::new));
+            assertTrue(types.getManagedClassNames().contains(Team.class.getName()));
+            assertFalse(types.getManagedClassNames().stream().anyMatch(name->name.contains("RoutingTeam")));
+            factory.setManagedTypes(types);
             var vendor=new HibernateJpaVendorAdapter(); vendor.setGenerateDdl(false);
             vendor.setDatabasePlatform("org.hibernate.dialect.MySQLDialect"); factory.setJpaVendorAdapter(vendor);
             boundary.inputProperties=new HashMap<>(Map.of("hibernate.hbm2ddl.auto","none",
