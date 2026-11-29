@@ -350,7 +350,7 @@ final class TeamMembershipMysqlAcceptanceSupport {
         JpaTeamMembershipWriter writer(Clock clock) { return writer(em, clock); }
         JpaTeamMembershipWriter writer(EntityManager context, Clock clock) {
             if (identity != Identity.WRITER) throw new IllegalStateException("Membership writer requires runtime-test identity");
-            return new JpaTeamMembershipWriter(runner(context), context, clock);
+            return new JpaTeamMembershipWriter(new com.sporthubrank.persistence.JpaTeamMembershipTransaction(context, manager, new JpaRepositoryFactory(context).getRepository(SportRepository.class)), context, clock);
         }
         @Override public void close() { factory.destroy(); }
     }

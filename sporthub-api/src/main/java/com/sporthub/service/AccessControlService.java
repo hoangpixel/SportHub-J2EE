@@ -53,10 +53,8 @@ public class AccessControlService {
 
         List<AdminPermissionResponse> result = new ArrayList<>();
 
-        // Chỉ trả những permission đang tồn tại
-        // trong Permissions.ALL.
-        // Tránh các permission cũ còn sót lại trong DB.
-        for (String code : Permissions.ALL) {
+        // Full declared catalog requires real provisioned rows; reads never create them.
+        for (String code : Permissions.CATALOG) {
 
             Permission permission = permissionRepository
                     .findByCode(code)
@@ -70,7 +68,7 @@ public class AccessControlService {
                     new AdminPermissionResponse(
                             permission.getId(),
                             permission.getCode(),
-                            permission.getDescription()
+                            Permissions.catalogDescription(permission.getCode(), permission.getDescription())
                     )
             );
         }
@@ -116,7 +114,7 @@ public class AccessControlService {
 
         for (String code : uniqueCodes) {
 
-            if (!Permissions.ALL.contains(code)) {
+            if (!Permissions.CATALOG.contains(code)) {
                 throw new IllegalArgumentException(
                         "Permission không hợp lệ: " + code
                 );
@@ -174,10 +172,9 @@ public class AccessControlService {
 
         List<String> permissions;
 
-        // ADMIN luôn được xem là có toàn bộ quyền,
-        // kể cả DB role_permissions bị thiếu.
+        // Effective ADMIN authority; these codes do not assert persisted role_permission links.
         if (Roles.ADMIN.equals(role.getName())) {
-                permissions = Permissions.ALL;
+                permissions = Permissions.CATALOG;
         } else {
                 permissions = rolePermissionRepository
                         .findByRole_Id(role.getId())

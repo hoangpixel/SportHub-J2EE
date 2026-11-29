@@ -22,10 +22,13 @@ public class PermissionSeeder {
     private final RoleRepository roleRepository;
     private final RolePermissionRepository rolePermissionRepository;
 
-    public void seed() {
+    /** Catalog-only callers cannot reset role assignments. Startup supplies only newly created roles. */
+    public void seed() { seed(java.util.Set.of()); }
+
+    public void seed(java.util.Set<String> newlyCreatedRoles) {
 
         // 1. Tạo toàn bộ permission chưa tồn tại
-        for (String permissionCode : Permissions.ALL) {
+        for (String permissionCode : Permissions.CATALOG) {
             createPermissionIfNotExists(permissionCode);
         }
 
@@ -121,12 +124,12 @@ public class PermissionSeeder {
         );
 
         // USER / OWNER / STAFF chỉ seed mặc định nếu chưa được cấu hình
-        assignDefaultsIfEmpty(userRole, userPermissions);
-        assignDefaultsIfEmpty(ownerRole, ownerPermissions);
-        assignDefaultsIfEmpty(staffRole, staffPermissions);
+        if (newlyCreatedRoles.contains(Roles.USER)) assignDefaultsIfEmpty(userRole, userPermissions);
+        if (newlyCreatedRoles.contains(Roles.OWNER)) assignDefaultsIfEmpty(ownerRole, ownerPermissions);
+        if (newlyCreatedRoles.contains(Roles.STAFF)) assignDefaultsIfEmpty(staffRole, staffPermissions);
 
-        // ADMIN luôn có tất cả quyền
-        assignPermissions(adminRole, Permissions.ALL);
+        // Initial legacy grants only. Persisted ACTIVE ADMIN has all CATALOG effective privileges.
+        if (newlyCreatedRoles.contains(Roles.ADMIN)) assignDefaultsIfEmpty(adminRole, Permissions.ALL);
     }
 
     private Role getRole(String roleName) {
@@ -140,15 +143,15 @@ public class PermissionSeeder {
 
         private void createPermissionIfNotExists(String code) {
 
-        Permission permission = permissionRepository.findByCode(code)
-                .orElseGet(() -> {
-                        Permission newPermission = new Permission();
-                        newPermission.setCode(code);
-                        return newPermission;
-                });
-
-        permission.setDescription(createDescription(code));
-
+        var existing = permissionRepository.findByCode(code);
+        if (existing.isPresent()) {
+            if (!code.equals(existing.get().getCode()) || existing.get().getId() == null || existing.get().getId() <= 0)
+                throw new IllegalStateException("Canonical permission identity unavailable");
+            return;
+        }
+        Permission permission = new Permission();
+        permission.setCode(code);
+        permission.setDescription(Permissions.catalogDescription(code, createDescription(code)));
         permissionRepository.save(permission);
         }
 

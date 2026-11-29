@@ -57,13 +57,13 @@ class JpaTeamMembershipWriterTest {
         when(sports.findLockedById(2L)).thenReturn(Optional.of(sport));
         when(seasons.lockLive(eq(2L), anyCollection())).thenReturn(List.of());
         when(seasons.findBySportIdOrderByIdAsc(2L)).thenReturn(List.of());
-        when(users.findLockedById(10L)).thenReturn(Optional.of(owner));
-        when(users.findLockedById(20L)).thenReturn(Optional.of(invitee));
+        when(em.find(User.class,10L,LockModeType.PESSIMISTIC_WRITE)).thenReturn(owner);
+        when(em.find(User.class,20L,LockModeType.PESSIMISTIC_WRITE)).thenReturn(invitee);
         when(ranks.findLockedByUserAndSport(anyLong(), eq(2L))).thenReturn(Optional.empty());
         when(em.find(Team.class, 3L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(team);
         when(em.createQuery(anyString(), eq(Long.class))).thenReturn(routing);
         when(routing.setParameter(anyString(), any())).thenReturn(routing);
-        when(routing.getResultStream()).thenAnswer(call -> Stream.of(2L));
+        when(routing.getResultList()).thenReturn(List.of(2L));
         when(em.createQuery(anyString(), eq(TeamMembershipEntity.class))).thenReturn(memberships);
         when(memberships.setParameter(anyString(), any())).thenReturn(memberships);
         when(memberships.setLockMode(any())).thenReturn(memberships);
@@ -84,7 +84,7 @@ class JpaTeamMembershipWriterTest {
             else fail("Unexpected persistence outside membership/audit");
             return null;
         }).when(em).persist(any());
-        writer = new JpaTeamMembershipWriter(new JpaSportTransactionRunner(em, tx, sports, seasons, users, ranks),
+        writer = new JpaTeamMembershipWriter(new JpaTeamMembershipTransaction(em, tx, sports),
             em, Clock.fixed(NOW, ZoneOffset.UTC));
         login(10);
     }
@@ -107,8 +107,9 @@ class JpaTeamMembershipWriterTest {
         assertEquals(members.getFirst().getId().longValue(), receipt.membershipId());
         assertEquals(NOW, receipt.invitedAt()); assertNull(receipt.acceptedAt());
         var order = inOrder(sports, seasons, users, em, tx);
-        order.verify(sports).findLockedById(2L); order.verify(seasons).lockLive(eq(2L), anyCollection());
-        order.verify(users).findLockedById(10L); order.verify(users).findLockedById(20L);
+        order.verify(sports).findLockedById(2L);
+        order.verify(em).find(User.class,10L,LockModeType.PESSIMISTIC_WRITE); order.verify(em).find(User.class,20L,LockModeType.PESSIMISTIC_WRITE);
+        verifyNoInteractions(seasons,users,ranks);
         order.verify(em).find(Team.class, 3L, LockModeType.PESSIMISTIC_WRITE);
         order.verify(em).persist(any(TeamMembershipEntity.class)); order.verify(em).flush();
         order.verify(em).persist(any(TeamMembershipAuditEntity.class)); order.verify(tx).commit(transaction);
@@ -312,4 +313,14 @@ class JpaTeamMembershipWriterTest {
             verify(tx, times(2)).commit(any());
         } finally { start.countDown(); executor.shutdownNow(); assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS)); }
     }
+    @Test void ownerCannotBeRemovedEvenAfterExplicitConsentMembership() {
+        var invite=new JpaTeamMembershipWriter.Command(new UUID(0,991).toString(),Operation.INVITE,3,10,0,0,null);
+        writer.execute(invite);
+        writer.execute(new JpaTeamMembershipWriter.Command(new UUID(0,992).toString(),Operation.ACCEPT,3,10,1,1,null));
+        assertEquals(Status.ACTIVE,members.getFirst().getStatus());
+        assertThrows(SecurityException.class,()->writer.execute(new JpaTeamMembershipWriter.Command(new UUID(0,993).toString(),Operation.REMOVE,3,10,1,2,"reason")));
+        assertThrows(SecurityException.class,()->writer.execute(new JpaTeamMembershipWriter.Command(new UUID(0,994).toString(),Operation.LEAVE,3,10,1,2,null)));
+        assertEquals(Status.ACTIVE,members.getFirst().getStatus());assertEquals(2,audits.size());assertEquals(2,members.getFirst().getVersion());
+    }
+
 }

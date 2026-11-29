@@ -5,6 +5,8 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import lombok.Getter;
 import org.hibernate.annotations.Immutable;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** V11 append-only accepted-command record; a receipt is reconstructed from THIS row only.
  * No lookup of mutable membership is needed to return an original accepted result. */
@@ -25,8 +27,10 @@ public class TeamMembershipAuditEntity {
     @Column(name = "new_generation", nullable = false, updatable = false) private long newGeneration;
     @Column(name = "expected_version", nullable = false, updatable = false) private long expectedVersion;
     @Column(name = "new_version", nullable = false, updatable = false) private long newVersion;
-    @Enumerated(EnumType.STRING) @Column(name = "previous_status", updatable = false, length = 30) private Status previousStatus;
-    @Enumerated(EnumType.STRING) @Column(name = "new_status", nullable = false, updatable = false, length = 30) private Status newStatus;
+    @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "previous_status", updatable = false, length = 30) private Status previousStatus;
+    @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "new_status", nullable = false, updatable = false, length = 30) private Status newStatus;
     @Column(name = "invited_by_user_id", nullable = false, updatable = false) private long invitedByUserId;
     @Convert(converter = UtcInstantConverter.class) @Column(name = "invited_at", nullable = false, updatable = false, columnDefinition = "datetime(6)") private Instant invitedAt;
     @Column(name = "accepted_by_user_id", updatable = false) private Long acceptedByUserId;

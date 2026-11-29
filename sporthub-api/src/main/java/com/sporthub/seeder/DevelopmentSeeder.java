@@ -59,7 +59,10 @@ public class DevelopmentSeeder {
                 String iconUrl,
                 Integer defaultMatchDurationMinutes) {
 
-        if (sportRepository.existsByNameIgnoreCase(name)) {
+        var existing = sportRepository.findByNameIgnoreCase(name);
+        if (existing.isPresent()) {
+                if (existing.get().getId() == null || existing.get().getId() <= 0)
+                        throw new IllegalStateException("Ambiguous development Sport identity");
                 return;
         }
 

@@ -152,3 +152,11 @@ Failure classification is rank-local, with original causes preserved: duplicate 
 lock timeout 1205, integrity/trigger failures, missing schema, other. It does not map HTTP or retry.
 Future HTTP mapping must distinguish these; unknown/constraint errors are not blanket 409.
 POST remains absent. Precheck conflict / committed true-or-false receipts remain the J2.3A contract.
+
+
+## Exclusive Membership-only lineage (candidate, not deployed)
+
+See ../team-membership-only/ROLLOUT.md. The proposed Membership-only V5 owns team_members and team_membership_audits. This V5-V11 ranking draft inventory is an ALTERNATIVE lineage, not an executable continuation after Membership V5. After owner adopts Membership V5, reissue the old ranking drafts at V6-V12 and remove duplicate Membership DDL/triggers before any deployment. Existing draft bytes/hashes below are retained as reference, not approval to combine both lineages. No baseline, outOfOrder or second history is allowed.
+
+
+Portable dev update: Membership V5 now filters metadata by DATABASE(), with reviewed source SHA256 03f858bf51add8f645370f9442f5e60150b4df230fa80191d7fa08734813b1e4. Candidate and runtime resource match. See ../../../LOCAL_DEVELOPMENT.md and ../team-membership-only/ROLLOUT.md. V1-V4 source bytes and the old ranking SQL/hash inventory above remain unchanged; the old ranking V5-V11 is still not a deployment continuation of this Membership lineage. No prior V5 checksum may be repaired or silently replaced.

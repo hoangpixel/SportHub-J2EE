@@ -1,0 +1,145 @@
+package com.sporthub.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import com.sporthub.config.PasswordConfig;
+import com.sporthub.entity.*;
+import com.sporthub.seeder.DevelopmentDemoAccounts;
+import com.sporthub.seeder.DevelopmentDemoAccountSeeder;
+import jakarta.persistence.*;
+import jakarta.validation.*;
+import java.util.*;
+import org.hibernate.Session;
+import org.junit.jupiter.api.*;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.*;
+import org.springframework.transaction.support.*;
+
+/** No Spring application/JPA context/JDBC: pure builder + mocked owning transaction orchestration. */
+class DevelopmentDemoAccountSeederOfflineTest {
+    static final ValidatorFactory FACTORY=Validation.buildDefaultValidatorFactory();
+    static final Validator VALIDATOR=FACTORY.getValidator();
+    @AfterAll static void close() {FACTORY.close();}
+    // Synthetic runtime input, never literal credentials or credentials in assertions/logs.
+    static String configuredInput() {var b=new StringBuilder();for(int i=1;i<=8;i++)b.append(i);return b.toString();}
+    static List<Role> roles() {var result=new ArrayList<Role>();long id=1;for(String n:List.of("USER","ADMIN","OWNER","STAFF")){var r=new Role();r.setId(id++);r.setName(n);result.add(r);}return result;}
+    static class Encoding implements PasswordEncoder {
+        final PasswordEncoder delegate=new PasswordConfig().passwordEncoder();int count;boolean sameInput=true;
+        @Override public String encode(CharSequence raw) {count++;sameInput&=configuredInput().contentEquals(raw);return delegate.encode(raw);}
+        @Override public boolean matches(CharSequence raw,String hash) {return delegate.matches(raw,hash);}
+    }
+    static User existing(DevelopmentDemoAccounts.Specification spec,Role role,long id) {
+        var u=new User();u.setId(id);u.setUsername(spec.username());u.setEmail(spec.email());u.setPasswordHash("previous-owner-controlled-hash");
+        var profile=new UserProfile();profile.setUser(u);profile.setFullName(spec.fullName());u.setProfile(profile);
+        var link=new UserRole();link.setUser(u);link.setRole(role);link.setId(new UserRoleId(id,role.getId()));u.getUserRoles().add(link);return u;
+    }
+    @Test void exactTwentyThreeIdentitiesAndCanonicalRoleDistribution() throws Exception {
+        var specs=DevelopmentDemoAccounts.accounts();
+        String canonical=String.join("\n",specs.stream().map(a->String.join("\t",a.username(),a.email(),a.fullName(),a.role())).toList());
+        assertEquals("b6052d1abda3da741c51d6bf02ca081668b9f9e9e9a68fa93c418c2b24634d42",HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+        assertEquals(23,specs.size());assertEquals(23,specs.stream().map(DevelopmentDemoAccounts.Specification::username).distinct().count());
+        for(int i=0;i<20;i++) {String name=String.format(Locale.ROOT,"user%02d",i+1);assertEquals(name,specs.get(i).username());assertEquals(name+"@example.com",specs.get(i).email());assertEquals("USER",specs.get(i).role());}
+        assertEquals(List.of("ADMIN","OWNER","STAFF"),specs.subList(20,23).stream().map(DevelopmentDemoAccounts.Specification::role).toList());
+        assertTrue(specs.stream().allMatch(s->s.email().equals(s.username()+"@example.com")));assertTrue(specs.stream().allMatch(s->!s.fullName().isBlank()));
+        assertThrows(UnsupportedOperationException.class,()->specs.clear());
+    }
+    @Test void existingCompatibleBatchPreservesEveryHashIdentityProfileAndRoleWithoutEncoding() {
+        var roles=roles();var users=new ArrayList<User>();long id=1;
+        for(var s:DevelopmentDemoAccounts.accounts())users.add(existing(s,roles.stream().filter(r->r.getName().equals(s.role())).findFirst().orElseThrow(),id++));
+        var encoder=new Encoding();var hashes=users.stream().map(User::getPasswordHash).toList();var profiles=users.stream().map(User::getProfile).toList();
+        assertTrue(DevelopmentDemoAccounts.buildMissing(users,roles,configuredInput(),encoder,VALIDATOR).isEmpty());
+        assertEquals(0,encoder.count);assertEquals(hashes,users.stream().map(User::getPasswordHash).toList());assertEquals(profiles,users.stream().map(User::getProfile).toList());
+        users.getFirst().getProfile().setFullName("Changed by owner");assertThrows(IllegalStateException.class,()->DevelopmentDemoAccounts.buildMissing(users,roles,configuredInput(),encoder,VALIDATOR));assertEquals(0,encoder.count);
+    }
+    @Test void caseInsensitiveUsernameEmailAndAmbiguousIdentityConflictsBeforeAnyEncoding() {
+        var roles=roles();var spec=DevelopmentDemoAccounts.accounts().getLast();var user=existing(spec,roles.getLast(),7);var encoder=new Encoding();
+        user.setEmail("occupied@example.invalid");assertThrows(IllegalStateException.class,()->DevelopmentDemoAccounts.buildMissing(List.of(user),roles,configuredInput(),encoder,VALIDATOR));
+        user.setEmail(spec.email().toUpperCase(Locale.ROOT));user.setUsername("other-account");assertThrows(IllegalStateException.class,()->DevelopmentDemoAccounts.buildMissing(List.of(user),roles,configuredInput(),encoder,VALIDATOR));
+        user.setUsername(spec.username().toUpperCase(Locale.ROOT));var duplicate=existing(spec,roles.getLast(),8);
+        assertThrows(IllegalStateException.class,()->DevelopmentDemoAccounts.buildMissing(List.of(user,duplicate),roles,configuredInput(),encoder,VALIDATOR));assertEquals(0,encoder.count);
+    }
+    @Test void unavailableOrAmbiguousCanonicalRolesFailClosedAndPasswordPolicyIsNotWeakened() {
+        var missingRoles=roles();var encoder=new Encoding();missingRoles.removeLast();assertThrows(IllegalStateException.class,()->DevelopmentDemoAccounts.buildMissing(List.of(),missingRoles,configuredInput(),encoder,VALIDATOR));
+        var roles=roles();var ambiguous=new Role();ambiguous.setId(99L);ambiguous.setName("admin");roles.add(ambiguous);var finalRoles=roles;
+        assertThrows(IllegalStateException.class,()->DevelopmentDemoAccounts.buildMissing(List.of(),finalRoles,configuredInput(),encoder,VALIDATOR));
+        assertThrows(IllegalStateException.class,()->DevelopmentDemoAccounts.buildMissing(List.of(),roles(),"x".repeat(7),encoder,VALIDATOR));assertEquals(0,encoder.count);
+        assertTrue(VALIDATOR.validateValue(com.sporthub.dto.request.RegisterRequest.class,"password",configuredInput()).isEmpty());
+    }
+    @Test void defaultDryRunMissingConsentProfileOrTargetNeverTouchesDatabase() {
+        var f=new Fixture();assertEquals("DISABLED_NO_DATABASE_ACCESS",f.seed.execute().mode());
+        f.env.withProperty(f.key("enabled"),"true");assertEquals("DISABLED_NO_DATABASE_ACCESS",f.seed.execute().mode());
+        f.env.withProperty(f.key("dry-run"),"false");assertThrows(IllegalStateException.class,()->f.seed.execute());
+        f.approve();f.env.setActiveProfiles("dev","prod");assertThrows(IllegalStateException.class,()->f.seed.execute());f.env.setActiveProfiles("dev");
+        f.env.setProperty(f.key("approved-schema"),"existing_application");assertThrows(IllegalStateException.class,()->f.seed.execute());
+        f.env.setProperty(f.key("approved-schema"),"sporthub_demo_acceptance_2026");assertThrows(IllegalStateException.class,()->f.seed.execute());
+        verifyNoInteractions(f.em,f.tx);assertEquals(0,f.encoder.count);
+        assertFalse(org.springframework.boot.CommandLineRunner.class.isAssignableFrom(DevelopmentDemoAccountSeeder.class));
+        assertFalse(DevelopmentDemoAccountSeeder.class.isAnnotationPresent(org.springframework.stereotype.Component.class));
+    }
+    @Test void allNewAccountsUseSameConfiguredInputIndependentBcryptHashesAndAtomicRoleProfileCreation() {
+        var f=new Fixture();f.approve();var result=f.seed.execute();assertTrue(f.committed);assertEquals("COMMITTED",result.mode());assertEquals(23,result.created().size());assertTrue(result.skipped().isEmpty());
+        assertEquals(23,f.encoder.count);assertTrue(f.encoder.sameInput);assertEquals(23,f.users.size());assertEquals(23,f.links.size());
+        assertEquals(23,f.users.stream().map(User::getPasswordHash).distinct().count());
+        for(var u:f.users) {assertTrue(f.encoder.matches(configuredInput(),u.getPasswordHash()));assertSame(u,u.getProfile().getUser());assertEquals(1,u.getUserRoles().size());assertSame(u,u.getUserRoles().getFirst().getUser());assertNotNull(u.getId());}
+        var failure=new Fixture();failure.approve();failure.failAudit=true;assertThrows(IllegalStateException.class,()->failure.seed.execute());assertEquals(1,failure.users.size());verify(failure.tx).rollback(any());assertFalse(failure.committed);
+        // Mock retains partial state: orchestration only, NOT actual MySQL rollback proof.
+        var wrong=new Fixture();wrong.approve();wrong.liveSchema="other_database";assertThrows(IllegalStateException.class,()->wrong.seed.execute());verify(wrong.em,never()).persist(any());
+    }
+    static class Fixture {
+        final EntityManager em=mock(EntityManager.class);final PlatformTransactionManager tx=mock(PlatformTransactionManager.class);
+        final MockEnvironment env=new MockEnvironment();final Encoding encoder=new Encoding();final List<User> users=new ArrayList<>();final List<UserRole> links=new ArrayList<>();
+        String liveSchema="sporthub_dev_unit_only";boolean committed,failAudit;
+        final DevelopmentDemoAccountSeeder seed=new DevelopmentDemoAccountSeeder(em,tx,encoder,VALIDATOR,env);
+        String key(String suffix) {return DevelopmentDemoAccountSeeder.PREFIX+suffix;}
+        @SuppressWarnings("unchecked") Fixture() {
+            when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus(true));doAnswer(c->{committed=true;return null;}).when(tx).commit(any());
+            var session=mock(Session.class);when(em.unwrap(Session.class)).thenReturn(session);
+            var identity=mock(Query.class);when(em.createNativeQuery("SELECT DATABASE(),@@server_uuid")).thenReturn(identity);
+            when(identity.getResultList()).thenAnswer(c->Collections.singletonList(new Object[]{liveSchema,"00000000-0000-0000-0000-000000000001"}));
+            var roleQuery=mock(TypedQuery.class,RETURNS_SELF);when(em.createQuery(startsWith("select r from Role"),eq(Role.class))).thenReturn(roleQuery);when(roleQuery.getResultList()).thenReturn(roles());
+            var userQuery=mock(TypedQuery.class,RETURNS_SELF);when(em.createQuery(startsWith("select u from User"),eq(User.class))).thenReturn(userQuery);when(userQuery.getResultList()).thenAnswer(c->List.copyOf(users));
+            doAnswer(c->{Object row=c.getArgument(0);if(row instanceof User u){u.setId((long)users.size()+1);users.add(u);}else if(row instanceof UserRole link){if(failAudit)throw new IllegalStateException("Injected role insertion failure");links.add(link);}else fail("No unrelated entities");return null;}).when(em).persist(any());
+        }
+        void approve() {env.setActiveProfiles("dev");env.withProperty("spring.datasource.url","jdbc:mysql://localhost:3306/sporthub_dev_unit_only").withProperty("spring.datasource.username","root").withProperty("spring.datasource.password","synthetic-only").withProperty("spring.jpa.hibernate.ddl-auto","validate").withProperty("spring.flyway.enabled","true");env.withProperty(key("enabled"),"true").withProperty(key("dry-run"),"false")
+            .withProperty(key("consent"),DevelopmentDemoAccountSeeder.CONSENT).withProperty(key("approved-schema"),"sporthub_dev_unit_only")
+            .withProperty(key("approved-server-uuid"),"00000000-0000-0000-0000-000000000001").withProperty(key("shared-password"),configuredInput());}
+    }
+
+    @Test void normalDevStartupCreatesOriginal23ThenPreservesEverythingOnSecondStartup()throws Exception{
+        var f=new Fixture();String schema="sporthub_dev_unit";f.liveSchema=schema;
+        f.env.setActiveProfiles("dev");f.env.withProperty("spring.datasource.url","jdbc:mysql://localhost:3306/"+schema)
+            .withProperty("spring.datasource.username","root").withProperty("spring.datasource.password","synthetic-only")
+            .withProperty("spring.jpa.hibernate.ddl-auto","validate").withProperty("spring.flyway.enabled","true")
+            .withProperty("app.demo-accounts.enabled","true").withProperty(f.key("shared-password"),configuredInput());
+        var ds=portableDataSource(schema);var runner=new com.sporthub.seeder.LocalDemoAccountStartup(f.env,ds,f.tx,f.encoder,VALIDATOR);
+        org.springframework.test.util.ReflectionTestUtils.setField(runner,"em",f.em);
+        runner.run();assertEquals(23,f.users.size());assertEquals(23,f.links.size());assertEquals(23,f.encoder.count);assertTrue(f.committed);
+        assertEquals(20,f.links.stream().filter(l->"USER".equals(l.getRole().getName())).count());
+        var hashes=f.users.stream().map(User::getPasswordHash).toList();var profiles=f.users.stream().map(User::getProfile).toList();var ids=f.users.stream().map(User::getId).toList();
+        runner.run();assertEquals(23,f.users.size());assertEquals(23,f.links.size());assertEquals(23,f.encoder.count);
+        assertEquals(hashes,f.users.stream().map(User::getPasswordHash).toList());assertEquals(profiles,f.users.stream().map(User::getProfile).toList());assertEquals(ids,f.users.stream().map(User::getId).toList());verify(f.tx,times(2)).commit(any());
+        f.users.getFirst().getProfile().setFullName("Changed by developer");
+        assertThrows(IllegalStateException.class,()->runner.run());assertEquals(23,f.users.size());assertEquals(hashes,f.users.stream().map(User::getPasswordHash).toList());assertEquals(23,f.encoder.count);
+        // Persist/commit orchestration uses mocks: no claim of real MySQL transactions or rollback.
+    }
+    @Test void automaticStartupRejectsOwnerOrMixedTargetsBeforeJdbcAndSkipsOtherProfiles(){
+        var ds=mock(javax.sql.DataSource.class);var tx=mock(PlatformTransactionManager.class);var encoder=mock(PasswordEncoder.class);
+        var env=new MockEnvironment().withProperty("app.demo-accounts.enabled","true").withProperty("spring.datasource.url","jdbc:mysql://localhost:3306/sporthub_demo_acceptance_2026")
+            .withProperty("spring.jpa.hibernate.ddl-auto","validate").withProperty("spring.flyway.enabled","true");env.setActiveProfiles("dev");
+        var runner=new com.sporthub.seeder.LocalDemoAccountStartup(env,ds,tx,encoder,VALIDATOR);
+        assertThrows(IllegalStateException.class,()->runner.run());
+        env.setActiveProfiles("dev","qa");assertThrows(IllegalStateException.class,()->runner.run());
+        for(String profile:List.of("production","local-e2e","qa")){env.setActiveProfiles(profile);assertDoesNotThrow(()->runner.run());}
+        verifyNoInteractions(ds,tx,encoder);
+    }
+    static javax.sql.DataSource portableDataSource(String schema)throws Exception{
+        var ds=mock(javax.sql.DataSource.class);var c=mock(java.sql.Connection.class);var meta=mock(java.sql.DatabaseMetaData.class);var st=mock(java.sql.Statement.class);
+        when(ds.getConnection()).thenReturn(c);when(c.getMetaData()).thenReturn(meta);when(meta.getURL()).thenReturn("jdbc:mysql://localhost:3306/"+schema);when(c.getCatalog()).thenReturn(schema);when(c.createStatement()).thenReturn(st);
+        var identity=mock(java.sql.ResultSet.class);when(st.executeQuery(startsWith("SELECT VERSION()"))).thenReturn(identity);when(identity.next()).thenReturn(true);
+        when(identity.getString(1)).thenReturn("8.0.46");when(identity.getInt(2)).thenReturn(3306);when(identity.getString(3)).thenReturn(schema);when(identity.getString(4)).thenReturn("root@localhost");when(identity.getString(5)).thenReturn("NONE");when(identity.getString(6)).thenReturn("");when(identity.getInt(7)).thenReturn(0);when(identity.getInt(8)).thenReturn(1);when(identity.getInt(9)).thenReturn(1);when(identity.getString(10)).thenReturn("STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION");
+        var prepared=mock(java.sql.PreparedStatement.class);var charset=mock(java.sql.ResultSet.class);when(c.prepareStatement(startsWith("SELECT DEFAULT_CHARACTER_SET_NAME"))).thenReturn(prepared);when(prepared.executeQuery()).thenReturn(charset);when(charset.next()).thenReturn(true);when(charset.getString(1)).thenReturn("utf8mb4");when(charset.getString(2)).thenReturn("utf8mb4_0900_ai_ci");
+        when(st.executeQuery("SELECT @@server_uuid")).thenAnswer(call->{var row=mock(java.sql.ResultSet.class);var columns=mock(java.sql.ResultSetMetaData.class);when(row.getMetaData()).thenReturn(columns);when(columns.getColumnCount()).thenReturn(1);when(row.next()).thenReturn(true,false);when(row.getString(1)).thenReturn("00000000-0000-0000-0000-000000000001");return row;});
+        return ds;
+    }
+}

@@ -22,9 +22,9 @@ public class DatabaseSeeder implements CommandLineRunner {
     public void run(String... args) {
         freshE2eGuard.verify(true);
 
-        roleSeeder.seed();
+        var newlyCreatedRoles = roleSeeder.seedMissing();
 
-        permissionSeeder.seed();
+        permissionSeeder.seed(newlyCreatedRoles);
 
         developmentSeeder.seed();
     }

@@ -7,6 +7,8 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import lombok.Getter;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** Manual/opt-in V10/V11 mapping. Application-managed version; no automatic @Version increment.
  * Identity survives re-invitation; no relation/cascade to Rank or frozen tournament snapshots. */
@@ -17,7 +19,8 @@ public class TeamMembershipEntity {
     @Column(name = "team_id", nullable = false, updatable = false) private long teamId;
     @Column(name = "user_id", nullable = false, updatable = false) private long userId;
     @Column(name = "team_role", nullable = false, updatable = false, length = 50) private String teamRole;
-    @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30) private Status status;
+    @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 30) private Status status;
     @Column(name = "invitation_generation", nullable = false) private long invitationGeneration;
     @Column(nullable = false) private long version;
     @Column(name = "invited_by_user_id", nullable = false) private long invitedByUserId;

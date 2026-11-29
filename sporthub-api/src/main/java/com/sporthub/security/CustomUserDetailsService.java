@@ -53,7 +53,8 @@ public class CustomUserDetailsService implements UserDetailsService {
                     )
             );
 
-            if (Roles.ADMIN.equals(roleName)) {
+            if (Roles.ADMIN.equals(roleName) && user.getId() != null && user.getId() > 0
+                    && user.getStatus() == UserStatus.ACTIVE) {
                 isAdmin = true;
             }
         }
@@ -63,14 +64,9 @@ public class CustomUserDetailsService implements UserDetailsService {
         // ==========================================
         if (isAdmin) {
 
-            // ADMIN luôn có toàn bộ quyền hệ thống,
-            // không phụ thuộc dữ liệu role_permissions.
-            for (String permissionCode : Permissions.ALL) {
-                authorities.add(
-                        new SimpleGrantedAuthority(
-                                permissionCode
-                        )
-                );
+            // Effective authority from the freshly loaded persisted ADMIN role, not DB assignments.
+            for (String permissionCode : Permissions.CATALOG) {
+                authorities.add(new SimpleGrantedAuthority(permissionCode));
             }
 
         } else {

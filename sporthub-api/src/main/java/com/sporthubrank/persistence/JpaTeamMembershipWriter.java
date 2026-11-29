@@ -13,14 +13,14 @@ import java.util.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Explicit manual adapter, NOT a Spring bean. Requires approved V10/V11 in the same JPA unit,
- * runner, UTC mapping and transaction manager as Sport/Season. No controller, schema fallback,
+/** Membership-only adapter, manually wired after V5 schema approval in the existing JPA unit.
+ * Uses the existing UTC mapping and transaction manager, with no Season dependencies. No controller, schema fallback,
  * new manager, permission provisioning, Rank creation or frozen-roster mutation.
- * Same-sport commands serialize at Sport; global V11 command uniqueness protects cross-sport
+ * Same-sport commands serialize at Sport; global membership command uniqueness protects cross-sport
  * collisions by rolling back the losing transaction, not by retrying/recovering a failed commit.
  */
 public final class JpaTeamMembershipWriter {
-    private final JpaSportTransactionRunner runner;
+    private final JpaTeamMembershipTransaction runner;
     private final EntityManager em;
     private final Clock clock;
     public record Command(String commandId, Operation operation, long teamId, long userId,
@@ -30,7 +30,7 @@ public final class JpaTeamMembershipWriter {
         long teamId, long userId, long actorUserId, String event, Status status, long invitationGeneration,
         long version, long invitedByUserId, Instant invitedAt, Long acceptedByUserId, Instant acceptedAt,
         Instant occurredAt, String reason) {}
-    public JpaTeamMembershipWriter(JpaSportTransactionRunner runner, EntityManager em, Clock clock) {
+    public JpaTeamMembershipWriter(JpaTeamMembershipTransaction runner, EntityManager em, Clock clock) {
         this.runner = Objects.requireNonNull(runner); this.em = Objects.requireNonNull(em); this.clock = Objects.requireNonNull(clock);
     }
     public Receipt execute(Command command) {
@@ -40,14 +40,15 @@ public final class JpaTeamMembershipWriter {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Sport writer requires its own clean transaction");
         long actor = actor(); // Authenticated server context, never a Command actor field.
+        runner.requireCleanEntry(); // Before routing SELECT can AUTO-flush unrelated pending changes.
         String fingerprint = fingerprint(command, actor);
+        // Materialize before the temporary shared EntityManager closes outside a transaction.
         long sport = em.createQuery("select t.sport.id from Team t where t.id=:team", Long.class)
-            .setParameter("team", command.teamId()).getResultStream().findFirst()
+            .setParameter("team", command.teamId()).getResultList().stream().findFirst()
             .orElseThrow(() -> new ResourceNotFoundException("Team not found")); // Routing only.
-        return runner.execute(sport, null, scope -> {
-            // Preserve canonical Sport -> Season -> ascending User/Rank -> Team -> membership.
-            // lockRank also locks the parent User; its optional Rank is NEVER created/modified.
-            for (long user : new TreeSet<>(List.of(actor, command.userId()))) scope.lockRank(user);
+        return runner.execute(sport, scope -> {
+            // Membership-only Sport -> ascending User -> Team -> membership; no Season/Rank access.
+            for (long user : new TreeSet<>(List.of(actor, command.userId()))) scope.lockUser(user);
             var actorRow = scope.lockedUser(actor);
             var subject = scope.lockedUser(command.userId());
             Team team = em.find(Team.class, command.teamId(), LockModeType.PESSIMISTIC_WRITE);
@@ -102,6 +103,8 @@ public final class JpaTeamMembershipWriter {
     private static void authorize(Command c, long actor, UserStatus persistedStatus, Team team) {
         if (actor() != actor || persistedStatus != UserStatus.ACTIVE)
             throw new SecurityException("Current ACTIVE actor required");
+        if ((c.operation() == Operation.REMOVE || c.operation() == Operation.LEAVE) && c.userId() == team.getOwnerUser().getId())
+            throw new SecurityException("Team owner cannot be removed");
         boolean owner = c.operation() == Operation.INVITE || c.operation() == Operation.CANCEL || c.operation() == Operation.REMOVE;
         if (owner ? team.getOwnerUser().getId() != actor : c.userId() != actor)
             throw new SecurityException(owner ? "Current Team owner required" : "Only affected user may respond or leave");

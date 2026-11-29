@@ -1,0 +1,110 @@
+package com.sporthub.service;
+
+import com.sporthub.constant.Permissions;
+import com.sporthub.constant.Roles;
+import com.sporthub.dto.request.TeamRequests.*;
+import com.sporthub.dto.response.TeamResponse;
+import com.sporthub.entity.*;
+import com.sporthub.enums.SportStatus;
+import com.sporthub.exception.*;
+import com.sporthub.repository.*;
+import jakarta.persistence.*;
+import java.util.function.Supplier;
+import org.hibernate.Session;
+import org.springframework.data.domain.*;
+import org.springframework.orm.jpa.EntityManagerHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.*;
+import org.springframework.transaction.support.*;
+
+/** Existing V1 metadata only; no Season/Membership inventory, new manager or Rank mutation.
+ * Sport -> persisted actor -> Team locks align with shared writer ordering. Metadata updates
+ * never change sport/owner/status or frozen snapshots. No @Version/idempotency claim.
+ */
+@Service
+public class TeamService {
+    private final TeamRepository teams;
+    private final SportRepository sports;
+    private final PlatformTransactionManager manager;
+    @PersistenceContext private EntityManager em;
+    public TeamService(TeamRepository teams, SportRepository sports, PlatformTransactionManager manager) {
+        this.teams = teams; this.sports = sports; this.manager = manager;
+    }
+    public Page<TeamResponse> mine(long actor, int page, int size) {
+        if (page < 0 || size < 1 || size > 50) throw new IllegalArgumentException("INVALID_TEAM_PAGE");
+        return read(() -> {
+            active(actor, false);
+            return teams.findOwned(actor, PageRequest.of(page, size, Sort.by("id").ascending())).map(TeamResponse::from);
+        });
+    }
+    public TeamResponse detail(long actor, long id) {
+        positive(id);
+        return read(() -> {
+            active(actor, false);
+            var team = teams.findDetailed(id).orElseThrow(() -> new ResourceNotFoundException("Team not found"));
+            if (team.getOwnerUser().getId() != actor) grant(actor, Permissions.VIEW_TEAMS, false);
+            return TeamResponse.from(team);
+        });
+    }
+    public TeamResponse create(long actor, Create request) {
+        return write(() -> {
+            var sport = sports.findLockedById(request.sportId()).orElseThrow(() -> new ResourceNotFoundException("Sport not found"));
+            em.refresh(sport, LockModeType.PESSIMISTIC_WRITE);
+            active(actor, true); grant(actor, Permissions.CREATE_TEAM, true);
+            if (sport.getStatus() != SportStatus.ACTIVE) throw new ConflictException("Sport inactive");
+            var team = new Team(); team.setSport(sport); team.setOwnerUser(em.getReference(User.class, actor));
+            team.setName(request.name().strip()); team.setDescription(request.description() == null ? null : request.description().strip()); team.setLogoUrl(request.logoUrl());
+            em.persist(team); em.flush();
+            return TeamResponse.from(team);
+        });
+    }
+    public TeamResponse update(long actor, long id, Update request) {
+        positive(id);
+        return write(() -> {
+            // Routing projection does not lock Team before Sport. Revalidate under locks below.
+            long sportId = teams.findSportId(id).orElseThrow(() -> new ResourceNotFoundException("Team not found"));
+            var sport = sports.findLockedById(sportId).orElseThrow(() -> new ResourceNotFoundException("Sport not found"));
+            em.refresh(sport, LockModeType.PESSIMISTIC_WRITE);
+            active(actor, true);
+            var team = em.find(Team.class, id, LockModeType.PESSIMISTIC_WRITE);
+            if (team == null) throw new ResourceNotFoundException("Team not found");
+            em.refresh(team, LockModeType.PESSIMISTIC_WRITE);
+            if (team.getSport().getId() != sportId) throw new ConflictException("Team sport changed");
+            if (team.getOwnerUser().getId() != actor) manage(actor);
+            if (!"ACTIVE".equals(team.getStatus())) throw new ConflictException("Team inactive");
+            team.setName(request.name().strip()); team.setDescription(request.description() == null ? null : request.description().strip()); team.setLogoUrl(request.logoUrl());
+            em.flush(); return TeamResponse.from(team);
+        });
+    }
+    private void active(long actor, boolean lock) {
+        if (actor <= 0 || em.createNativeQuery("SELECT id FROM users WHERE id=:actor AND status='ACTIVE'" + (lock ? " FOR UPDATE" : ""))
+                .setParameter("actor", actor).getResultList().isEmpty()) throw new SecurityException("ACTIVE actor required");
+    }
+    private void manage(long actor) {
+        // Existing Phase12E effective ADMIN policy, from current persisted role; never JWT/UI.
+        if (!em.createNativeQuery("SELECT r.id FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=:actor AND BINARY r.name=:role FOR SHARE")
+                .setParameter("actor", actor).setParameter("role", Roles.ADMIN).getResultList().isEmpty()) return;
+        grant(actor, Permissions.MANAGE_TEAMS, true);
+    }
+    private void grant(long actor, String code, boolean lock) {
+        if (em.createNativeQuery("SELECT p.id FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id "
+                + "JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=:actor AND BINARY p.code=:code" + (lock ? " FOR SHARE" : ""))
+                .setParameter("actor", actor).setParameter("code", code).getResultList().isEmpty()) throw new SecurityException("Persisted Team grant required");
+    }
+    private <T> T read(Supplier<T> work) {
+        var tx = new TransactionTemplate(manager); tx.setReadOnly(true);
+        return tx.execute(status -> work.get());
+    }
+    private <T> T write(Supplier<T> work) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Independent Team transaction required");
+        var resource = TransactionSynchronizationManager.getResource(em.getEntityManagerFactory());
+        if (resource instanceof EntityManagerHolder holder && holder.getEntityManager().unwrap(Session.class).isDirty())
+            throw new IllegalStateException("Dirty persistence context forbidden");
+        var tx = new TransactionTemplate(manager); tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return tx.execute(status -> {
+            if (!status.isNewTransaction()) throw new IllegalStateException("Independent Team transaction required");
+            return work.get();
+        }); // Commit failure propagates, never returns a successful DTO.
+    }
+    private static void positive(long id) { if (id <= 0) throw new IllegalArgumentException("INVALID_TEAM_ID"); }
+}

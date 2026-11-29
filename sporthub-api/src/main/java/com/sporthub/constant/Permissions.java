@@ -98,6 +98,9 @@ public final class Permissions {
     public static final String VIEW_MATCHES = "VIEW_MATCHES";
     public static final String MANAGE_MATCHES = "MANAGE_MATCHES";
 
+    public static final String MANAGE_RANK_SEASONS = "MANAGE_RANK_SEASONS";
+    public static final String FINALIZE_RANK_SEASONS = "FINALIZE_RANK_SEASONS";
+
     // ==============================
     // SUPPORT
     // ==============================
@@ -107,7 +110,7 @@ public final class Permissions {
     public static final String MANAGE_GENERAL_SUPPORT = "MANAGE_GENERAL_SUPPORT";
 
     // ==============================
-    // ALL PERMISSIONS
+    // LEGACY BOOTSTRAP PERMISSIONS (unchanged; not the full effective ADMIN catalog)
     // ==============================
     public static final List<String> ALL = List.of(
 
@@ -181,4 +184,17 @@ public final class Permissions {
             VIEW_GENERAL_SUPPORT,
             MANAGE_GENERAL_SUPPORT
     );
+    /** Non-ADMIN requires explicit grants. Kept out of legacy ALL to prevent automatic provisioning. */
+    public static final List<String> EXPLICIT_GRANT_ONLY = List.of(MANAGE_RANK_SEASONS, FINALIZE_RANK_SEASONS);
+
+    /** Full metadata/explicit-save allowlist and effective ADMIN authority; not DB assignments. */
+    public static final List<String> CATALOG = java.util.stream.Stream.concat(ALL.stream(), EXPLICIT_GRANT_ONLY.stream()).toList();
+
+    public static String catalogDescription(String code, String persistedDescription) {
+        return switch (code) {
+            case MANAGE_RANK_SEASONS -> "Quản lý vòng đời mùa xếp hạng; không bao gồm chốt mùa và reset Elo";
+            case FINALIZE_RANK_SEASONS -> "Chốt mùa xếp hạng và reset Elo; ADMIN có quyền hiệu lực; tài khoản khác cần grant riêng";
+            default -> persistedDescription;
+        };
+    }
 }

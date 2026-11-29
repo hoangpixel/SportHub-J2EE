@@ -27,7 +27,12 @@ public class TimeSlotSeeder implements CommandLineRunner {
 
         for (int hour = 6; hour < 23; hour++) {
 
-            if (timeSlotRepository.findByStartTimeAndEndTime(LocalTime.of(hour, 0), LocalTime.of(hour + 1, 0)).isPresent()) continue;
+            var existing = timeSlotRepository.findByStartTimeAndEndTime(LocalTime.of(hour, 0), LocalTime.of(hour + 1, 0));
+            if (existing.isPresent()) {
+                if (existing.get().getId() == null || existing.get().getId() <= 0)
+                    throw new IllegalStateException("Ambiguous development Time Slot identity");
+                continue;
+            }
             TimeSlot slot = new TimeSlot();
             slot.setStartTime(LocalTime.of(hour, 0));
             slot.setEndTime(LocalTime.of(hour + 1, 0));
