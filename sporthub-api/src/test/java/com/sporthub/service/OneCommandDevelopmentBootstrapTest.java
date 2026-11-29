@@ -39,7 +39,7 @@ class OneCommandDevelopmentBootstrapTest {
         when(r.getString(3)).thenReturn(uuid);when(r.getString(4)).thenReturn(LocalDevelopmentTargetGuard.SCHEMA);when(r.getString(5)).thenReturn("utf8mb4");when(r.getString(6)).thenReturn("utf8mb4_0900_ai_ci");return ds;
     }
     @Test void fullCatalogHasFortyFourRealRowsAndNoSeasonDefaultRoleGrants() {
-        var f=new Defaults();f.database.run();assertEquals(44,Permissions.CATALOG.size());assertEquals(44,new HashSet<>(Permissions.CATALOG).size());assertEquals(44,f.permissions.size());
+        var f=new Defaults();f.database.run();assertEquals(45,Permissions.CATALOG.size());assertEquals(45,new HashSet<>(Permissions.CATALOG).size());assertEquals(45,f.permissions.size());
         assertTrue(f.permissions.values().stream().allMatch(p->p.getId()!=null&&p.getId()>0));assertTrue(f.permissions.containsKey(Permissions.MANAGE_RANK_SEASONS));assertTrue(f.permissions.containsKey(Permissions.FINALIZE_RANK_SEASONS));
         assertTrue(f.links.stream().noneMatch(l->Permissions.EXPLICIT_GRANT_ONLY.contains(l.getPermission().getCode())));
         assertEquals(Set.of("USER","ADMIN","OWNER","STAFF"),f.roles.keySet());
