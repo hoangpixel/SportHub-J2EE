@@ -1,484 +1,181 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Plus, Users, Trophy, Shield, Trash2, Edit, ChevronRight, UserPlus, Check } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import '@/components/shared/parity-theme.css';
+import TeamLogo from '@/components/teams/TeamLogo';
+import TeamMembersPanel from '@/components/teams/TeamMembersPanel';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Plus, ArrowLeft, Edit } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { teams as initialTeams, teamMembers as initialMembers, sports, tournaments } from '@/services/mock-data';
-import { cn } from '@/services/utils';
+import RankPanel from '../components/rank-panel';
+import { getOwnTeams, getTeam, getTeamSports, createTeam, updateTeam, uncertainTeamMutation, teamApiError } from '@/services/teamService';
 
+const blank = { name: '', description: '', logoUrl: '', sportId: '' };
 export default function UserMyTeamsPage() {
-  const [view, setView] = useState('list'); // 'list' (Trang 17) | 'create' (Trang 18) | 'detail' (Trang 19) | 'edit' (Trang 20)
-  const [selectedTeam, setSelectedTeam] = useState(initialTeams[0]);
-  const [teamList, setTeamList] = useState(initialTeams);
-  const [membersList, setMembersList] = useState(initialMembers);
-  const [newMemberEmail, setNewMemberEmail] = useState('');
-
-  // Form states
-  const [name, setName] = useState('Saigon Smash');
-  const [sportId, setSportId] = useState('2');
-  const [logo, setLogo] = useState('');
-  const [description, setDescription] = useState('Cùng luyện tập và tham gia các giải cầu lông phong trào.');
-
-  const handleCreateTeam = (e) => {
-    e.preventDefault();
-    const newT = {
-      id: Date.now(),
-      name,
-      shortName: name.slice(0, 2).toUpperCase(),
-      sportId: Number(sportId),
-      sportName: sports.find((s) => s.id === Number(sportId))?.name || 'Cầu lông',
-      captainId: 1,
-      captainName: 'Minh Huy',
-      memberCount: 1,
-      expectedMembers: 4,
-      role: 'Bạn là đội trưởng',
-      isCaptain: true,
-      logo,
-      description,
-      wins: 0,
-      losses: 0,
-    };
-    setTeamList([...teamList, newT]);
-    setSelectedTeam(newT);
-    setView('detail');
-  };
-
-  const handleAddMember = (e) => {
-    e.preventDefault();
-    if (!newMemberEmail) return;
-    const newM = {
-      id: Date.now(),
-      teamId: selectedTeam.id,
-      userId: Date.now(),
-      fullName: newMemberEmail.split('@')[0],
-      email: newMemberEmail,
-      role: 'Thành viên',
-      isCaptain: false,
-      joinedAt: '15/09/2026',
-      position: 'Chưa phân công',
-    };
-    setMembersList([...membersList, newM]);
-    setNewMemberEmail('');
-    alert('Đã thêm thành viên mới thành công!');
-  };
-
-  const handleDeleteMember = (id) => {
-    setMembersList(membersList.filter((m) => m.id !== id));
-  };
-
-  return (
-    <div className="py-8">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
-        
-        {/* Header Title (Trang 17) */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-6">
-          <div>
-            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest block">
-              ĐỘI CỦA TÔI
-            </span>
-            <h1 className="text-2xl font-black text-foreground sm:text-3xl">Cùng đồng đội, tiến xa hơn.</h1>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Quản lý các đội thể thao của bạn, kết nối đồng đội và cùng nhau chinh phục những giải đấu hấp dẫn.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {view !== 'list' && (
-              <Button variant="outline" size="sm" onClick={() => setView('list')} className="font-bold text-xs">
-                ← Danh sách đội
-              </Button>
-            )}
-            {view === 'list' && (
-              <Button onClick={() => { setName(''); setView('create'); }} className="font-bold text-xs gap-1.5 shadow-md">
-                <Plus className="size-4" /> Tạo đội mới
-              </Button>
-            )}
-          </div>
+  const [params, setParams] = useSearchParams();
+  const routeValue = params.get('team');
+  const routeId = routeValue && /^[1-9][0-9]*$/.test(routeValue) && Number.isSafeInteger(Number(routeValue)) ? Number(routeValue) : null;
+  const [query,setQuery]=useState(''), [sportFilter,setSportFilter]=useState(''), [statusFilter,setStatusFilter]=useState('');
+  const [page, setPage] = useState(0), [revision, setRevision] = useState(0);
+  const [view, setView] = useState(routeId == null ? 'list' : 'detail'), [selectedId, setSelectedId] = useState(routeId);
+  const [list, setList] = useState({ key: null }), [detail, setDetail] = useState({ key: null });
+  const [sports, setSports] = useState({ key: null }), [sportPage, setSportPage] = useState(0);
+  const [form, setForm] = useState(blank), [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false);
+  const [feedback, setFeedback] = useState(''), [formError, setFormError] = useState('');
+  const lock = useRef(false);
+  const unknownEpoch = useRef(0);
+  useEffect(() => {
+    if (selectedId !== routeId) { setSelectedId(routeId); setView(routeId == null ? 'list' : 'detail'); setFormError(''); }
+  }, [routeId]); // Browser Back/Forward follows the selected server identity.
+  const listKey = `${page}:${revision}`, detailKey = `${selectedId}:${revision}`, sportKey = `${sportPage}:${revision}`;
+  useEffect(() => {
+    let active = true;
+    const startedEpoch = unknownEpoch.current; // Capture at initiation, never when the response arrives.
+    getOwnTeams(page).then(data => { if (active) setList({ key: listKey, data, epoch: startedEpoch }); }, error => { if (active) setList({ key: listKey, error }); });
+    return () => { active = false; };
+  }, [page, revision]);
+  useEffect(() => {
+    if (selectedId == null) return;
+    let active = true;
+    getTeam(selectedId).then(data => { if (active) setDetail({ key: detailKey, data }); }, error => { if (active) setDetail({ key: detailKey, error }); });
+    return () => { active = false; };
+  }, [selectedId, revision]);
+  useEffect(() => {
+    if (view !== 'create') return;
+    let active = true;
+    getTeamSports(sportPage).then(data => { if (active) setSports({ key: sportKey, data }); }, error => { if (active) setSports({ key: sportKey, error }); });
+    return () => { active = false; };
+  }, [view, sportPage, revision]);
+  const listing = list.key === listKey ? list : null;
+  const current = detail.key === detailKey ? detail : null;
+  const sportList = sports.key === sportKey ? sports : null;
+  const team = current?.data;
+  const visibleTeams=(listing?.data?.content||[]).filter(t=>t.name.toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi'))&&(!sportFilter||String(t.sportId)===sportFilter)&&(!statusFilter||t.status===statusFilter));
+  const canAcknowledge = uncertain && !busy && view === 'list' && !!listing?.data && listing.epoch === unknownEpoch.current;
+  function acknowledge() {
+    if (!canAcknowledge) return;
+    setUncertain(false); setFeedback('Đã mở lại biểu mẫu theo xác nhận của bạn; không tự gửi lại yêu cầu cũ.');
+  }
+  function openCreate() { setForm(blank); setFormError(''); setSportPage(0); setView('create'); }
+  function edit() {
+    setForm({ name: team.name, description: team.description ?? '', logoUrl: team.logoUrl ?? '', sportId: String(team.sportId) });
+    setFormError(''); setView('edit');
+  }
+  function reconcile() {
+    setView('list'); setSelectedId(null); setParams({}); setRevision(n => n + 1); setFormError('');
+    // Outcome stays uncertain; reopening a form requires explicit acknowledgement below.
+  }
+  async function submit(event) {
+    event.preventDefault(); if (lock.current || uncertain) return;
+    const creating = view === 'create';
+    let request = { name: form.name, description: form.description, logoUrl: form.logoUrl };
+    if (creating) {
+      const sportId = Number(form.sportId);
+      if (!sportList?.data?.content.some(sport => sport.id === sportId && sport.status === 'ACTIVE')) {
+        setFormError('Chọn môn ACTIVE từ danh sách máy chủ trên trang hiện tại.'); return;
+      }
+      request.sportId = sportId;
+    } else if (!team) { setFormError('Tải lại chi tiết đội trước khi sửa.'); return; }
+    lock.current = true; setBusy(true); setFormError(''); setFeedback('');
+    try {
+      const saved = creating ? await createTeam(request) : await updateTeam(team.id, request);
+      setFeedback('Máy chủ đã xác nhận lưu thông tin đội. Đang tải lại dữ liệu để đối chiếu.');
+      setSelectedId(saved.id); setParams({ team: String(saved.id) }); setView('detail'); setPage(0);
+      setDetail({ key: `${saved.id}:${revision}`, data: saved });
+      setRevision(n => n + 1); // Authoritative GET list/detail, not optimistic local insertion.
+    } catch (error) {
+      if (uncertainTeamMutation(error)) {
+        unknownEpoch.current += 1; // Invalidates cached data and every GET initiated before this outcome.
+        setUncertain(true);
+        setFeedback('Chưa xác định yêu cầu đã được lưu hay chưa. Không tự gửi lại. Hãy tải lại danh sách để đối soát trước khi mở biểu mẫu mới.');
+      } else setFormError(teamApiError(error));
+    } finally { lock.current = false; setBusy(false); }
+  }
+  function field(key, label, multiline = false) {
+    const Control = multiline ? Textarea : Input;
+    return <label className="block space-y-2 text-sm font-medium" key={key}>{label}
+      <Control aria-label={label} value={form[key]} required={key === 'name'} maxLength={key === 'name' ? 150 : key === 'description' ? 4000 : 500}
+        onChange={event => setForm(previous => ({ ...previous, [key]: event.target.value }))} />
+    </label>;
+  }
+  const statusText = value => value === 'ACTIVE' ? 'Hoạt động' : value === 'INACTIVE' ? 'Vô hiệu hóa' : value;
+  const membersPanel = <TeamMembersPanel key={view === 'detail' ? team?.id ?? 'loading' : 'inbox'} teamId={view === 'detail' ? team?.id ?? null : null} />;
+  return <div className="py-8"><div className="source-parity mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+    <section aria-label="Đội của tôi" className="space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
+        <div><span className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">ĐỘI CỦA TÔI</span>
+          <h1 className="text-2xl font-black sm:text-3xl">Cùng đồng đội, tiến xa hơn.</h1>
+          <p className="mt-1 text-xs text-muted-foreground">Tạo đội và cập nhật thông tin đội của bạn.</p></div>
+        <div className="flex flex-wrap gap-2">
+          {view !== 'list' && <Button variant="outline" disabled={busy} onClick={() => { setView('list'); setSelectedId(null); setParams({}); setFormError(''); }}><ArrowLeft className="size-4" />Danh sách đội</Button>}
+          <Button variant="outline" disabled={busy} onClick={reconcile}>Tải lại để đối soát</Button>
+          {view === 'list' && <Button disabled={busy || uncertain} onClick={openCreate}><Plus className="size-4" />Tạo đội mới</Button>}
         </div>
-
-        {/* TRANG 17: DANH SÁCH ĐỘI CỦA TÔI */}
-        {view === 'list' && (
-          <div className="space-y-6">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-bold text-muted-foreground">Môn thể thao:</span>
-              <Select defaultValue="all">
-                <SelectTrigger className="w-44 bg-card text-xs">
-                  <SelectValue placeholder="Tất cả môn thể thao" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả môn thể thao</SelectItem>
-                  {sports.map((s) => (
-                    <SelectItem key={s.id} value={s.code}>{s.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {teamList.map((team) => (
-                <Card key={team.id} className="rounded-2xl border-border shadow-sm hover:shadow-md transition-shadow">
-                  <CardContent className="p-6 space-y-4 text-center">
-                    <div className="flex size-16 items-center justify-center rounded-2xl bg-primary/10 font-black text-xl text-primary mx-auto">
-                      {team.shortName}
-                    </div>
-
-                    <div>
-                      <h3 className="font-bold text-base text-foreground">{team.name}</h3>
-                      <span className="text-xs text-muted-foreground block">{team.sportName}</span>
-                    </div>
-
-                    <div className="space-y-1 text-xs text-muted-foreground">
-                      <p className="flex items-center justify-center gap-1">
-                        <Users className="size-3.5" /> {team.memberCount} thành viên
-                      </p>
-                      <span className="inline-block rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-600">
-                        👑 {team.role}
-                      </span>
-                    </div>
-
-                    <Button
-                      variant="outline"
-                      className="w-full font-bold text-xs"
-                      onClick={() => { setSelectedTeam(team); setName(team.name); setView('detail'); }}
-                    >
-                      Xem đội →
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-
-            {/* Empty Team Prompt */}
-            {teamList.length === 0 && (
-              <Card className="rounded-2xl border-dashed border-2 border-border p-8 text-center space-y-4">
-                <div className="size-14 rounded-full bg-muted flex items-center justify-center mx-auto text-muted-foreground">
-                  <Users className="size-6" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-base">Chưa có đội?</h3>
-                  <p className="text-xs text-muted-foreground">Tạo đội đầu tiên của bạn. Tập hợp đồng đội, tạo đội và cùng nhau trải nghiệm những trận đấu tuyệt vời.</p>
-                </div>
-                <Button onClick={() => setView('create')} className="font-bold text-xs gap-1.5">
-                  <Plus className="size-4" /> Tạo đội mới
-                </Button>
-              </Card>
-            )}
+      </header>
+      {feedback && <p role="status" className="rounded-lg border bg-muted p-3 text-sm">{feedback}</p>}
+      {uncertain && <div role="alert" className="space-y-3 rounded-lg border border-amber-500/50 p-4 text-sm">
+        <p>Kết quả chưa xác định; biểu mẫu đang khóa để tránh gửi trùng. Vui lòng tải lại danh sách và kiểm tra trước khi thao tác tiếp.</p>
+        <p>Một trang không chứng minh không có đội trùng; hãy kiểm tra các trang khác và chi tiết liên quan trước khi gửi yêu cầu mới.</p>
+        <Button variant="outline" disabled={!canAcknowledge} onClick={acknowledge}>Tôi đã kiểm tra danh sách, mở lại biểu mẫu</Button>
+      </div>}
+      {view === 'list' ? <section className="space-y-6" aria-label="Danh sách đội sở hữu">
+        {!listing ? <p role="status">Đang tải danh sách đội…</p> : listing.error ? <p role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{teamApiError(listing.error)}</p> : <>
+          <div className="flex flex-wrap gap-3">
+            <Input aria-label="Tìm tên đội trên trang" className="max-w-xs" placeholder="Tìm theo tên đội…" maxLength={150} value={query} onChange={event => setQuery(event.target.value)} />
+            <select aria-label="Lọc môn trên trang" className="rounded-md border border-input bg-background p-2 text-sm" value={sportFilter} onChange={event => setSportFilter(event.target.value)}>
+              <option value="">Tất cả môn thể thao</option>{[...new Map(listing.data.content.map(item => [item.sportId,item])).values()].map(item => <option key={item.sportId} value={item.sportId}>{item.sportName}</option>)}
+            </select>
+            <select aria-label="Lọc trạng thái trên trang" className="rounded-md border border-input bg-background p-2 text-sm" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+              <option value="">Tất cả trạng thái</option>{[...new Set(listing.data.content.map(item => item.status))].map(status => <option key={status} value={status}>{statusText(status)}</option>)}
+            </select>
           </div>
-        )}
+          <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><p>Bộ lọc áp dụng cho trang đang xem.</p><p>{listing.data.totalElements} đội sở hữu</p></div>
+          <div className="grid gap-6 md:grid-cols-3">{visibleTeams.map(item => <Card key={item.id} className="rounded-2xl transition-shadow hover:shadow-md"><CardContent className="space-y-4 p-6 text-center">
+            <div className="flex justify-center"><TeamLogo team={item} /></div>
+            <div><h2 className="break-words font-bold">{item.name}</h2><p className="mt-1 text-xs text-muted-foreground">{item.sportName} · {statusText(item.status)}</p></div>
+            <p className="text-sm">Bạn là chủ đội</p>
+            <Button className="w-full" variant="outline" aria-label={`Xem đội ${item.name}`} onClick={() => { setSelectedId(item.id); setParams({ team: String(item.id) }); setFormError(''); setView('detail'); }}>Xem đội →</Button>
+          </CardContent></Card>)}</div>
+          {!visibleTeams.length && <Card className="rounded-2xl border-dashed"><CardContent className="p-8 text-center text-sm text-muted-foreground"><p>{listing.data.content.length ? 'Chưa có đội phù hợp. Bạn có thể thay đổi bộ lọc.' : 'Bạn chưa có đội sở hữu trên trang này.'}</p>{!listing.data.content.length && <p className="mt-2">Hãy tạo đội đầu tiên cùng SportHub.</p>}</CardContent></Card>}
+          {listing.data.totalElements>5&&<nav aria-label="Phân trang đội" className="flex flex-wrap items-center justify-center gap-3">
+            <Button variant="outline" disabled={page === 0} onClick={() => setPage(number => number - 1)}>Trước</Button><span className="text-sm">Trang {page + 1}/{Math.max(1,listing.data.totalPages)}</span>
+            <Button variant="outline" disabled={page + 1 >= listing.data.totalPages} onClick={() => setPage(number => number + 1)}>Sau</Button>
+          </nav>}
+        </>}
+      </section> : view === 'detail' ? !current ? <p role="status">Đang tải đội…</p> : current.error ? <p role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{teamApiError(current.error)}</p> : <div className="grid gap-6 lg:grid-cols-3" data-testid="team-detail-layout">
+        <Card className="rounded-2xl"><CardContent className="space-y-4 p-6">
+          <TeamLogo team={team} /><h2 className="break-words text-xl font-bold">{team.name}</h2>
+          <p className="text-sm text-muted-foreground">{team.sportName} · {statusText(team.status)}</p>
+          <p className="text-sm">Chủ đội: {team.ownerName || `#${team.ownerUserId}`}</p>
+          <p className="whitespace-pre-wrap break-words text-sm">{team.description || 'Chưa có mô tả.'}</p>
+          <div className="flex flex-wrap gap-2"><Button variant="outline" aria-label="Sửa thông tin đội" disabled={busy || uncertain || team.status !== 'ACTIVE'} onClick={edit}><Edit className="size-4" />Chỉnh sửa đội</Button></div>
+          {team.status !== 'ACTIVE' && <p className="text-sm text-muted-foreground">Đội đang vô hiệu hóa. Thông tin được giữ lại; chỉnh sửa tạm dừng.</p>}
+        </CardContent></Card>
+        {membersPanel}
+      </div> : <Card className="max-w-2xl rounded-2xl"><CardContent className="p-6">
+        <h2 className="mb-4 text-xl font-bold">{view === 'create' ? 'Tạo đội mới' : 'Chỉnh sửa đội'}</h2>
+        <form onSubmit={submit} className="space-y-4" aria-busy={busy}><fieldset disabled={busy || uncertain} className="space-y-4">
+          {field('name','Tên đội')}
+          {view === 'create' && <div className="space-y-2"><label className="block text-sm font-medium">Môn thể thao
+            <select aria-label="Môn thể thao của đội" required value={form.sportId} onChange={event => setForm(previous => ({ ...previous, sportId: event.target.value }))} className="mt-2 w-full rounded-md border border-input bg-background p-2 text-sm">
+              <option value="">Chọn môn thể thao</option>{sportList?.data?.content.filter(sport => sport.status === 'ACTIVE').map(sport => <option value={sport.id} key={sport.id}>{sport.name}</option>)}
+            </select></label>
+            {!sportList && <p role="status">Đang tải môn thể thao…</p>}{sportList?.error && <p role="alert">{teamApiError(sportList.error)}</p>}
+            {sportList?.data && sportList.data.totalPages > 1 && <div className="flex gap-2"><Button type="button" variant="outline" disabled={sportPage === 0} onClick={() => { setForm(previous => ({ ...previous, sportId: '' })); setSportPage(number => number - 1); }}>Môn trước</Button>
+              <Button type="button" variant="outline" disabled={sportPage + 1 >= sportList.data.totalPages} onClick={() => { setForm(previous => ({ ...previous, sportId: '' })); setSportPage(number => number + 1); }}>Môn sau</Button></div>}
+          </div>}
+          {field('logoUrl','URL logo HTTPS')}
+          <p className="text-xs text-muted-foreground">Dùng liên kết ảnh HTTPS có sẵn. Tải ảnh lên sẽ được hỗ trợ sau.</p>
+          {field('description','Mô tả',true)}
+          <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || uncertain || (view === 'create' && !sportList?.data)}>{busy ? 'Đang chờ máy chủ…' : 'Lưu thông tin đội'}</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => { setFormError(''); setView(selectedId == null ? 'list' : 'detail'); }}>Hủy</Button></div>
+        </fieldset></form>
+      </CardContent></Card>}
+      {formError && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{formError}</p>}
+      {view !== 'detail' && membersPanel}
+    </section>
+    <section aria-label="Hạng cá nhân từ máy chủ" className="space-y-3"><h2 className="font-semibold">Hạng cá nhân — độc lập với đội</h2><RankPanel /></section>
+  </div></div>;
 
-        {/* TRANG 18: TẠO ĐỘI MỚI (Matching Mockup 18) */}
-        {view === 'create' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <div className="lg:col-span-7 space-y-6">
-              <div>
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block">
-                  18. ĐỘI CỦA TÔI &gt; TẠO ĐỘI MỚI
-                </span>
-                <h2 className="text-2xl font-black text-foreground">Tạo đội mới</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">Tạo đội, mời đồng đội và cùng nhau chinh phục những giải đấu hấp dẫn.</p>
-              </div>
-
-              <Card className="rounded-2xl border-border shadow-sm">
-                <CardContent className="p-6 space-y-4">
-                  <form onSubmit={handleCreateTeam} className="space-y-4">
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Tên đội *</Label>
-                      <Input
-                        placeholder="Saigon Smash"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        className="bg-background text-sm"
-                        required
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Môn thể thao *</Label>
-                      <Select value={sportId} onValueChange={setSportId}>
-                        <SelectTrigger className="bg-background text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {sports.map((s) => (
-                            <SelectItem key={s.id} value={s.id.toString()}>{s.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Logo đội (tùy chọn)</Label>
-                      <Input
-                        placeholder="https://"
-                        value={logo}
-                        onChange={(e) => setLogo(e.target.value)}
-                        className="bg-background text-sm"
-                      />
-                      <p className="text-[10px] text-muted-foreground">Nhập đường dẫn URL đến logo của đội (ảnh .jpg, .png). Để trống nếu không có.</p>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Mô tả *</Label>
-                      <Textarea
-                        rows={3}
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        className="bg-background text-xs"
-                      />
-                      <p className="text-[10px] text-muted-foreground text-right font-mono">{description.length}/500</p>
-                    </div>
-
-                    <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                      ℹ️ Người tạo đội sẽ là đội trưởng.
-                    </p>
-
-                    <div className="flex items-center gap-3 pt-2">
-                      <Button type="submit" className="font-bold px-6">Tạo đội</Button>
-                      <Button type="button" variant="outline" className="px-6" onClick={() => setView('list')}>Hủy</Button>
-                    </div>
-                  </form>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Right Preview (Matching Mockup 18) */}
-            <div className="lg:col-span-5 space-y-4">
-              <span className="text-xs font-bold text-muted-foreground uppercase block">Xem trước đội của bạn</span>
-              <Card className="rounded-2xl border-border shadow-sm p-6 text-center space-y-4">
-                <div className="flex size-20 items-center justify-center rounded-2xl bg-primary/10 font-black text-2xl text-primary mx-auto">
-                  {name ? name.slice(0, 2).toUpperCase() : 'SS'}
-                </div>
-                <div>
-                  <h3 className="font-bold text-lg text-foreground">{name || 'Saigon Smash'}</h3>
-                  <span className="inline-block rounded-full bg-primary/10 px-3 py-0.5 text-xs font-bold text-primary mt-1">
-                    {sports.find((s) => s.id === Number(sportId))?.name || 'Cầu lông'}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  {description || 'Cùng luyện tập và tham gia các giải cầu lông phong trào.'}
-                </p>
-                <div className="space-y-1 text-xs text-muted-foreground border-t border-border pt-3">
-                  <p>👥 4 thành viên (dự kiến)</p>
-                  <p className="text-amber-600 font-semibold">👑 Bạn sẽ là đội trưởng</p>
-                </div>
-              </Card>
-            </div>
-          </div>
-        )}
-
-        {/* TRANG 19: CHI TIẾT ĐỘI & THÊM THÀNH VIÊN (Matching Mockup 19) */}
-        {view === 'detail' && (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="flex size-16 items-center justify-center rounded-2xl bg-primary/10 font-black text-2xl text-primary shrink-0">
-                  {selectedTeam.shortName}
-                </div>
-                <div>
-                  <h2 className="text-2xl font-black text-foreground">{selectedTeam.name}</h2>
-                  <span className="inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary mt-0.5">
-                    {selectedTeam.sportName}
-                  </span>
-                  <p className="text-xs text-muted-foreground mt-1">{selectedTeam.description}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" className="font-bold text-xs gap-1.5" onClick={() => setView('edit')}>
-                  <Edit className="size-3.5" /> Chỉnh sửa đội
-                </Button>
-                <Button size="sm" className="font-bold text-xs gap-1.5 shadow-md" asChild>
-                  <Link to="/tournaments">🏆 Đăng ký giải</Link>
-                </Button>
-              </div>
-            </div>
-
-            {/* Grid Thành viên & Thêm thành viên Form (Matching Mockup 19) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-              {/* Member List Table */}
-              <div className="lg:col-span-8 space-y-4">
-                <Card className="rounded-2xl border-border shadow-sm overflow-hidden">
-                  <CardContent className="p-6 space-y-4">
-                    <h3 className="font-bold text-sm text-foreground">Thành viên ({membersList.length})</h3>
-
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs text-left">
-                        <thead className="bg-muted text-muted-foreground uppercase font-bold text-[10px] border-b border-border">
-                          <tr>
-                            <th className="py-2.5 px-3">#</th>
-                            <th className="py-2.5 px-3">Thành viên</th>
-                            <th className="py-2.5 px-3">Vai trò</th>
-                            <th className="py-2.5 px-3">Tham gia</th>
-                            <th className="py-2.5 px-3 text-right">Thao tác</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/60">
-                          {membersList.map((m, index) => (
-                            <tr key={m.id}>
-                              <td className="py-3 px-3 font-semibold">{index + 1}</td>
-                              <td className="py-3 px-3">
-                                <div className="flex items-center gap-2">
-                                  <div className="flex size-7 items-center justify-center rounded-full bg-primary/10 font-bold text-xs text-primary">
-                                    {m.fullName.charAt(0)}
-                                  </div>
-                                  <div>
-                                    <p className="font-bold text-foreground">{m.fullName}</p>
-                                    <p className="text-[10px] text-muted-foreground">{m.email}</p>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="py-3 px-3">
-                                {m.isCaptain ? (
-                                  <span className="rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-600">
-                                    👑 Đội trưởng
-                                  </span>
-                                ) : (
-                                  <span className="text-muted-foreground font-medium">Thành viên</span>
-                                )}
-                              </td>
-                              <td className="py-3 px-3 font-mono text-muted-foreground">{m.joinedAt}</td>
-                              <td className="py-3 px-3 text-right">
-                                {!m.isCaptain && (
-                                  <button
-                                    onClick={() => handleDeleteMember(m.id)}
-                                    className="text-xs text-destructive hover:underline font-medium cursor-pointer"
-                                  >
-                                    Xóa
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Add Member Form (Matching Mockup 19) */}
-              <div className="lg:col-span-4 space-y-4">
-                <Card className="rounded-2xl border-border shadow-sm">
-                  <CardContent className="p-6 space-y-4">
-                    <h3 className="font-bold text-sm text-foreground">Thêm thành viên</h3>
-
-                    <form onSubmit={handleAddMember} className="space-y-3">
-                      <div className="space-y-1.5">
-                        <Input
-                          placeholder="Tìm tài khoản theo tên hoặc email"
-                          value={newMemberEmail}
-                          onChange={(e) => setNewMemberEmail(e.target.value)}
-                          className="bg-background text-xs"
-                          required
-                        />
-                      </div>
-
-                      {/* Mock result popup (Matching Mockup 19) */}
-                      {newMemberEmail && (
-                        <div className="p-3 rounded-xl bg-muted flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <div className="flex size-7 items-center justify-center rounded-full bg-primary text-white font-bold text-xs">
-                              L
-                            </div>
-                            <div className="text-xs">
-                              <p className="font-bold">Linh</p>
-                              <p className="text-[10px] text-muted-foreground">linh.pham@gmail.com</p>
-                            </div>
-                          </div>
-                          <Check className="size-4 text-primary" />
-                        </div>
-                      )}
-
-                      <Button type="submit" className="w-full font-bold h-9 text-xs shadow-md cursor-pointer">
-                        Thêm vào đội
-                      </Button>
-                    </form>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TRANG 20: CHỈNH SỬA ĐỘI (Matching Mockup 20) */}
-        {view === 'edit' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <div className="lg:col-span-7 space-y-6">
-              <div>
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block">
-                  20. ĐỘI CỦA TÔI &gt; SAIGON SMASH &gt; CHỈNH SỬA
-                </span>
-                <h2 className="text-2xl font-black text-foreground">Chỉnh sửa đội</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">Cập nhật thông tin đội của bạn.</p>
-              </div>
-
-              <Card className="rounded-2xl border-border shadow-sm">
-                <CardContent className="p-6 space-y-4">
-                  <form onSubmit={(e) => { e.preventDefault(); alert('Cập nhật đội thành công!'); setView('detail'); }} className="space-y-4">
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Tên đội *</Label>
-                      <Input value={name} onChange={(e) => setName(e.target.value)} className="bg-background text-sm" required />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Môn thể thao</Label>
-                      <Input value="Cầu lông" disabled className="bg-muted text-sm" />
-                      <p className="text-[10px] text-muted-foreground">Giữ nguyên môn khi đội đã đăng ký giải.</p>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Logo đội (tùy chọn)</Label>
-                      <Input placeholder="https://" value={logo} onChange={(e) => setLogo(e.target.value)} className="bg-background text-sm" />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Mô tả *</Label>
-                      <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className="bg-background text-xs" />
-                    </div>
-
-                    <div className="flex items-center gap-3 pt-2">
-                      <Button type="submit" className="font-bold px-6">Lưu thay đổi</Button>
-                      <Button type="button" variant="outline" className="px-6" onClick={() => setView('detail')}>Hủy</Button>
-                    </div>
-                  </form>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Right: Giải đã đăng ký (Matching Mockup 20) */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-muted-foreground uppercase">Giải đã đăng ký</span>
-                <Link to="/tournaments" className="text-xs font-bold text-primary hover:underline">Xem tất cả</Link>
-              </div>
-
-              <Card className="rounded-2xl border-border shadow-sm p-4 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 shrink-0 font-bold">
-                    🏆
-                  </div>
-                  <div className="text-xs">
-                    <h4 className="font-bold text-foreground">SportHub Badminton Open 2026</h4>
-                    <span className="inline-block rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 mt-1">
-                      Đã duyệt
-                    </span>
-                    <p className="text-[10px] text-muted-foreground mt-1">📅 27/09/2026 • 🏸 Cầu lông</p>
-                  </div>
-                </div>
-
-                <Link to="/tournaments/1" className="text-xs font-bold text-primary hover:underline">
-                  Xem giải →
-                </Link>
-              </Card>
-            </div>
-          </div>
-        )}
-
-      </div>
-    </div>
-  );
 }

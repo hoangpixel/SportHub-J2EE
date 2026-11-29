@@ -53,129 +53,20 @@ import {
 // ======================================================
 
 const operations = [
-  { title: 'Điều hành trận đấu', href: '/admin/matches', icon: Trophy, permissions: ['MANAGE_MATCHES'] },
-  {
-    title: 'Tổng quan',
-    href: '/admin',
-    icon: Home,
-
-    // Admin hoặc Owner có dashboard riêng
-    permissions: [
-      'VIEW_ADMIN_DASHBOARD',
-      'VIEW_OWNER_DASHBOARD',
-    ],
-  },
-
-  {
-    title: 'Cơ sở & Sân',
-    href: '/admin/venues',
-    icon: Goal,
-    permissions: [
-      'VIEW_VENUES',
-    ],
-  },
-
-  {
-    title: 'Lịch sân',
-    href: '/admin/schedule',
-    icon: CalendarDays,
-    permissions: [
-      'VIEW_COURTS',
-    ],
-  },
-
-  {
-    title: 'Đặt sân',
-    href: '/admin/bookings',
-    icon: Ticket,
-    permissions: [
-      'MANAGE_BOOKINGS',
-      'VIEW_OWNER_BOOKINGS',
-    ],
-  },
-
-  {
-    title: 'Môn thể thao',
-    href: '/admin/sports',
-    icon: Volleyball,
-    permissions: [
-      'VIEW_SPORTS',
-    ],
-  },
-
-  {
-    title: 'Tin nhắn',
-    href: '/admin/messages',
-    icon: MessageCircle,
-    permissions: [
-      'VIEW_SUPPORT',
-      'MANAGE_SUPPORT',
-    ],
-  },
-
-  {
-    title: 'Giải đấu',
-    href: '/admin/tournaments',
-    icon: Trophy,
-    permissions: [
-      'VIEW_TOURNAMENTS',
-    ],
-  },
-
-  {
-    title: 'Đội thể thao',
-    href: '/admin/teams',
-    icon: Users,
-    permissions: [
-      'VIEW_TEAMS',
-    ],
-  },
-
-  {
-    title: 'Thanh toán',
-    href: '/admin/payments',
-    icon: CircleDollarSign,
-    permissions: [
-      'VIEW_PAYMENTS',
-    ],
-  },
-
-  {
-    title: 'Mã giảm giá',
-    href: '/admin/vouchers',
-    icon: Ticket,
-    permissions: [
-      'VIEW_VOUCHERS',
-    ],
-  },
-
-  {
-    title: 'Người dùng',
-    href: '/admin/users',
-    icon: Shield,
-    permissions: [
-      'VIEW_USERS',
-    ],
-  },
-
-  {
-    title: 'Phân quyền',
-    href: '/admin/permissions',
-    icon: KeyRound,
-    permissions: [
-      'VIEW_ROLES',
-      'VIEW_PERMISSIONS',
-    ],
-  },
-
-  {
-    title: 'Đánh giá',
-    href: '/admin/reviews',
-    icon: Star,
-    permissions: [
-      'MODERATE_REVIEWS',
-    ],
-  },
+  { title: 'Tổng quan', href: '/admin', icon: Home },
+  { title: 'Mùa xếp hạng', href: '/admin/rank-seasons', icon: Trophy, permissions: ['MANAGE_RANK_SEASONS'], strictPermission: true },
+  { title: 'Cơ sở & Sân', href: '/admin/venues', icon: Goal, permissions: ['VIEW_VENUES'] },
+  { title: 'Lịch sân', href: '/admin/schedule', icon: CalendarDays, permissions: ['VIEW_COURTS'] },
+  { title: 'Đặt sân', href: '/admin/bookings', icon: Ticket, permissions: ['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS', 'VIEW_OWN_BOOKINGS'] },
+  { title: 'Môn thể thao', href: '/admin/sports', icon: Volleyball, permissions: ['VIEW_SPORTS'] },
+  { title: 'Tin nhắn', href: '/admin/messages', icon: MessageCircle, permissions: ['VIEW_SUPPORT', 'MANAGE_SUPPORT'] },
+  { title: 'Giải đấu', href: '/admin/tournaments', icon: Trophy, permissions: ['VIEW_TOURNAMENTS'] },
+  { title: 'Đội thể thao', href: '/admin/teams', icon: Users, permissions: ['VIEW_TEAMS'] },
+  { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign, permissions: ['VIEW_PAYMENTS'] },
+  { title: 'Mã giảm giá', href: '/admin/vouchers', icon: Ticket, permissions: ['VIEW_VOUCHERS'] },
+  { title: 'Người dùng', href: '/admin/users', icon: Shield, permissions: ['VIEW_USERS'] },
+  { title: 'Phân quyền', href: '/admin/permissions', icon: KeyRound, permissions: ['VIEW_ROLES', 'VIEW_PERMISSIONS'], requireAllPermissions: true },
+  { title: 'Đánh giá', href: '/admin/reviews', icon: Star, permissions: ['MODERATE_REVIEWS'] },
 ];
 
 // ======================================================

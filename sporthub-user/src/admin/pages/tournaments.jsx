@@ -1,4 +1,5 @@
-﻿import { Link } from 'react-router-dom';
+import DemoDataNotice from '@/components/shared/DemoDataNotice';
+import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Plus, Trophy, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,8 +11,9 @@ const order = { ongoing: 0, registration: 1, draft: 2, finished: 3 };
 export default function TournamentsPage() {
     const sorted = tournaments.slice().sort((a, b) => order[a.status] - order[b.status]);
     return (<>
+      <DemoDataNotice detail />
       <PageHeader title="Giải đấu" description="Bảng tournaments · tournament_teams · tournament_rounds · matches">
-        <Button>
+        <Button disabled title="Chưa có API tạo dữ liệu được phê duyệt">
           <Plus className="size-4"/> Tạo giải đấu
         </Button>
       </PageHeader>

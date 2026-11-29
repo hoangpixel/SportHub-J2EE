@@ -1,3 +1,4 @@
+import DemoDataNotice, { TEAM_TOURNAMENT_UNAVAILABLE } from '@/components/shared/DemoDataNotice';
 import { useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Trophy, Calendar, MapPin, Users, Clock, Zap, CheckCircle2, ChevronRight, ArrowLeft } from 'lucide-react';
@@ -20,7 +21,9 @@ export default function UserTournamentsPage() {
   const [selectedTeamId, setSelectedTeamId] = useState('1'); // Saigon Smash
   const [agreed, setAgreed] = useState(true);
 
-  const tournament = tournaments.find((t) => t.id === Number(id || 1)) || tournaments[0];
+  const [selectedDemoId, setSelectedDemoId] = useState(Number(id || 1));
+  const [feedback, setFeedback] = useState('');
+  const tournament = tournaments.find((t) => t.id === selectedDemoId) || tournaments[0];
 
   const filteredTournaments = tournaments.filter((t) => {
     if (search && !t.name.toLowerCase().includes(search.toLowerCase())) return false;
@@ -34,14 +37,16 @@ export default function UserTournamentsPage() {
 
   const handleConfirmRegister = (e) => {
     e.preventDefault();
-    alert('Đăng ký đội tham gia giải đấu thành công!');
-    setView('bracket');
+    setFeedback(TEAM_TOURNAMENT_UNAVAILABLE);
+
   };
 
   return (
     <div className="py-8 bg-background">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
         
+        <DemoDataNotice detail />
+        {feedback && <p role="alert" className="rounded-lg border border-border p-3 text-sm">{feedback}</p>}
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-6">
           <div>
@@ -142,7 +147,7 @@ export default function UserTournamentsPage() {
 
                     <Button
                       className="w-full font-bold text-xs mt-2 rounded-full bg-foreground text-background hover:bg-foreground/90"
-                      onClick={() => setView('detail')}
+                      onClick={() => { setSelectedDemoId(t.id); setView('detail'); }}
                     >
                       Xem chi tiết →
                     </Button>
