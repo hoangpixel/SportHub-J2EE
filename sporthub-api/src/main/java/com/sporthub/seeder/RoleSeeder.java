@@ -7,7 +7,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
-@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "sporthub.seed.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class RoleSeeder {
 

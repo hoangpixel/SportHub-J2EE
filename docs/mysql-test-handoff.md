@@ -1,5 +1,33 @@
 # Dat: five-module integration handoff (2026-11-17)
 
+## Baseline integration update (2026-11-29)
+
+The historical evidence below predates integration with `origin/develop` at `137bb92`.
+The merged bootstrap now contains 35 mapped tables and 160 statements, plus the ownership marker.
+It includes Support/email and current venue/court mappings. It remains an empty-test-schema bootstrap,
+not a migration for an existing database.
+
+Use an isolated Maven output directory when an IDE also builds `target/classes`:
+
+~~~powershell
+mvn -o '-Dmaven.repo.local=C:\Users\Dat\.m2\repository' '-Dsporthub.build.directory=target/baseline-build' clean verify '-Dspring.config.import='
+# From repo root, create a NEW schema, then validate its identity:
+.\scripts\Invoke-IsolatedMysqlTest.ps1 -Mode Bootstrap -BuildDirectory target/baseline-build
+.\scripts\Invoke-IsolatedMysqlTest.ps1 -Mode Verify -BuildDirectory target/baseline-build
+# From sporthub-api:
+mvn -o '-Dmaven.repo.local=C:\Users\Dat\.m2\repository' '-Dsporthub.build.directory=target/baseline-build' test '-Dspring.config.import=' '-Dtest=J2eeBookingMysqlIntegrationTest' '-Dsporthub.mysql-test.run=true'
+# From repo root:
+.\scripts\Invoke-IsolatedMysqlTest.ps1 -Mode Serve -BuildDirectory target/baseline-build
+~~~
+
+Adapt the Maven cache path to the machine. `Serve` exposes only the three fixture/helper classes,
+not the entire test classpath, so unrelated test `@Configuration` classes cannot enter application scanning.
+The MySQL suite now has 10 cases, including cross-endpoint hold/payment/idempotency behavior.
+The current schedule board is bridged to the session draft used by voucher/payment confirmation.
+Node 22.22.2 satisfies the frontend test dependencies in the incoming lockfile.
+Local checkpoint/merge operations were performed on 29 November; the original Booking branch was preserved.
+See the private `J2EE_BASELINE_AUDIT.md` for current results and limitations.
+
 Scope: PRIVATE Booking, mock Payment/refund, Voucher, Review, Owner/Admin Dashboard.
 Keep existing Team/Registration/Roster intact; their production policies are not prerequisites for PRIVATE Booking.
 No source repository edits, staging, commits, shared-schema writes or real gateway transactions were performed.

@@ -42,4 +42,5 @@ public interface BookingDetailRepository extends JpaRepository<BookingDetail, Lo
                      @Param("start") LocalTime start, @Param("end") LocalTime end,
                      @Param("holdCutoff") LocalDateTime holdCutoff,
                      @Param("today") LocalDate today, @Param("currentTime") LocalTime currentTime);
+    List<BookingDetail> findByBookingId(Long bookingId);
 }

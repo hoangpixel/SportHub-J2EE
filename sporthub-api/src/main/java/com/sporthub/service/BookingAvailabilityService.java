@@ -51,6 +51,10 @@ public class BookingAvailabilityService {
                 .findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(courtId);
         return timeSlotRepository.findAll().stream()
                 .filter(slot -> "ACTIVE".equals(slot.getStatus()))
+                .filter(slot -> court.getVenue().getOpenTime() == null
+                        || !slot.getStartTime().isBefore(court.getVenue().getOpenTime()))
+                .filter(slot -> court.getVenue().getCloseTime() == null
+                        || !slot.getEndTime().isAfter(court.getVenue().getCloseTime()))
                 .filter(slot -> slot.getStartTime().isBefore(slot.getEndTime()))
                 .filter(slot -> !slot.getStartTime().isBefore(schedule.getOpenTime())
                         && !slot.getEndTime().isAfter(schedule.getCloseTime()))
@@ -61,6 +65,7 @@ public class BookingAvailabilityService {
     private AvailableSlotResponse quote(Long courtId, LocalDate date, TimeSlot slot,
                                          List<CourtPrice> prices, LocalDateTime now) {
         CourtPrice selected = prices.stream()
+                .filter(price -> "ACTIVE".equals(price.getStatus()))
                 .filter(price -> price.getTimeSlot().getId().equals(slot.getId()))
                 .filter(price -> price.getDayOfWeek() == null
                         || price.getDayOfWeek().equals(date.getDayOfWeek().getValue()))

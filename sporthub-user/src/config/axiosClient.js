@@ -11,7 +11,7 @@ axiosClient.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('accessToken');
 
-    if (token) {
+    if (token && token !== 'undefined' && token !== 'null') {
       config.headers.Authorization = `Bearer ${token}`;
     }
 
@@ -22,12 +22,13 @@ axiosClient.interceptors.request.use(
 
 axiosClient.interceptors.response.use(
   (response) => response,
-
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem('accessToken');
+      localStorage.removeItem('user');
 
-      if (window.location.pathname !== '/login') {
+      const path = window.location.pathname;
+      if (path !== '/login' && path !== '/register') {
         window.location.href = '/login';
       }
     }

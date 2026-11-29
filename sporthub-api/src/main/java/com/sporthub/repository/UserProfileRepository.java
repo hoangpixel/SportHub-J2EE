@@ -9,4 +9,8 @@ public interface UserProfileRepository
         extends JpaRepository<UserProfile, Long> {
 
     Optional<UserProfile> findByUser_Id(Long userId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select p from UserProfile p where p.user.id = :userId")
+    Optional<UserProfile> findLockedByUserId(@org.springframework.data.repository.query.Param("userId") Long userId);
 }

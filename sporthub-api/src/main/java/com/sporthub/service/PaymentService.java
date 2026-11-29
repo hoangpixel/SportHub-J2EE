@@ -43,7 +43,7 @@ public class PaymentService {
         this.mockEnabled = mockEnabled;
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public PaymentResponse createPayment(CreatePaymentRequest request) {
         if (!mockEnabled) {
             throw new ConflictException("Mock payments are disabled; no real payment provider is configured");

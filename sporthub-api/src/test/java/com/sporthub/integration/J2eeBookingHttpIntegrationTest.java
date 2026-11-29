@@ -72,6 +72,33 @@ class J2eeBookingHttpIntegrationTest {
     }
 
     @Test
+    void reservationEndpointSharesHoldPaymentAndIdempotencyWithBookingEndpoint() {
+        String path = "/courts/" + fixture.courtId() + "/reservations";
+        var body = Map.of("date", fixture.date().toString(), "timeSlotIds", List.of(fixture.slotId()),
+                "expectedTotal", 100000, "requestId", UUID.randomUUID().toString());
+        var created = request(HttpMethod.POST, path, fixture.bookerToken(), body);
+        assertEquals(201, created.getStatusCode().value(), created.toString());
+        long id = created.getBody().get("id").asLong();
+        assertEquals(200, request(HttpMethod.POST, path, fixture.bookerToken(), body).getStatusCode().value());
+        assertEquals(409, request(HttpMethod.POST, "/bookings", fixture.strangerToken(),
+                booking(fixture.courtId(), "")).getStatusCode().value());
+        assertEquals(201, pay(id, fixture.bookerToken()).getStatusCode().value());
+        assertEquals(409, pay(id, fixture.bookerToken()).getStatusCode().value());
+    }
+
+    @Test
+    void expiredBookingHoldIsReleasedForReservationEndpoint() {
+        create();
+        String path = "/courts/" + fixture.courtId() + "/reservations";
+        var body = Map.of("date", fixture.date().toString(), "timeSlotIds", List.of(fixture.slotId()),
+                "expectedTotal", 100000, "requestId", UUID.randomUUID().toString());
+        assertEquals(409, request(HttpMethod.POST, path, fixture.strangerToken(), body).getStatusCode().value());
+        doReturn(NOW.plusMinutes(15)).when(time).now();
+        var response = request(HttpMethod.POST, path, fixture.strangerToken(), body);
+        assertEquals(201, response.getStatusCode().value(), response.toString());
+    }
+
+    @Test
     void realHttpBookingPaymentCompletionReviewAndDashboard() {
         long id = create();
         assertEquals(409, request(HttpMethod.POST, "/bookings", fixture.bookerToken(), booking(fixture.courtId(), "")).getStatusCode().value());

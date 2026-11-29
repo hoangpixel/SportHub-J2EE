@@ -8,6 +8,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface SupportMessageRepository
         extends JpaRepository<SupportMessage, Long> {
 
+    @org.springframework.data.jpa.repository.Query(
+        "select min(m.id) from SupportMessage m where m.conversation.id=:conversationId")
+    Long findFirstMessageId(@org.springframework.data.repository.query.Param("conversationId") Long conversationId);
+
     Page<SupportMessage>
     findByConversation_IdAndDeletedFalseOrderBySentAtDesc(
             Long conversationId,

@@ -8,7 +8,8 @@ export default function AccessRoute({ children, allowedRoles = [], allowedPermis
     return <Navigate to="/login" replace />;
   }
 
-  const { roles, permissions } = getAuthClaims();
+  const { roles, permissions, isAuthenticated } = getAuthClaims();
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
 
   const hasRequiredRole = allowedRoles.length === 0 || allowedRoles.some((role) => roles.includes(role));
 

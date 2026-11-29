@@ -1,14 +1,93 @@
 package com.sporthub.repository;
 
 import com.sporthub.entity.Court;
+import com.sporthub.dto.response.CourtSummaryDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
+import java.util.List;
+import java.time.LocalDateTime;
 import org.springframework.data.repository.query.Param;
 
 public interface CourtRepository
         extends JpaRepository<Court, Long> {
+
+    @Query(value = """
+            SELECT new com.sporthub.dto.response.CourtSummaryDto(c.id, c.name, c.venue.id, c.sport.id)
+            FROM Court c
+            WHERE (:keyword IS NULL OR :keyword = ''
+                   OR LOWER(c.name) LIKE LOWER(CONCAT('%%', :keyword, '%%'))
+                   OR LOWER(c.description) LIKE LOWER(CONCAT('%%', :keyword, '%%')))
+            AND (:sportId IS NULL OR c.sport.id = :sportId)
+            AND (:venueId IS NULL OR c.venue.id = :venueId)
+            AND (:status IS NULL OR c.status = :status)
+            """, countQuery = """
+            SELECT COUNT(c) FROM Court c
+            WHERE (:keyword IS NULL OR :keyword = ''
+                   OR LOWER(c.name) LIKE LOWER(CONCAT('%%', :keyword, '%%'))
+                   OR LOWER(c.description) LIKE LOWER(CONCAT('%%', :keyword, '%%')))
+            AND (:sportId IS NULL OR c.sport.id = :sportId)
+            AND (:venueId IS NULL OR c.venue.id = :venueId)
+            AND (:status IS NULL OR c.status = :status)
+            """)
+    Page<CourtSummaryDto> searchSummaries(
+            @Param("keyword") String keyword,
+            @Param("sportId") Long sportId,
+            @Param("venueId") Long venueId,
+            @Param("status") String status,
+            Pageable pageable);
+
+    @Query("""
+            SELECT new com.sporthub.dto.response.CourtSummaryDto(c.id, c.name, c.venue.id, c.sport.id)
+            FROM Court c WHERE c.id = :id
+            """)
+    Optional<CourtSummaryDto> findSummaryById(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Court c WHERE c.id = :id")
+    Optional<Court> findForUpdate(@Param("id") Long id);
+
+    @Query("""
+            select court from Court court join fetch court.venue join fetch court.sport
+            where court.venue.id in :venueIds
+              and (:venueId is null or court.venue.id = :venueId)
+              and (:sportId is null or court.sport.id = :sportId)
+              and (:keyword = '' or lower(court.name) like lower(concat('%', :keyword, '%')))
+              and (:status is null or court.status = :status)
+            order by court.name
+            """)
+    List<Court> findOperationsCourts(@Param("venueIds") List<Long> venueIds,
+            @Param("venueId") Long venueId, @Param("sportId") Long sportId,
+            @Param("keyword") String keyword, @Param("status") String status);
+
+    @Query("""
+            select court from Court court join fetch court.venue join fetch court.sport
+            where (:venueId is null or court.venue.id = :venueId)
+              and (:sportId is null or court.sport.id = :sportId)
+              and (:keyword = '' or lower(court.name) like lower(concat('%', :keyword, '%')))
+              and (:status is null or court.status = :status)
+            order by court.name
+            """)
+    List<Court> findAllOperationsCourts(@Param("venueId") Long venueId, @Param("sportId") Long sportId,
+            @Param("keyword") String keyword, @Param("status") String status);
+
+    @Query("select court from Court court join fetch court.venue join fetch court.sport where court.id = :id")
+    Optional<Court> findOperationsCourtById(@Param("id") Long id);
+
+    @Modifying
+    @Query("""
+            update Court court set court.status = :status, court.updatedAt = :updatedAt
+            where court.id = :id and court.status <> 'INACTIVE'
+              and exists (select venue.id from Venue venue
+                          where venue = court.venue and venue.status = 'ACTIVE')
+            """)
+    int updateOperationsStatus(@Param("id") Long id, @Param("status") String status,
+            @Param("updatedAt") LocalDateTime updatedAt);
 
     @Query("""
             SELECT c FROM Court c

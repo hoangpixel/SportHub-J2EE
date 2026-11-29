@@ -1,3 +1,7 @@
+import { paymentSessionToken, subscribePaymentSession } from '@/services/payment-session';
+import { canOpenSupport } from '@/services/supportAccess';
+import UserAvatar from '@/components/auth/UserAvatar';
+import useCurrentUserProfile from '@/hooks/use-current-user-profile';
 ﻿import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
@@ -34,8 +38,8 @@ import {
 import { jwtDecode } from 'jwt-decode';
 
 import axiosClient from '@/config/axiosClient';
-import { adminPaymentApi, paymentSessionToken, subscribePaymentSession } from '@/services/adminPaymentService';
 import { cn } from '@/services/utils';
+import '@/admin/venue-module.css';
 
 import {
   getStaffSupportConversations,
@@ -51,6 +55,7 @@ import {
 // ======================================================
 
 const operations = [
+  { title: 'Điều hành trận đấu', href: '/admin/matches', icon: Trophy, permissions: ['MANAGE_MATCHES'] },
   {
     title: 'Tổng quan',
     href: '/admin',
@@ -143,7 +148,6 @@ const operations = [
     icon: Ticket,
     permissions: [
       'VIEW_VOUCHERS',
-      'MANAGE_VOUCHERS',
     ],
   },
 
@@ -172,7 +176,6 @@ const operations = [
     icon: Star,
     permissions: [
       'MODERATE_REVIEWS',
-      'VIEW_OWNER_DASHBOARD',
     ],
   },
 ];
@@ -269,10 +272,9 @@ function activePath(pathname, href) {
 // ADMIN SHELL
 // ======================================================
 
-const noSessionSubscription = () => () => {};
-
 export function AdminShell({ children }) {
   const { pathname } = useLocation();
+  const venueModule = pathname.startsWith('/admin/venues') || pathname.startsWith('/admin/schedule');
   const navigate = useNavigate();
 
   // ====================================================
@@ -283,11 +285,6 @@ export function AdminShell({ children }) {
     mobileOpen,
     setMobileOpen,
   ] = useState(false);
-
-  const [
-    profileState,
-    setAdminProfile,
-  ] = useState(null);
 
   const [
     adminMenuOpen,
@@ -346,9 +343,23 @@ export function AdminShell({ children }) {
   // JWT
   // ====================================================
 
-  const sessionScoped = ['/admin', '/admin/bookings', '/admin/payments', '/admin/reviews', '/admin/vouchers'].includes(pathname);
-  const token = useSyncExternalStore(sessionScoped ? subscribePaymentSession : noSessionSubscription, paymentSessionToken);
-  const adminProfile = sessionScoped && profileState?.sessionToken !== token ? null : profileState;
+  const token = useSyncExternalStore(subscribePaymentSession, paymentSessionToken);
+  const adminProfile = useCurrentUserProfile(token);
+  // Support navigation uses current server claims, never merged localStorage claims.
+  const [supportProfile, setSupportProfile] = useState(null);
+  useEffect(() => {
+    let active = true, revision = 0;
+    const refresh = () => {
+      const request = ++revision;
+      setSupportProfile(null);
+      if (!token) return;
+      axiosClient.get('/users/me').then(({ data }) => {
+        if (active && request === revision) setSupportProfile(data);
+      }).catch(() => { if (active && request === revision) setSupportProfile(null); });
+    };
+    refresh(); window.addEventListener('focus', refresh);
+    return () => { active = false; window.removeEventListener('focus', refresh); };
+  }, [token, pathname]);
 
   const isAuthenticated =
     Boolean(
@@ -389,6 +400,7 @@ export function AdminShell({ children }) {
   const hasPermission = (
     permission
   ) => {
+    if (roles.includes('ROLE_ADMIN') || roles.includes('ADMIN')) return true;
     return permissions.includes(
       permission
     );
@@ -397,6 +409,7 @@ export function AdminShell({ children }) {
   const hasAnyPermission = (
     requiredPermissions = []
   ) => {
+    if (roles.includes('ROLE_ADMIN') || roles.includes('ADMIN')) return true;
     // Item không yêu cầu permission
     if (
       !requiredPermissions ||
@@ -423,14 +436,14 @@ export function AdminShell({ children }) {
 
   const visibleOperations =
     operations.filter((item) =>
-      hasAnyPermission(
+      item.href === '/admin/messages' ? canOpenSupport(supportProfile) : hasAnyPermission(
         item.permissions
       )
     );
 
   const visibleTopNav =
     topNav.filter((item) =>
-      hasAnyPermission(
+      item.href === '/admin/messages' ? canOpenSupport(supportProfile) : hasAnyPermission(
         item.permissions
       )
     );
@@ -439,13 +452,7 @@ export function AdminShell({ children }) {
   // SUPPORT ACCESS
   // ====================================================
 
-  const canAccessSupport =
-    hasPermission(
-      'VIEW_SUPPORT'
-    ) ||
-    hasPermission(
-      'MANAGE_SUPPORT'
-    );
+  const canAccessSupport = canOpenSupport(supportProfile);
 
   // ====================================================
   // ROLE LABEL
@@ -527,22 +534,7 @@ export function AdminShell({ children }) {
   // LOAD CURRENT USER
   // ====================================================
 
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
 
-    let active = true;
-    if (sessionScoped) setAdminProfile(null);
-    const request = sessionScoped ? adminPaymentApi.profile(token).then((data) => ({ data })) : axiosClient.get('/users/me');
-    request.then(({ data }) => {
-      if (active && token === paymentSessionToken()) setAdminProfile(sessionScoped ? { ...data, sessionToken: token } : data);
-    }).catch((error) => {
-      if (active && sessionScoped) setAdminProfile(null);
-      console.error('Không thể tải thông tin người dùng quản trị:', error);
-    });
-    return () => { active = false; };
-  }, [token, sessionScoped, pathname]);
 
   // ====================================================
   // LOAD SUPPORT COUNT
@@ -686,7 +678,7 @@ export function AdminShell({ children }) {
   // ====================================================
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className={cn('admin-shell min-h-screen bg-background text-foreground', venueModule && 'venue-admin-shell')}>
 
       {/* =============================================== */}
       {/* SIDEBAR */}
@@ -717,10 +709,11 @@ export function AdminShell({ children }) {
               alt="SportHub Logo"
               className="hidden size-9 shrink-0 object-contain dark:block"
             />
+            <span className="venue-brand"><b>Sport<em>Hub</em></b><small>ADMIN PORTAL</small></span>
           </Link>
 
           <button
-            className="lg:hidden"
+            className="min-[761px]:hidden"
             onClick={() =>
               setMobileOpen(false)
             }
@@ -737,6 +730,7 @@ export function AdminShell({ children }) {
         {/* PERMISSION FILTERED MENU */}
         {/* ================================ */}
 
+        <p className="venue-nav-caption">DANH MỤC QUẢN LÝ</p>
         <nav
           className="flex flex-col gap-2 px-2"
           aria-label="Điều hướng quản trị"
@@ -792,6 +786,7 @@ export function AdminShell({ children }) {
             }
           )}
         </nav>
+        <div className="venue-rail-account"><span className="venue-account-avatar">{(adminProfile?.fullName || username || 'A').charAt(0).toUpperCase()}</span><div><b>{adminProfile?.fullName || username || 'Tài khoản'}</b><small>{getRoleLabel()}</small></div><button onClick={handleLogout} aria-label="Đăng xuất" className="venue-icon-button"><LogOut size={16} /></button></div>
       </aside>
 
       {/* =============================================== */}
@@ -809,7 +804,7 @@ export function AdminShell({ children }) {
           {/* MOBILE MENU */}
 
           <button
-            className="mr-3 rounded-lg p-2 hover:bg-muted lg:hidden"
+            className="mr-3 rounded-lg p-2 hover:bg-muted min-[761px]:hidden"
             onClick={() =>
               setMobileOpen(true)
             }
@@ -833,7 +828,7 @@ export function AdminShell({ children }) {
           {/* ========================================= */}
 
           <nav
-            className="top-nav hidden lg:flex"
+            className={cn('top-nav hidden lg:flex', venueModule && 'venue-hide-top-nav')}
             aria-label="Danh mục"
           >
             {visibleTopNav.map(
@@ -878,6 +873,7 @@ export function AdminShell({ children }) {
           {/* ========================================= */}
 
           <div className="ml-auto flex items-center gap-2">
+            {venueModule && <Link to="/" className="hidden rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground sm:block">Xem trang người dùng ↗</Link>}
 
             {/* DARK MODE */}
 
@@ -1023,26 +1019,7 @@ export function AdminShell({ children }) {
                 }
                 className="flex items-center gap-2 rounded-full border border-border bg-card/80 px-2 py-1.5 transition-colors hover:bg-muted"
               >
-                {adminProfile?.avatarUrl ? (
-                  <img
-                    src={
-                      adminProfile.avatarUrl
-                    }
-                    alt="Avatar"
-                    className="size-7 rounded-full border border-border object-cover"
-                  />
-                ) : (
-                  <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                    {(
-                      adminProfile?.fullName ||
-                      adminProfile?.username ||
-                      username ||
-                      'A'
-                    )
-                      .charAt(0)
-                      .toUpperCase()}
-                  </div>
-                )}
+                <UserAvatar src={adminProfile?.avatarUrl} name={adminProfile?.fullName || adminProfile?.username || username || 'Tài khoản'} className="size-7 text-[10px]" />
 
                 <div className="hidden text-left sm:block">
 

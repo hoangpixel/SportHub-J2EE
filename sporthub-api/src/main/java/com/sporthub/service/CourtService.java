@@ -9,23 +9,36 @@ import com.sporthub.entity.Venue;
 import com.sporthub.exception.ForbiddenException;
 import com.sporthub.exception.ResourceNotFoundException;
 import com.sporthub.repository.CourtRepository;
+import com.sporthub.repository.CourtPriceRepository;
+import com.sporthub.repository.CourtScheduleRepository;
 import com.sporthub.repository.SportRepository;
 import com.sporthub.repository.VenueRepository;
+import com.sporthub.security.VenueManagementAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.util.Comparator;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class CourtService {
 
+    private static final Set<String> SORT_FIELDS = Set.of("id", "name", "courtType", "capacity", "status", "createdAt", "updatedAt");
+    private static final Comparator<BigDecimal> PRICE_COMPARATOR = Comparator.nullsFirst(BigDecimal::compareTo);
+
     private final CourtRepository courtRepository;
     private final VenueRepository venueRepository;
     private final SportRepository sportRepository;
+    private final CourtScheduleRepository scheduleRepository;
+    private final CourtPriceRepository priceRepository;
 
     @Transactional(readOnly = true)
     public Page<CourtResponse> searchCourts(
@@ -33,11 +46,7 @@ public class CourtService {
             String status, int page, int size,
             String sortBy, String direction) {
 
-        Sort sort = direction.equalsIgnoreCase("asc")
-                ? Sort.by(sortBy).ascending()
-                : Sort.by(sortBy).descending();
-
-        Pageable pageable = PageRequest.of(page, size, sort);
+        Pageable pageable = CatalogPageRequest.of(page, size, sortBy, direction, SORT_FIELDS);
 
         return courtRepository
                 .search(keyword, sportId, venueId, status, pageable)
@@ -50,15 +59,10 @@ public class CourtService {
             String status, int page, int size,
             String sortBy, String direction) {
 
-        Sort sort = direction.equalsIgnoreCase("asc")
-                ? Sort.by(sortBy).ascending()
-                : Sort.by(sortBy).descending();
-
-        Pageable pageable = PageRequest.of(page, size, sort);
+        Pageable pageable = CatalogPageRequest.of(page, size, sortBy, direction, SORT_FIELDS);
 
         return courtRepository
-                .search(keyword, sportId, venueId, status, pageable)
-                .map(this::toCourtSummaryDto);
+                .searchSummaries(keyword, sportId, venueId, status, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -67,11 +71,7 @@ public class CourtService {
             Long venueId, String status, int page, int size,
             String sortBy, String direction) {
 
-        Sort sort = direction.equalsIgnoreCase("asc")
-                ? Sort.by(sortBy).ascending()
-                : Sort.by(sortBy).descending();
-
-        Pageable pageable = PageRequest.of(page, size, sort);
+        Pageable pageable = CatalogPageRequest.of(page, size, sortBy, direction, SORT_FIELDS);
 
         return courtRepository.searchByOwner(
                         ownerId, keyword, sportId, venueId,
@@ -94,15 +94,13 @@ public class CourtService {
 
     @Transactional(readOnly = true)
     public CourtSummaryDto getCourtSummary(Long id) {
-
-        Court court = courtRepository.findById(id)
+        return courtRepository.findSummaryById(id)
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
                                 "Không tìm thấy court có id = " + id
                         )
                 );
 
-        return toCourtSummaryDto(court);
     }
 
     @Transactional
@@ -117,7 +115,7 @@ public class CourtService {
                         )
                 );
 
-        if (!venue.getOwner().getId().equals(ownerId)) {
+        if (!VenueManagementAccess.canManage(ownerId, venue.getOwner().getId())) {
             throw new ForbiddenException(
                     "Bạn không có quyền tạo court trong venue này"
             );
@@ -140,6 +138,10 @@ public class CourtService {
         court.setImageUrl(request.getImageUrl());
         court.setCourtType(request.getCourtType());
         court.setCapacity(request.getCapacity());
+        court.setPricePerHour(request.getPricePerHour());
+        court.setPeakPricePerHour(request.getPeakPricePerHour());
+        court.setPeakStartTime(request.getPeakStartTime());
+        court.setPeakEndTime(request.getPeakEndTime());
 
         court = courtRepository.save(court);
 
@@ -150,14 +152,14 @@ public class CourtService {
     public CourtResponse updateCourt(
             Long ownerId, Long courtId, CourtRequest request) {
 
-        Court court = courtRepository.findById(courtId)
+        Court court = courtRepository.findForUpdate(courtId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
                                 "Không tìm thấy court có id = " + courtId
                         )
                 );
 
-        if (!court.getVenue().getOwner().getId().equals(ownerId)) {
+        if (!VenueManagementAccess.canManage(ownerId, court.getVenue().getOwner().getId())) {
             throw new ForbiddenException(
                     "Bạn không có quyền sửa court này"
             );
@@ -174,7 +176,7 @@ public class CourtService {
                             )
                     );
 
-            if (!newVenue.getOwner().getId().equals(ownerId)) {
+            if (!VenueManagementAccess.canManage(ownerId, newVenue.getOwner().getId())) {
                 throw new ForbiddenException(
                         "Bạn không có quyền chuyển court sang venue này"
                 );
@@ -197,10 +199,66 @@ public class CourtService {
         court.setImageUrl(request.getImageUrl());
         court.setCourtType(request.getCourtType());
         court.setCapacity(request.getCapacity());
+        boolean pricingChanged = PRICE_COMPARATOR.compare(court.getPricePerHour(), request.getPricePerHour()) != 0
+                || PRICE_COMPARATOR.compare(court.getPeakPricePerHour(), request.getPeakPricePerHour()) != 0
+                || !Objects.equals(court.getPeakStartTime(), request.getPeakStartTime())
+                || !Objects.equals(court.getPeakEndTime(), request.getPeakEndTime());
+        court.setPricePerHour(request.getPricePerHour());
+        court.setPeakPricePerHour(request.getPeakPricePerHour());
+        court.setPeakStartTime(request.getPeakStartTime());
+        court.setPeakEndTime(request.getPeakEndTime());
 
+        if (pricingChanged) {
+            updateSlotPrices(court);
+        }
         court = courtRepository.save(court);
 
         return toCourtResponse(court);
+    }
+
+    private void updateSlotPrices(Court court) {
+        for (var price : priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId())) {
+            var slot = price.getTimeSlot();
+            var start = slot.getStartTime();
+            boolean peak = !start.isBefore(court.getPeakStartTime()) && start.isBefore(court.getPeakEndTime());
+            var hourlyRate = peak ? court.getPeakPricePerHour() : court.getPricePerHour();
+            long seconds = Duration.between(start, slot.getEndTime()).toSeconds();
+            price.setPrice(hourlyRate.multiply(BigDecimal.valueOf(seconds))
+                    .divide(BigDecimal.valueOf(3600), 2, RoundingMode.HALF_UP));
+        }
+    }
+
+    @Transactional
+    public void deleteCourt(Long ownerId, Long courtId) {
+        Court court = courtRepository.findById(courtId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sân có id = " + courtId));
+
+        if (!VenueManagementAccess.canManage(ownerId, court.getVenue().getOwner().getId())) {
+            throw new ForbiddenException("Bạn không có quyền xóa sân này");
+        }
+
+        try {
+            scheduleRepository.deleteByCourtId(courtId);
+            priceRepository.deleteByCourtId(courtId);
+            courtRepository.delete(court);
+            courtRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new com.sporthub.exception.ConflictException("Không thể xóa sân này vì dữ liệu đã được liên kết (ví dụ: đã có lịch đặt hoặc giải đấu).");
+        }
+    }
+
+    @Transactional
+    public CourtResponse updateStatus(Long ownerId, Long id, String status) {
+        if (status == null || !Set.of("AVAILABLE", "MAINTENANCE", "INACTIVE").contains(status)) {
+            throw new IllegalArgumentException("Court status must be AVAILABLE, MAINTENANCE or INACTIVE");
+        }
+        Court court = courtRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Court not found: " + id));
+        if (!VenueManagementAccess.canManage(ownerId, court.getVenue().getOwner().getId())) {
+            throw new ForbiddenException("Only the venue owner can change court status");
+        }
+        court.setStatus(status);
+        return toCourtResponse(courtRepository.save(court));
     }
 
     private CourtResponse toCourtResponse(Court court) {
@@ -216,19 +274,14 @@ public class CourtService {
                 court.getImageUrl(),
                 court.getCourtType(),
                 court.getCapacity(),
+                court.getPricePerHour(),
+                court.getPeakPricePerHour(),
+                court.getPeakStartTime(),
+                court.getPeakEndTime(),
                 court.getStatus(),
                 court.getCreatedAt(),
                 court.getUpdatedAt()
         );
     }
 
-    private CourtSummaryDto toCourtSummaryDto(Court court) {
-
-        return new CourtSummaryDto(
-                court.getId(),
-                court.getName(),
-                court.getVenue().getId(),
-                court.getSport().getId()
-        );
-    }
 }

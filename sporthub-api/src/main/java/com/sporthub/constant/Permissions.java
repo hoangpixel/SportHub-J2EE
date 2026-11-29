@@ -45,12 +45,14 @@ public final class Permissions {
     public static final String VIEW_VENUES = "VIEW_VENUES";
     public static final String CREATE_VENUE = "CREATE_VENUE";
     public static final String UPDATE_OWN_VENUE = "UPDATE_OWN_VENUE";
+    public static final String DELETE_OWN_VENUE = "DELETE_OWN_VENUE";
 
     // ==============================
     // COURT
     // ==============================
     public static final String VIEW_COURTS = "VIEW_COURTS";
     public static final String MANAGE_OWN_COURTS = "MANAGE_OWN_COURTS";
+    public static final String OPERATE_COURTS = "OPERATE_COURTS";
 
     // ==============================
     // BOOKING
@@ -103,6 +105,8 @@ public final class Permissions {
     // ==============================
     public static final String VIEW_SUPPORT = "VIEW_SUPPORT";
     public static final String MANAGE_SUPPORT = "MANAGE_SUPPORT";
+    public static final String VIEW_GENERAL_SUPPORT = "VIEW_GENERAL_SUPPORT";
+    public static final String MANAGE_GENERAL_SUPPORT = "MANAGE_GENERAL_SUPPORT";
 
     // ==============================
     // ALL PERMISSIONS
@@ -136,10 +140,12 @@ public final class Permissions {
             VIEW_VENUES,
             CREATE_VENUE,
             UPDATE_OWN_VENUE,
+            DELETE_OWN_VENUE,
 
             // Court
             VIEW_COURTS,
             MANAGE_OWN_COURTS,
+            OPERATE_COURTS,
 
             // Booking
             CREATE_BOOKING,
@@ -175,6 +181,8 @@ public final class Permissions {
 
             // Support
             VIEW_SUPPORT,
-            MANAGE_SUPPORT
+            MANAGE_SUPPORT,
+            VIEW_GENERAL_SUPPORT,
+            MANAGE_GENERAL_SUPPORT
     );
 }

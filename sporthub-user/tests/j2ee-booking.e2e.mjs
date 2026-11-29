@@ -37,8 +37,9 @@ test('J2EE React to real HTTP and isolated ' + (mysql ? 'MySQL' : 'H2') + ' book
     });
     assert.equal(voucherResponse.status, 201);
     await page.goto(frontend + '/court-booking/' + fixture.courtId);
-    await page.locator('#booking-date').fill(fixture.date);
-    const slot = page.getByRole('button', { name: /18:00.*19:00/ });
+    await page.getByLabel('Ngày xem lịch', { exact: true }).fill(fixture.date);
+    const court = await (await fetch(session.api + '/courts/' + fixture.courtId)).json();
+    const slot = page.locator('button.user-court-time-cell[aria-label^=' + JSON.stringify(court.name + ', 18:00') + ']');
     await expect(slot).toBeEnabled();
     await slot.click();
     await page.getByRole('button', { name: /Tiếp tục/ }).click();

@@ -1,136 +1,225 @@
 import { useState } from 'react';
-import { ArrowRight, CalendarDays, Clock, MapPin, Search, SlidersHorizontal, Users } from 'lucide-react';
-import { LocationFilters, locationSelectClass } from '@/user/components/location-filters';
+import { Link } from 'react-router-dom';
+import { Search, MapPin, CalendarDays, Clock, Users, ArrowRight, RotateCcw, Check, Trophy, Flame } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import AddressFilters from '@/components/shared/AddressFilters';
+import { sports, venues, formatVND } from '@/services/mock-data';
+import { createOpenPlaySessions, openPlayDate, openPlayLevels } from '@/services/open-play';
+import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
+import { cn } from '@/services/utils';
 
-function dateAfter(days) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-const demoGames = [
-  { id: 1, title: 'Tan làm, ra sân cầu lông!', sport: 'Cầu lông', image: 'badminton', district: 'Bình Thạnh', venue: 'Sân cầu lông Bình Minh', days: 1, time: '18:00 – 20:00', level: 'Trung bình', joined: 4, capacity: 6, price: 70000, host: 'Minh Anh', note: 'Giao lưu đánh đôi, luân phiên đổi cặp. Mang theo vợt cá nhân, chi phí dự kiến đã bao gồm cầu.' },
-  { id: 2, title: 'Pickleball cùng những người bạn mới', sport: 'Pickleball', image: 'pickleball', district: 'Thủ Đức', venue: 'Sân Riverside', days: 1, time: '19:00 – 21:00', level: 'Mới bắt đầu', joined: 3, capacity: 8, price: 90000, host: 'Hoàng Nam', note: 'Chào đón người mới. Cùng làm quen luật chơi và luyện tập nhẹ trước khi chia đội.' },
-  { id: 3, title: 'Bóng đá giao hữu — thiếu 2 đồng đội', sport: 'Bóng đá', image: 'football', district: 'Quận 7', venue: 'Sân bóng Nam Sài Gòn', days: 2, time: '17:00 – 18:30', level: 'Trung bình', joined: 12, capacity: 14, price: 60000, host: 'Quốc Huy', note: 'Đá giao hữu sân 7, ưu tiên tinh thần fair-play. Vui lòng có mặt trước giờ bóng lăn 15 phút.' },
-  { id: 4, title: 'Tennis buổi sáng, khởi đầu năng động', sport: 'Tennis', image: 'tennis', district: 'Bình Thạnh', venue: 'Sân tennis Thanh Đa', days: 2, time: '07:00 – 09:00', level: 'Khá', joined: 4, capacity: 4, price: 120000, host: 'Thu Hà', note: 'Buổi giao lưu đánh đôi dành cho người đã có kinh nghiệm. Hiện buổi chơi đã đủ người.' },
-  { id: 5, title: 'Bóng rổ 3x3 — cùng nhau lên sân', sport: 'Bóng rổ', image: 'basketball', district: 'Thủ Đức', venue: 'Sân thể thao Linh Trung', days: 3, time: '16:00 – 18:00', level: 'Mọi trình độ', joined: 4, capacity: 6, price: 40000, host: 'Gia Bảo', note: 'Chơi 3x3 vui vẻ, chia đội cân bằng theo trình độ. Mang theo giày thể thao và nước uống.' },
-  { id: 6, title: 'Cầu lông nhẹ nhàng cho người mới', sport: 'Cầu lông', image: 'badminton', district: 'Quận 7', venue: 'Sân cầu lông Tân Phong', days: 4, time: '09:00 – 11:00', level: 'Mới bắt đầu', joined: 2, capacity: 6, price: 65000, host: 'Ngọc Linh', note: 'Cùng tập những kỹ thuật cơ bản và giao lưu. Không yêu cầu kinh nghiệm thi đấu.' },
-];
-
-const formatPrice = (price) => `${price.toLocaleString('vi-VN')}đ`;
-const formatDate = (date) => new Date(`${date}T12:00:00`).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' });
-const normalize = (value) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-const selectClass = locationSelectClass;
+const normalize = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
+const displayDate = (date) => date.split('-').reverse().join('/');
 
 export default function UserOpenPlayPage() {
-  const [games] = useState(() => demoGames.map((game) => ({ ...game, date: dateAfter(game.days), ward: game.district === 'Bình Thạnh' ? 'Phường 25' : game.district === 'Quận 7' ? 'Phường Tân Phong' : 'Phường Linh Trung' })));
+  const [sessions] = useState(createOpenPlaySessions);
+  const [joined, setJoined] = useState([]);
   const [search, setSearch] = useState('');
-  const [sport, setSport] = useState('');
-  const [location, setLocation] = useState({ province: '', district: '', ward: '' });
-  const [joinedIds, setJoinedIds] = useState([]);
-  const [tab, setTab] = useState('all');
-  const [level, setLevel] = useState('');
+  const [sport, setSport] = useState('all');
+  const [city, setCity] = useState('all');
+  const [district, setDistrict] = useState('all');
+  const [ward, setWard] = useState('all');
   const [date, setDate] = useState('');
+  const [level, setLevel] = useState('all');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
-  const [sort, setSort] = useState('soonest');
-  const [selectedGame, setSelectedGame] = useState(null);
-  const participantCount = (game) => game.joined + (joinedIds.includes(game.id) ? 1 : 0);
-  const normalizeArea = (value) => normalize(value).replace(/^(thanh pho |tp\. |quan )/, '');
-  const filteredGames = games.filter((game) => (
-    (!sport || game.sport === sport)
-    && (!location.province || location.province === 'Thành phố Hồ Chí Minh')
-    && (!location.district || normalizeArea(game.district) === normalizeArea(location.district))
-    && (!location.ward || game.ward === location.ward)
-    && (!level || game.level === level)
-    && (tab === 'all' || joinedIds.includes(game.id))
-    && (!date || game.date === date)
-    && (!onlyAvailable || participantCount(game) < game.capacity)
-    && normalize(`${game.title} ${game.venue} ${game.district}`).includes(normalize(search.trim()))
-  )).sort((first, second) => sort === 'price' ? first.price - second.price : `${first.date}${first.time}`.localeCompare(`${second.date}${second.time}`));
+  const [tab, setTab] = useState('all');
+  const [sort, setSort] = useState('date');
+  const [selectedId, setSelectedId] = useState(null);
+  const [notice, setNotice] = useState('');
 
-  function resetFilters() {
-    setSearch('');
-    setSport('');
-    setLocation({ province: '', district: '', ward: '' });
-    setLevel('');
-    setDate('');
-    setOnlyAvailable(false);
-    setSort('soonest');
-  }
+  const participantCount = (session) => session.participants + Number(joined.includes(session.id));
+  const isExpired = (session) => new Date(session.date + 'T' + session.startTime + ':00+07:00').getTime() <= Date.now();
+  const selected = sessions.find((session) => session.id === selectedId);
+  const selectedVenue = selected && venues.find((venue) => venue.id === selected.venueId);
+  const filtered = sessions.filter((session) => {
+    const venue = venues.find((item) => item.id === session.venueId);
+    if (!venue || isExpired(session)) return false;
+    if (sport !== 'all' && session.sportId !== Number(sport)) return false;
+    if (city !== 'all' && !sameLocation(venue.city || venue.province, city)) return false;
+    if (district !== 'all' && !sameLocation(getDistrict(venue), district)) return false;
+    if (ward !== 'all' && !sameLocation(getWard(venue), ward)) return false;
+    if (date && session.date !== date) return false;
+    if (level !== 'all' && session.level !== level) return false;
+    if (onlyAvailable && participantCount(session) >= session.capacity) return false;
+    if (tab === 'joined' && !joined.includes(session.id)) return false;
+    return normalize([session.title, session.host, venue.name, venue.address, venue.district, venue.city].join(' ')).includes(normalize(search));
+  }).sort((first, second) => sort === 'price'
+    ? first.fee - second.fee
+    : (first.date + first.startTime).localeCompare(second.date + second.startTime));
+
+  const resetFilters = () => {
+    setSearch(''); setSport('all'); setCity('all'); setDistrict('all'); setWard('all');
+    setDate(''); setLevel('all'); setOnlyAvailable(false); setTab('all'); setSort('date');
+  };
+
+  const toggleJoin = (session) => {
+    const hasJoined = joined.includes(session.id);
+    if (!hasJoined && (isExpired(session) || participantCount(session) >= session.capacity)) return;
+    setJoined((previous) => hasJoined ? previous.filter((id) => id !== session.id) : [...previous, session.id]);
+    setNotice(hasJoined ? 'Đã rời kèo trong bản demo.' : 'Đã tham gia kèo trong bản demo. Chưa có đăng ký hoặc thanh toán thực tế.');
+  };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-7 px-4 py-8 sm:px-6 lg:px-8">
-      <section className="rounded-3xl border border-primary/20 bg-gradient-to-br from-primary/10 via-card to-card px-6 py-9 sm:px-9">
-        <p className="text-[11px] font-bold uppercase tracking-widest text-primary">Open Play · Kết nối người chơi</p>
-        <h1 className="mt-4 text-3xl font-black tracking-tight sm:text-4xl">Tìm kèo hay. Gặp đồng đội mới.</h1>
-        <p className="mt-3 text-sm leading-6 text-muted-foreground">Chưa đủ người chơi? Khám phá các buổi giao lưu phù hợp với môn thể thao, khu vực và trình độ của bạn.</p>
-        <div className="mt-5 flex flex-wrap gap-3 text-xs"><span className="rounded-full border border-primary/25 bg-card px-4 py-2">{games.filter((game) => participantCount(game) < game.capacity).length} kèo đang tìm người</span><span className="rounded-full border border-primary/25 bg-card px-4 py-2">{joinedIds.length} kèo đã tham gia</span></div>
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-7 bg-background">
+      <section className="rounded-3xl border border-border bg-card p-6 sm:p-9 shadow-xs">
+        <div className="inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-3">
+          OPEN PLAY · KẾT NỐI NGƯỜI CHƠI
+        </div>
+        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">Tìm kèo hay. Gặp đồng đội mới.</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">Chưa đủ người chơi? Khám phá các buổi giao lưu phù hợp với môn thể thao, khu vực và trình độ của bạn.</p>
+        <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold">
+          <span className="rounded-full bg-muted/80 px-3.5 py-1.5 border border-border text-foreground">
+            {sessions.filter((session) => !isExpired(session) && participantCount(session) < session.capacity).length} kèo đang tìm người
+          </span>
+          <span className="rounded-full bg-muted/80 px-3.5 py-1.5 border border-border text-foreground">
+            {joined.length} kèo đã tham gia
+          </span>
+        </div>
       </section>
-      <p className="rounded-2xl border border-dashed border-primary/30 bg-primary/5 px-4 py-3 text-xs leading-5 text-muted-foreground">Bản demo Open Play: dữ liệu mẫu; tham gia/rời kèo chỉ có hiệu lực trong trang hiện tại và được đặt lại khi tải lại hoặc rời trang. Chưa kết nối API hay thanh toán.</p>
-      <div className="grid items-start gap-7 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside aria-label="Bộ lọc tìm kèo" className="space-y-5 rounded-3xl border border-border bg-card p-5">
-          <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-bold">Bộ lọc tìm kèo</h2><button type="button" onClick={resetFilters} className="text-xs text-primary hover:underline">↻ Xóa lọc</button></div>
-          <label className="block space-y-2 text-xs"><span>Môn thể thao</span><select value={sport} onChange={(event) => setSport(event.target.value)} className={selectClass}><option value="">Tất cả môn</option>{[...new Set(games.map((game) => game.sport))].map((name) => <option key={name}>{name}</option>)}</select></label>
-          <LocationFilters value={location} onChange={setLocation} className="space-y-5" />
-          <p className="text-[10px] leading-5 text-muted-foreground">Bộ địa chỉ 3 cấp trước tháng 7/2025, có quận/huyện. Có dữ liệu dự phòng khi API không khả dụng.</p>
-          <label className="block space-y-2 text-xs"><span>Ngày chơi</span><Input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="h-10" /></label>
-          <label className="block space-y-2 text-xs"><span>Trình độ</span><select value={level} onChange={(event) => setLevel(event.target.value)} className={selectClass}><option value="">Tất cả trình độ</option>{[...new Set(games.map((game) => game.level))].map((name) => <option key={name}>{name}</option>)}</select></label>
-          <label className="flex cursor-pointer items-center gap-2 text-xs"><input type="checkbox" checked={onlyAvailable} onChange={(event) => setOnlyAvailable(event.target.checked)} className="size-4 accent-primary" /> Chỉ hiện kèo còn chỗ</label>
+
+      <p className="rounded-2xl border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+        Bản demo Open Play: dữ liệu mẫu; tham gia/rời kèo chỉ có hiệu lực trong trang hiện tại và được đặt lại khi tải lại hoặc rời trang.
+      </p>
+      {notice && <p role="status" className="rounded-2xl border border-border bg-card p-3 text-sm text-foreground font-semibold">{notice}</p>}
+
+      <div className="grid gap-7 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <aside>
+          <Card className="rounded-2xl border-border bg-card shadow-xs">
+            <CardContent className="p-5 space-y-5">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold text-sm text-foreground">Bộ lọc tìm kèo</h2>
+                <button type="button" onClick={resetFilters} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer"><RotateCcw className="size-3" /> Xóa lọc</button>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="open-play-sport" className="text-xs font-semibold text-foreground">Môn thể thao</label>
+                <select id="open-play-sport" value={sport} onChange={(event) => setSport(event.target.value)} className="h-9 w-full rounded-xl border border-border bg-background px-2 text-xs">
+                  <option value="all">Tất cả môn</option>
+                  {sports.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </div>
+              <AddressFilters city={city} district={district} ward={ward} onCityChange={setCity} onDistrictChange={setDistrict} onWardChange={setWard} />
+              <p className="text-[11px] text-muted-foreground">Bộ địa chỉ 3 cấp trước tháng 7/2025.</p>
+              <div className="space-y-1.5">
+                <label htmlFor="open-play-date" className="text-xs font-semibold text-foreground">Ngày chơi</label>
+                <Input id="open-play-date" type="date" min={openPlayDate()} value={date} onChange={(event) => setDate(event.target.value)} className="rounded-xl border-border text-xs" />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="open-play-level" className="text-xs font-semibold text-foreground">Trình độ</label>
+                <select id="open-play-level" value={level} onChange={(event) => setLevel(event.target.value)} className="h-9 w-full rounded-xl border border-border bg-background px-2 text-xs">
+                  <option value="all">Tất cả trình độ</option>
+                  {openPlayLevels.map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer"><input type="checkbox" className="accent-foreground" checked={onlyAvailable} onChange={(event) => setOnlyAvailable(event.target.checked)} /> Chỉ hiện kèo còn chỗ</label>
+            </CardContent>
+          </Card>
         </aside>
-        <section aria-label="Danh sách kèo" className="min-w-0 space-y-5">
-          <div className="relative"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" /><Input aria-label="Tìm tên kèo, tên sân, khu vực" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm tên kèo, tên sân, khu vực…" className="h-10 rounded-xl border-primary/25 bg-card pl-10" /></div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex rounded-2xl border border-primary/20 bg-primary/10 p-1" aria-label="Loại kèo">
-              {[['all', 'Tất cả kèo'], ['joined', 'Đã tham gia (' + joinedIds.length + ')']].map(([value, label]) => <button key={value} type="button" aria-pressed={tab === value} onClick={() => setTab(value)} className={'rounded-xl px-3 py-2 text-xs font-semibold ' + (tab === value ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}>{label}</button>)}
-            </div>
-            <select aria-label="Sắp xếp kèo" value={sort} onChange={(event) => setSort(event.target.value)} className="h-9 rounded-xl border border-primary/25 bg-card px-3 text-xs"><option value="soonest">Ngày chơi gần nhất</option><option value="price">Chi phí thấp nhất</option></select>
+
+        <section className="min-w-0 space-y-5" aria-label="Danh sách kèo">
+          <div className="relative">
+            <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
+            <Input aria-label="Tìm kèo theo tên, sân hoặc khu vực" placeholder="Tìm tên kèo, tên sân, khu vực..." value={search} onChange={(event) => setSearch(event.target.value)} className="h-10 pl-10 bg-card rounded-full border-border text-xs" />
           </div>
-          <p aria-live="polite" className="text-sm text-muted-foreground">{filteredGames.length} kèo phù hợp</p>
-        {filteredGames.length ? <div className="grid gap-5 md:grid-cols-2">
-          {filteredGames.map((game) => {
-            const remaining = game.capacity - participantCount(game);
-            return (
-              <article key={game.id} className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-shadow hover:shadow-md">
-                <div className="relative h-44 overflow-hidden">
-                  <img src={`/images/venue-${game.image}.png`} alt={`Sân ${game.sport.toLowerCase()} minh họa`} loading="lazy" className="h-full w-full object-cover" />
-                  <span className="absolute left-4 top-4 rounded-full bg-card px-3 py-1 text-xs font-bold">{game.sport}</span>
-                  <span className={`absolute right-4 bottom-4 rounded-full px-3 py-1 text-xs font-bold ${remaining ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>{remaining ? `Còn ${remaining} chỗ` : 'Đã đủ người'}</span>
-                </div>
-                <div className="flex flex-1 flex-col gap-4 p-5">
-                  <div><p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-primary">{game.level}</p><h3 className="text-lg font-bold leading-snug">{game.title}</h3></div>
-                  <div className="space-y-2 text-sm text-muted-foreground">
-                    <p className="flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0" />{game.venue} · {game.district}</p>
-                    <p className="flex items-center gap-2"><CalendarDays className="size-4" />{formatDate(game.date)}</p>
-                    <p className="flex items-center gap-2"><Clock className="size-4" />{game.time}</p>
-                  </div>
-                  <div className="mt-auto">
-                    <div className="mb-2 flex justify-between text-xs"><span className="flex items-center gap-1.5"><Users className="size-4 text-primary" />{participantCount(game)}/{game.capacity} người</span><span className="text-muted-foreground">Chủ kèo: {game.host}</span></div>
-                    <div role="progressbar" aria-label="Số người tham gia" aria-valuenow={participantCount(game)} aria-valuemin={0} aria-valuemax={game.capacity} className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${participantCount(game) / game.capacity * 100}%` }} /></div>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 border-t border-border pt-4"><div><p className="text-lg font-extrabold text-primary">{formatPrice(game.price)}<span className="text-xs font-normal text-muted-foreground"> / người</span></p><p className="text-xs text-muted-foreground">Chi phí dự kiến</p></div><Button onClick={() => setSelectedGame(game)} variant="outline" aria-label={`Xem chi tiết: ${game.title}`}>Chi tiết <ArrowRight className="size-4" /></Button></div>
-                </div>
-              </article>
-            );
-          })}
-        </div> : <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center"><Search className="mx-auto mb-4 size-10 text-muted-foreground" /><h3 className="text-lg font-bold">Chưa tìm thấy kèo phù hợp</h3><p className="mt-2 mb-5 text-sm text-muted-foreground">Thử đổi ngày chơi, khu vực hoặc môn thể thao nhé.</p><Button variant="outline" onClick={resetFilters}>Xóa bộ lọc</Button></div>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex rounded-full border border-border bg-muted p-1">
+              {[['all', 'Tất cả kèo'], ['joined', 'Đã tham gia (' + joined.length + ')']].map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={tab === value} onClick={() => setTab(value)} className={cn('rounded-full px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer', tab === value ? 'bg-foreground text-background shadow-xs' : 'text-muted-foreground hover:text-foreground')}>{label}</button>
+              ))}
+            </div>
+            <select aria-label="Sắp xếp kèo" value={sort} onChange={(event) => setSort(event.target.value)} className="h-9 rounded-full border border-border bg-card px-3 text-xs">
+              <option value="date">Ngày chơi gần nhất</option><option value="price">Chi phí thấp nhất</option>
+            </select>
+          </div>
+          <p className="text-xs text-muted-foreground" aria-live="polite">{filtered.length} kèo phù hợp</p>
+          {filtered.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center space-y-3">
+              <Users className="mx-auto size-10 text-muted-foreground" />
+              <h2 className="font-bold text-foreground">Chưa có kèo phù hợp</h2>
+              <p className="text-xs text-muted-foreground">Thử đổi bộ lọc hoặc khám phá các kèo đang tìm người.</p>
+              <Button variant="outline" className="rounded-full font-bold text-xs" onClick={resetFilters}>Xem tất cả kèo</Button>
+            </div>
+          ) : (
+            <div className="grid gap-5 sm:grid-cols-2">
+              {filtered.map((session) => {
+                const venue = venues.find((item) => item.id === session.venueId);
+                const sportInfo = sports.find((item) => item.id === session.sportId);
+                const count = participantCount(session);
+                const hasJoined = joined.includes(session.id);
+                const full = count >= session.capacity;
+                return (
+                  <Card key={session.id} className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs hover:shadow-md hover:border-foreground/30 transition-all duration-200 py-0 gap-0">
+                    <div className="relative h-36 bg-muted">
+                      <img src={venue.image} alt={venue.name} loading="lazy" className="h-full w-full object-cover" />
+                      <span className="absolute left-3 top-3 rounded-full bg-black/70 backdrop-blur-md px-3 py-0.5 text-[11px] font-bold text-white border border-white/20">
+                        {sportInfo?.icon} {sportInfo?.name}
+                      </span>
+                      <span className={cn(
+                        'absolute bottom-3 right-3 rounded-full px-3 py-1 text-xs font-bold shadow-md backdrop-blur-md flex items-center gap-1 border',
+                        hasJoined
+                          ? 'bg-emerald-600 text-white border-emerald-400/40'
+                          : full
+                            ? 'bg-black/70 text-white/90 border-white/20'
+                            : 'bg-amber-500 text-slate-950 font-black border-amber-300/60 shadow-amber-500/20'
+                      )}>
+                        {!hasJoined && !full && <Flame className="size-3.5 text-slate-950 fill-slate-950 shrink-0 animate-pulse" />}
+                        {hasJoined ? 'Đã tham gia' : full ? 'Đã đủ người' : `Còn ${session.capacity - count} chỗ`}
+                      </span>
+                    </div>
+                    <CardContent className="p-5 space-y-4">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">{session.level}</span>
+                        <h2 className="mt-1 font-bold text-base leading-snug text-foreground line-clamp-1">{session.title}</h2>
+                      </div>
+                      <div className="space-y-1.5 text-xs text-muted-foreground">
+                        <p className="flex items-center gap-2"><MapPin className="size-3.5 shrink-0" />{venue.name} · {getDistrict(venue)}</p>
+                        <p className="flex items-center gap-2"><CalendarDays className="size-3.5 shrink-0" />{displayDate(session.date)}</p>
+                        <p className="flex items-center gap-2"><Clock className="size-3.5 shrink-0" />{session.startTime} – {session.endTime}</p>
+                        <p className="flex items-center gap-2"><Users className="size-3.5 shrink-0" />{count}/{session.capacity} người · Chủ kèo: {session.host}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                        <p className="text-sm font-bold text-foreground font-mono">{formatVND(session.fee)}<span className="text-xs font-normal text-muted-foreground"> / người</span></p>
+                        <Button variant="outline" size="sm" className="rounded-full text-xs font-bold border-border hover:bg-muted" onClick={() => setSelectedId(session.id)}>Chi tiết <ArrowRight className="size-3" /></Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
 
-      <Dialog open={Boolean(selectedGame)} onOpenChange={(open) => { if (!open) setSelectedGame(null); }}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-          {selectedGame && <>
-            <DialogHeader><DialogTitle>{selectedGame.title}</DialogTitle><DialogDescription>Open Play · {selectedGame.sport} · Dữ liệu minh họa</DialogDescription></DialogHeader>
-            <div className="space-y-4 text-sm">
-              <p className="flex gap-2"><MapPin className="size-4 shrink-0 text-primary" />{selectedGame.venue} · {selectedGame.district}, TP. Hồ Chí Minh</p>
-              <p className="flex gap-2"><CalendarDays className="size-4 shrink-0 text-primary" />{formatDate(selectedGame.date)} · {selectedGame.time}</p>
-              <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted p-4"><p>Trình độ<br /><strong>{selectedGame.level}</strong></p><p>Người tham gia<br /><strong>{participantCount(selectedGame)}/{selectedGame.capacity}</strong></p><p>Chủ kèo<br /><strong>{selectedGame.host}</strong></p><p>Dự kiến / người<br /><strong>{formatPrice(selectedGame.price)}</strong></p></div>
-              <p className="leading-6 text-muted-foreground">{selectedGame.note}</p>
-              <p className="rounded-lg bg-primary/5 p-3 text-muted-foreground">Tham gia/rời kèo chỉ là mô phỏng trong phiên xem trang, không giữ chỗ thật và không thu phí.</p>
-              <Button className="w-full" disabled={!joinedIds.includes(selectedGame.id) && participantCount(selectedGame) >= selectedGame.capacity} onClick={() => setJoinedIds((ids) => ids.includes(selectedGame.id) ? ids.filter((id) => id !== selectedGame.id) : [...ids, selectedGame.id])}>{joinedIds.includes(selectedGame.id) ? 'Rời kèo (demo)' : participantCount(selectedGame) >= selectedGame.capacity ? 'Kèo đã đủ người' : 'Tham gia kèo (demo)'}</Button>
+      <Dialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelectedId(null); }}>
+        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto p-6 rounded-2xl bg-card border-border">
+          {selected && selectedVenue && <>
+            <DialogHeader>
+              <DialogTitle className="pr-6 text-xl font-bold text-foreground">{selected.title}</DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">Open Play · Chủ kèo: {selected.host}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 text-sm">
+              <p className="flex items-center gap-2 text-xs"><CalendarDays className="size-4 text-muted-foreground" />{displayDate(selected.date)} · {selected.startTime} – {selected.endTime}</p>
+              <p className="flex items-center gap-2 text-xs"><Trophy className="size-4 text-muted-foreground" />{sports.find((item) => item.id === selected.sportId)?.name} · {selected.level}</p>
+              <p className="flex items-center gap-2 text-xs"><Users className="size-4 text-muted-foreground" />{participantCount(selected)}/{selected.capacity} người tham gia</p>
+              <div className="rounded-xl bg-muted/60 p-4 space-y-1 border border-border">
+                <Link to={'/venues/' + selectedVenue.id} className="font-bold text-foreground hover:underline text-sm">{selectedVenue.name}</Link>
+                <p className="text-xs text-muted-foreground">{selectedVenue.address}, {selectedVenue.district}</p>
+              </div>
+              <p className="leading-relaxed text-xs text-muted-foreground">{selected.description}</p>
+              <p className="font-bold text-sm text-foreground">Chi phí dự kiến: <span className="font-mono">{formatVND(selected.fee)}</span> / người</p>
+              <p className="text-xs text-muted-foreground">Vui lòng đến trước giờ chơi 15 phút.</p>
             </div>
+            <Button
+              className={cn("rounded-full font-bold", joined.includes(selected.id) ? "border-border" : "bg-foreground text-background hover:bg-foreground/90")}
+              variant={joined.includes(selected.id) ? 'outline' : 'default'}
+              disabled={!joined.includes(selected.id) && (participantCount(selected) >= selected.capacity || isExpired(selected))}
+              onClick={() => toggleJoin(selected)}
+            >
+              {joined.includes(selected.id) ? <><Check className="size-4 mr-1" /> Đã tham gia · Rời kèo</> : isExpired(selected) ? 'Kèo đã bắt đầu' : participantCount(selected) >= selected.capacity ? 'Kèo đã đủ người' : 'Tham gia kèo ngay'}
+            </Button>
+            {notice && <p role="status" className="text-xs text-muted-foreground text-center">{notice}</p>}
           </>}
         </DialogContent>
       </Dialog>

@@ -1,156 +1,165 @@
-import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Lock } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { StatusBadge, bookingStatusMeta } from '@/components/shared';
-import { bookings, courts, findUser, formatVND, timeSlots, venues } from '@/services/mock-data';
-import { cn } from '@/services/utils';
-const today = '2026-09-07';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { courtError, getCourtAvailability, getCourts, getOwnerCourts, getTimeSlots } from '@/services/courtService';
+import { getVenues } from '@/services/venueService';
+import { hasPermission, hasRole } from '@/services/authz';
+import { VenuePagination, VenueStatus } from '@/admin/components/venue-ui';
+import { CourtConfigurationDialog } from './court-configuration-dialog';
+import { TimeSlotManager } from './time-slot-manager';
+import { buildScheduleColumns, buildScheduleCells, scheduleSlotForColumn, scheduleCellState, timelineFocusIndex, formatScheduleDate } from './schedule-grid-utils.mjs';
+
+const dateText = (value = new Date()) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+const minutes = (value) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+const hourText = (value) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
+
 export function ScheduleGrid() {
-    const [venueId, setVenueId] = useState('1');
-    const [selected, setSelected] = useState(null);
-    const venue = venues.find((v) => v.id === Number(venueId));
-    const venueCourts = courts.filter((c) => c.venueId === Number(venueId));
-    const dayBookings = bookings.filter((b) => b.date === today && b.status !== 'cancelled');
-    const cellFor = (court, slot) => dayBookings.find((b) => b.courtId === court.id && b.slotIds.includes(slot.id));
-    const bookedCount = venueCourts.reduce((sum, c) => sum + timeSlots.filter((s) => cellFor(c, s)).length, 0);
-    const capacity = venueCourts.filter((c) => c.status === 'available').length * timeSlots.length;
-    const occupancy = capacity ? Math.round((bookedCount / capacity) * 100) : 0;
-    return (<div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={venueId} onValueChange={(v) => setVenueId(v)} items={Object.fromEntries(venues.map((v) => [String(v.id), v.name]))}>
-            <SelectTrigger className="w-60 bg-card" aria-label="Chọn cơ sở">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {venues.map((v) => (<SelectItem key={v.id} value={String(v.id)}>
-                  {v.name}
-                </SelectItem>))}
-            </SelectContent>
-          </Select>
-          <div className="flex items-center rounded-lg border bg-card">
-            <Button variant="ghost" size="icon" aria-label="Ngày trước">
-              <ChevronLeft className="size-4"/>
-            </Button>
-            <span className="px-2 font-mono text-sm font-medium">CN, 07/09/2026</span>
-            <Button variant="ghost" size="icon" aria-label="Ngày sau">
-              <ChevronRight className="size-4"/>
-            </Button>
-          </div>
-          <Button variant="outline" size="sm" className="bg-card">
-            Hôm nay
-          </Button>
-        </div>
-        <div className="flex items-center gap-4 text-xs text-muted-foreground">
-          <span>
-            Lấp sân: <span className="font-mono font-semibold text-foreground">{occupancy}%</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-sm bg-primary"/> Đã đặt
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-sm border border-warning bg-warning/30"/> Chờ xác nhận
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-sm bg-warning/15"/> Cao điểm
-          </span>
-        </div>
-      </div>
+  const [params, setParams] = useSearchParams();
+  const [venues, setVenues] = useState([]);
+  const venueId = params.get('venueId') || '';
+  const [result, setResult] = useState({ content: [], totalPages: 0 });
+  const [page, setPage] = useState(0);
+  const [date, setDate] = useState(dateText);
+  const [slots, setSlots] = useState([]);
+  const [rows, setRows] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [loadingRows, setLoadingRows] = useState(false);
+  const [error, setError] = useState('');
+  const [venueError, setVenueError] = useState('');
+  const [slotError, setSlotError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [density, setDensity] = useState(100);
+  const [configuration, setConfiguration] = useState(null);
+  const [managerOpen, setManagerOpen] = useState(false);
+  const [now, setNow] = useState(new Date());
+  const tableRef = useRef(null);
+  const timelineScope = useRef('');
+  const canManage = hasPermission('MANAGE_OWN_COURTS');
+  const canManageSlots = canManage && hasRole(['ROLE_OWNER', 'ROLE_ADMIN']);
 
-      <Card>
-        <CardContent className="overflow-x-auto p-0">
-          <div className="grid min-w-[900px] text-xs" style={{ gridTemplateColumns: `140px repeat(${timeSlots.length}, minmax(0, 1fr))` }} role="grid" aria-label={`Lịch sân ${venue?.name}`}>
-            <div className="sticky left-0 z-10 border-b border-r bg-card px-3 py-2 font-medium text-muted-foreground" role="columnheader">
-              Sân / Giờ
-            </div>
-            {timeSlots.map((s) => (<div key={s.id} role="columnheader" className={cn('border-b px-1 py-2 text-center font-mono font-medium', s.peak ? 'bg-warning/15 text-warning-foreground' : 'text-muted-foreground')}>
-                {s.label}
-              </div>))}
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setVenueError('');
+    const load = async () => {
+      const items = [];
+      let next = 0;
+      let totalPages = 1;
+      do {
+        const { data } = await getVenues({ page: next, size: 100, sortBy: 'name', direction: 'asc' }, controller.signal);
+        items.push(...data.content); totalPages = data.totalPages; next++;
+      } while (!controller.signal.aborted && next < totalPages);
+      if (!controller.signal.aborted) setVenues(items);
+    };
+    load().catch((failure) => { if (!controller.signal.aborted) setVenueError(courtError(failure)); });
+    return () => controller.abort();
+  }, [revision]);
+  useEffect(() => {
+    if (!venueId && venues.length) {
+      setParams((current) => { const next = new URLSearchParams(current); next.set('venueId', String(venues[0].id)); return next; }, { replace: true });
+    }
+  }, [venueId, venues, setParams]);
+  useEffect(() => { setPage(0); setConfiguration(null); }, [venueId]);
+  useEffect(() => {
+    if (!venueId) { setLoading(false); return; }
+    const controller = new AbortController();
+    setLoading(true); setError(''); setResult({ content: [], totalPages: 0 });
+    const load = canManage && !hasRole(['ADMIN']) ? getOwnerCourts : getCourts;
+    load({ page, size: 50, venueId, sortBy: 'name', direction: 'asc' }, controller.signal)
+      .then(({ data }) => { if (!controller.signal.aborted) setResult(data); })
+      .catch((failure) => { if (!controller.signal.aborted) setError(courtError(failure)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [venueId, page, canManage, revision]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setSlotError('');
+    getTimeSlots(controller.signal).then(({ data }) => { if (!controller.signal.aborted) setSlots(data.filter((slot) => slot.status === 'ACTIVE')); })
+      .catch((failure) => { if (!controller.signal.aborted) setSlotError(courtError(failure)); });
+    return () => controller.abort();
+  }, [revision]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setRows({});
+    if (!date || !result.content.length) { setLoadingRows(false); return () => controller.abort(); }
+    setLoadingRows(true);
+    Promise.all(result.content.map(async (court) => {
+      try { const { data } = await getCourtAvailability(court.id, date, controller.signal); return [court.id, { slots: data }]; }
+      catch (failure) { return [court.id, { error: courtError(failure), slots: [] }]; }
+    })).then((entries) => { if (!controller.signal.aborted) { setRows(Object.fromEntries(entries)); setLoadingRows(false); } });
+    return () => controller.abort();
+  }, [result, date, revision]);
 
-            {venueCourts.map((court) => (<CourtRow key={court.id} court={court} cellFor={cellFor} onPick={(slot) => setSelected({ court, slot })}/>))}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Tạo phiếu đặt sân</DialogTitle>
-            <DialogDescription>
-              {selected?.court.name} · {venue?.name} · {selected?.slot.start}–{selected?.slot.end} · {today}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-2">
-            <div className="grid gap-2">
-              <Label htmlFor="customer">Khách hàng</Label>
-              <Input id="customer" placeholder="Số điện thoại hoặc tên"/>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-2">
-                <Label htmlFor="duration">Số giờ</Label>
-                <Input id="duration" type="number" defaultValue={1} min={1} max={4} className="font-mono"/>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="voucher">Mã giảm giá</Label>
-                <Input id="voucher" placeholder="WELCOME10" className="font-mono uppercase"/>
-              </div>
-            </div>
-            <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
-              <span className="text-muted-foreground">Tạm tính</span>
-              <span className="font-mono font-semibold">
-                {selected ? formatVND(selected.slot.peak ? selected.court.peakPrice : selected.court.basePrice) : ''}
-              </span>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setSelected(null)}>
-              Hủy
-            </Button>
-            <Button onClick={() => setSelected(null)}>Tạo phiếu & giữ sân</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>);
-}
-function CourtRow({ court, cellFor, onPick, }) {
-    const disabled = court.status !== 'available';
-    return (<>
-      <div className="sticky left-0 z-10 flex flex-col justify-center border-b border-r bg-card px-3 py-2" role="rowheader">
-        <span className="text-sm font-semibold">{court.name}</span>
-        <span className="text-[11px] text-muted-foreground">{court.type}</span>
-      </div>
-      {timeSlots.map((slot, idx) => {
-            const b = cellFor(court, slot);
-            const prev = idx > 0 ? cellFor(court, timeSlots[idx - 1]) : undefined;
-            const isStart = b && (!prev || prev.id !== b.id);
-            const next = idx < timeSlots.length - 1 ? cellFor(court, timeSlots[idx + 1]) : undefined;
-            const isEnd = b && (!next || next.id !== b.id);
-            const user = b ? findUser(b.userId) : undefined;
-            const pending = b?.status === 'pending';
-            return (<div key={slot.id} role="gridcell" className={cn('border-b p-0.5', slot.peak && !b && 'bg-warning/10')}>
-            {disabled ? (<div className="flex h-12 items-center justify-center rounded-sm bg-muted/70 text-muted-foreground" title={court.status === 'maintenance' ? 'Bảo trì' : 'Đóng'}>
-                <Lock className="size-3"/>
-              </div>) : b ? (<button type="button" title={`${b.id} · ${user?.fullName} · ${bookingStatusMeta[b.status].label}`} className={cn('flex h-12 w-full flex-col justify-center overflow-hidden px-1.5 text-left leading-tight transition-opacity hover:opacity-90', pending ? 'border border-warning bg-warning/30 text-warning-foreground' : 'bg-primary text-primary-foreground', isStart && 'rounded-l-md', isEnd && 'rounded-r-md')}>
-                {isStart && (<>
-                    <span className="truncate text-[11px] font-semibold">{user?.fullName}</span>
-                    <span className="truncate font-mono text-[10px] opacity-80">{b.id}</span>
-                  </>)}
-              </button>) : (<button type="button" onClick={() => onPick(slot)} aria-label={`Đặt ${court.name} lúc ${slot.label}`} className="flex h-12 w-full items-center justify-center rounded-sm border border-dashed border-transparent font-mono text-[10px] text-muted-foreground/0 transition-colors hover:border-primary/40 hover:bg-accent hover:text-accent-foreground">
-                +
-              </button>)}
-          </div>);
-        })}
-    </>);
-}
-export function SelectedBookingLegend() {
-    return (<div className="flex flex-wrap gap-2">
-      {Object.entries(bookingStatusMeta).map(([k, m]) => (<StatusBadge key={k} tone={m.tone}>
-          {m.label}
-        </StatusBadge>))}
-    </div>);
+  const columns = useMemo(() => buildScheduleColumns(rows, slots), [rows, slots]);
+  const isPeak = (court, minute) => minute >= minutes(court.peakStartTime || '17:00') && minute < minutes(court.peakEndTime || '21:00');
+  const currentMinute = now.getHours() * 60 + now.getMinutes();
+  const focusIndex = date === dateText(now) ? timelineFocusIndex(columns, currentMinute) : 0;
+  useEffect(() => {
+    const timeline = tableRef.current;
+    if (!timeline || loading || loadingRows || !columns.length) return;
+    const scope = [venueId, date, density, ...columns.map((column) => column.id)].join('|');
+    const left = focusIndex * density;
+    const visibleWidth = Math.max(density, timeline.clientWidth - 160);
+    if (timelineScope.current !== scope || (date === dateText(now)
+      && (left < timeline.scrollLeft || left + density > timeline.scrollLeft + visibleWidth))) {
+      timeline.scrollTo({ left, behavior: 'auto' });
+    }
+    timelineScope.current = scope;
+  }, [venueId, date, density, columns, focusIndex, loading, loadingRows, now]);
+  const changeDate = (offset) => {
+    const selected = new Date(`${date || dateText()}T12:00:00`);
+    selected.setDate(selected.getDate() + offset); setDate(dateText(selected));
+  };
+  const jumpNow = () => {
+    setDate(dateText()); setNow(new Date());
+    tableRef.current?.scrollTo({ left: timelineFocusIndex(columns, new Date().getHours() * 60 + new Date().getMinutes()) * density, behavior: 'smooth' });
+  };
+  const refresh = () => setRevision((value) => value + 1);
+  return <div className="venue-schedule-board">
+    <div className="venue-schedule-toolbar">
+      <Select value={venueId} onValueChange={(value) => { const next = new URLSearchParams(params); next.set('venueId', value); setParams(next); setPage(0); }}><SelectTrigger aria-label="Chọn cơ sở xem lịch"><SelectValue>{venues.find((venue) => String(venue.id) === venueId)?.name || (venueId ? `Cơ sở #${venueId}` : 'Chọn cơ sở thể thao')}</SelectValue></SelectTrigger><SelectContent>{venues.map((venue) => <SelectItem key={venue.id} value={String(venue.id)}>{venue.name}</SelectItem>)}</SelectContent></Select>
+      <div className="venue-date-navigation"><button className="venue-icon-button" aria-label="Ngày trước" onClick={() => changeDate(-1)}><ChevronLeft /></button><label className="venue-schedule-date"><span>{formatScheduleDate(date) || 'Chọn ngày'}</span><CalendarDays size={14} /><input type="date" required aria-label="Ngày xem lịch" value={date} onChange={(event) => setDate(event.target.value)} /></label><button className="venue-icon-button" aria-label="Ngày sau" onClick={() => changeDate(1)}><ChevronRight /></button></div>
+      <Button variant="outline" onClick={() => setDate(dateText())}>Hôm nay</Button>
+      {date === dateText(now) && <Button variant="outline" className="venue-jump-now" onClick={jumpNow}><span className="venue-now-dot" />Bây giờ ({hourText(currentMinute)})</Button>}
+      {canManageSlots && <Button variant="outline" onClick={() => setManagerOpen(true)}><Clock size={14} />Quản lý khung giờ</Button>}
+      <div className="venue-density"><span>Độ rộng ô:</span>{[[80, 'Gọn'], [100, 'Chuẩn'], [130, 'Rộng']].map(([width, label]) => <button key={width} aria-pressed={density === width} onClick={() => setDensity(width)}>{label} ({width}px)</button>)}</div>
+      <button className="venue-icon-button" onClick={refresh} aria-label="Tải lại lịch" title="Tải lại lịch"><RefreshCw /></button>
+      <div className="venue-schedule-legend"><span><i className="legend-empty" />Trống theo lịch</span><span><i className="legend-past" />Đã qua giờ</span><span><i className="legend-current" />Đang trong giờ</span><span><i className="legend-peak" />Cao điểm theo sân</span></div>
+    </div>
+    {(venueError || slotError || error) && <div className="venue-error" role="alert">{venueError || slotError || error} <button className="underline" onClick={refresh}>Thử lại</button></div>}
+    {!date && <p className="venue-error">Chọn ngày để xem lịch và giá.</p>}
+    {loading ? <p className="venue-empty" role="status">Đang tải danh sách sân...</p> : !error && !result.content.length ? <p className="venue-empty">Không có sân trong phạm vi quyền của tài khoản tại cơ sở này.</p> : !error && <div className="venue-schedule-wrap" ref={tableRef} aria-busy={loadingRows}>
+      {loadingRows && <p className="px-4 pb-2 text-xs text-muted-foreground" role="status">Đang tải lịch và giá...</p>}
+      <table className="venue-schedule-table" style={{ '--slot-width': `${density}px`, width: 160 + columns.length * density }}>
+        <colgroup><col style={{ width: 160 }} />{columns.map((column) => <col key={column.id} style={{ width: density }} />)}</colgroup>
+        <thead><tr><th scope="col">Sân / Giờ</th>{columns.map((column) => {
+          const isNow = date === dateText(now) && currentMinute >= column.start && currentMinute < column.end;
+          return <th key={column.id} data-time-slot-id={column.id} scope="col" className={isNow ? 'venue-hour-now' : result.content.some((court) => scheduleSlotForColumn(rows[court.id]?.slots, column) && isPeak(court, column.start)) ? 'venue-hour-evening' : ''}>{isNow && <span className="venue-current-badge">● HIỆN TẠI</span>}{hourText(column.start)} – {hourText(column.end)}</th>;
+        })}</tr></thead>
+        <tbody>{result.content.map((court) => <tr key={court.id}>
+          <th scope="row"><button type="button" className="text-left" disabled={!canManage} title={canManage ? 'Cấu hình lịch và bảng giá' : court.name} onClick={() => setConfiguration(court)}><b>{court.name}</b><small>{court.courtType || court.sportName}</small></button>{court.status !== 'AVAILABLE' && <div className="mt-1"><VenueStatus status={court.status} /></div>}</th>
+          {rows[court.id]?.error ? <td colSpan={Math.max(columns.length, 1)} className="text-destructive">{rows[court.id].error}</td> : buildScheduleCells(columns, rows[court.id]?.slots).map((column) => {
+            const configured = column.slot;
+            const state = scheduleCellState(court, column, rows[court.id]?.slots, date, now.getTime());
+            const label = court.name + ': ' + hourText(column.start) + '–' + hourText(column.end) + ', ' + state.label + '. Chưa kiểm tra Booking/Match.';
+            return <td key={column.id} colSpan={column.span} data-time-slot-id={configured?.timeSlotId} className={configured && isPeak(court, minutes(configured.startTime)) ? 'venue-hour-evening' : ''}>
+              {loadingRows ? <span role="status">·</span> : state.kind === 'empty' ? <button type="button" className="venue-schedule-unpriced h-full w-full" disabled={!canManage || !date} title={label} aria-label={label} onClick={() => setConfiguration(court)}>+</button>
+                : <span className="venue-schedule-state" data-state={state.kind} title={label} aria-label={label}>{state.label}</span>}
+            </td>;
+          })}
+        </tr>)}</tbody>
+      </table>
+      {!columns.length && !loadingRows && <p className="venue-empty">Chưa có khung giờ. Mở Quản lý khung giờ để cấu hình.</p>}
+    </div>}
+    <p className="venue-schedule-note">Ô dấu + là sân trống theo lịch cấu hình. Bấm tên sân hoặc ô trống để cấu hình lịch và giá. Vùng cam là giờ cao điểm. Chưa bao gồm trạng thái đặt sân hoặc xung đột Booking/Match.</p>
+    <VenuePagination page={page} totalPages={result.totalPages} loading={loading} onChange={setPage} />
+    {configuration && <CourtConfigurationDialog court={configuration} onClose={() => setConfiguration(null)} onSaved={refresh} />}
+    {managerOpen && <Dialog open onOpenChange={(open) => { if (!open) setManagerOpen(false); }}><DialogContent className="venue-dialog venue-dialog-wide"><DialogHeader><DialogTitle>Quản lý khung giờ</DialogTitle><DialogDescription>Danh mục dùng chung cho toàn hệ thống. Không tự kích hoạt lại khung giờ đã ngừng.</DialogDescription></DialogHeader><div className="venue-dialog-scroll"><TimeSlotManager expanded onChanged={refresh} /></div></DialogContent></Dialog>}
+  </div>;
 }

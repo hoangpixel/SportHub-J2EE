@@ -1,69 +1,73 @@
+import { useNavigate, useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { BookingPanel, BookingCard, BookingError } from '@/user/components/booking-ui';
-import { bookingApi, money, apiError, bookingDateToday } from '@/services/bookingService';
+import { courtError, getCourtAvailability, getCourtById } from '@/services/courtService';
+import { getVenue } from '@/services/venueService';
+import { CourtScheduleBoard } from '@/user/components/court-schedule-board';
+
+function today() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
 
 export default function UserCourtBookingPage() {
   const { courtId } = useParams();
   const navigate = useNavigate();
   const [court, setCourt] = useState(null);
-  const [date, setDate] = useState(bookingDateToday);
+  const [venue, setVenue] = useState(null);
+  const [date, setDate] = useState(today);
   const [slots, setSlots] = useState([]);
-  const [selected, setSelected] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [slotLoading, setSlotLoading] = useState(false);
   const [error, setError] = useState('');
+  const [slotError, setSlotError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [selectedIds, setSelectedIds] = useState([]);
+
   useEffect(() => {
-    let active = true;
-    setCourt(null);
-    setSlots([]);
-    setSelected([]);
+    const controller = new AbortController();
     setLoading(true);
     setError('');
-    Promise.all([bookingApi.court(courtId), bookingApi.availability(courtId, date)])
-      .then(([detail, available]) => { if (active) { setCourt(detail); setSlots(available); } })
-      .catch((failure) => { if (active) setError(apiError(failure)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [courtId, date]);
-  const chosen = slots.filter((slot) => selected.includes(slot.timeSlotId) && slot.available);
-  const total = chosen.reduce((sum, slot) => sum + Number(slot.price), 0);
+    setCourt(null);
+    setVenue(null);
+    getCourtById(courtId, controller.signal)
+      .then(async ({ data }) => {
+        const venueResult = await getVenue(data.venueId, controller.signal);
+        if (!controller.signal.aborted) { setCourt(data); setVenue(venueResult.data); }
+      })
+      .catch((failure) => { if (!controller.signal.aborted) setError(courtError(failure)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [courtId, revision]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setSlots([]);
+    setSlotError('');
+    setSlotLoading(Boolean(date));
+    if (date) getCourtAvailability(courtId, date, controller.signal)
+      .then(({ data }) => { if (!controller.signal.aborted) setSlots(data); })
+      .catch((failure) => { if (!controller.signal.aborted) setSlotError(courtError(failure)); })
+      .finally(() => { if (!controller.signal.aborted) setSlotLoading(false); });
+    return () => controller.abort();
+  }, [courtId, date, revision]);
+
+  useEffect(() => setSelectedIds([]), [courtId, date]);
+
+  const selectedSlots = slots.filter((slot) => selectedIds.includes(slot.timeSlotId));
+  const total = selectedSlots.reduce((sum, slot) => sum + Number(slot.price || 0), 0);
   const continueBooking = () => {
-    if (!chosen.length || loading || !court) return;
-    sessionStorage.setItem('bookingDraft', JSON.stringify({ courtId: court.id, courtName: court.name,
-      venueName: court.venueName, bookingDate: date, slots: chosen }));
+    sessionStorage.setItem('bookingDraft', JSON.stringify({
+      courtId: Number(courtId), bookingDate: date, slots: selectedSlots,
+      courtName: court.name, venueName: venue.name,
+    }));
     navigate('/booking-confirm');
   };
-  return <BookingPanel title={court?.name || 'Đặt sân'}>
-    <Link to="/venues" className="text-primary text-sm">← Tìm sân</Link>
-    <Link to={'/review-court?courtId=' + courtId} className="text-primary text-sm block">Xem đánh giá sân</Link>
-    <BookingError message={error} />
-    <div className="grid gap-6 lg:grid-cols-2">
-      <BookingCard>
-        {court?.imageUrl && <img src={court.imageUrl} alt={court.name} className="w-full aspect-video object-cover rounded-xl" />}
-        <h2 className="text-lg font-bold">{court?.venueName}</h2><p>{court?.description}</p>
-        <p className="text-sm text-muted-foreground">Dữ liệu lịch trống và giá được lấy từ API. Hệ thống kiểm tra lại khi tạo booking.</p>
-      </BookingCard>
-      <BookingCard>
-        <label htmlFor="booking-date" className="text-sm font-bold">Ngày chơi</label>
-        <Input id="booking-date" type="date" min={bookingDateToday()} value={date}
-          onChange={(event) => { if (event.target.value) { setSlots([]); setSelected([]); setDate(event.target.value); } }} />
-        {loading ? <p role="status">Đang tải lịch trống...</p> : <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {slots.map((slot) => <button key={slot.timeSlotId} disabled={!slot.available}
-            aria-pressed={selected.includes(slot.timeSlotId)}
-            onClick={() => setSelected((previous) => previous.includes(slot.timeSlotId)
-              ? previous.filter((value) => value !== slot.timeSlotId) : [...previous, slot.timeSlotId])}
-            className={'rounded-xl border p-3 text-sm disabled:opacity-40 disabled:cursor-not-allowed ' +
-              (selected.includes(slot.timeSlotId) ? 'bg-primary text-primary-foreground border-primary' : 'bg-card border-border')}>
-            <span className="block font-bold">{slot.startTime.slice(0, 5)} – {slot.endTime.slice(0, 5)}</span>
-            <span className="block">{money(slot.price)}</span><span>{slot.available ? 'Còn trống' : 'Không khả dụng'}</span>
-          </button>)}
-        </div>}
-        {!loading && !error && !slots.length && <p>Không có lịch cho ngày này.</p>}
-        <div className="border-t border-border pt-4 flex justify-between font-bold"><span>{chosen.length} khung giờ</span><span>{money(total)}</span></div>
-        <Button disabled={loading || !chosen.length} onClick={continueBooking} className="w-full">Tiếp tục</Button>
-      </BookingCard>
-    </div>
-  </BookingPanel>;
+
+  if (loading) return <p role="status" className="mx-auto max-w-6xl px-4 py-8">Đang tải thông tin sân...</p>;
+  if (error) return <div role="alert" className="mx-auto max-w-6xl space-y-3 px-4 py-8"><p className="text-destructive">{error}</p><Button onClick={() => setRevision(value => value + 1)}>Thử lại</Button></div>;
+  return court && venue ? <CourtScheduleBoard court={court} venue={venue} date={date} today={today()} onDateChange={setDate}
+    slots={slots} loading={slotLoading} error={slotError} onRefresh={() => setRevision(value => value + 1)}
+    selectedIds={selectedIds} onToggle={id => setSelectedIds(ids => ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id])}
+    onClear={() => setSelectedIds([])} total={total} onContinue={continueBooking} /> : null;
 }
