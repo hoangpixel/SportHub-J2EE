@@ -14,19 +14,21 @@ public class TournamentSchemaVerifier {
     private final JdbcTemplate jdbc;
     private final Environment environment;
     public TournamentSchemaVerifier(JdbcTemplate jdbc,Environment environment){this.jdbc=jdbc;this.environment=environment;}
-    public void verify(){
+    public void verify(){version();}
+    public int version(){
         require(PortableDevelopmentGuard.active(environment),"Tournament writes require verified local dev");
         String schema=PortableDevelopmentGuard.configured(environment).schema();
-        verify(jdbc::queryForList,RuntimeMigrationManifest.load(environment),schema);
+        var sources=RuntimeMigrationManifest.installed(environment,jdbc.getDataSource());
+        verify(jdbc::queryForList,sources,schema);return sources.size();
     }
     static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema){
-        RuntimeMigrationManifest.requireV6Source(sources);
+        RuntimeMigrationManifest.requireSources(sources);
         require(schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}"),"Tournament V6 is local-dev only");
         var identity=query.apply("SELECT DATABASE() AS db,@@foreign_key_checks AS fk,@@unique_checks AS uk,@@sql_mode AS mode");
         require(identity.size()==1&&schema.equals(text(identity.getFirst(),"db"))&&number(identity.getFirst(),"fk")==1&&number(identity.getFirst(),"uk")==1
             &&text(identity.getFirst(),"mode").contains("NO_ENGINE_SUBSTITUTION")&&(text(identity.getFirst(),"mode").contains("STRICT_TRANS_TABLES")||text(identity.getFirst(),"mode").contains("STRICT_ALL_TABLES")),"V6 database/session scope rejected");
         var history=query.apply("SELECT version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank");
-        require(history.size()==6,"Exact V1-V6 history required");int version=0;
+        require(history.size()==sources.size(),"Exact approved Tournament history required");int version=0;
         for(var source:sources.entrySet()){
             var row=history.get(version++);
             require(Integer.toString(version).equals(text(row,"version"))&&source.getKey().equals(text(row,"script"))&&"SQL".equals(text(row,"type"))
@@ -73,6 +75,7 @@ public class TournamentSchemaVerifier {
         var tr=Pattern.compile("(?is)CREATE TRIGGER (\\w+) BEFORE (UPDATE|DELETE) ON (\\w+) FOR EACH ROW\\s*(.*?)\\$\\$").matcher(sql);int triggerCount=0;
         while(tr.find()){triggerCount++;var r=single(triggers,"TRIGGER_NAME",tr.group(1));require(tr.group(3).equals(text(r,"EVENT_OBJECT_TABLE"))&&"BEFORE".equals(text(r,"ACTION_TIMING"))&&tr.group(2).equals(text(r,"EVENT_MANIPULATION"))&&MembershipSchemaVerifier.canonical(tr.group(4)).equals(MembershipSchemaVerifier.canonical(text(r,"ACTION_STATEMENT"))),"V6 immutable command trigger mismatch");}
         require(triggerCount==2&&triggers.size()==2,"Exact V6 triggers required; TRIGGER metadata visibility required");
+        if(sources.size()==7)TournamentLocationCandidate.verifyMetadata(query);
     }
     static void verifyParents(Function<String,List<Map<String,Object>>> query){
         var rows=query.apply("SELECT TABLE_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('users','tournaments') AND COLUMN_NAME='id'");

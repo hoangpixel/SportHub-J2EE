@@ -396,3 +396,10 @@ it('Create loads real Venue/Court choices but never saves an unapproved default 
 it('Edit preserves legacy player limits while sending a real Venue selection',async()=>{
   api.updateTournament.mockResolvedValue({...row,location:{venueId:41,venueName:'Real venue',defaultCourtId:null}});render(<TournamentsPage/>);const d=await open('Sửa Server Cup');await screen.findByRole('option',{name:'Real venue'});fireEvent.change(within(d).getByLabelText('Cơ sở tổ chức'),{target:{value:'41'}});fireEvent.submit(d.querySelector('form'));await waitFor(()=>expect(api.updateTournament).toHaveBeenCalledWith(7,expect.objectContaining({minPlayersPerTeam:1,maxPlayersPerTeam:5,location:{venueId:41,defaultCourtId:null}}),1,expect.any(String)));
 });
+
+it('verified V7 saves Court identity and reopening reads the authoritative saved selection',async()=>{
+  const saved={...row,version:2,location:{venueId:41,venueName:'Real venue',defaultCourtId:61,defaultCourtName:'Real court',defaultCourtSupported:true}};
+  locationApi.getLocationCapabilities.mockResolvedValue({venueSupported:true,defaultCourtSupported:true});api.updateTournament.mockResolvedValue(saved);
+  render(<TournamentsPage/>);let d=await open('Sửa Server Cup');fireEvent.change(within(d).getByLabelText('Cơ sở tổ chức'),{target:{value:'41'}});await screen.findByRole('option',{name:'Real court'});fireEvent.change(within(d).getByLabelText('Sân thi đấu mặc định'),{target:{value:'61'}});expect(within(d).getByRole('button',{name:'Lưu giải đấu'}).disabled).toBe(false);fireEvent.submit(d.querySelector('form'));
+  await waitFor(()=>expect(api.updateTournament).toHaveBeenCalledWith(7,expect.objectContaining({location:{venueId:41,defaultCourtId:61}}),1,expect.any(String)));await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());api.getTournament.mockResolvedValue(saved);d=await open('Sửa Server Cup');await screen.findByRole('option',{name:'Real court'});expect(within(d).getByLabelText('Sân thi đấu mặc định').value).toBe('61');
+});

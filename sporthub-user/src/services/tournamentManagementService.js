@@ -78,6 +78,7 @@ export function tournamentError(error, mutation = false) {
   if(status===409&&error.response?.data?.message==='TOURNAMENT_LOCATION_UNAVAILABLE')return 'Cơ sở/sân không còn khả dụng hoặc không phù hợp môn thể thao. Tải lại địa điểm để kiểm tra.';
   if(status===503&&error.response?.data?.message==='DEFAULT_COURT_REQUIRES_REVIEWED_V7_ROLLOUT')return 'Sân mặc định cần V7 được duyệt và triển khai. Bỏ chọn sân để lưu cơ sở và thông tin giải.';
   if (status === 409) return 'Dữ liệu đã thay đổi, giải đã có hoạt động hoặc thời lượng môn chưa hợp lệ. Tải lại để kiểm tra.';
+  if(status===503&&error.response?.data?.message==='TOURNAMENT_SCHEMA_NOT_READY')return 'Schema giải đấu chưa sẵn sàng hoặc không khớp phiên bản. Liên hệ quản trị; không tự gửi lại.';
   if (status === 503) return 'Chưa triển khai schema V6 được duyệt. Chức năng ghi hiện chưa khả dụng.';
   return mutation ? 'Chưa xác định kết quả. Không tự gửi lại. Tải lại và đối chiếu danh sách trước khi thực hiện lệnh mới.' : 'Không tải được dữ liệu hợp lệ. Vui lòng thử tải lại.';
 }

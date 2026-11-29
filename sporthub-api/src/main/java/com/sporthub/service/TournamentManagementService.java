@@ -165,6 +165,7 @@ public class TournamentManagementService {
         row.setAutoGenerateBracket(false);
         em.persist(row);
         em.flush();
+        if(input.location()!=null)locations.afterFlush(row,input.location());
         var options=input.options().forCapacity(input.maxTeams());
         jdbc.update(
                 "INSERT INTO tournament_management_state(tournament_id,version,four_team_mode,twelve_team_mode,has_final,has_third_place,tie_breaker) VALUES (?,1,?,?,?,?,?)",
@@ -192,9 +193,10 @@ public class TournamentManagementService {
             throw new ConflictException("TOURNAMENT_SPORT_IMMUTABLE");
         var state = state(id, true);
         unchanged(row, state, request.expectedVersion());
-        if(input.location()!=null)row.setVenue(locations.validateAndLock(input.sportId(),input.location()));
+        if(input.location()!=null){var venue=locations.validateAndLock(input.sportId(),input.location());locations.beforeVenueChange(row);row.setVenue(venue);}
         apply(row, input, row.getSport());
         em.flush();
+        if(input.location()!=null)locations.afterFlush(row,input.location());
         var options=input.options().forCapacity(input.maxTeams());
         int changed = jdbc.update(
                 "UPDATE tournament_management_state SET version=version+1,four_team_mode=?,twelve_team_mode=?,has_final=?,has_third_place=?,tie_breaker=? WHERE tournament_id=? AND version=?",

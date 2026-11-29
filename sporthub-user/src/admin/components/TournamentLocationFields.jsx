@@ -21,5 +21,6 @@ export default function TournamentLocationFields({value,onChange,sportId,onBlock
     {!loading&&capabilities&&!capabilities.defaultCourtSupported&&<p role={blocked?'alert':undefined} className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">V1–V6 lưu được cơ sở. Sân mặc định cần V7 được duyệt và triển khai; danh sách sân là dữ liệu API thật. {blocked?'Bỏ chọn sân để lưu thông tin hiện được hỗ trợ.':'Chọn sân lúc này chỉ để xem lựa chọn, chưa thể lưu.'}</p>}
     {(error||courts.error)&&<button type="button" className="justify-self-start text-sm text-primary underline" onClick={()=>setRevision(n=>n+1)}>Tải lại địa điểm</button>}
     <p className="text-xs text-muted-foreground sm:col-span-2">Địa điểm mặc định không đặt chỗ hoặc chứng nhận sân trống. Mỗi trận sẽ cần lịch/sân riêng và kiểm tra khả dụng.</p>
+    {!loading&&capabilities?.defaultCourtSupported&&<p className="text-xs text-muted-foreground sm:col-span-2">Cơ sở và sân mặc định được lưu cùng thông tin giải sau khi máy chủ xác nhận.</p>}
   </fieldset>;
 }

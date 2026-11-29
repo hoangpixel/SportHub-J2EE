@@ -55,7 +55,7 @@ public final class MembershipMigrationManifest {
         Flyway.configure().dataSource(ds).locations("classpath:membership-manifest-only").resourceProvider(provider)
             .javaMigrationClassProvider(()->List.of()).callbacks(new org.flywaydb.core.api.callback.Callback[0])
             .skipDefaultCallbacks(true).cleanDisabled(true).baselineOnMigrate(false).createSchemas(false).outOfOrder(false).placeholderReplacement(false)
-            .validateMigrationNaming(true).target(sources.containsKey(RuntimeMigrationManifest.SCRIPT)?"6":"5").load().validate(); // READ ONLY. Never installs pending V5.
+            .validateMigrationNaming(true).target(Integer.toString(sources.size())).load().validate(); // READ ONLY. Never installs pending V5.
     }
     private static void require(boolean condition){if(!condition)throw new IllegalStateException("Invalid manifest");}
 }

@@ -1,39 +1,60 @@
-# V7 default Court — REVIEW CANDIDATE, NOT DEPLOYABLE
+# V7 default Court ? source integration completed; live execution NOT performed
 
-## Current supported path
+## Source and lineage
 
-V1 already has tournaments.venue_id → venues.id. Tournament management now accepts optional location:{venueId,defaultCourtId}. Omitted location preserves an existing Venue on update and keeps original legacy command fingerprints; explicit {venueId:null,defaultCourtId:null} clears the optional Venue. IDs are validated against persisted data after current actor authorization, inside the existing transaction. Venue must be ACTIVE; any Court must be AVAILABLE and match both Venue and Sport. This chooses metadata only; no Venue operation/reservation privilege is granted.
+The reviewed candidate was promoted unchanged to sporthub-api/src/main/resources/db/migration/V7__tournament_default_courts.sql.
+The original review copies remain available; their historical review-only SQL comments are preserved byte-for-byte.
+SHA256 (all three copies, UTF-8 LF): d85cb6231409a4f006202d34aa7410c145e7c6c3c4c3ddb9b59206ca503f7fe6.
+V1-V6 bytes are unchanged. One existing Flyway history, no baseline/outOfOrder/repair/clean.
 
-V1–V6 have NO durable Tournament default Court relationship. The new authenticated GET /api/admin/tournaments/location-capabilities correctly reports venueSupported:true, defaultCourtSupported:false. Court options are real reads, but selecting one blocks Save with an explicit V7 message; direct API Court submissions fail503 after relationship validation. No court assignment is fabricated or stored in receipt_json/Match as a workaround.
+V7 adds two composite unique parent indexes and tournament_default_courts with signed BIGINT identities, primary tournament_id, and two composite RESTRICT foreign keys.
+No backfill or Match/booking/roster/Rank/Season objects. Parent Venue/Sport moves now conflict when referenced by a default Court; coordinate this restriction with Venue/Court maintainers before rollout.
 
-Existing minimum/maximum player columns, DTO values and policy are retained. Only their form fields were replaced; Edit sends the original values back. New Tournament defaults remain nullable as before. Actual status remains UPCOMING; this task does not implement DRAFT/activation.
+## Guarded runtime
 
-## Candidate
+Normal dev target remains 6: fresh default startup installs V1-V6, and existing V6 is validate-only. Merely adding the V7 file never upgrades V6.
+Only explicit spring.flyway.target=7 opts in to V7 through the existing guarded startup path.
+After a successful V7 installation, ordinary default startup validates all seven installed migrations and their objects without migrating again.
+Existing V4/V5 upgrade consent and protected owner/production target restrictions remain enforced.
+No new profile, property file or environment variable was introduced.
 
-Review copy: V7__tournament_default_courts.READY-FOR-REVIEW.sql.
-Packaged review-only copy: sporthub-api/src/main/resources/db/review/tournament-management/V7__tournament_default_courts.sql.
-SHA256 (UTF-8 LF): d85cb6231409a4f006202d34aa7410c145e7c6c3c4c3ddb9b59206ca503f7fe6.
+Full source inventory is exactly seven, all source pins/checksums validated. Installed history must be exactly six or seven on the Tournament path.
+Membership retains its exact legacy five-version verification outside portable dev and verifies both Tournament schemas when seven are installed.
+Tournament verification checks complete V6 plus V7 tables/columns/defaults/types, parent identities, exact mapping indexes, visible BTREE/full-length keys, composite FK order/schema/actions, and rejects extra mapping columns, indexes, CHECKs or triggers.
+A V7 history row alone never authorizes Court writes. Missing/modified metadata fails closed.
 
-Three additive statements:
+## Persistence and API
 
-1. Add unique (id,venue_id,sport_id) to tournaments.
-2. Add unique (id,venue_id,sport_id) to courts.
-3. Add tournament_default_courts(tournament_id PK,venue_id,sport_id,court_id), all signed BIGINT NOT NULL, with composite RESTRICT FKs to those parent identities.
+The existing optional location:{venueId,defaultCourtId} contract remains. Omitted location preserves mapping and original command digests; explicit null Venue clears both.
+Lock order remains Sport -> ACTIVE actor/persisted grants -> Tournament/state -> Venue/Court. ACTIVE Venue and AVAILABLE Court must have the same Venue/Sport identity.
+Existing effective ADMIN / MANAGE_TOURNAMENTS policy is unchanged.
 
-Existing rows are untouched; no backfill, removed columns, changes to V1–V6, registration, roster, Rank or Match tables. Unique parent IDs already make each tuple unique. Composite FKs ensure future Venue/Sport moves cannot invalidate a stored default Court after the initial service check. Court/Venue module maintainers must review the new RESTRICT behavior before deployment. A default Court never constrains every Match to use it; actual Match.court_id remains separately scheduled.
+Validate first, delete old mapping before changing/flushing the parent Venue tuple, insert validated mapping after flush, update the same metadata version and append the immutable command receipt.
+The shared JPA transaction manager/datasource owns the operation. Location writes require an actual writable joined transaction. Insert must affect exactly one row.
+Exact retries return the original receipt before reselecting/reassigning location. Legacy receipts without location stay readable.
+Actual saved Court ID/name is read from the durable mapping; orphan/mismatched rows fail closed. No receipt JSON or Match field substitutes for persistence.
 
-RuntimeMigrationManifest exposes a review-only source accessor/pin; active load()/history/source inventory remain exactly V1–V6. TournamentLocationCandidate contains a parked V7-specific metadata verifier for source/history/columns/keys/composite FKs. It is not called to enable production writes. No flag, object existence or manually inserted history can activate this path. The current V6 verifier and current capabilities remain enforced.
+V6 capabilities still report defaultCourtSupported:false. Fully verified V7 reports true. UI retains real Venue/Sport-filtered Court reads, clears Court on scope changes, saves only IDs and reloads the saved selection on Edit.
+Metadata selection never reserves Court time or certifies booking availability.
 
-## Required next implementation / approval
+## Owner-controlled execution (future only)
 
-Do not copy/run V7 alone: current startup rejects a seventh applied migration. First review a separate coordinated runtime7 upgrade patch: exact source/history/checksum selection, protected-target consent and Membership/Tournament verification must recognize7 only through the approved path. Candidate verification must be preceded by full V1–V7 history/target/privilege verification; the parked V7-scoped verifier is not a complete standalone deployment guard.
+No database execution is authorized by the source implementation task.
+After owner approves this release for their own local sporthub_dev_hoang target, confirms existing V1-V6 integrity and takes the appropriate backup, use the existing private dev configuration from sporthub-api:
 
-Then implement default Court persistence/reads in the same metadata writer/transaction and original command receipt. Lock Sport→actor/grants→Tournament/state→Venue/Court. Validate first; for a Venue change delete/replace the old default mapping before flushing a changed Tournament parent tuple, then insert the new mapping, increment the same metadata version, write the immutable command receipt and commit. Clearing a mapping deletes only current metadata, retaining old selections in the existing audit receipts. Exact retries must never recapture/reassign a different Court. Only after all verification can capabilities return true.
+    .\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--spring.flyway.target=7"
 
-Future isolated acceptance: FK mismatch/move restrictions, inactive locations, current Venue/Court status, uniqueness, metadata/audit rollback, command replay/conflict, legacy receipt compatibility, no booking/reservation side effects. Real MySQL dialect/privilege/locking tests remain required; parser/synthetic metadata tests are not execution proof.
+This is normal Spring Boot startup, not a migration-only launcher. Existing configured development seeders may also run; review their settings and startup authorization first.
+The shared guards must verify localhost/127.0.0.1, a sporthub_dev_* schema, expected history/checksums, strict MySQL session, FK/unique checks, privileges and absence of conflicting V7 objects before migrate.
+For an existing exact V6 schema only one migration may execute. Existing owner demo/production schemas remain forbidden on this path.
+Subsequent normal startup needs no target override once valid V7 is installed.
 
-## Rollout / rollback considerations
+If DDL fails or the outcome is uncertain, STOP. MySQL DDL can partially commit. Do not retry/repair/drop/delete history automatically.
+Any correction requires a separately reviewed forward migration; never edit applied V1-V7 SQL.
 
-Owner must approve the exact isolated target and source release before execution. Parent indexes require DDL locks/index creation; review existing names, signed key types, collision state and maintenance impact first. MySQL DDL can partially commit. On failure preserve evidence and STOP: no automatic retry, clean, repair, baseline, drops or history deletion. Do not edit applied SQL. Any correction or rollback after deployment must be a separately reviewed forward migration and compatible application release; never remove mappings/audits or revert history to6 to conceal failure.
+## Required real acceptance
 
-Current task performed no MySQL connection, migration, seeding, runtime activation or browser acceptance. Venue CRUD is source-supported now; durable default Court remains NO-GO pending this next reviewed rollout/writer patch.
+Offline tests cover parser, real Flyway validation against in-memory history, synthetic metadata tampering, mocked guarded startup, transaction return boundaries, H2 mapping rollback and H2 competing metadata versions.
+They do not prove MySQL DDL execution/index naming, privileges, JPA/Sport lock behavior, deadlocks, atomic JPA+JDBC rollback or browser acceptance.
+After separately approved rollout, verify actual seven-version history/constraints and test Venue+Court create/edit/reopen, clear/change, invalid scopes/status, replay/conflict, concurrent writes and failed audit rollback. Assert unchanged Match/booking/Rank/roster/history data.
+Tournament Lifecycle, registration, official brackets, results and Elo remain outside this milestone.
