@@ -1,0 +1,435 @@
+package com.sporthub.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sporthub.domain.tournament.TournamentPlanner;
+import com.sporthub.domain.tournament.TournamentPlanner.*;
+import com.sporthub.entity.*;
+import com.sporthub.enums.SportStatus;
+import com.sporthub.exception.ConflictException;
+import com.sporthub.exception.ResourceNotFoundException;
+import jakarta.persistence.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.*;
+import java.util.*;
+import org.springframework.dao.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.BadSqlGrammarException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+
+/**
+ * Shared JPA unit/manager. Metadata only; no fixture persistence, Rank or
+ * roster writes.
+ * Writes verify pinned V6 history, schema and immutable triggers through the shared datasource.
+ * Legacy tournament rows remain read-only until separately adopted by a reviewed contract.
+ */
+@Service
+public class TournamentManagementService {
+    @PersistenceContext
+    private EntityManager em;
+    private final com.sporthub.config.TournamentSchemaVerifier schema;
+    private final TournamentLocationService locations;
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper json;
+
+    public TournamentManagementService(JdbcTemplate jdbc, ObjectMapper json, com.sporthub.config.TournamentSchemaVerifier schema, TournamentLocationService locations) {
+        this.locations = locations;
+        this.schema = schema;
+        this.jdbc = jdbc;
+        this.json = json;
+    }
+
+    public record Input(String name, String description, long sportId, LocalDate registrationStart,
+            LocalDate registrationEnd, LocalDate startDate, LocalDate endDate, int maxTeams, String bracketType,
+            Options options, boolean ranked, Integer minPlayersPerTeam, Integer maxPlayersPerTeam,
+            int breakDurationMinutes, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) TournamentLocationService.Selection location) {
+        public Input(String name,String description,long sportId,LocalDate registrationStart,LocalDate registrationEnd,LocalDate startDate,LocalDate endDate,int maxTeams,String bracketType,Options options,boolean ranked,Integer minPlayersPerTeam,Integer maxPlayersPerTeam,int breakDurationMinutes){this(name,description,sportId,registrationStart,registrationEnd,startDate,endDate,maxTeams,bracketType,options,ranked,minPlayersPerTeam,maxPlayersPerTeam,breakDurationMinutes,null);}
+        public Input {
+            if (name == null || name.isBlank() || name.length() > 200
+                    || description != null && description.length() > 10000 || sportId <= 0 || registrationStart == null
+                    || registrationEnd == null || startDate == null || endDate == null
+                    || registrationStart.isAfter(registrationEnd) || registrationEnd.isAfter(startDate)
+                    || startDate.isAfter(endDate) || !TournamentPlanner.supports(maxTeams)
+                    || !"SINGLE_ELIMINATION".equals(bracketType) || options == null
+                    || minPlayersPerTeam != null && minPlayersPerTeam <= 0
+                    || maxPlayersPerTeam != null && maxPlayersPerTeam <= 0
+                    || minPlayersPerTeam != null && maxPlayersPerTeam != null && minPlayersPerTeam > maxPlayersPerTeam
+                    || breakDurationMinutes < 0 || breakDurationMinutes > 1440)
+                throw new IllegalArgumentException("INVALID_TOURNAMENT_FIELDS");
+        }
+    }
+
+    public record Write(String commandId, Long expectedVersion, Input tournament) {
+        public Write {
+            command(commandId);
+            if (tournament == null || expectedVersion != null && expectedVersion <= 0)
+                throw new IllegalArgumentException("INVALID_TOURNAMENT_REQUEST");
+        }
+    }
+
+    public record Cancel(String commandId, long expectedVersion, String reason) {
+        public Cancel {
+            command(commandId);
+            if (expectedVersion <= 0 || reason == null || reason.isBlank() || reason.length() > 500)
+                throw new IllegalArgumentException("CANCELLATION_REASON_REQUIRED");
+        }
+    }
+
+    public record View(long id, String name, String description, long sportId, String sportName, String status,
+            LocalDate registrationStart, LocalDate registrationEnd, LocalDate startDate, LocalDate endDate,
+            Integer maxTeams, String bracketType, Options options, boolean ranked, Integer minPlayersPerTeam,
+            Integer maxPlayersPerTeam, Integer matchDurationMinutes, int breakDurationMinutes, Long version,
+            String cancellationReason, long registeredTeams, long approvedTeams, long matches, boolean editable, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) TournamentLocationService.Location location) {
+        public View(long id, String name, String description, long sportId, String sportName, String status,
+            LocalDate registrationStart, LocalDate registrationEnd, LocalDate startDate, LocalDate endDate,
+            Integer maxTeams, String bracketType, Options options, boolean ranked, Integer minPlayersPerTeam,
+            Integer maxPlayersPerTeam, Integer matchDurationMinutes, int breakDurationMinutes, Long version,
+            String cancellationReason, long registeredTeams, long approvedTeams, long matches, boolean editable){this(id,name,description,sportId,sportName,status,registrationStart,registrationEnd,startDate,endDate,maxTeams,bracketType,options,ranked,minPlayersPerTeam,maxPlayersPerTeam,matchDurationMinutes,breakDurationMinutes,version,cancellationReason,registeredTeams,approvedTeams,matches,editable,null);}
+
+    }
+
+    public record Listing(List<View> content, int number, long totalElements, int totalPages) {
+    }
+
+    public record PreviewRequest(Long tournamentId, long sportId, int maxTeams, LocalDate startDate, LocalDate endDate,
+            int breakDurationMinutes, Options options, List<Entrant> entrants) {
+        public PreviewRequest {
+            if (tournamentId != null && tournamentId <= 0 || sportId <= 0 || !TournamentPlanner.supports(maxTeams) || startDate == null || endDate == null
+                    || startDate.isAfter(endDate) || breakDurationMinutes < 0 || breakDurationMinutes > 1440
+                    || entrants == null || entrants.size() > maxTeams)
+                throw new IllegalArgumentException("INVALID_PREVIEW");
+            entrants = List.copyOf(entrants);
+        }
+    }
+
+    public record Preview(String source, int actualTeamCount, int capacity, int matchDurationMinutes, long groupMatches,
+            long knockoutMatches, long totalMatches, long sequentialMinutes, List<String> warnings, Plan plan,
+            List<Node> qualificationExample) {
+    }
+
+    private record State(long version, Options options, String reason) {
+    }
+
+    @Transactional(readOnly = true)
+    public TournamentLocationService.Capabilities locationCapabilities(long actor){authorize(actor,false);return locations.capabilities();}
+
+    @Transactional(readOnly = true)
+    public Listing list(long actor, String query, Long sport, String status, int page, int size) {
+        authorize(actor, false);
+        if (page < 0 || size < 1 || size > 50 || page > Integer.MAX_VALUE / size
+                || query != null && query.length() > 200 || sport != null && sport <= 0
+                || status != null && !Set.of("UPCOMING", "ONGOING", "COMPLETED", "CANCELLED").contains(status))
+            throw new IllegalArgumentException("INVALID_TOURNAMENT_FILTER");
+        String where = " where (:q='' or lower(t.name) like :q escape '!') and (:sport is null or t.sport.id=:sport) and (:status is null or t.status=:status)";
+        String keyword = query == null || query.isBlank() ? ""
+                : "%" + query.strip().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_")
+                        + "%";
+        var count = em.createQuery("select count(t) from Tournament t" + where, Long.class).setParameter("q", keyword)
+                .setParameter("sport", sport).setParameter("status", status).getSingleResult();
+        var rows = em
+                .createQuery("select t from Tournament t join fetch t.sport left join fetch t.venue" + where + " order by t.id desc",
+                        Tournament.class)
+                .setParameter("q", keyword).setParameter("sport", sport).setParameter("status", status)
+                .setFirstResult(page * size).setMaxResults(size).getResultList();
+        return new Listing(rows.stream().map(this::view).toList(), page, count, (int) ((count + size - 1) / size));
+    }
+
+    @Transactional(readOnly = true)
+    public View detail(long actor, long id) {
+        authorize(actor, false);
+        return view(tournament(id, false));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public View create(long actor, Write request) {
+        requireV6();
+        if (request.expectedVersion() != null)
+            throw new IllegalArgumentException("CREATE_VERSION_MUST_BE_ABSENT");
+        var input = request.tournament();
+        Sport sport = lockSport(input.sportId());
+        authorize(actor, true);
+        String fingerprint = hash("CREATE", 0, actor, request);
+        var previous = receipt(request.commandId(), fingerprint);
+        if (previous != null)
+            return previous;
+        duration(sport);
+        var row = new Tournament();
+        row.setSport(sport);
+        row.setCreatedBy(em.getReference(User.class, actor));
+        apply(row, input, sport);
+        if(input.location()!=null)row.setVenue(locations.validateAndLock(input.sportId(),input.location()));
+        row.setStatus("UPCOMING");
+        row.setAutoGenerateBracket(false);
+        em.persist(row);
+        em.flush();
+        var options=input.options().forCapacity(input.maxTeams());
+        jdbc.update(
+                "INSERT INTO tournament_management_state(tournament_id,version,four_team_mode,twelve_team_mode,has_final,has_third_place,tie_breaker) VALUES (?,1,?,?,?,?,?)",
+                row.getId(), options.fourTeams().name(), options.twelveTeams().name(),
+                options.hasFinal(), options.hasThirdPlace(), options.tieBreaker().name());
+        View result = view(row);
+        record(request.commandId(), fingerprint, "CREATE", actor, 0, result, null);
+        return result;
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public View update(long actor, long id, Write request) {
+        requireV6();
+        if (request.expectedVersion() == null)
+            throw new IllegalArgumentException("EXPECTED_VERSION_REQUIRED");
+        var input = request.tournament();
+        lockSport(input.sportId());
+        authorize(actor, true);
+        String fingerprint = hash("UPDATE", id, actor, request);
+        var previous = receipt(request.commandId(), fingerprint);
+        if (previous != null)
+            return previous;
+        var row = tournament(id, true);
+        if (row.getSport().getId() != input.sportId())
+            throw new ConflictException("TOURNAMENT_SPORT_IMMUTABLE");
+        var state = state(id, true);
+        unchanged(row, state, request.expectedVersion());
+        if(input.location()!=null)row.setVenue(locations.validateAndLock(input.sportId(),input.location()));
+        apply(row, input, row.getSport());
+        em.flush();
+        var options=input.options().forCapacity(input.maxTeams());
+        int changed = jdbc.update(
+                "UPDATE tournament_management_state SET version=version+1,four_team_mode=?,twelve_team_mode=?,has_final=?,has_third_place=?,tie_breaker=? WHERE tournament_id=? AND version=?",
+                options.fourTeams().name(), options.twelveTeams().name(), options.hasFinal(),
+                options.hasThirdPlace(), options.tieBreaker().name(), id, state.version());
+        if (changed != 1)
+            throw new ConflictException("STALE_TOURNAMENT_VERSION");
+        View result = view(row);
+        record(request.commandId(), fingerprint, "UPDATE", actor, state.version(), result, null);
+        return result;
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public View cancel(long actor, long id, Cancel request) {
+        requireV6();
+        long sportId = tournament(id, false).getSport().getId();
+        lockSport(sportId);
+        authorize(actor, true);
+        String fingerprint = hash("CANCEL", id, actor, request);
+        var previous = receipt(request.commandId(), fingerprint);
+        if (previous != null)
+            return previous;
+        var row = tournament(id, true);
+        if (row.getSport().getId() != sportId)
+            throw new ConflictException("TOURNAMENT_SCOPE_CHANGED");
+        var state = state(id, true);
+        unchanged(row, state, request.expectedVersion());
+        row.setStatus("CANCELLED");
+        em.flush();
+        if (jdbc.update(
+                "UPDATE tournament_management_state SET version=version+1,cancellation_reason=? WHERE tournament_id=? AND version=?",
+                request.reason(), id, state.version()) != 1)
+            throw new ConflictException("STALE_TOURNAMENT_VERSION");
+        View result = view(row);
+        record(request.commandId(), fingerprint, "CANCEL", actor, state.version(), result, request.reason());
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public Preview preview(long actor, PreviewRequest request) {
+        authorize(actor, false);
+        var sport = em.find(Sport.class, request.sportId());
+        if (sport == null)
+            throw new ResourceNotFoundException("Sport not found");
+        int duration = duration(sport);
+        if (request.tournamentId() != null) {
+            var existing = tournament(request.tournamentId(), false);
+            if (existing.getSport().getId() != request.sportId()) throw new ConflictException("TOURNAMENT_SPORT_IMMUTABLE");
+            Integer snapshot = existing.getMatchDurationMinutes();
+            if (snapshot == null || snapshot <= 0 || snapshot > 1440) throw new ConflictException("TOURNAMENT_DURATION_NOT_CONFIGURED");
+            duration = snapshot;
+        }
+        var plan = TournamentPlanner.create(request.entrants(), request.options());
+        var scores = new HashMap<Integer, Score>();
+        plan.groups().forEach(g -> g.matches().forEach(m -> scores.put(m.id(), new Score(0, 0, 0, 0))));
+        var qualification = TournamentPlanner.advance(plan, scores);
+        long groups = plan.groups().stream().mapToLong(g -> g.matches().size()).sum(), knockout = qualification.size(),
+                total = groups + knockout;
+        long minutes = total * duration + Math.max(0, total - 1) * request.breakDurationMinutes();
+        var warnings = new ArrayList<String>();
+        warnings.add("HYPOTHETICAL_EXPLICIT_ENTRANTS_NOT_APPROVED_ROSTERS");
+        warnings.add("QUALIFICATION_EXAMPLE_USES_DRAWN_SCORES_AND_SUPPLIED_LOTS");
+        warnings.add("NO_COURT_AVAILABILITY_OR_OPERATING_HOURS_CHECKED");
+        long window = (java.time.temporal.ChronoUnit.DAYS.between(request.startDate(), request.endDate()) + 1) * 1440;
+        if (minutes > window)
+            warnings.add("SEQUENTIAL_ESTIMATE_EXCEEDS_DATE_WINDOW");
+        return new Preview("HYPOTHETICAL", request.entrants().size(), request.maxTeams(), duration, groups, knockout,
+                total, minutes, List.copyOf(warnings), plan, qualification);
+    }
+
+    private void apply(Tournament row, Input i, Sport sport) {
+        row.setName(i.name().strip());
+        row.setDescription(i.description());
+        row.setRegistrationStart(i.registrationStart());
+        row.setRegistrationEnd(i.registrationEnd());
+        row.setStartDate(i.startDate());
+        row.setEndDate(i.endDate());
+        row.setMaxTeams(i.maxTeams());
+        row.setBracketType(i.bracketType());
+        row.setRanked(i.ranked());
+        row.setMinPlayersPerTeam(i.minPlayersPerTeam());
+        row.setMaxPlayersPerTeam(i.maxPlayersPerTeam());
+        row.setBreakDurationMinutes(i.breakDurationMinutes());
+        if(row.getMatchDurationMinutes()==null)row.setMatchDurationMinutes(duration(sport));
+    }
+
+    private void unchanged(Tournament t, State state, long expected) {
+        if (state == null || state.version() != expected || expected == Long.MAX_VALUE)
+            throw new ConflictException("STALE_OR_UNMANAGED_TOURNAMENT");
+        if (!"UPCOMING".equals(t.getStatus()) || count("tournament_teams", t.getId()) != 0
+                || count("tournament_rounds", t.getId()) != 0 || count("matches", t.getId()) != 0)
+            throw new ConflictException("TOURNAMENT_HAS_ACTIVITY_OR_LIFECYCLE_LOCK");
+    }
+
+    private long count(String table, long id) {
+        return ((Number) em.createNativeQuery("SELECT COUNT(*) FROM " + table + " WHERE tournament_id=:id")
+                .setParameter("id", id).getSingleResult()).longValue();
+    }
+
+    private Tournament tournament(long id, boolean lock) {
+        if (id <= 0)
+            throw new IllegalArgumentException("INVALID_TOURNAMENT_ID");
+        var row = em.find(Tournament.class, id, lock ? LockModeType.PESSIMISTIC_WRITE : LockModeType.NONE);
+        if (row == null)
+            throw new ResourceNotFoundException("Tournament not found");
+        if (lock)
+            em.refresh(row, LockModeType.PESSIMISTIC_WRITE);
+        return row;
+    }
+
+    private Sport lockSport(long id) {
+        var sport = em.find(Sport.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (sport == null)
+            throw new ResourceNotFoundException("Sport not found");
+        em.refresh(sport, LockModeType.PESSIMISTIC_WRITE);
+        duration(sport);
+        return sport;
+    }
+
+    private static int duration(Sport sport) {
+        if (sport.getStatus() != SportStatus.ACTIVE)
+            throw new ConflictException("SPORT_INACTIVE");
+        Integer value = sport.getDefaultMatchDurationMinutes();
+        if (value == null || value <= 0 || value > 1440)
+            throw new ConflictException("SPORT_DURATION_NOT_CONFIGURED");
+        return value;
+    }
+
+    private void authorize(long actor, boolean lock) {
+        if (actor <= 0 || em
+                .createNativeQuery(
+                        "SELECT id FROM users WHERE id=:actor AND status='ACTIVE'" + (lock ? " FOR UPDATE" : ""))
+                .setParameter("actor", actor).getResultList().isEmpty())
+            throw new SecurityException("ACTIVE_ACTOR_REQUIRED");
+        if (em.createNativeQuery(
+                "SELECT r.id FROM roles r JOIN user_roles ur ON ur.role_id=r.id LEFT JOIN role_permissions rp ON rp.role_id=r.id LEFT JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=:actor AND (BINARY r.name='ADMIN' OR BINARY p.code='MANAGE_TOURNAMENTS')"
+                        + (lock ? " FOR SHARE" : ""))
+                .setParameter("actor", actor).getResultList().isEmpty())
+            throw new SecurityException("MANAGE_TOURNAMENTS_REQUIRED");
+    }
+
+    private void requireV6() {
+        try { schema.verify(); }
+        catch (IllegalStateException | DataAccessException rejected) { throw unavailable(); }
+    }
+
+    private State state(long id, boolean lock) {
+        try {
+            var rows = jdbc.queryForList(
+                    "SELECT version,four_team_mode,twelve_team_mode,has_final,has_third_place,tie_breaker,cancellation_reason FROM tournament_management_state WHERE tournament_id=?"
+                            + (lock ? " FOR UPDATE" : ""),
+                    id);
+            if (rows.isEmpty())
+                return null;
+            var r = rows.getFirst();
+            return new State(((Number) r.get("version")).longValue(),
+                    new Options(FourTeams.valueOf((String) r.get("four_team_mode")),
+                            TwelveTeams.valueOf((String) r.get("twelve_team_mode")), bool(r.get("has_final")),
+                            bool(r.get("has_third_place")), TieBreaker.valueOf((String) r.get("tie_breaker"))),
+                    (String) r.get("cancellation_reason"));
+        } catch (BadSqlGrammarException absent) {
+            if (lock)
+                throw unavailable();
+            return null;
+        }
+    }
+
+    private static boolean bool(Object v) {
+        return Boolean.TRUE.equals(v) || v instanceof Number n && n.intValue() == 1;
+    }
+
+    private View view(Tournament t) {
+        var s = state(t.getId(), false);
+        long registered = count("tournament_teams", t.getId()), matches = count("matches", t.getId());
+        long approved = ((Number) em.createNativeQuery(
+                "SELECT COUNT(*) FROM tournament_teams WHERE tournament_id=:id AND registration_status='APPROVED'")
+                .setParameter("id", t.getId()).getSingleResult()).longValue();
+        boolean editable = s != null && "UPCOMING".equals(t.getStatus()) && registered == 0 && matches == 0
+                && count("tournament_rounds", t.getId()) == 0;
+        return new View(t.getId(), t.getName(), t.getDescription(), t.getSport().getId(), t.getSport().getName(),
+                t.getStatus(), t.getRegistrationStart(), t.getRegistrationEnd(), t.getStartDate(), t.getEndDate(),
+                t.getMaxTeams(), t.getBracketType(), s == null ? null : s.options(), Boolean.TRUE.equals(t.getRanked()),
+                t.getMinPlayersPerTeam(), t.getMaxPlayersPerTeam(), t.getMatchDurationMinutes(),
+                t.getBreakDurationMinutes(), s == null ? null : s.version(), s == null ? null : s.reason(), registered,
+                approved, matches, editable, locations.describe(t));
+    }
+
+    private View receipt(String command, String fingerprint) {
+        var rows = jdbc.queryForList(
+                "SELECT fingerprint,receipt_json FROM tournament_management_commands WHERE command_id=?", command);
+        if (rows.isEmpty())
+            return null;
+        if (!fingerprint.equals(rows.getFirst().get("fingerprint")))
+            throw new ConflictException("COMMAND_ID_PAYLOAD_CONFLICT");
+        try {
+            return json.readValue(String.valueOf(rows.getFirst().get("receipt_json")), View.class);
+        } catch (Exception corrupt) {
+            throw new ConflictException("INVALID_PERSISTED_RECEIPT");
+        }
+    }
+
+    private void record(String command, String fingerprint, String operation, long actor, long previous, View result,
+            String reason) {
+        try {
+            jdbc.update(
+                    "INSERT INTO tournament_management_commands(command_id,tournament_id,actor_user_id,operation,fingerprint,expected_version,resulting_version,reason,occurred_at,receipt_json) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    command, result.id(), actor, operation, fingerprint, previous, result.version(), reason,
+                    java.sql.Timestamp.from(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS)),
+                    json.writeValueAsString(result));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException bad) {
+            throw new IllegalStateException("RECEIPT_ENCODING_FAILED");
+        }
+    }
+
+    private String hash(String operation, long id, long actor, Object request) {
+        try {
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(
+                            json.writeValueAsString(List.of("TOURNAMENT_MANAGEMENT_V1", operation, id, actor, request))
+                                    .getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception failure) {
+            throw new IllegalStateException("COMMAND_ENCODING_FAILED");
+        }
+    }
+
+    private static void command(String value) {
+        try {
+            if (value == null || !UUID.fromString(value).toString().equals(value))
+                throw new IllegalArgumentException();
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("CANONICAL_COMMAND_UUID_REQUIRED");
+        }
+    }
+
+    private static ResponseStatusException unavailable() {
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "TOURNAMENT_V6_NOT_DEPLOYED");
+    }
+}

@@ -9,6 +9,8 @@ import org.springframework.core.io.ClassPathResource;
 public final class RuntimeMigrationManifest {
     public static final String SCRIPT="V6__tournament_management.sql";
     public static final String SHA256="3b94396caea4823d37d5123ba1623195bf7b98a381253c9815554c9f8961d06d";
+    /** Review only; deliberately excluded from load(), source inventory and Flyway target6. */
+    public static String tournamentLocationReviewCandidate(){return TournamentLocationCandidate.source();}
     private RuntimeMigrationManifest(){}
     public static SortedMap<String,String> load(Environment env){
         var result=MembershipMigrationManifest.load(env);
