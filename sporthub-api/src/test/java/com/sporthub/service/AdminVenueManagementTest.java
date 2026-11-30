@@ -202,6 +202,7 @@ class AdminVenueManagementTest {
     @Test
     void adminStillCannotSaveInvalidStatusOrPrices() {
         assertThrows(IllegalArgumentException.class, () -> venues.updateStatus(1L, 10L, "INVALID"));
+        when(courtRepository.findById(20L)).thenReturn(Optional.of(court));
         assertThrows(IllegalArgumentException.class, () -> courts.updateStatus(1L, 20L, "BOOKED"));
         lockedCourt();
         CourtPriceRequest request = new CourtPriceRequest();
