@@ -128,8 +128,8 @@ public class PermissionSeeder {
         if (newlyCreatedRoles.contains(Roles.OWNER)) assignDefaultsIfEmpty(ownerRole, ownerPermissions);
         if (newlyCreatedRoles.contains(Roles.STAFF)) assignDefaultsIfEmpty(staffRole, staffPermissions);
 
-        // Initial legacy grants only. Persisted ACTIVE ADMIN has ADMIN_EFFECTIVE privileges; Rank reads are never auto-granted.
-        if (newlyCreatedRoles.contains(Roles.ADMIN)) assignDefaultsIfEmpty(adminRole, Permissions.ALL);
+        // Owner-approved fresh ADMIN only: persist the full catalog. Existing roles/revocations are untouched.
+        if (newlyCreatedRoles.contains(Roles.ADMIN)) assignDefaultsIfEmpty(adminRole, Permissions.CATALOG);
     }
 
     private Role getRole(String roleName) {

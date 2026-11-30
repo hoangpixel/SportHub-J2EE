@@ -13,15 +13,17 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * Default AccountRankInitialization retains its original base-lineage rejection without this hook.
  */
 public final class AccountSeasonEnrollment {
-    private final EntityManager em;private final Map<String,byte[]> sources;private final Clock clock;
-    public AccountSeasonEnrollment(EntityManager em,Map<String,byte[]> sources,Clock clock){this.em=Objects.requireNonNull(em);var copy=new TreeMap<String,byte[]>();sources.forEach((k,v)->copy.put(k,v.clone()));SeasonRegistrationCandidate.inventory(copy);this.sources=Collections.unmodifiableMap(copy);this.clock=Objects.requireNonNull(clock);}
+    private final EntityManager em;private final Map<String,byte[]> sources;private final Clock clock;private final com.sporthub.config.TournamentStartSchemaVerifier.Ready extension;
+    public AccountSeasonEnrollment(EntityManager em,Map<String,byte[]> sources,Clock clock){this(em,sources,clock,null);}
+    public AccountSeasonEnrollment(EntityManager em,Map<String,byte[]> sources,Clock clock,com.sporthub.config.TournamentStartSchemaVerifier.Ready extension){this.extension=extension;this.em=Objects.requireNonNull(em);var copy=new TreeMap<String,byte[]>();sources.forEach((k,v)->copy.put(k,v.clone()));SeasonRegistrationCandidate.inventory(copy);this.sources=Collections.unmodifiableMap(copy);this.clock=Objects.requireNonNull(clock);}
     public void verifyLineage(EntityManager candidate){
         requireOwningContext(candidate);
         var facts=new ArrayList<SeasonRegistrationCandidate.Applied>();for(Object value:em.createNativeQuery("SELECT installed_rank,version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank").getResultList()){
             if(!(value instanceof Object[] row)||row.length!=6)throw new IllegalStateException("INVALID_WORKFLOW_HISTORY");
             boolean success=Boolean.TRUE.equals(row[4])||row[4] instanceof Number n&&n.intValue()==1;
             facts.add(new SeasonRegistrationCandidate.Applied(((Number)row[0]).intValue(),(String)row[1],(String)row[2],((Number)row[3]).intValue(),success,(String)row[5]));}
-        if(SeasonRegistrationCandidate.history(sources,facts)!=9)throw new IllegalStateException("COMPLETE_WORKFLOW_LINEAGE_REQUIRED");
+        if(extension!=null)extension.verifyHistory(em,facts);
+        else if(SeasonRegistrationCandidate.history(sources,facts)!=9)throw new IllegalStateException("COMPLETE_WORKFLOW_LINEAGE_REQUIRED");
         em.getMetamodel().entity(RankSeasonEntity.class);em.getMetamodel().entity(UserSeasonEnrollmentEntity.class);
     }
     /** Compare actual contexts bound by the existing owning JpaTransactionManager, never Session proxy identities. */

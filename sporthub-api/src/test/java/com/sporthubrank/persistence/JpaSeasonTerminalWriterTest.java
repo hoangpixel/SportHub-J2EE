@@ -64,19 +64,20 @@ class JpaSeasonTerminalWriterTest {
         matchWriter.configureSeasonCoordinator(coordinator);
         writer=new JpaSeasonLifecycleWriter(base.store,base.em,base.grants,new JpaSeasonMatchEvidence(base.em,coordinator),
             Clock.fixed(JpaSeasonLifecycleWriterTest.END,ZoneOffset.UTC));
-        // Mock transaction manager does not set thread metadata. Restore this test-only flag in @AfterEach.
-        doAnswer(call->{org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);return base.status;})
+        // Bind the exact mock owning EM resource required by the unchanged production identity guard.
+        when(base.em.isJoinedToTransaction()).thenReturn(true);
+        doAnswer(call->{org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);org.springframework.transaction.support.TransactionSynchronizationManager.bindResource(base.em.getEntityManagerFactory(),new org.springframework.orm.jpa.EntityManagerHolder(base.em));return base.status;})
             .when(base.tx).getTransaction(any());
-        doAnswer(call->{org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);return null;})
+        doAnswer(call->{org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);org.springframework.transaction.support.TransactionSynchronizationManager.unbindResourceIfPossible(base.em.getEntityManagerFactory());return null;})
             .when(base.tx).commit(any());
-        doAnswer(call->{org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);return null;})
+        doAnswer(call->{org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);org.springframework.transaction.support.TransactionSynchronizationManager.unbindResourceIfPossible(base.em.getEntityManagerFactory());return null;})
             .when(base.tx).rollback(any());
     }
     <T>void terminalRows(Class<T> type,List<T> rows) {
         @SuppressWarnings("unchecked") var q=(TypedQuery<T>)mock(TypedQuery.class,RETURNS_SELF);
         when(q.getResultList()).thenAnswer(call->List.copyOf(rows)); when(base.em.createQuery(anyString(),eq(type))).thenReturn(q);
     }
-    @AfterEach void restoreThreadFlag() { org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false); }
+    @AfterEach void restoreThreadFlag() { org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);org.springframework.transaction.support.TransactionSynchronizationManager.unbindResourceIfPossible(base.em.getEntityManagerFactory()); }
     String fingerprint(boolean finalize) {
         var evidence=writer.terminalEvidence(2,5,9,finalize);
         assertEquals(SeasonEvidencePort.Status.VERIFIED,evidence.scope().status()); assertTrue(evidence.fingerprint().matches("[0-9A-F]{64}"));

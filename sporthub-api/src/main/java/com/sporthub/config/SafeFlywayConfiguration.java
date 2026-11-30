@@ -29,17 +29,20 @@ public class SafeFlywayConfiguration {
     /** Dev selects V6, protected legacy paths stay V4/V5. Guard owns explicit upgrade consent. */
     @Bean FlywayConfigurationCustomizer membershipMigrationTarget(Environment env){
         return config->{
-            String target=PortableDevelopmentGuard.active(env)?("7".equals(env.getProperty("spring.flyway.target"))?"7":"6"):deployV5(env)||env.getProperty("sporthub.team.membership.rollout-approved",Boolean.class,false)?"5":"4";
+            RuntimeMigrationSelection.customize(env,config);
+            String target=RuntimeMigrationSelection.acceptedTen(env)?"10":PortableDevelopmentGuard.active(env)?("7".equals(env.getProperty("spring.flyway.target"))?"7":"6"):deployV5(env)||env.getProperty("sporthub.team.membership.rollout-approved",Boolean.class,false)?"5":"4";
             if(env.containsProperty("spring.flyway.target")&&!target.equals(env.getProperty("spring.flyway.target")))
                 throw new IllegalStateException("Flyway target conflicts with approved migration scope");
             config.target(target);
         };
     }
     @Bean static org.springframework.beans.factory.config.BeanFactoryPostProcessor localTargetConfiguration(Environment env){
-        return beans->{if(PortableDevelopmentGuard.active(env)){PortableDevelopmentGuard.configured(env);return;}if(LocalDevelopmentTargetGuard.isLocal(env))LocalDevelopmentTargetGuard.configured(env);deployV5(env);};
+        return beans->{RuntimeMigrationSelection.acceptedTen(env);if(PortableDevelopmentGuard.active(env)){PortableDevelopmentGuard.configured(env);return;}if(LocalDevelopmentTargetGuard.isLocal(env))LocalDevelopmentTargetGuard.configured(env);deployV5(env);};
     }
     @Bean FlywayMigrationStrategy safeMigrationStrategy(FreshE2eGuard guard,DataSource dataSource,Environment env){
         return flyway->{
+            RuntimeMigrationSelection.requireSelection(env,flyway.getConfiguration());
+            if(RuntimeMigrationSelection.acceptedTen(env)){RuntimeMigrationSelection.validateAccepted(env,dataSource,flyway);return;}
             if(PortableDevelopmentGuard.active(env)){PortableDevelopmentGuard.migrate(env,dataSource,flyway);return;}
             var config=flyway.getConfiguration();boolean deploy=deployV5(env);
             boolean approvedRuntime=env.getProperty("sporthub.team.membership.rollout-approved",Boolean.class,false);

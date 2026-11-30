@@ -43,13 +43,14 @@ class AdminRankPermissionTest {
         assertTrue(service.getRoles().getFirst().getPermissions().contains(Permissions.VIEW_USER_SPORT_RANKS));
         verify(links,never()).save(any());
     }
-    @Test void seederRegistersDefinitionButNeverAssignsNewRankGrant() {
+    @Test void seederAssignsFullCatalogOnlyForFreshAdmin() {
         var roles=mock(RoleRepository.class); var links=mock(RolePermissionRepository.class);
         for(var name:List.of("ADMIN","OWNER","STAFF","USER")) { var r=new Role();r.setId((long)name.length());r.setName(name);when(roles.findByName(name)).thenReturn(Optional.of(r)); }
         when(grants.findByCode(anyString())).thenAnswer(a -> { var p=new Permission();p.setId((long)Permissions.CATALOG.indexOf(a.getArgument(0))+1);p.setCode(a.getArgument(0));return Optional.of(p); });
         new PermissionSeeder(grants,roles,links).seed(Set.of("ADMIN","OWNER","STAFF","USER"));
         var saved=org.mockito.ArgumentCaptor.forClass(RolePermission.class); verify(links,atLeastOnce()).save(saved.capture());
-        assertTrue(saved.getAllValues().stream().noneMatch(l -> Permissions.VIEW_USER_SPORT_RANKS.equals(l.getPermission().getCode())));
-        verify(grants).findByCode(Permissions.VIEW_USER_SPORT_RANKS);
+        assertEquals(new HashSet<>(Permissions.CATALOG),saved.getAllValues().stream().filter(l->"ADMIN".equals(l.getRole().getName())).map(l->l.getPermission().getCode()).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(saved.getAllValues().stream().filter(l->!"ADMIN".equals(l.getRole().getName())).noneMatch(l -> Permissions.VIEW_USER_SPORT_RANKS.equals(l.getPermission().getCode())||Permissions.EXPLICIT_GRANT_ONLY.contains(l.getPermission().getCode())));
+        verify(grants,times(2)).findByCode(Permissions.VIEW_USER_SPORT_RANKS); // catalog lookup + fresh ADMIN assignment
     }
 }

@@ -56,12 +56,67 @@ public final class JpaMatchSeasonCoordinator {
 
     public <T> T execute(long id, Collection<Long> actualPlayers, boolean completion,
             BiFunction<Map<Long, UserSportRank>, Instant, Supplier<T>> action) {
+        return executeInternal(id,actualPlayers,completion,null,action);
+    }
+    /** New internal composition entry: actor joins ascending User locks; no new transaction manager. */
+    public <T>T executeAuthorizedCompletion(long id,Collection<Long> actualPlayers,long actor,
+            BiFunction<Map<Long,UserSportRank>,Instant,Supplier<T>> action){
+        if(actor<=0||workflowRosters==null||!covers(em))throw new IllegalStateException("ACTUAL_WORKFLOW_COORDINATOR_REQUIRED");
+        return executeInternal(id,actualPlayers,true,actor,action);
+    }
+    /** Admission/reconciliation runs under the SAME Sport/Season owner, before duplicate-result rejection.
+     * A retry locks only its actor and never enters settlement. An absent retry must take no User locks.
+     */
+    public <T>T executeAuthorizedResult(long id,Collection<Long> players,long actor,
+            java.util.function.Function<Runnable,Optional<T>> reconcile,
+            BiFunction<Map<Long,UserSportRank>,Instant,Supplier<T>> action){
+        if(actor<=0||workflowRosters==null||!covers(em))throw new IllegalStateException("ACTUAL_WORKFLOW_COORDINATOR_REQUIRED");
+        return executeInternal(id,players,true,actor,action,Objects.requireNonNull(reconcile));
+    }
+    /** V11 lifecycle command owner; scheduling never writes Match START provenance. */
+    public <T>T executeAuthorizedLifecycle(long id,long actor,boolean schedule,
+            java.util.function.Function<Runnable,Optional<T>> reconcile,
+            BiFunction<Map<Long,UserSportRank>,Instant,Supplier<T>> action){
+        if(actor<=0||workflowRosters==null||!covers(em))throw new IllegalStateException("ACTUAL_WORKFLOW_COORDINATOR_REQUIRED");
+        return executeInternal(id,List.of(),false,actor,action,Objects.requireNonNull(reconcile),schedule);
+    }
+    /** Final sporting attestation joins the genuine started-Match owner, without lifecycle/Rank writes. */
+    public <T>T executeAuthorizedAttestation(long id,long actor,
+            java.util.function.Function<Runnable,Optional<T>> reconcile,
+            BiFunction<Map<Long,UserSportRank>,Instant,Supplier<T>> action){
+        if(actor<=0||workflowRosters==null||!covers(em))throw new IllegalStateException("ACTUAL_WORKFLOW_COORDINATOR_REQUIRED");
+        // completion validates original START provenance; scheduleOnly suppresses ALL lifecycle writes.
+        return executeInternal(id,List.of(),true,actor,action,Objects.requireNonNull(reconcile),true);
+    }
+    public void requireCompletionContext(){if(!covers(em)||!ownsWorkflowTransaction())throw new IllegalStateException("ACTUAL_MATCH_TRANSACTION_REQUIRED");}
+    public WorkflowActualPlayerEvidence actualPlayerEvidence(){requireCompletionContext();return new WorkflowActualPlayerEvidence(em,workflowRosters,new MatchCompletionParticipant(em,(org.springframework.orm.jpa.JpaTransactionManager)installedWriter.seasonTransactionManager()));}
+    private <T>T executeInternal(long id,Collection<Long> actualPlayers,boolean completion,Long actor,
+            BiFunction<Map<Long,UserSportRank>,Instant,Supplier<T>> action){
+        return executeInternal(id,actualPlayers,completion,actor,action,null);
+    }
+    private <T>T executeInternal(long id,Collection<Long> actualPlayers,boolean completion,Long actor,
+            BiFunction<Map<Long,UserSportRank>,Instant,Supplier<T>> action,
+            java.util.function.Function<Runnable,Optional<T>> reconcile){
+        return executeInternal(id,actualPlayers,completion,actor,action,reconcile,false);
+    }
+    private <T>T executeInternal(long id,Collection<Long> actualPlayers,boolean completion,Long actor,
+            BiFunction<Map<Long,UserSportRank>,Instant,Supplier<T>> action,
+            java.util.function.Function<Runnable,Optional<T>> reconcile,boolean scheduleOnly){
         Provenance preliminary = read(id); // Routing only; reread after canonical locks.
-        return runner.execute(preliminary.sport(), completion ? preliminary.season() : null, scope -> {
+        return runner.execute(preliminary.sport(), (completion||reconcile!=null) ? preliminary.season() : null, scope -> {
             Provenance current = read(id);
             if (!current.equals(preliminary)) throw new ConflictException("Match routing changed; retry required");
             // One UTC microsecond timestamp, captured after locks, for validation, writes and DTO.
             Instant occurred = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            if(reconcile!=null){
+                boolean[] locked={false};
+                Optional<T> original=Objects.requireNonNull(reconcile.apply(()->{
+                    scope.lockUser(actor);locked[0]=true;
+                    if(scope.lockedUser(actor).getStatus()!=com.sporthub.enums.UserStatus.ACTIVE)throw new SecurityException("ACTIVE_MATCH_ACTOR_REQUIRED");
+                }));
+                if(original.isPresent()){if(!locked[0])throw new SecurityException("RETRY_ACTOR_LOCK_REQUIRED");return original.get();}
+                if(locked[0])throw new IllegalStateException("ABSENT_RETRY_MUST_NOT_ACQUIRE_USER_LOCKS");
+            }
             RankSeasonEntity season = null;
             if (current.ranked()) {
                 if (completion && current.season() != null)
@@ -108,8 +163,13 @@ public final class JpaMatchSeasonCoordinator {
                 if(actualPlayers.stream().anyMatch(u->u==null||u<=0||!roster.contains(u)))throw new ConflictException("Actual player is outside frozen rosters");
             }
             var ranks = new LinkedHashMap<Long, UserSportRank>();
-            if (completion && current.ranked()) for (long user : new TreeSet<>(actualPlayers)) {
+            var eligibility=new TreeSet<>(actualPlayers);
+            if(actor!=null&&!completion&&!scheduleOnly&&proof!=null){eligibility.addAll(proof.firstPlayers());eligibility.addAll(proof.secondPlayers());}
+            var orderedPlayers=new TreeSet<>(eligibility);if(actor!=null)orderedPlayers.add(actor);
+            if ((completion||(actor!=null&&!scheduleOnly)) && current.ranked()) for (long user : orderedPlayers) {
+                if(!eligibility.contains(user)){scope.lockUser(user);continue;}
                 var rank = scope.lockRank(user).orElse(null);
+                if(actor!=null&&!completion&&scope.lockedUser(user).getStatus()!=com.sporthub.enums.UserStatus.ACTIVE)throw new ConflictException("ACTIVE_FROZEN_ROSTER_REQUIRED");
                 if (season != null) {
                     if (rank == null) throw new ConflictException("Explicit enrolled Rank required");
                     var enrolled = em.createQuery("select e from UserSeasonEnrollmentEntity e where e.seasonId=:season and e.userId=:user",
@@ -123,6 +183,8 @@ public final class JpaMatchSeasonCoordinator {
                 }
                 ranks.put(user, rank);
             }
+            if(actor!=null&&scheduleOnly&&!completion)scope.lockUser(actor);
+            if(actor!=null){if(!current.ranked())throw new ConflictException("Workflow result participant requires ranked provenance");if(scope.lockedUser(actor).getStatus()!=com.sporthub.enums.UserStatus.ACTIVE)throw new SecurityException("ACTIVE_MATCH_ACTOR_REQUIRED");}
             if(proof!=null)lockWorkflowTeams(proof);
             Match match = em.find(Match.class, id, LockModeType.PESSIMISTIC_WRITE);
             if (match == null) throw new ResourceNotFoundException("Match not found");
@@ -136,7 +198,7 @@ public final class JpaMatchSeasonCoordinator {
             // Synchronize managed timestamps before flush; native Timestamp binding below preserves
             // UTC DATETIME(6) despite legacy LocalDateTime JDBC/JVM timezone conversion.
             LocalDateTime utc = LocalDateTime.ofInstant(occurred, ZoneOffset.UTC);
-            if (season != null) {
+            if (season != null && !scheduleOnly) {
                 if (!completion) match.setActualStartAt(utc);
                 else {
                     if (!"COMPLETED".equals(match.getStatus()) || match.getResultEnteredAt() == null || match.getRatingProcessedAt() == null)
@@ -148,7 +210,7 @@ public final class JpaMatchSeasonCoordinator {
                 }
             }
             em.flush();
-            if (season != null) {
+            if (season != null && !scheduleOnly) {
                 if (!completion) {
                     requireActive(season, occurred, false);
                     if (!"IN_PROGRESS".equals(match.getStatus())) throw new ConflictException("START did not persist IN_PROGRESS");
@@ -169,7 +231,7 @@ public final class JpaMatchSeasonCoordinator {
                     if (changed != 1) throw new ConflictException("Match sequence write did not affect one row");
                 }
             }
-            if(proof!=null&&completion&&current.ranked()){em.flush();verifyWorkflowMatchEvidence(id,current.sport(),season.getId());}
+            if(proof!=null&&completion&&!scheduleOnly&&current.ranked()){em.flush();verifyWorkflowMatchEvidence(id,current.sport(),season.getId());}
             return result.get(); // Construct immutable DTO after all persistence steps, still before owning commit.
         });
     }

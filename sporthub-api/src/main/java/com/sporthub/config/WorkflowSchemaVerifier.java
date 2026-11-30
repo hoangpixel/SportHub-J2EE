@@ -38,7 +38,10 @@ public final class WorkflowSchemaVerifier {
         MembershipSchemaVerifier.verifyWorkflowPrefix(query,base,schema,runtimeUser);
     }
     static void verifyObjects(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema){
-        var model=new WorkflowSchemaModel(sources);String scope="("+String.join(",",model.tables.keySet().stream().map(t->"'"+t+"'").toList())+")";
+        verifyModel(query,new WorkflowSchemaModel(sources),schema);
+    }
+    static void verifyModel(Function<String,List<Map<String,Object>>> query,WorkflowSchemaModel model,String schema){
+        String scope="("+String.join(",",model.tables.keySet().stream().map(t->"'"+t+"'").toList())+")";
         var tables=query.apply("SELECT TABLE_NAME,TABLE_TYPE,ENGINE,TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN "+scope);
         var columns=query.apply("SELECT TABLE_NAME,COLUMN_NAME,ORDINAL_POSITION,COLUMN_TYPE,IS_NULLABLE,EXTRA,COLUMN_DEFAULT,COLLATION_NAME,DATETIME_PRECISION,GENERATION_EXPRESSION FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN "+scope+" ORDER BY TABLE_NAME,ORDINAL_POSITION");
         var indexes=query.apply("SELECT TABLE_NAME,INDEX_NAME,COLUMN_NAME,SEQ_IN_INDEX,NON_UNIQUE,SUB_PART,EXPRESSION,INDEX_TYPE,IS_VISIBLE FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN "+scope+" ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX");

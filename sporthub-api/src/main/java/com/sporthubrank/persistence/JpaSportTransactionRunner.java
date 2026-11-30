@@ -120,7 +120,7 @@ public final class JpaSportTransactionRunner {
         }
         public Sport sport() { requireOpen(); return sport; }
         public List<RankSeasonEntity> seasons() { requireOpen(); return history; }
-        public Optional<UserSportRank> lockRank(long userId) {
+        public User lockUser(long userId) {
             requireOpen();
             if (userId <= 0) throw new IllegalArgumentException("Positive user ID required");
             // Also reject revisiting an earlier user after a higher user was acquired.
@@ -131,6 +131,10 @@ public final class JpaSportTransactionRunner {
                 em.refresh(user, LockModeType.PESSIMISTIC_WRITE);
                 lockedUsers.put(userId, user); lastUser = userId;
             }
+            return lockedUsers.get(userId);
+        }
+        public Optional<UserSportRank> lockRank(long userId) {
+            lockUser(userId);
             var rank = ranks.findLockedByUserAndSport(userId, sport.getId());
             rank.ifPresent(value -> em.refresh(value, LockModeType.PESSIMISTIC_WRITE));
             return rank;

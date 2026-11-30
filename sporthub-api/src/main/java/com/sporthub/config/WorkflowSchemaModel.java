@@ -41,6 +41,23 @@ final class WorkflowSchemaModel {
         }
         require(tables.values().stream().filter(t->t.exact).count()==13&&triggers.size()>20);
     }
+
+    private WorkflowSchemaModel() {}
+    /** Separate extension model. Original V2 constructor/inventory remains unchanged. */
+    static WorkflowSchemaModel extension(SortedMap<String,String> prefix,String extension){
+        var model=new WorkflowSchemaModel();String sql=extension.replaceAll("(?m)--[^\\r\\n]*","");
+        var creates=Pattern.compile("(?is)CREATE TABLE (\\w+)\\s*\\(").matcher(sql);
+        while(creates.find()){int open=creates.end()-1;var table=new Table(true);require(model.tables.put(creates.group(1),table)==null);for(String item:split(sql.substring(open+1,closing(sql,open))))part(table,item,false);}
+        var alters=Pattern.compile("(?is)ALTER TABLE (\\w+)\\s+(.*?);").matcher(sql);
+        while(alters.find()){var table=model.tables.computeIfAbsent(alters.group(1),k->new Table(false));for(String item:split(alters.group(2)))part(table,item,true);}
+        for(var table:model.tables.values())for(var e:table.fks.entrySet())if(table.keys.values().stream().noneMatch(k->k.columns().size()>=e.getValue().columns().size()&&k.columns().subList(0,e.getValue().columns().size()).equals(e.getValue().columns())))table.keys.put(e.getKey(),new Key(e.getValue().columns(),false));
+        var touched=Pattern.compile("(?is)CREATE TRIGGER \\w+ BEFORE (?:INSERT|UPDATE|DELETE) ON (\\w+)").matcher(extension);while(touched.find())model.tables.computeIfAbsent(touched.group(1),k->new Table(false));
+        var all=new ArrayList<>(prefix.values());all.add(extension);var orders=new HashMap<String,Integer>();var seen=new HashSet<String>();
+        for(String script:all){var m=Pattern.compile("(?is)CREATE TRIGGER (\\w+) BEFORE (INSERT|UPDATE|DELETE) ON (\\w+) FOR EACH ROW\\s*(?:FOLLOWS (\\w+)\\s*)?(BEGIN.*?)\\$\\$").matcher(script);
+            while(m.find())if(model.tables.containsKey(m.group(3))){require(seen.add(m.group(1)));int order=orders.merge(m.group(3)+":"+m.group(2),1,Integer::sum);if(m.group(4)!=null)require(model.triggers.stream().anyMatch(t->t.name().equals(m.group(4))&&t.table().equals(m.group(3))&&t.event().equals(m.group(2))&&t.order()==order-1));model.triggers.add(new Trigger(m.group(1),m.group(3),m.group(2),m.group(5),order));}
+        }return model;
+    }
+
     private static void part(Table table,String original,boolean alter){
         String item=original.strip();if(alter){require(item.startsWith("ADD "));item=item.substring(4);if(item.startsWith("COLUMN "))item=item.substring(7);}
         var column=Pattern.compile("(?is)^(\\w+) (BIGINT|INT|VARCHAR\\(\\d+\\)|CHAR\\(\\d+\\)|BOOLEAN|DATETIME\\(6\\)|DECIMAL\\(3,2\\)|JSON)\\s+(.*)$").matcher(item);

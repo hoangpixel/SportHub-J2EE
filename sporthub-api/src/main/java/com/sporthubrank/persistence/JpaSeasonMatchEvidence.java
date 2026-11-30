@@ -26,13 +26,12 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
                 List<Object[]> rows = em.createNativeQuery("SELECT m.id,t.sport_id,m.rank_season_id,m.start_version,m.result_sequence,m.policy_id,"
                     + "m.status,m.result_recorded_at,m.rating_processed_at,m.actual_start_at,m.team1_score,m.team2_score,m.winner_tournament_team_id,"
                     + "(SELECT COUNT(*) FROM match_participants p WHERE p.match_id=m.id),"
-                    + "(SELECT COUNT(*) FROM match_participants p WHERE p.match_id=m.id AND (p.rating_before IS NULL OR p.rating_after IS NULL "
-                    + "OR p.rating_after<>p.rating_before+p.rating_change OR p.result NOT IN ('WIN','LOSS') "
-                    + "OR p.tournament_team_id NOT IN (m.tournament_team1_id,m.tournament_team2_id) "
-                    + "OR m.winner_tournament_team_id NOT IN (m.tournament_team1_id,m.tournament_team2_id) "
-                    + "OR p.result<>CASE WHEN p.tournament_team_id=m.winner_tournament_team_id THEN 'WIN' ELSE 'LOSS' END "
-                    + "OR (m.team1_score>m.team2_score AND m.winner_tournament_team_id<>m.tournament_team1_id) "
-                    + "OR (m.team2_score>m.team1_score AND m.winner_tournament_team_id<>m.tournament_team2_id))),"
+                    + "(SELECT COUNT(*) FROM match_participants p WHERE p.match_id=m.id AND (p.rating_before IS NULL OR p.rating_after IS NULL OR p.rating_change IS NULL OR p.result IS NULL "
+                    + "OR p.rating_after<>p.rating_before+p.rating_change OR p.tournament_team_id NOT IN (m.tournament_team1_id,m.tournament_team2_id) "
+                    + "OR (m.team1_score=m.team2_score AND (m.winner_tournament_team_id IS NOT NULL OR BINARY p.result<>'DRAW')) "
+                    + "OR (m.team1_score<>m.team2_score AND (m.winner_tournament_team_id IS NULL OR BINARY p.result NOT IN ('WIN','LOSS') OR m.winner_tournament_team_id NOT IN (m.tournament_team1_id,m.tournament_team2_id) "
+                    + "OR BINARY p.result<>CASE WHEN p.tournament_team_id=m.winner_tournament_team_id THEN 'WIN' ELSE 'LOSS' END "
+                    + "OR (m.team1_score>m.team2_score AND m.winner_tournament_team_id<>m.tournament_team1_id) OR (m.team2_score>m.team1_score AND m.winner_tournament_team_id<>m.tournament_team2_id))))),"
                     + "(SELECT COUNT(*) FROM match_participants p WHERE p.match_id=m.id AND p.tournament_team_id=m.tournament_team1_id),"
                     + "(SELECT COUNT(*) FROM match_participants p WHERE p.match_id=m.id AND p.tournament_team_id=m.tournament_team2_id) "
                     + "FROM matches m JOIN tournaments t ON t.id=m.tournament_id WHERE "
@@ -43,7 +42,7 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
                     .setParameter("season", season.season().id()).setParameter("sport", context.sportId())
                     .setParameter("start", java.sql.Timestamp.from(season.season().startAt()))
                     .setParameter("end", java.sql.Timestamp.from(season.season().endAt())).getResultList();
-                status = inventory(context, season, rows);
+                try{var groups=verifiedGroupDraws(rows,context.sportId(),season.season().id(),false);status=inventory(context,season,rows,groups);}catch(RuntimeException missingGroup){status=Status.BLOCKED;}
                 if(status==Status.VERIFIED&&coordinator.requiresWorkflowRosters()){
                     try{for(Object[] row:rows)coordinator.verifyWorkflowMatchEvidence(n(row[0]),context.sportId(),season.season().id());}
                     catch(com.sporthub.exception.ConflictException|com.sporthub.exception.ResourceNotFoundException invalid){status=Status.BLOCKED;}
@@ -51,6 +50,12 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
             }
         }
         return new Evidence(status, context.sportId(), season.season().id(), season.season().version());
+    }
+    private Map<Long,GroupMatchEvidence.Proof> verifiedGroupDraws(List<Object[]> rows,long sport,long season,boolean canonical){
+        var proofs=new HashMap<Long,GroupMatchEvidence.Proof>();for(var row:rows){int home=canonical?12:10,away=canonical?13:11;if(row!=null&&row.length==17&&row[home]!=null&&row[away]!=null&&n(row[home])==n(row[away])){
+            if(coordinator==null||!coordinator.requiresWorkflowRosters())throw new IllegalStateException("ACTUAL_GROUP_ROSTER_COORDINATOR_REQUIRED");
+            var proof=new GroupMatchEvidence(em).verify(n(row[0]),sport,season);if(proofs.put(n(row[0]),proof)!=null)throw new IllegalStateException("DUPLICATE_GROUP_MATCH");
+        }}return proofs;
     }
     private boolean ownsPersistenceTransaction(){
         if(coordinator!=null&&coordinator.requiresWorkflowRosters())return coordinator.ownsWorkflowTransaction();
@@ -64,6 +69,9 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
         return session!=null&&holder.getEntityManager().unwrap(org.hibernate.Session.class)==session;
     }
     static Status inventory(SeasonLifecycleStore.Context context, SeasonLifecyclePolicy.State state, List<Object[]> rows) {
+        return inventory(context,state,rows,Map.of());
+    }
+    static Status inventory(SeasonLifecycleStore.Context context,SeasonLifecyclePolicy.State state,List<Object[]> rows,Map<Long,GroupMatchEvidence.Proof> draws) {
         var season = state.season();
         if (!context.authoritative()) return Status.UNKNOWN;
         if (context.sportId() != season.sportId()) return Status.BLOCKED;
@@ -85,7 +93,7 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
             if ("IN_PROGRESS".equals(r[6])) return Status.BLOCKED;
             if (!"COMPLETED".equals(r[6]) || r[4] == null || n(r[4]) <= 0 || !sequences.add(n(r[4]))
                     || r[7] == null || r[8] == null || r[9] == null || r[10] == null || r[11] == null
-                    || n(r[10]) < 0 || n(r[11]) < 0 || n(r[10]) == n(r[11]) || r[12] == null
+                    || n(r[10]) < 0 || n(r[11]) < 0 || (n(r[10])==n(r[11])?(r[12]!=null||!draws.containsKey(n(r[0]))||!draws.get(n(r[0])).matchesScope(n(r[0]),context.sportId(),season.id())):r[12]==null)
                     || n(r[13]) < 2 || n(r[14]) != 0 || n(r[15]) < 1 || n(r[16]) < 1) return Status.BLOCKED;
             java.time.Instant started = instant(r[9]), recorded = instant(r[7]);
             if (started == null || recorded == null) return Status.UNKNOWN;
@@ -134,8 +142,10 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
         var matches=canonicalMatches(c,s);
         if (!completeMetadata(s,matches)) return blocked(c,s,Status.BLOCKED);
         var participants=canonicalParticipants(c,s);
-        if (!replaysRatedPolicy(c,s,matches,participants)) return blocked(c,s,Status.BLOCKED);
-        return new TerminalEvidence(scope, fingerprint(c,s,"FINALIZE",null,matches,participants), null);
+        Map<Long,GroupMatchEvidence.Proof> draws;
+        try{draws=verifiedGroupDraws(matches,c.sportId(),s.season().id(),true);}catch(RuntimeException invalid){return blocked(c,s,Status.BLOCKED);}
+        if (!replaysRatedPolicy(c,s,matches,participants,draws)) return blocked(c,s,Status.BLOCKED);
+        return new TerminalEvidence(scope, fingerprint(c,s,"FINALIZE",null,matches,participants,draws), null);
     }
     @Override public TerminalEvidence emptySeason(SeasonLifecycleStore.Context c, SeasonLifecyclePolicy.State s) {
         var scope = unboundMatches(c,s);
@@ -228,12 +238,16 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
     }
     private record PolicyReceipt(long user, long team, int before, int delta, int after,
                                  String result, String beforeTier, String afterTier) {}
-    /** Replay only the coordinated Java WIN/LOSS policy, using historical receipt BEFORE values.
+    /** Replay the coordinated Java policy; DRAW additionally needs authenticated immutable GROUP proof.
      * No current Rank, registration snapshot or zero-sum assumption supplies a policy input.
      */
     private static boolean replaysRatedPolicy(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s,
             List<Object[]> matches,List<Object[]> participants) {
+        return replaysRatedPolicy(c,s,matches,participants,Map.of());
+    }
+    static boolean replaysRatedPolicy(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s,List<Object[]> matches,List<Object[]> participants,Map<Long,GroupMatchEvidence.Proof> draws) {
         try {
+            var counts=new HashMap<Long,int[]>();for(var e:c.enrollments())counts.put(e.userId(),new int[]{e.baselineRankedMatches(),e.baselineWins(),e.baselineLosses(),e.baselineDraws()});
             var byMatch=new HashMap<Long,Object[]>();
             for(var m:matches) if(m==null || m.length!=17 || exact(m[0])<=0 || byMatch.put(exact(m[0]),m)!=null) return false;
             var ratings=new HashMap<Long,Integer>();
@@ -258,10 +272,10 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
                 if(exact(m[1])!=c.sportId() || exact(m[2])!=s.season().id()
                         || exact(m[3])!=s.season().version()-1 || exact(m[11])<=0
                         || !JpaMatchSeasonCoordinator.POLICY.equals(m[5])) return false;
-                long a=exact(m[15]), b=exact(m[16]), winner=exact(m[14]);
+                long a=exact(m[15]), b=exact(m[16]), winner=m[14]==null?0:exact(m[14]);
                 int scoreA=Math.toIntExact(exact(m[12])), scoreB=Math.toIntExact(exact(m[13]));
-                if(a<=0 || b<=0 || a==b || scoreA<0 || scoreB<0 || scoreA==scoreB
-                        || winner!=(scoreA>scoreB?a:b)) return false; // No draw/forfeit/walkover expansion.
+                boolean draw=scoreA==scoreB;var proof=draws.get(exact(m[0]));
+                if(a<=0||b<=0||a==b||scoreA<0||scoreB<0||(draw?(m[14]!=null||proof==null||!proof.matches(exact(m[0]),c.sportId(),s.season().id(),a,b)):winner!=(scoreA>scoreB?a:b)))return false;
                 var selected=receipts.remove(exact(m[0])); if(selected==null) return false;
                 var users=new HashSet<Long>(); var beforeA=new ArrayList<Integer>(); var beforeB=new ArrayList<Integer>();
                 for(var r:selected) {
@@ -270,18 +284,18 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
                             || !EloPolicy.tier(r.after()).equals(r.afterTier())
                             || EloPolicy.applyDelta(r.before(),r.delta())!=r.after()) return false;
                     if(r.team()==a) beforeA.add(r.before()); else if(r.team()==b) beforeB.add(r.before()); else return false;
-                    if(!(r.team()==winner?"WIN":"LOSS").equals(r.result())) return false;
+                    if(!(draw?"DRAW":r.team()==winner?"WIN":"LOSS").equals(r.result())) return false;
                 }
                 double averageA=EloPolicy.teamAverage(beforeA), averageB=EloPolicy.teamAverage(beforeB);
                 // MatchLifecycleService calls EloService.delta separately for each side. Preserve that exact direction.
-                int deltaA=EloPolicy.calculate(averageA,averageB,winner==a?EloPolicy.Outcome.TEAM_A_WIN:EloPolicy.Outcome.TEAM_B_WIN).deltaA();
-                int deltaB=EloPolicy.calculate(averageB,averageA,winner==b?EloPolicy.Outcome.TEAM_A_WIN:EloPolicy.Outcome.TEAM_B_WIN).deltaA();
+                int deltaA=EloPolicy.calculate(averageA,averageB,draw?EloPolicy.Outcome.DRAW:winner==a?EloPolicy.Outcome.TEAM_A_WIN:EloPolicy.Outcome.TEAM_B_WIN).deltaA();
+                int deltaB=EloPolicy.calculate(averageB,averageA,draw?EloPolicy.Outcome.DRAW:winner==b?EloPolicy.Outcome.TEAM_A_WIN:EloPolicy.Outcome.TEAM_B_WIN).deltaA();
                 for(var r:selected) {
                     if(r.delta()!=(r.team()==a?deltaA:deltaB)) return false;
-                    ratings.put(r.user(),r.after());
+                    ratings.put(r.user(),r.after());var total=counts.get(r.user());total[0]=Math.addExact(total[0],1);int outcome=draw?3:r.team()==winner?1:2;total[outcome]=Math.addExact(total[outcome],1);
                 }
             }
-            return receipts.isEmpty() && c.ranks().stream().allMatch(r -> Objects.equals(ratings.get(r.userId()),r.ratingPoints()));
+            return receipts.isEmpty() && c.ranks().stream().allMatch(r -> {var count=counts.get(r.userId());return Objects.equals(ratings.get(r.userId()),r.ratingPoints())&&count!=null&&count[0]==r.rankedMatches()&&count[1]==r.wins()&&count[2]==r.losses()&&count[3]==r.draws();});
         } catch(IllegalArgumentException | ArithmeticException malformed) { return false; }
     }
     /** JDBC integral values only; never truncate decimals, NaN, infinity or out-of-range numbers. */
@@ -307,10 +321,14 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
     }
     private String fingerprint(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s,String operation,EmptyClassification classification,
             List<Object[]> matches,List<Object[]> participants) {
+        return fingerprint(c,s,operation,classification,matches,participants,Map.of());
+    }
+    private String fingerprint(SeasonLifecycleStore.Context c,SeasonLifecyclePolicy.State s,String operation,EmptyClassification classification,List<Object[]> matches,List<Object[]> participants,Map<Long,GroupMatchEvidence.Proof> groups) {
         var fields=new ArrayList<Object>(List.of("JAVA_SEASON_EVIDENCE_V1",operation,s.season(),s.resultSequence(),String.valueOf(classification)));
         c.enrollments().stream().sorted(Comparator.comparingLong(com.sporthub.domain.ranking.RankCreationPolicy.Enrollment::userId)).forEach(fields::add);
         for(Object[] row:matches) fields.addAll(Arrays.asList(row));
         for(Object[] row:participants) fields.addAll(Arrays.asList(row));
+        if(!groups.isEmpty()){fields.add("IMMUTABLE_GROUP_DRAW_V1");groups.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->fields.add(e.getValue().fingerprint()));}
         return SeasonFingerprint.hash(fields);
     }
 }

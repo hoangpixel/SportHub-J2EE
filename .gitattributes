@@ -12,3 +12,6 @@
 
 # V8 compatibility review candidate uses canonical LF bytes; not a runtime resource.
 /docs/database/drafts/tournament-registration/V8__season_compatibility.READY-FOR-REVIEW.sql text eol=lf
+
+# Current-lineage Tournament START candidate has its own canonical LF pin.
+/docs/database/drafts/tournament-start/V10__tournament_start.READY-FOR-REVIEW.sql text eol=lf

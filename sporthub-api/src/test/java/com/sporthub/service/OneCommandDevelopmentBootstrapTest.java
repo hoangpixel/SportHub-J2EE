@@ -38,12 +38,13 @@ class OneCommandDevelopmentBootstrapTest {
         when(s.executeQuery(anyString())).thenReturn(r);when(r.next()).thenReturn(true);when(r.getString(1)).thenReturn("8.0.46");when(r.getInt(2)).thenReturn(3306);
         when(r.getString(3)).thenReturn(uuid);when(r.getString(4)).thenReturn(LocalDevelopmentTargetGuard.SCHEMA);when(r.getString(5)).thenReturn("utf8mb4");when(r.getString(6)).thenReturn("utf8mb4_0900_ai_ci");return ds;
     }
-    @Test void fullCatalogHasFortyFourRealRowsAndNoSeasonDefaultRoleGrants() {
+    @Test void freshAdminHasFullCatalogAndOtherRolesHaveNoSeasonOrRankReadGrants() {
         var f=new Defaults();f.database.run();assertEquals(45,Permissions.CATALOG.size());assertEquals(45,new HashSet<>(Permissions.CATALOG).size());assertEquals(45,f.permissions.size());
         assertTrue(f.permissions.values().stream().allMatch(p->p.getId()!=null&&p.getId()>0));assertTrue(f.permissions.containsKey(Permissions.MANAGE_RANK_SEASONS));assertTrue(f.permissions.containsKey(Permissions.FINALIZE_RANK_SEASONS));
-        assertTrue(f.links.stream().noneMatch(l->Permissions.EXPLICIT_GRANT_ONLY.contains(l.getPermission().getCode())));
+        assertTrue(f.links.stream().filter(l->!Roles.ADMIN.equals(l.getRole().getName())).noneMatch(l->Permissions.EXPLICIT_GRANT_ONLY.contains(l.getPermission().getCode())||Permissions.VIEW_USER_SPORT_RANKS.equals(l.getPermission().getCode())));
         assertEquals(Set.of("USER","ADMIN","OWNER","STAFF"),f.roles.keySet());
-        assertEquals(42,f.links.stream().filter(l->Roles.ADMIN.equals(l.getRole().getName())).count());
+        assertEquals(45,f.links.stream().filter(l->Roles.ADMIN.equals(l.getRole().getName())).count());
+        assertEquals(new HashSet<>(Permissions.CATALOG),f.links.stream().filter(l->Roles.ADMIN.equals(l.getRole().getName())).map(l->l.getPermission().getCode()).collect(java.util.stream.Collectors.toSet()));
     }
     @Test void secondAndThirdStartupKeepIdsDescriptionsPasswordsOutOfScopeAndCustomizedEmptyGrants() {
         var f=new Defaults();f.database.run();f.times.run();var ids=f.permissions.values().stream().map(Permission::getId).sorted().toList();
@@ -77,7 +78,8 @@ class OneCommandDevelopmentBootstrapTest {
     }
     @Test void bootMigrationStrategyAllowsOnlyOriginalV1V4AndCallsOneEngine() throws Exception {
         var env=environment();var ds=datasource(LocalDevelopmentTargetGuard.SERVER_UUID);var fresh=mock(FreshE2eGuard.class);var flyway=mock(Flyway.class);var info=mock(MigrationInfoService.class);
-        var config=mock(org.flywaydb.core.api.configuration.Configuration.class);when(config.getDataSource()).thenReturn(ds);when(config.isCleanDisabled()).thenReturn(true);when(config.isValidateOnMigrate()).thenReturn(true);when(config.getTarget()).thenReturn(MigrationVersion.fromVersion("4"));when(config.getSchemas()).thenReturn(new String[0]);when(config.getTable()).thenReturn("flyway_schema_history");when(config.getLocations()).thenReturn(new Location[]{new Location("classpath:db/migration")});when(flyway.getConfiguration()).thenReturn(config);when(flyway.info()).thenReturn(info);
+        var config=mock(org.flywaydb.core.api.configuration.Configuration.class);when(config.getDataSource()).thenReturn(ds);when(config.isCleanDisabled()).thenReturn(true);when(config.isValidateOnMigrate()).thenReturn(true);when(config.getTarget()).thenReturn(MigrationVersion.fromVersion("4"));when(config.getSchemas()).thenReturn(new String[0]);when(config.getTable()).thenReturn("flyway_schema_history");when(config.getLocations()).thenReturn(new Location[]{new Location("classpath:db/migration")});var selected=new org.flywaydb.core.api.configuration.FluentConfiguration();com.sporthub.config.RuntimeMigrationSelection.customize(env,selected);when(config.getResourceProvider()).thenReturn(selected.getResourceProvider());when(config.getJavaMigrations()).thenReturn(selected.getJavaMigrations());when(config.getCallbacks()).thenReturn(selected.getCallbacks());when(config.isSkipDefaultCallbacks()).thenReturn(true);when(config.getJavaMigrationClassProvider()).thenReturn(selected.getJavaMigrationClassProvider());when(config.getResolvers()).thenReturn(selected.getResolvers());
+        when(flyway.getConfiguration()).thenReturn(config);when(flyway.info()).thenReturn(info);
         String[] scripts={"V1__core_schema.sql","V2__password_reset.sql","V3__venue_court_schedule.sql","V4__court_reservations.sql","V5__team_membership.sql","V6__tournament_management.sql","V7__tournament_default_courts.sql"};var migrations=new MigrationInfo[7];var sources=com.sporthub.config.RuntimeMigrationManifest.all(env);
         for(int n=0;n<7;n++){migrations[n]=mock(MigrationInfo.class);when(migrations[n].getChecksum()).thenReturn(MembershipMigrationManifest.checksum(scripts[n],sources.get(scripts[n])));when(migrations[n].getVersion()).thenReturn(MigrationVersion.fromVersion(Integer.toString(n+1)));when(migrations[n].getScript()).thenReturn(scripts[n]);}
         when(info.all()).thenReturn(migrations);when(info.applied()).thenReturn(Arrays.copyOf(migrations,4));FlywayMigrationStrategy strategy=ReflectionTestUtils.invokeMethod(new SafeFlywayConfiguration(),"safeMigrationStrategy",fresh,ds,env);
