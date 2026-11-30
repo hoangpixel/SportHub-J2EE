@@ -1,0 +1,31 @@
+import {useEffect,useRef,useState} from 'react';
+import TournamentFormatOptions from './TournamentFormatOptions';
+import {supportedCounts} from '@/services/tournamentFormats';
+import * as api from '@/services/tournamentStartService';
+import {Button} from '@/components/ui/button';
+import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
+const text={start:'B\u1eaft \u0111\u1ea7u gi\u1ea3i',title:'Kh\u1edfi t\u1ea1o c\u1ea5u tr\u00fac gi\u1ea3i',blocked:'Ch\u01b0a s\u1eb5n s\u00e0ng: ch\u01b0a c\u00f3 storage v\u00e0 START receipt \u0111\u01b0\u1ee3c duy\u1ec7t. Kh\u00f4ng t\u1ea1o tr\u1eadn hay thay \u0111\u1ed5i tr\u1ea1ng th\u00e1i gi\u1ea3i.',roster:'S\u1ed1 \u0111\u1ed9i \u0111\u01b0\u1ee3c duy\u1ec7t ch\u01b0a ch\u1ee9ng minh roster FROZEN h\u1ee3p l\u1ec7.',none:'Ch\u01b0a c\u00f3 API c\u1ea5u tr\u00fac \u0111\u00e3 l\u01b0u \u0111\u01b0\u1ee3c x\u00e1c minh.',close:'\u0110\u00f3ng',unavailable:'Ch\u01b0a s\u1eb5n s\u00e0ng',teams:'\u0110\u1ed9i \u0111\u01b0\u1ee3c duy\u1ec7t',format:'Th\u1ec3 th\u1ee9c',reload:"Tải cấu trúc",pending:"Chưa xác định kết quả. Không tự gửi lại. Tải cấu trúc để đối chiếu command gốc.",saved:"Cấu trúc đã lưu"};
+export function SavedCompetition({value}){return <section className="grid min-w-0 gap-3" aria-label={text.saved}><h4 className="font-semibold">{text.saved} - {value.version}</h4><p className="break-all text-xs">Command: {value.commandId}</p>
+ {value.groups.map(g=><section key={g.number} className="rounded-lg border p-3"><h5>{g.name}</h5><p className="break-words text-sm">{g.entries.map(id=>'Entry #'+id).join(', ')}</p></section>)}
+ <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>Match</th><th>Round</th><th>TEAM1</th><th>TEAM2</th></tr></thead><tbody>{value.fixtures.map(f=><tr key={f.id}><td>#{f.id}{f.thirdPlace?' (bronze)':''}</td><td>{f.round}</td>{['TEAM1','TEAM2'].map(slot=>{const source=value.sources.find(s=>s.fixture===f.number&&s.slot===slot);return <td key={slot}>{source.kind==='Entrant'?'Entry #'+source.entryId:source.kind+' #'+(source.sourceFixture??source.qualifier)}</td>;})}</tr>)}</tbody></table></div>
+ <p className="text-xs text-muted-foreground">Chưa có score/winner. Qualification và Result có gate riêng.</p></section>;}
+export default function TournamentStartPanel({row}){
+ const key='sporthub.start.intent.'+row.id;
+ const [open,setOpen]=useState(false),[cap,setCap]=useState(null),[value,setValue]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [pending,setPending]=useState(()=>{try{return sessionStorage.getItem(key)!=null;}catch{return true;}});
+ const lock=useRef(false),ticket=useRef(0),alive=useRef(true);
+ function reconcile(result){setValue(result);try{const intent=JSON.parse(sessionStorage.getItem(key)||'null');if(intent?.commandId===result.commandId){sessionStorage.removeItem(key);setPending(false);}}catch{setPending(true);}}
+ async function reload(){const n=++ticket.current;setLoading(true);setError('');try{const capability=await api.competitionCapabilities(row.id);if(!alive.current||n!==ticket.current)return;setCap(capability);if(!capability.available)setValue(null);if(capability.available){try{const result=await api.getStructure(row.id);if(alive.current&&n===ticket.current)reconcile(result);}catch(e){if(e?.response?.status!==404)throw e;if(alive.current&&n===ticket.current)setValue(null);}}}catch(e){if(alive.current&&n===ticket.current){setCap(null);setValue(null);setError(api.startError(e));}}finally{if(alive.current&&n===ticket.current)setLoading(false);}}
+ useEffect(()=>{alive.current=true;reload();return()=>{alive.current=false;ticket.current++;};},[row.id]);
+ async function submit(){if(lock.current||!cap?.available||pending||value||loading||row.status!=='UPCOMING')return;lock.current=true;setBusy(true);setError('');let writeReturned=false;try{const command={commandId:crypto.randomUUID(),expectedVersion:row.version};sessionStorage.setItem(key,JSON.stringify(command));setPending(true);await api.startTournament(row.id,command);writeReturned=true;const persisted=await api.getStructure(row.id);if(persisted.commandId!==command.commandId)throw Error('INVALID_START_RESPONSE');if(alive.current){reconcile(persisted);setOpen(false);}}catch(e){if(alive.current){setError(api.startError(e));if(!writeReturned&&!api.unknownStart(e)){sessionStorage.removeItem(key);setPending(false);}}}finally{lock.current=false;if(alive.current)setBusy(false);}}
+ const disabled=!cap?.available||loading||busy||pending||!!value;
+ return <section className="grid min-w-0 gap-3 rounded-xl border p-4" aria-label={text.title}><h3 className="text-sm font-semibold">{text.title}</h3>
+ {!cap?.available&&<p className="text-sm text-muted-foreground">{text.blocked}</p>}{error&&!open&&<p role="alert">{error}</p>}{pending&&<p role="status">{text.pending}</p>}
+ <Button variant="outline" disabled={busy||loading} onClick={reload}>{text.reload}</Button>
+ {value?<SavedCompetition value={value}/>:row.status==='UPCOMING'&&<Button variant="outline" disabled={busy} onClick={()=>setOpen(true)}>{text.start}</Button>}
+ <Dialog open={open} onOpenChange={next=>{if(!busy)setOpen(next);}}><DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg"><DialogTitle>{text.start}</DialogTitle><DialogDescription>{cap?.available?text.roster:text.blocked}</DialogDescription>
+ <dl className="grid gap-2 text-sm"><div><dt>{text.format}</dt><dd>{row.bracketType||'-'}</dd></div><div><dt>{text.teams}</dt><dd>{Number.isSafeInteger(row.approvedTeams)&&row.approvedTeams>=0?row.approvedTeams:'-'}</dd></div></dl>
+ {row.options&&supportedCounts.includes(row.approvedTeams)&&row.approvedTeams<=row.maxTeams&&<TournamentFormatOptions options={row.options} maxTeams={row.maxTeams} actualCount={row.approvedTeams} readOnly/>}
+ <p className="text-sm">{text.roster}</p>{error&&<p role="alert">{error}</p>}<div className="flex flex-wrap gap-2"><Button disabled={disabled} onClick={submit}>{cap?.available?text.start:text.unavailable}</Button><Button variant="outline" disabled={busy} onClick={()=>setOpen(false)}>{text.close}</Button></div>
+ </DialogContent></Dialog></section>;
+}

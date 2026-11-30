@@ -1,0 +1,31 @@
+vi.mock('@/services/tournamentStartService',()=>({competitionCapabilities:vi.fn(),getStructure:vi.fn(),startTournament:vi.fn(),unknownStart:vi.fn(),startError:()=> 'Safe error'}));
+import * as api from '@/services/tournamentStartService';
+import {savedStart} from '@/test/fixtures/tournamentStart';
+import {beforeEach,afterEach,expect,it,vi} from 'vitest';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import Panel from './TournamentStartPanel';
+beforeEach(()=>{api.competitionCapabilities.mockResolvedValue({available:false});api.getStructure.mockRejectedValue({response:{status:404}});api.startTournament.mockReset();api.unknownStart.mockImplementation(e=>!e?.response||e.response.status>=500&&e.response.status!==503);});
+afterEach(()=>{cleanup();sessionStorage.clear();vi.restoreAllMocks();});
+const row={id:7,status:'UPCOMING',bracketType:'SINGLE_ELIMINATION',approvedTeams:3};
+it('opens a responsive confirmation with actual metadata but never submits or fakes success',async()=>{
+ const fetch=vi.spyOn(globalThis,'fetch');const {container}=render(<Panel row={row}/>);
+ fireEvent.click(screen.getByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'}));
+ expect(screen.getByRole('dialog')).toBeTruthy();expect(screen.getByText('SINGLE_ELIMINATION')).toBeTruthy();expect(screen.getByText('3')).toBeTruthy();
+ const confirm=screen.getByRole('button',{name:'Ch\u01b0a s\u1eb5n s\u00e0ng'});expect(confirm.disabled).toBe(true);fireEvent.click(confirm);fireEvent.click(confirm);expect(fetch).not.toHaveBeenCalled();
+ expect(container.querySelector('[aria-label]').className).toContain('min-w-0');
+ fireEvent.click(screen.getByRole('button',{name:'\u0110\u00f3ng'}));await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());fetch.mockRestore();
+});
+it('refresh/remount keeps the gate blocked and does not invent a persisted bracket',()=>{const a=render(<Panel row={row}/>);expect(screen.getByText(/START receipt/)).toBeTruthy();a.unmount();render(<Panel row={row}/>);expect(screen.getByText(/START receipt/)).toBeTruthy();expect(screen.queryByRole('table')).toBeNull();});
+it('does not offer start in ongoing or cancelled states and never infers permission from owner',()=>{const a=render(<Panel row={{...row,status:'ONGOING'}}/>);expect(screen.queryByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'})).toBeNull();a.rerender(<Panel row={{...row,status:'CANCELLED'}}/>);expect(screen.queryByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'})).toBeNull();});
+
+it('reuses the actual-count format summary without resolving any winner or roster',()=>{render(<Panel row={{...row,maxTeams:8,options:{fourTeams:'Knockout',twelveTeams:'ThreeGroups',hasFinal:false,hasThirdPlace:false,tieBreaker:'H2hFirst'}}}/>);fireEvent.click(screen.getByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'}));expect(screen.getByRole('button',{name:'Th\u1ec3 th\u1ee9c 3 \u0111\u1ed9i'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Th\u1ec3 th\u1ee9c 8 \u0111\u1ed9i'})).toBeNull();});
+
+it('MOCK contract: one confirmed POST then authoritative GET displays saved groups/matches and survives remount',async()=>{
+ api.competitionCapabilities.mockResolvedValue({available:true});api.getStructure.mockRejectedValueOnce({response:{status:404}}).mockResolvedValue(savedStart());api.startTournament.mockResolvedValue(savedStart());vi.spyOn(crypto,'randomUUID').mockReturnValue(savedStart().commandId);
+ const view=render(<Panel row={{...row,version:1}}/>);await waitFor(()=>expect(api.getStructure).toHaveBeenCalledTimes(1));await waitFor(()=>expect(screen.getByRole('button',{name:'Tải cấu trúc'}).disabled).toBe(false));fireEvent.click(screen.getByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'}));const confirm=within(screen.getByRole('dialog')).getByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'});fireEvent.click(confirm);fireEvent.click(confirm);await screen.findByRole('table');expect(api.startTournament).toHaveBeenCalledTimes(1);expect(api.startTournament).toHaveBeenCalledWith(7,{commandId:savedStart().commandId,expectedVersion:1});expect(screen.getByText('Group A')).toBeTruthy();expect(screen.getByText('#2001')).toBeTruthy();view.unmount();render(<Panel row={{...row,status:'ONGOING'}}/>);await screen.findByRole('table');expect(api.startTournament).toHaveBeenCalledTimes(1);
+});
+it('timeout retains original intent across remount and never resubmits automatically',async()=>{
+ api.competitionCapabilities.mockResolvedValue({available:true});api.getStructure.mockRejectedValue({response:{status:404}});api.startTournament.mockRejectedValue(new Error('timeout'));const view=render(<Panel row={{...row,version:1}}/>);await waitFor(()=>expect(screen.getByRole('button',{name:'Tải cấu trúc'}).disabled).toBe(false));fireEvent.click(screen.getByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'}));fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'}));await screen.findByRole('alert');expect(sessionStorage.getItem('sporthub.start.intent.7')).toBeTruthy();view.unmount();render(<Panel row={{...row,version:1}}/>);await screen.findByRole('status');expect(api.startTournament).toHaveBeenCalledTimes(1);fireEvent.click(screen.getByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'}));expect(within(screen.getByRole('dialog')).getByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'}).disabled).toBe(true);
+});
+
+it('successful POST followed by failed authoritative GET keeps the intent locked',async()=>{api.competitionCapabilities.mockResolvedValue({available:true});api.getStructure.mockRejectedValueOnce({response:{status:404}}).mockRejectedValueOnce({response:{status:503}});api.startTournament.mockResolvedValue(savedStart());render(<Panel row={{...row,version:1}}/>);await waitFor(()=>expect(screen.getByRole('button',{name:'T\u1ea3i c\u1ea5u tr\u00fac'}).disabled).toBe(false));fireEvent.click(screen.getByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'}));fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'B\u1eaft \u0111\u1ea7u gi\u1ea3i'}));await screen.findByRole('alert');expect(sessionStorage.getItem('sporthub.start.intent.7')).toBeTruthy();expect(api.startTournament).toHaveBeenCalledTimes(1);expect(screen.queryByRole('table')).toBeNull();});
