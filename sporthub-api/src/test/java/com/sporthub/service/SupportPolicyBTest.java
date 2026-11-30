@@ -85,7 +85,7 @@ class SupportPolicyBTest {
     grant(staff,venue);
     when(contracts.hasEmploymentHistory(staff.getId())).thenReturn(true);
     assertFalse(policy.reply(staff,generic));
-    assertTrue(policy.reply(staff,scoped));
+    assertFalse(policy.reply(staff,scoped));
     when(contracts.staffContractIds(staff.getId())).thenReturn(List.of(101L));
     assertFalse(policy.reply(staff,scoped));
   }

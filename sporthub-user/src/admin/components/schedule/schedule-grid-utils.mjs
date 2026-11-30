@@ -11,7 +11,7 @@ export function buildScheduleColumns(rows) {
       const id = slot.timeSlotId;
       const start = timeMinutes(slot.startTime);
       const end = timeMinutes(slot.endTime);
-      if (!hasPrice(slot) || !Number.isInteger(id) || id <= 0 || !Number.isFinite(start) || !(end > start)) continue;
+      if (!Number.isInteger(id) || id <= 0 || !Number.isFinite(start) || !(end > start)) continue;
       columns.set(id, { id, start, end });
     }
   }
@@ -31,34 +31,61 @@ export function buildBookingColumns(rows) {
 
 export function buildScheduleCells(columns, slots) {
   const cells = [];
-  for (const column of columns) {
-    const slot = (slots || []).filter(entry => hasPrice(entry)
-      && timeMinutes(entry.startTime) <= column.start && timeMinutes(entry.endTime) >= column.end)
-      .sort((first, second) => (timeMinutes(first.endTime) - timeMinutes(first.startTime))
-        - (timeMinutes(second.endTime) - timeMinutes(second.startTime))
-        || first.timeSlotId - second.timeSlotId)[0];
-    const previous = cells.at(-1);
-    if (previous && previous.slot === slot && previous.end === column.start) {
-      previous.end = column.end;
-      previous.span++;
-    } else {
-      cells.push({ ...column, slot, span: 1 });
-    }
+  const ordered = (slots || []).filter(slot => Number.isInteger(slot.timeSlotId)
+    && timeMinutes(slot.endTime) > timeMinutes(slot.startTime))
+    .sort((a, b) => Number(hasPrice(b)) - Number(hasPrice(a))
+      || timeMinutes(a.startTime) - timeMinutes(b.startTime)
+      || timeMinutes(a.endTime) - timeMinutes(b.endTime));
+  for (let index = 0; index < columns.length;) {
+    const column = columns[index];
+    const slot = ordered.find(entry => timeMinutes(entry.startTime) === column.start
+      || (index === 0 && timeMinutes(entry.startTime) < column.start
+        && timeMinutes(entry.endTime) > column.start));
+    const endIndex = slot ? columns.findIndex(entry => entry.end === timeMinutes(slot.endTime)) : -1;
+    const span = endIndex >= index ? endIndex - index + 1 : 1;
+    cells.push({ ...column, end: columns[index + span - 1].end, slot, span });
+    index += span;
   }
   return cells;
+}
+
+export function contiguousSelection(cells, first, last, court, date, now) {
+  const selected = cells.slice(Math.min(first, last), Math.max(first, last) + 1);
+  if (!selected.length || selected.some((cell, index) =>
+    scheduleCellState(court, cell, [], date, now).kind !== 'empty'
+      || (index > 0 && selected[index - 1].end !== cell.start))) return [];
+  return selected.map(cell => cell.slot);
+}
+
+export function bookingSelection(slots) {
+  const unique = [...new Map(slots.map(slot => [slot.timeSlotId, slot])).values()]
+    .sort((a, b) => timeMinutes(a.startTime) - timeMinutes(b.startTime));
+  if (!unique.length || unique.some((slot, index) => !hasPrice(slot) || slot.available !== true
+    || (index > 0 && unique[index - 1].endTime !== slot.startTime))) {
+    throw new Error('Chọn các ca còn trống và liền nhau.');
+  }
+  return { slots: unique, timeSlotIds: unique.map(slot => slot.timeSlotId),
+    total: unique.reduce((sum, slot) => sum + Math.round(Number(slot.price) * 100), 0) / 100 };
+}
+
+export function scheduleSlotIsPeak(court, slot) {
+  const start = timeMinutes(slot?.startTime);
+  return start >= timeMinutes(court.peakStartTime || '17:00')
+    && start < timeMinutes(court.peakEndTime || '21:00');
 }
 
 export function scheduleCellState(court, column, slots, date, now = Date.now()) {
   if (court.status === 'MAINTENANCE') return { kind: 'closed', label: 'B\u1ea3o tr\u00ec' };
   if (court.status !== 'AVAILABLE') return { kind: 'closed', label: 'T\u1ea1m ng\u01b0ng' };
-  const slot = column.slot ?? scheduleSlotForColumn(slots, column);
-  if (!slot || slot.price == null) return { kind: 'unknown', label: 'Ch\u01b0a c\u00f3 l\u1ecbch' };
+  const slot = Object.hasOwn(column, 'slot') ? column.slot : scheduleSlotForColumn(slots, column);
+  if (!slot) return { kind: 'gap', label: 'Ngoài ca của sân' };
+  if (!hasPrice(slot)) return { kind: 'unpriced', label: 'Chưa có giá' };
   const midnight = Date.parse(date + 'T00:00:00+07:00');
   if (!Number.isFinite(midnight)) return { kind: 'unknown', label: 'Ch\u01b0a c\u00f3 d\u1eef li\u1ec7u' };
-  if (slot.available === false) return { kind: 'booked', label: 'Đã đặt' };
-  if (slot.available !== true) return { kind: 'unknown', label: 'Chưa có dữ liệu' };
+  if (typeof slot.available !== 'boolean') return { kind: 'unknown', label: 'Chưa có dữ liệu' };
   if (midnight + timeMinutes(slot.endTime) * 60000 <= now) return { kind: 'past', label: '\u0110\u00e3 qua gi\u1edd' };
-  if (midnight + timeMinutes(slot.startTime) * 60000 <= now) return { kind: 'current', label: '\u0110ang trong gi\u1edd' };
+  if (midnight + timeMinutes(slot.startTime) * 60000 <= now) return { kind: 'current', label: slot.available ? 'Đang trong giờ' : 'Đang sử dụng' };
+  if (slot.available === false) return { kind: 'booked', label: 'Đã đặt' };
   return { kind: 'empty', label: 'Tr\u1ed1ng theo l\u1ecbch c\u1ea5u h\u00ecnh' };
 }
 

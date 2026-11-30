@@ -76,9 +76,9 @@ public class SupportAccessPolicy {
   }
 
   public boolean contact(User u, Long customerId) {
+    if (venueStaff(u)) return permission(u, "MANAGE_SUPPORT") && !customerVenues(u, customerId).isEmpty();
     return operator(u)
         && (admin(u) || generalReply(u)
-            || !customerVenues(u, customerId).isEmpty()
             || grants
                 .findByOperator_IdAndCustomer_Id(u.getId(), customerId)
                 .stream().anyMatch(g -> ownsScope(u, g)));
@@ -90,9 +90,9 @@ public class SupportAccessPolicy {
   }
 
   public List<Long> customerVenues(User user, long customerId) {
-    if (!venueStaff(user)) return List.of();
+    if (!venueStaff(user) || !scopedView(user)) return List.of();
     return staffVenues(user).stream().distinct()
-        .filter(venueId -> contracts.customerAtVenue(customerId, venueId)).toList();
+        .filter(venueId -> contracts.customerAtVenue(customerId, venueId)).sorted().toList();
   }
 
   public Predicate bookedAtStaffVenue(CommonAbstractCriteria query, CriteriaBuilder cb,
@@ -126,9 +126,10 @@ public class SupportAccessPolicy {
   public boolean scope(User u, SupportConversation c) {
     if (admin(u)) return true;
     if (general(c)) return generalView(u);
-    if (venueStaff(u) && c.getVenue() != null && c.getTournament() == null
-        && staffVenues(u).contains(c.getVenue().getId())
-        && contracts.customerAtVenue(c.getCustomerUser().getId(), c.getVenue().getId())) return true;
+    if (venueStaff(u)) {
+      return c.getVenue() != null && c.getTournament() == null
+          && customerVenues(u, c.getCustomerUser().getId()).contains(c.getVenue().getId());
+    }
     return grants
         .findByOperator_IdAndCustomer_Id(u.getId(), c.getCustomerUser().getId())
         .stream().anyMatch(
@@ -164,6 +165,11 @@ public class SupportAccessPolicy {
   public org.springframework.data.jpa.domain.Specification<SupportConversation> visibleTo(User actor) {
     return (root, q, cb) -> {
       if (!operator(actor)) return cb.disjunction();
+      if (venueStaff(actor)) {
+        return scopedView(actor) ? cb.and(cb.isNull(root.get("tournament")),
+            bookedAtStaffVenue(q, cb, staffVenues(actor),
+                root.get("customerUser").get("id"), root.get("venue").get("id"))) : cb.disjunction();
+      }
       var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
       if (!admin(actor)) {
         var sub = q.subquery(Long.class);
@@ -199,12 +205,9 @@ public class SupportAccessPolicy {
               : cb.and(grant.get("venue").get("id").in(venueIds), grant.get("staffContractId").in(contractIds)));
         }
         var isGeneral = cb.and(cb.isNull(root.get("venue")), cb.isNull(root.get("tournament")));
-        var assignedVenue = cb.and(cb.isNull(root.get("tournament")),
-            bookedAtStaffVenue(q, cb, venueStaff(actor) ? staffVenues(actor) : List.of(),
-                root.get("customerUser").get("id"), root.get("venue").get("id")));
         predicates.add(cb.or(
             generalView(actor) ? isGeneral : cb.disjunction(),
-            scopedView(actor) ? cb.and(cb.not(isGeneral), cb.or(cb.exists(sub), assignedVenue)) : cb.disjunction()));
+            scopedView(actor) ? cb.and(cb.not(isGeneral), cb.exists(sub)) : cb.disjunction()));
       }
       return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
     };

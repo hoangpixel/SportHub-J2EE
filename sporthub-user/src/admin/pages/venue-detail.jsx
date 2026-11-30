@@ -12,7 +12,6 @@ import { getCourtPrices } from '@/services/courtService';
 import VenueEditor from '@/admin/components/venue-editor';
 import CourtEditor from '@/admin/components/court-editor';
 import CourtDeleteButton from '@/admin/components/court-delete-button';
-import CatalogStatusControl from '@/admin/components/catalog-status-control';
 import { CourtConfigurationDialog } from '@/admin/components/schedule/court-configuration-dialog';
 import { CourtPriceSummary } from '@/admin/components/schedule/court-price-summary';
 import { VenueImage, VenueStatus, VenuePagination, venueAddress, venueMoney } from '@/admin/components/venue-ui';
@@ -124,7 +123,7 @@ export default function VenueDetailPage() {
   if (error || !venue) return <div className="venue-module venue-detail-page">{back}<SweetNotice>{error || 'Không tìm thấy cơ sở.'}</SweetNotice><Button onClick={refresh}>Thử lại</Button></div>;
 
   const canEdit = allowed && canManageVenue(venue, 'UPDATE_OWN_VENUE');
-  const canManage = allowed && canManageVenue(venue, 'MANAGE_OWN_COURTS');
+  const canManage = canManageVenue(venue, 'MANAGE_OWN_COURTS');
   const facilities = facilityNamesFromDescription(venue.description);
   const facilityOptions = [...new Set([...defaultFacilities, ...facilities])];
   const toggleFacility = (name) => saveFacilities(facilities.includes(name) ? facilities.filter((item) => item !== name) : [...facilities, name]);
@@ -163,18 +162,17 @@ export default function VenueDetailPage() {
     </div>
     <section id={`venue-panel-${tab}`} role="tabpanel" aria-labelledby={`venue-tab-${tab}`}>
       {tab === 'courts' && <>
-        <div className="venue-section-heading"><div><h2>Danh sách sân thuộc cơ sở</h2><p>Quản lý sân, bấm biểu tượng Lịch để cài đặt giờ mở/đóng cửa và bảng giá từng thứ trong tuần.</p></div>{canManage && <Button onClick={() => setCourtEditor({ court: null })}><Plus size={16} />Thêm sân mới</Button>}</div>
+        <div className="venue-section-heading"><div><h2>Danh sách sân thuộc cơ sở</h2><p>Quản lý sân, bấm biểu tượng Lịch để cài đặt giờ mở/đóng cửa và bảng giá từng thứ trong tuần.</p></div>{allowed && canManage && <Button onClick={() => setCourtEditor({ court: null })}><Plus size={16} />Thêm sân mới</Button>}</div>
         {courtsLoading ? <p className="venue-empty" role="status">Đang tải sân...</p> : courtError ? <SweetNotice>{courtError} <button onClick={refresh} className="underline">Thử lại</button></SweetNotice> : !courts.content.length ? <p className="venue-empty">Cơ sở chưa có sân.</p> : <div className="venue-table-wrap"><table className="venue-table">
           <thead><tr><th>Tên sân</th><th>Môn</th><th className="text-right">Giá thường / 30 phút</th><th className="text-right">Giá cao điểm / 30 phút</th><th>Trạng thái</th><th className="text-right">Thao tác</th></tr></thead>
           <tbody>{courts.content.map((court) => <tr key={court.id}>
             <td><div className="venue-court-name"><div className="venue-court-thumb"><VenueImage src={court.imageUrl || venue.imageUrl} name={court.name} /></div><div>{court.name}<p className="text-[10px] text-muted-foreground">{[court.courtType, court.capacity ? `${court.capacity} người` : null].filter(Boolean).join(' · ')}</p></div></div></td>
             <td>{court.sportName}</td><td className="text-right font-mono text-xs"><CourtPriceSummary prices={pricesByCourt[court.id]} court={court} kind="normal" /></td><td className="text-right font-mono text-xs"><CourtPriceSummary prices={pricesByCourt[court.id]} court={court} kind="peak" /><small className="block text-muted-foreground">{court.peakStartTime?.slice(0, 5) || '17:00'}–{court.peakEndTime?.slice(0, 5) || '21:00'}</small></td>
             <td><VenueStatus status={court.status} /></td>
-            <td><div className="venue-court-actions">{canManage && <><button className="venue-icon-button text-primary" title="Cấu hình lịch và bảng giá" aria-label={`Cấu hình lịch ${court.name}`} onClick={() => setConfiguration(court)}><CalendarDays /></button><button className="venue-icon-button" title="Sửa sân" aria-label={`Sửa sân ${court.name}`} onClick={() => setCourtEditor({ court })}><Pencil /></button></>}<CourtDeleteButton iconOnly venue={venue} court={court} onDeleted={() => { if (courts.content.length === 1 && page > 0) setPage(page - 1); refresh(); }} /></div></td>
+            <td><div className="venue-court-actions">{canManage && <><button className="venue-icon-button text-primary" title="Cấu hình lịch và bảng giá" aria-label={`Cấu hình lịch ${court.name}`} onClick={() => setConfiguration(court)}><CalendarDays /></button>{allowed && <button className="venue-icon-button" title="Sửa sân" aria-label={`Sửa sân ${court.name}`} onClick={() => setCourtEditor({ court })}><Pencil /></button>}</>}<CourtDeleteButton iconOnly venue={venue} court={court} onDeleted={() => { if (courts.content.length === 1 && page > 0) setPage(page - 1); refresh(); }} /></div></td>
           </tr>)}</tbody>
         </table></div>}
         <div className="mt-4"><VenuePagination page={page} totalPages={courts.totalPages} loading={courtsLoading} onChange={setPage} /></div>
-        {canManage && <details className="mt-4 text-xs text-muted-foreground"><summary className="cursor-pointer">Quản lý trạng thái sân</summary><div className="mt-3 flex flex-wrap gap-6">{courts.content.map((court) => <div key={`${court.id}-${court.status}`}><p className="mb-2 font-medium">{court.name}</p><CatalogStatusControl kind="court" id={court.id} status={court.status} onChanged={refresh} /></div>)}</div></details>}
       </>}
       {tab === 'prices' && <>
         <div className="venue-section-heading"><div><h2>Bảng giá theo khung giờ</h2><p>Cấu hình khung giờ và bảng giá áp dụng cho từng sân.</p></div><Button variant="outline" nativeButton={false} render={<Link to={`/admin/schedule?venueId=${venue.id}`} />}><Clock size={14} />Quản lý khung giờ</Button></div>
@@ -194,7 +192,7 @@ export default function VenueDetailPage() {
           })}</tbody>
         </table></div>}
       </>}
-      {tab === 'staff' && <VenueStaffManager venueId={venue.id} canManage={allowed && hasPermission('UPDATE_OWN_VENUE') && (venue.ownerUsername === username || hasRole(['ADMIN']))} venueActive={venue.status === 'ACTIVE'} />}
+      {tab === 'staff' && <VenueStaffManager venueId={venue.id} canManage={hasPermission('UPDATE_OWN_VENUE') && (venue.ownerUsername === username || hasRole(['ADMIN']))} venueActive={venue.status === 'ACTIVE'} />}
       {tab === 'operations' && <CourtOperations venueId={venue.id} venueName={venue.name} canView={hasPermission('VIEW_COURTS') && hasRole(['ADMIN', 'OWNER', 'STAFF'])} onChanged={(courtId, status) => setCourts((current) => ({ ...current, content: current.content.map((court) => court.id === courtId ? { ...court, status } : court) }))} />}
       {tab === 'facilities' && <div className="venue-table-wrap venue-detail-panel venue-facility-panel">
         <div className="venue-section-heading"><div><h2>Tiện ích cơ sở ({facilities.length}/{facilityOptions.length} đang bật)</h2><p>Bật hoặc tắt các tiện ích có sẵn tại cơ sở.</p></div>

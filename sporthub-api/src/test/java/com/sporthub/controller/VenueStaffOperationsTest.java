@@ -64,6 +64,7 @@ class VenueStaffOperationsTest {
     @MockBean private CourtBookingService bookingService;
     @Autowired private VenueStaffAssignmentRepository assignments;
     @Autowired private CourtRepository courts;
+    @Autowired private com.sporthub.service.ContractScope contractScope;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private User owner;
@@ -309,6 +310,51 @@ class VenueStaffOperationsTest {
         assertThrows(IllegalArgumentException.class, () -> operationsController.updateStatus(court.getId(), status("IN_USE"), authentication));
         court.setStatus("INACTIVE");
         assertThrows(ConflictException.class, () -> operationsController.updateStatus(court.getId(), status("AVAILABLE"), authentication));
+    }
+
+    @Test
+    void expiredOwnerCanReadCourtOperationsButCannotChangeStatus() {
+        authenticate(owner, "ROLE_OWNER", Permissions.VIEW_COURTS, Permissions.OPERATE_COURTS);
+        jdbc.update("UPDATE platform_invoices SET period_end_at=? WHERE id=1",
+                LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1));
+        assertEquals(List.of(court.getId()), operationsController.list(venue.getId(), null, "", null, authentication)
+                .stream().map(item -> item.id()).toList());
+        assertTrue(contractScope.courtReadable(authentication, court.getId()));
+        assertThrows(ForbiddenException.class,
+                () -> operationsController.updateStatus(court.getId(), status("MAINTENANCE"), authentication));
+    }
+
+    @Test
+    void matchScopeUsesCurrentCourtAndFallsBackToTournamentVenue() {
+        staffController.assign(venue.getId(), staff.getId(), authentication);
+        var tournament = new Tournament();
+        tournament.setName("Scope cup");
+        tournament.setSport(court.getSport());
+        tournament.setCreatedBy(owner);
+        tournament.setVenue(venue);
+        tournament.setStartDate(java.time.LocalDate.now());
+        tournament.setEndDate(tournament.getStartDate());
+        entityManager.persist(tournament);
+        var round = new TournamentRound();
+        round.setTournament(tournament);
+        round.setRoundNumber(1);
+        entityManager.persist(round);
+        var match = new Match();
+        match.setTournament(tournament);
+        match.setRound(round);
+        match.setMatchNumber(1);
+        entityManager.persist(match);
+        entityManager.flush();
+        authenticate(staff, "ROLE_STAFF", "MANAGE_MATCHES");
+        assertTrue(contractScope.matchAllowed(authentication, match.getId()));
+        var target = courts.findAll().stream()
+                .filter(candidate -> candidate.getVenue().getId().equals(otherVenue.getId())).findFirst().orElseThrow();
+        assertFalse(contractScope.courtAllowed(authentication, target.getId()));
+        match.setCourt(target);
+        entityManager.flush();
+        assertFalse(contractScope.matchAllowed(authentication, match.getId()));
+        authenticate(admin, "ROLE_ADMIN", "MANAGE_MATCHES");
+        assertTrue(contractScope.matchAllowed(authentication, match.getId()));
     }
 
     @Test

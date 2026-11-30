@@ -4,6 +4,7 @@ import com.sporthub.exception.ForbiddenException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.security.core.Authentication;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -120,6 +121,8 @@ public class ContractScope {
             JOIN users staff ON staff.id=a.user_id JOIN users owner_account ON owner_account.id=v.owner_id
             WHERE a.user_id=? AND a.is_active=true AND a.revoked_at IS NULL AND v.status='ACTIVE'
               AND staff.status='ACTIVE' AND owner_account.status='ACTIVE'
+              AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                          WHERE ur.user_id=a.user_id AND r.name='STAFF')
               AND c.status='ACTIVE' AND c.staff_signed_at IS NOT NULL AND c.start_at<=? AND c.end_at>? AND
             """ + ENTITLEMENT, Long.class, staff, now, now, now, now, now, now);
     }
@@ -141,32 +144,49 @@ public class ContractScope {
             """, Long.class, customer, venue) > 0;
     }
 
-    public boolean matchAllowed(org.springframework.security.core.Authentication actor, long match) {
+    public boolean matchAllowed(Authentication actor, long match) {
+        if (actor == null) return false;
         if (actor.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) return true;
         var venue = jdbc.queryForList("""
             SELECT COALESCE(c.venue_id,t.venue_id) FROM matches m
-            JOIN tournaments t ON t.id=m.tournament_id LEFT JOIN courts c ON c.id=m.court_id WHERE m.id=?
+            LEFT JOIN tournaments t ON t.id=m.tournament_id LEFT JOIN courts c ON c.id=m.court_id WHERE m.id=?
             """, Long.class, match).stream().filter(java.util.Objects::nonNull).findFirst();
         if (venue.isEmpty()) return false;
         return venueAllowed(actor, venue.get());
     }
 
-    public boolean courtAllowed(org.springframework.security.core.Authentication actor, Long court) {
+    public boolean courtAllowed(Authentication actor, Long court) {
+        if (actor == null) return false;
         if (actor.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) return true;
         return jdbc.queryForList("SELECT venue_id FROM courts WHERE id=?", Long.class, court)
             .stream().findFirst().filter(venue -> venueAllowed(actor, venue)).isPresent();
     }
 
-    public boolean venueAllowed(org.springframework.security.core.Authentication actor, long venue) {
+    public boolean venueAllowed(Authentication actor, long venue) {
+        return venueAllowed(actor, venue, true);
+    }
+
+    public boolean venueReadable(Authentication actor, long venue) {
+        return venueAllowed(actor, venue, false);
+    }
+
+    public boolean courtReadable(Authentication actor, long court) {
+        return jdbc.queryForList("SELECT venue_id FROM courts WHERE id=?", Long.class, court)
+                .stream().anyMatch(venue -> venueReadable(actor, venue));
+    }
+
+    private boolean venueAllowed(Authentication actor, long venue, boolean requireEntitlement) {
+        if (actor.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) return true;
         var identity = jdbc.queryForList("SELECT id FROM users WHERE username=? AND status='ACTIVE'",
                 Long.class, actor.getName()).stream().findFirst();
         if (identity.isEmpty()) return false;
         long id = identity.get();
         if (actor.getAuthorities().stream().anyMatch(a -> "ROLE_OWNER".equals(a.getAuthority()))) {
-            return entitled(id) && jdbc.queryForObject("SELECT COUNT(*) FROM venues WHERE id=? AND owner_id=?",
+            return (!requireEntitlement || entitled(id)) && jdbc.queryForObject("SELECT COUNT(*) FROM venues WHERE id=? AND owner_id=?",
                 Long.class, venue, id) > 0;
         }
-        return staffVenues(id).contains(venue);
+        return actor.getAuthorities().stream().anyMatch(a -> "ROLE_STAFF".equals(a.getAuthority()))
+                && staffVenues(id).contains(venue);
     }
 
     static LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }

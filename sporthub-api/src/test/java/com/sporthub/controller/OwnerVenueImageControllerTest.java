@@ -3,6 +3,7 @@ package com.sporthub.controller;
 import com.sporthub.constant.Permissions;
 import com.sporthub.security.AuthHelper;
 import com.sporthub.service.AzureBlobStorageService;
+import com.sporthub.service.ContractScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,7 @@ class OwnerVenueImageControllerTest {
 
         @Bean
         OwnerVenueImageController controller(AzureBlobStorageService storageService, AuthHelper authHelper) {
-            return new OwnerVenueImageController(storageService, authHelper);
+            return new OwnerVenueImageController(storageService, authHelper, mock(ContractScope.class));
         }
     }
 

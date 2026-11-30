@@ -212,7 +212,7 @@ public class OwnerCourtController {
 
     @GetMapping("/courts/{id}/schedule")
     @PreAuthorize(
-        "hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)"
+        "hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS) and @contractScope.courtReadable(authentication, #id)"
     )
     public ResponseEntity<List<CourtScheduleResponse>> getSchedule(
             @PathVariable Long id) {
@@ -239,7 +239,7 @@ public class OwnerCourtController {
 
     @GetMapping("/courts/{id}/prices")
     @PreAuthorize(
-        "hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)"
+        "hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS) and @contractScope.courtReadable(authentication, #id)"
     )
     public ResponseEntity<List<CourtPriceResponse>> getPrices(
             @PathVariable Long id) {

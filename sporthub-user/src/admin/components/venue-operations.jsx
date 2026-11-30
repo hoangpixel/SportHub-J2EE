@@ -112,6 +112,7 @@ export function VenueStaffManager({ venueId, canManage, venueActive }) {
 }
 
 function StaffAssignments({ venueId, venueActive }) {
+  const { allowed } = useOwnerOperations();
   const load = useCallback((signal) => getVenueStaff(venueId, signal), [venueId]);
   const staff = useResource(load);
   const mutation = useMutation();
@@ -130,10 +131,10 @@ function StaffAssignments({ venueId, venueActive }) {
 
   return <div className="venue-detail-panel venue-operations-panel">
     <div className="venue-section-heading"><div><h2><UserCheck size={17} />Phân công nhân viên vận hành cơ sở (Staff)</h2><p>Chủ sân phân công nhân viên phụ trách đổi trạng thái sân và tiếp đón khách tại cơ sở.</p></div><Button type="button" variant="outline" size="sm" disabled={mutation.busy || staff.loading} onClick={staff.reload}><RefreshCw size={14} />Làm mới</Button></div>
-    <CrudFormDialog title="Phân công nhân viên" busy={mutation.busy} error={mutation.error} onSubmit={(event) => { event.preventDefault(); if (selected && venueActive) update(selected.id); }}>
-      <fieldset disabled={mutation.busy || !venueActive} className="venue-staff-assignment-form">
-        <PeoplePicker venueId={venueId} selected={selected} onSelect={setSelected} disabled={mutation.busy || !venueActive} />
-        <Button type="submit" className="bg-primary text-primary-foreground hover:bg-primary/80" disabled={!selected || mutation.busy || !venueActive}><UserCheck size={15} />{mutation.busy ? 'Đang lưu...' : 'Phân công nhân viên'}</Button>
+    <CrudFormDialog title="Phân công nhân viên" disabled={!allowed} busy={mutation.busy} error={mutation.error} onSubmit={(event) => { event.preventDefault(); if (allowed && selected && venueActive) update(selected.id); }}>
+      <fieldset disabled={!allowed || mutation.busy || !venueActive} className="venue-staff-assignment-form">
+        <PeoplePicker venueId={venueId} selected={selected} onSelect={setSelected} disabled={!allowed || mutation.busy || !venueActive} />
+        <Button type="submit" className="bg-primary text-primary-foreground hover:bg-primary/80" disabled={!allowed || !selected || mutation.busy || !venueActive}><UserCheck size={15} />{mutation.busy ? 'Đang lưu...' : 'Phân công nhân viên'}</Button>
       </fieldset>
     </CrudFormDialog>
     {!venueActive && <p role="status" className="venue-operations-notice">Cơ sở đã ngừng hoạt động, không thể phân công mới. Bạn vẫn có thể thu hồi phân công hiện có.</p>}
@@ -149,9 +150,9 @@ function StaffAssignments({ venueId, venueActive }) {
             ? 'Đang có quyền vận hành cơ sở' : 'Chưa có quyền vận hành. Kiểm tra hợp đồng và kỳ phí nền tảng.'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!person.canOperate && <Button type="button" size="sm" disabled={mutation.busy || !venueActive}
+          {!person.canOperate && <Button type="button" size="sm" disabled={!allowed || mutation.busy || !venueActive}
             onClick={() => update(person.userId, false)}>Phân công theo hợp đồng hiện tại</Button>}
-          {person.isActive && <Button type="button" size="sm" variant="outline" disabled={mutation.busy}
+          {person.isActive && <Button type="button" size="sm" variant="outline" disabled={!allowed || mutation.busy}
             onClick={() => update(person.userId, true)}>Thu hồi quyền</Button>}
         </div>
       </div>
@@ -197,9 +198,9 @@ function OperationCard({ court, reload }) {
   return <article className="venue-operation-card">
     <div className="venue-operation-title"><h3>{court.name}</h3><VenueStatus status={court.status} /></div>
     <p className="venue-operations-notice">{court.venueName} · Cấu hình: {court.configuredStatus}</p>
-    {!permitted && <p className="venue-operations-notice" role="status">Cần quyền OPERATE_COURTS để đổi trạng thái sân. Hãy liên hệ quản trị viên để được cấp quyền.</p>}
+    {!hasPermission('OPERATE_COURTS') && <p className="venue-operations-notice" role="status">Bạn chưa được cấp quyền đổi trạng thái sân. Hãy liên hệ quản trị viên nếu cần hỗ trợ.</p>}
     {permitted && !enabled && <p className="venue-operations-notice" role="status">Cơ sở hoặc sân đã ngừng hoạt động; không thể đổi trạng thái tại đây.</p>}
-    <CrudFormDialog title="Đổi trạng thái sân" busy={mutation.busy} error={mutation.error} onSubmit={(event) => { event.preventDefault(); if (enabled && status !== court.configuredStatus) mutation.run((signal) => setOperationalStatus(court.id, status, signal), () => reload(court.id, status), 'Đã cập nhật trạng thái sân.'); }}>
+    <CrudFormDialog title="Đổi trạng thái sân" disabled={!enabled} busy={mutation.busy} error={mutation.error} onSubmit={(event) => { event.preventDefault(); if (enabled && status !== court.configuredStatus) mutation.run((signal) => setOperationalStatus(court.id, status, signal), () => reload(court.id, status), 'Đã cập nhật trạng thái sân.'); }}>
       <fieldset disabled={!enabled || mutation.busy} className="venue-operation-actions"><label>Đổi trạng thái<select aria-label={`Trạng thái khai thác ${court.name}`} value={status} onChange={(event) => setStatus(event.target.value)}>{!operationalStatuses.some(([value]) => value === status) && <option value={status}>{status}</option>}{operationalStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><Button type="submit" variant="outline" size="sm" disabled={!enabled || mutation.busy || status === court.configuredStatus}>{mutation.busy ? 'Đang lưu...' : 'Lưu'}</Button></fieldset>
     </CrudFormDialog>
     {mutation.error && <SweetNotice>{mutation.error}</SweetNotice>}

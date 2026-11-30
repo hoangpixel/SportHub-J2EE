@@ -39,6 +39,12 @@ public class StaffSupportController {
     return supportService.searchCustomers(auth.getName(), keyword, page, size);
   }
 
+  @GetMapping("/customers/{customerId}/venues")
+  public java.util.List<SupportService.CustomerVenue> customerVenues(
+      Authentication auth, @PathVariable long customerId) {
+    return supportService.customerVenues(auth.getName(), customerId);
+  }
+
   @PostMapping("/contact-grants")
   public ResponseEntity<Long> grant(
       Authentication auth,

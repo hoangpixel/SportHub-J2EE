@@ -69,7 +69,7 @@ export function PriceGenerator({ courtId, court, defaultDuration, savedPrices = 
   };
 
   return <Card className="venue-pricing-panel"><CardContent className="space-y-5 p-5">
-    <div className="venue-pricing-heading"><div><h2><DollarSign size={18} />Bảng giá theo khung giờ & ngày trong tuần</h2><p>Môn thi đấu: <b>{court.sportName}</b> · Thiết lập nhanh theo ca hoặc tùy chỉnh từng khung giờ bên dưới.</p></div><Button type="button" variant="outline" onClick={onManageSlots}><Clock size={14} />Quản lý danh mục khung giờ</Button></div>
+    <div className="venue-pricing-heading"><div><h2><DollarSign size={18} />Bảng giá theo khung giờ & ngày trong tuần</h2><p>Môn thi đấu: <b>{court.sportName}</b> · Thiết lập nhanh theo ca hoặc tùy chỉnh từng khung giờ bên dưới.</p></div><Button type="button" variant="outline" disabled={disabled} onClick={onManageSlots}><Clock size={14} />Quản lý danh mục khung giờ</Button></div>
     <form aria-label="Thiết lập nhanh bảng giá" aria-busy={saving} onSubmit={submit} className="venue-quick-pricing">
       <div className="venue-quick-heading"><h3><Zap size={17} />Thiết lập nhanh bảng giá theo Ca trong ngày</h3><span>Tự động chia khung giờ theo lịch đã lưu và áp giá đồng loạt</span></div>
       <fieldset disabled={saving || disabled} className="venue-quick-fields">

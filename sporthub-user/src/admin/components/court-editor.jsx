@@ -116,6 +116,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
     const data = {
       venueId,
       name: form.get('name').trim(),
+      ...(form.get('status') !== court?.status ? { status: form.get('status') } : {}),
       sportId: Number(form.get('sportId')),
       courtType: form.get('courtType')?.trim() || null,
       imageUrl: imageUrl.trim() || null,
@@ -211,7 +212,10 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
             <small>JPG, PNG hoặc WEBP tối đa 5 MB. Căn chỉnh ảnh sau khi chọn.</small>
             {imageFile && <small>Ảnh đã chọn: {imageFile.name}</small>}{imageError && <SweetNotice>{imageError}</SweetNotice>}{(imageFile || imageError) && <Button type="button" variant="outline" onClick={cancelImage}>Hủy chọn ảnh mới</Button>}
           </div>
-          <label className="venue-field"><span>Trạng thái</span><select disabled value={court?.status || 'AVAILABLE'}><option value="AVAILABLE">Hoạt động</option><option value="MAINTENANCE">Bảo trì</option><option value="INACTIVE">Tạm ngưng</option></select><small>Đổi trạng thái bằng mục Quản lý trạng thái sân tại trang chi tiết cơ sở.</small></label>
+          <label className="venue-field"><span>Trạng thái</span><select name="status" defaultValue={court?.status || 'AVAILABLE'}>
+            {court?.status && !['AVAILABLE', 'MAINTENANCE', 'INACTIVE'].includes(court.status) && <option value={court.status}>{court.status === 'UNAVAILABLE' ? 'Không khả dụng' : court.status}</option>}
+            <option value="AVAILABLE">Hoạt động</option><option value="MAINTENANCE">Bảo trì</option><option value="INACTIVE">Tạm ngưng</option>
+          </select></label>
         </fieldset>
         </div>
         <footer className="venue-editor-footer"><Button type="button" variant="outline" disabled={saving} onClick={onClose}>Hủy</Button><Button type="submit" disabled={!allowed || saving || loadingSports || !pricingReady || Boolean(imageError)}>{saving ? 'Đang lưu...' : court ? 'Lưu thay đổi' : 'Tạo mới'}</Button></footer>

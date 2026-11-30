@@ -249,7 +249,7 @@ public class OwnerContractController {
     public List<Map<String,Object>> bookings(@PathVariable long id, Authentication actor,
             @RequestParam(defaultValue="1") int page) {
         if (page < 1) throw new IllegalArgumentException("Trang không hợp lệ.");
-        if (!scope.venueAllowed(actor, id) && actor.getAuthorities().stream().noneMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) {
+        if (!scope.venueReadable(actor, id)) {
             throw new ForbiddenException("Cơ sở ngoài phạm vi được phép.");
         }
         return jdbc.queryForList("""

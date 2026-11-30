@@ -143,6 +143,7 @@ public class VenueStaffController {
         Venue venue = venueRepository.findForStaffUpdate(venueId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy cơ sở"));
         requireVenueManager(venue, authentication);
+        if (!isAdmin(authentication)) contracts.requireOwner(authHelper.getCurrentUserId());
         VenueStaffAssignment assignment = assignmentRepository.findById(new VenueStaffAssignmentId(venueId, userId))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân công nhân viên"));
         if (assignment.isActive()) assignment.setRevokedAt(LocalDateTime.now(ZoneOffset.UTC));

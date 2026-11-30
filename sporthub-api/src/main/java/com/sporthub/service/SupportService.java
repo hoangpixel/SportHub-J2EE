@@ -63,7 +63,7 @@ public class SupportService {
     return create(customer, customer, r, false);
   }
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public SupportConversationResponse createStaffConversation(
       String username, CreateStaffSupportConversationRequest r) {
     User actor = user(username);
@@ -87,13 +87,14 @@ public class SupportService {
     c.setSubject(r.getSubject().trim());
     if (staff) {
       Long requestedVenue = ((CreateStaffSupportConversationRequest) r).getVenueId();
-      var assignedVenues = access.customerVenues(actor, customer.getId());
-      if (requestedVenue == null && assignedVenues.size() > 1)
-        throw new IllegalArgumentException("Chọn cơ sở cho cuộc hội thoại.");
-      Long automaticVenue = requestedVenue == null ? assignedVenues.stream().findFirst().orElse(null)
-          : assignedVenues.contains(requestedVenue) ? requestedVenue : null;
-      if (automaticVenue != null) {
-        c.setVenue(venues.getReferenceById(automaticVenue));
+      if (access.venueStaff(actor)) {
+        var assignedVenues = access.customerVenues(actor, customer.getId());
+        if (requestedVenue == null && assignedVenues.size() > 1)
+          throw new IllegalArgumentException("Chọn cơ sở cho cuộc hội thoại.");
+        Long selectedVenue = requestedVenue == null ? assignedVenues.stream().findFirst().orElse(null) : requestedVenue;
+        if (selectedVenue == null || !assignedVenues.contains(selectedVenue))
+          throw new ForbiddenException("Không có quyền liên hệ khách tại cơ sở này.");
+        c.setVenue(venues.getReferenceById(selectedVenue));
       } else {
         var existing = grants.findByOperator_IdAndCustomer_Id(actor.getId(), customer.getId());
         var candidates = existing.stream()
@@ -128,6 +129,20 @@ public class SupportService {
     }
     return toConversationResponse(c);
   }
+
+  @Transactional(readOnly = true)
+  public List<CustomerVenue> customerVenues(String username, long customerId) {
+    User actor = user(username);
+    access.requireOperator(actor);
+    if (!access.venueStaff(actor)) return List.of();
+    access.requireContact(actor, customerId);
+    return venues.findAllById(access.customerVenues(actor, customerId)).stream()
+        .map(venue -> new CustomerVenue(venue.getId(), venue.getName()))
+        .sorted(java.util.Comparator.comparing(CustomerVenue::name).thenComparing(CustomerVenue::id))
+        .toList();
+  }
+
+  public record CustomerVenue(Long id, String name) {}
 
   @Transactional(readOnly = true)
   public Page<SupportConversationResponse> getMyConversations(String name, int p, int s) {
@@ -172,7 +187,7 @@ public class SupportService {
                     e.getCreatedAt()));
   }
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public SupportMessageResponse sendMessage(String name, Long id, SendSupportMessageRequest r) {
     User sender = user(name);
     var c = conversation(id, true);
@@ -275,7 +290,11 @@ public class SupportService {
           role.select(ur.get("user").get("id"));
           role.where(cb.equal(ur.get("role").get("name"), "USER"));
           conditions.add(root.get("id").in(role));
-          if (!access.admin(actor) && !access.generalReply(actor)) {
+          if (access.venueStaff(actor)) {
+            conditions.add(access.permission(actor, "MANAGE_SUPPORT")
+                ? access.bookedAtStaffVenue(q, cb, access.staffVenues(actor), root.get("id"), null)
+                : cb.disjunction());
+          } else if (!access.admin(actor) && !access.generalReply(actor)) {
             var sub = q.subquery(Long.class);
             var g = sub.from(SupportContactGrant.class);
             sub.select(g.get("customer").get("id"));
@@ -297,9 +316,7 @@ public class SupportService {
               sub.where(sub.getRestriction(), venueIds.isEmpty() || contractIds.isEmpty() ? cb.disjunction()
                   : cb.and(g.get("venue").get("id").in(venueIds), g.get("staffContractId").in(contractIds)));
             }
-            var assignedVenue = access.bookedAtStaffVenue(q, cb,
-                access.venueStaff(actor) ? access.staffVenues(actor) : List.of(), root.get("id"), null);
-            conditions.add(cb.or(root.get("id").in(sub), assignedVenue));
+            conditions.add(root.get("id").in(sub));
           }
           var profile = root.join("profile", jakarta.persistence.criteria.JoinType.LEFT);
           String pattern =

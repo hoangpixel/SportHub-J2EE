@@ -38,6 +38,9 @@ class ContractLifecycleFixTest {
         jdbc.execute("CREATE TABLE IF NOT EXISTS venue_staff_assignments(id BIGINT PRIMARY KEY,staff_contract_id BIGINT,is_active BOOLEAN,revoked_at TIMESTAMP)");
         jdbc.execute("CREATE TABLE IF NOT EXISTS staff_payroll_periods(id BIGINT AUTO_INCREMENT PRIMARY KEY,staff_contract_id BIGINT,period_start_at TIMESTAMP,period_end_at TIMESTAMP,gross_amount DECIMAL(18,2),adjustment_amount DECIMAL(18,2),net_amount DECIMAL(18,2),due_at TIMESTAMP,finalized_by BIGINT,finalized_at TIMESTAMP)");
         jdbc.execute("ALTER TABLE owner_platform_contracts ADD COLUMN IF NOT EXISTS approved_by_admin_id BIGINT");
+        jdbc.execute("ALTER TABLE owner_platform_contracts ADD COLUMN IF NOT EXISTS currency VARCHAR(3) DEFAULT 'VND'");
+        jdbc.execute("ALTER TABLE platform_payments ADD COLUMN IF NOT EXISTS amount DECIMAL(18,2)");
+        jdbc.execute("ALTER TABLE platform_payments ADD COLUMN IF NOT EXISTS currency VARCHAR(3)");
         jdbc.execute("ALTER TABLE platform_payments ADD COLUMN IF NOT EXISTS id BIGINT DEFAULT 1");
         jdbc.execute("ALTER TABLE platform_payments ADD COLUMN IF NOT EXISTS provider_ref VARCHAR(100)");
         jdbc.execute("ALTER TABLE platform_payments ADD COLUMN IF NOT EXISTS verified_at TIMESTAMP");
@@ -88,6 +91,19 @@ class ContractLifecycleFixTest {
         jdbc.update("UPDATE platform_invoices SET period_end_at=? WHERE id=1",now.minusSeconds(1));
         assertEquals("PAST_DUE",controller.billing().getFirst().get("status"));
         assertEquals(false,controller.entitlement().get("allowed"));
+    }
+
+    @Test void reconciliationRestoresOwnerOperationsAfterPreviousPeriodExpires() {
+        var liveScope = new ContractScope(jdbc);
+        jdbc.update("UPDATE platform_invoices SET period_end_at=? WHERE id=1", now.minusMinutes(1));
+        jdbc.update("INSERT INTO platform_invoices VALUES(2,1,'UNPAID',?,?,100)", now.minusMinutes(1), now.plusDays(2));
+        assertThrows(com.sporthub.exception.ForbiddenException.class, () -> liveScope.requireOwner(1L));
+        assertEquals("PAST_DUE", controller.billing().getFirst().get("status"));
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("admin","unused","ROLE_ADMIN"));
+        controller.verify(2L, new OwnerContractController.Verify(new BigDecimal("100"), "VND", "renewal-test"));
+        assertDoesNotThrow(() -> liveScope.requireOwner(1L));
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("owner","unused","ROLE_OWNER"));
+        assertEquals("ACTIVE", controller.billing().getFirst().get("status"));
     }
     @Test void futurePaidContractIsDisplayedScheduled() {
         jdbc.update("UPDATE owner_platform_contracts SET term_start_at=? WHERE id=1",now.plusDays(1));

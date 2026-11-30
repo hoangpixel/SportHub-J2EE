@@ -136,15 +136,19 @@ class CourtCatalogRepositoryTest {
         updatedPrices.getFirst().setPrice(new BigDecimal("50000"));
         request.setApplyPricing(false);
         request.setName("Renamed court");
+        request.setStatus("MAINTENANCE");
         courtService.updateCourt(ownerId, created.getId(), request);
         entityManager.flush();
+        assertEquals("MAINTENANCE", courtService.getCourtById(created.getId()).getStatus());
         assertEquals(0, new BigDecimal("50000").compareTo(updatedPrices.getFirst().getPrice()));
 
         request.setApplyPricing(true);
+        request.setStatus("AVAILABLE");
         courtService.updateCourt(ownerId, created.getId(), request);
         entityManager.flush();
         entityManager.clear();
         var reappliedPrices = priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(created.getId());
+        assertEquals("AVAILABLE", courtService.getCourtById(created.getId()).getStatus());
         assertEquals(0, BigDecimal.ZERO.compareTo(reappliedPrices.getFirst().getPrice()));
     }
 

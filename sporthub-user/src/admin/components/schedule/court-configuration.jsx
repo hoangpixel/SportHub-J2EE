@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 const days = ['Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy', 'Chủ nhật'];
 const controlClass = 'h-9 rounded-md border bg-background px-2 text-sm';
 
-export function CourtConfiguration({ courtId, onSaved }) {
+export function CourtConfiguration({ courtId, onSaved, readOnly = false }) {
   const [schedule, setSchedule] = useState([]);
   const [prices, setPrices] = useState([]);
   const [slots, setSlots] = useState([]);
@@ -67,7 +67,7 @@ export function CourtConfiguration({ courtId, onSaved }) {
 
   const save = async (event, section) => {
     event.preventDefault();
-    if (submitting.current || generating) return;
+    if (readOnly || submitting.current || generating) return;
     if (section === 'schedule') {
       const invalid = schedule.find((item) => item.openTime >= item.closeTime || (item.isActive && (
         (context.venue.openTime && item.openTime < context.venue.openTime.slice(0, 5)) ||
@@ -110,7 +110,7 @@ export function CourtConfiguration({ courtId, onSaved }) {
       <h2 className="flex items-center gap-2 text-base font-semibold"><Clock className="size-4" />Lịch hoạt động theo tuần</h2>
       <form aria-label="Lịch hoạt động theo tuần" onSubmit={(event) => save(event, 'schedule')} className="space-y-4">
         <p className="text-sm text-muted-foreground">Giờ cơ sở: {context.venue.openTime?.slice(0, 5) || 'Chưa giới hạn'} – {context.venue.closeTime?.slice(0, 5) || 'Chưa giới hạn'}. Tích ngày hoạt động và lưu lịch trước khi sinh giá.</p>
-        <fieldset disabled={Boolean(saving) || generating} className="space-y-3">
+        <fieldset disabled={readOnly || Boolean(saving) || generating} className="space-y-3">
           <label className="flex items-center gap-2 border-b pb-3 text-sm font-medium">
             <input type="checkbox" className="size-[15px] accent-primary"
               checked={allDaysActive}
@@ -143,12 +143,12 @@ export function CourtConfiguration({ courtId, onSaved }) {
         </fieldset>
       </form>
     </CardContent></Card>
-    <PriceGenerator key={courtId} courtId={courtId} court={context.court} defaultDuration={context.duration} savedPrices={context.prices} schedule={savedSchedule} scheduleDirty={JSON.stringify(schedule) !== JSON.stringify(savedSchedule)} disabled={Boolean(saving)} onBusyChange={setGenerating} onManageSlots={() => setManagerOpen(true)} onGenerated={() => { setNotice('Đã áp dụng bảng giá.'); setRevision((value) => value + 1); onSaved(); }}>
+    <PriceGenerator key={courtId} courtId={courtId} court={context.court} defaultDuration={context.duration} savedPrices={context.prices} schedule={savedSchedule} scheduleDirty={JSON.stringify(schedule) !== JSON.stringify(savedSchedule)} disabled={readOnly || Boolean(saving)} onBusyChange={setGenerating} onManageSlots={() => setManagerOpen(true)} onGenerated={() => { setNotice('Đã áp dụng bảng giá.'); setRevision((value) => value + 1); onSaved(); }}>
     <section className="space-y-4 border-t pt-5">
       <h2 className="font-semibold">Giá theo khung giờ</h2>
       <p className="text-sm text-muted-foreground">Giá theo thứ được ưu tiên hơn giá mọi ngày. Các khoảng ngày cùng thứ và khung giờ không được chồng lấn. Lưu sẽ thay thế toàn bộ bảng giá.</p>
       <form aria-label="Giá theo khung giờ" onSubmit={(event) => save(event, 'prices')} className="space-y-4">
-        <fieldset disabled={Boolean(saving) || generating} className="space-y-3">
+        <fieldset disabled={readOnly || Boolean(saving) || generating} className="space-y-3">
           <div className="max-h-[380px] overflow-auto rounded-xl border">
             <table className="w-full min-w-[840px] text-left text-xs">
               <thead className="sticky top-0 z-10 bg-muted text-muted-foreground"><tr>
@@ -179,7 +179,7 @@ export function CourtConfiguration({ courtId, onSaved }) {
       </form>
     </section>
     </PriceGenerator>
-    {managerOpen && <Dialog open onOpenChange={setManagerOpen}><DialogContent className="venue-dialog venue-dialog-wide"><DialogHeader><DialogTitle>Quản lý danh mục khung giờ</DialogTitle><DialogDescription>Danh mục dùng chung toàn hệ thống; không tự kích hoạt khung giờ đã ngừng.</DialogDescription></DialogHeader><div className="venue-dialog-scroll"><TimeSlotManager expanded onChanged={() => {
+    {managerOpen && !readOnly && <Dialog open onOpenChange={setManagerOpen}><DialogContent className="venue-dialog venue-dialog-wide"><DialogHeader><DialogTitle>Quản lý danh mục khung giờ</DialogTitle><DialogDescription>Danh mục dùng chung toàn hệ thống; không tự kích hoạt khung giờ đã ngừng.</DialogDescription></DialogHeader><div className="venue-dialog-scroll"><TimeSlotManager expanded onChanged={() => {
       getTimeSlots().then(({ data }) => setSlots(data)).catch((failure) => setError(courtError(failure)));
     }} /></div></DialogContent></Dialog>}
   </div>;

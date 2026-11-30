@@ -3,16 +3,17 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { reserveOperationsCourt } from '@/services/courtService';
-import { formatScheduleDate } from './schedule-grid-utils.mjs';
+import { bookingSelection, formatScheduleDate } from './schedule-grid-utils.mjs';
 
-export function ScheduleBookingDialog({ court, venueName, date, slot, onClose, onBooked }) {
+export function ScheduleBookingDialog({ court, venueName, date, slots, onClose, onBooked }) {
   const [customer, setCustomer] = useState('');
   const [receipt, setReceipt] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   const request = useRef(null);
-  const range = `${slot.startTime.slice(0, 5)} – ${slot.endTime.slice(0, 5)}`;
+  const selection = bookingSelection(slots);
+  const range = `${selection.slots[0].startTime.slice(0, 5)} – ${selection.slots.at(-1).endTime.slice(0, 5)}`;
 
   const submit = async (event) => {
     event.preventDefault();
@@ -24,7 +25,7 @@ export function ScheduleBookingDialog({ court, venueName, date, slot, onClose, o
     if (request.current?.note !== note) request.current = { note, requestId: crypto.randomUUID() };
     try {
       const { data } = await reserveOperationsCourt(court.id, {
-        ...request.current, date, timeSlotIds: [slot.timeSlotId], expectedTotal: Number(slot.price),
+        ...request.current, date, timeSlotIds: selection.timeSlotIds, expectedTotal: selection.total,
       });
       setReceipt(data);
       onBooked();
@@ -50,7 +51,7 @@ export function ScheduleBookingDialog({ court, venueName, date, slot, onClose, o
           <Input value={customer} maxLength={490} disabled={saving} onChange={(event) => setCustomer(event.target.value)} placeholder="Tên hoặc số điện thoại khách" />
         </label>
         <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
-          <span>Tạm tính</span><strong>{Number(slot.price).toLocaleString('vi-VN')} đ</strong>
+          <span>Tạm tính</span><strong>{selection.total.toLocaleString('vi-VN')} đ</strong>
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>

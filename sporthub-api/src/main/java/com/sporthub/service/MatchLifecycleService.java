@@ -15,6 +15,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,7 @@ public class MatchLifecycleService {
     private final CompetitiveScoreCodec competitiveScores;
     private final RankSeasonLifecycleService seasons;
     private final JdbcTemplate jdbc;
+    private final ContractScope contracts;
 
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('VIEW_MATCHES') or hasAuthority('MANAGE_MATCHES')")
@@ -66,6 +68,7 @@ public class MatchLifecycleService {
     private MatchDto startInternal(Long id, List<Long> selected) {
         long sportId = lockMatchSport(id);
         Match m = locked(id);
+        requireMatchScope(id);
         if (!"SCHEDULED".equals(m.getStatus())) throw new ConflictException("Match must be SCHEDULED");
         teams(m);
         if (m.getCourt() == null || m.getScheduledStartAt() == null || m.getScheduledEndAt() == null
@@ -115,6 +118,7 @@ public class MatchLifecycleService {
     @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
     public StartRoster startRoster(Long id) {
         var m = matches.findById(id).orElseThrow(() -> new ResourceNotFoundException("Match not found"));
+        requireMatchScope(id);
         List<RosterPlayer> players = new ArrayList<>();
         for (var team : new TournamentTeam[] {m.getTeam1TournamentTeam(), m.getTeam2TournamentTeam()}) {
             if (team == null) continue;
@@ -159,6 +163,7 @@ public class MatchLifecycleService {
         long sportId = lockMatchSport(id);
         lockMatchTournament(id);
         Match match = locked(id);
+        requireMatchScope(id);
         teams(match);
         var home = match.getTeam1TournamentTeam();
         var away = match.getTeam2TournamentTeam();
@@ -232,6 +237,7 @@ public class MatchLifecycleService {
         long sportId = lockMatchSport(id);
         lockMatchTournament(id);
         Match m = locked(id);
+        requireMatchScope(id);
         if (!"IN_PROGRESS".equals(m.getStatus()) || m.getRatingProcessedAt() != null || m.getResultEnteredAt() != null)
             throw new ConflictException("Match result has already been recorded or match is not IN_PROGRESS");
         if (Boolean.TRUE.equals(m.getTournament().getRanked())) {
@@ -403,6 +409,8 @@ public class MatchLifecycleService {
     @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
     public MatchDto schedule(Long id, MatchScheduleRequest r) {
         Match m = locked(id);
+        requireMatchScope(id);
+        requireCourtScope(r.courtId());
         if (!Set.of("CREATED", "SCHEDULED").contains(m.getStatus())) throw new ConflictException("Cannot reschedule started match");
         if (r.startAt() == null || r.endAt() == null || !r.endAt().isAfter(r.startAt())) {
             throw new IllegalArgumentException("Thời gian bắt đầu trận đấu phải trước thời gian kết thúc.");
@@ -412,7 +420,21 @@ public class MatchLifecycleService {
         Court court = required(Court.class, r.courtId());
         if (!court.getSport().getId().equals(m.getTournament().getSport().getId())) throw new IllegalArgumentException("Court sport mismatch");
         policy.validateAndLock(m, r);
+        requireMatchScope(id);
+        requireCourtScope(r.courtId());
         m.setCourt(court); m.setScheduledStartAt(r.startAt()); m.setScheduledEndAt(r.endAt()); m.setStatus("SCHEDULED"); return dto(m);
+    }
+
+    private void requireMatchScope(long id) {
+        if (!contracts.matchAllowed(SecurityContextHolder.getContext().getAuthentication(), id)) {
+            throw new ForbiddenException("Trận đấu ngoài phạm vi được phép.");
+        }
+    }
+
+    private void requireCourtScope(Long id) {
+        if (!contracts.courtAllowed(SecurityContextHolder.getContext().getAuthentication(), id)) {
+            throw new ForbiddenException("Sân đích ngoài phạm vi được phép.");
+        }
     }
 
     private Match locked(Long id) {

@@ -137,6 +137,7 @@ public class CourtService {
         Court court = new Court();
 
         court.setVenue(venue);
+        if (request.getStatus() != null) applyStatus(court, request.getStatus());
         court.setSport(sport);
         court.setName(request.getName());
         court.setDescription(request.getDescription());
@@ -205,6 +206,7 @@ public class CourtService {
         court.setImageUrl(request.getImageUrl());
         court.setCourtType(request.getCourtType());
         court.setCapacity(request.getCapacity());
+        if (request.getStatus() != null) applyStatus(court, request.getStatus());
         boolean pricingChanged = PRICE_COMPARATOR.compare(court.getPricePerHour(), request.getPricePerHour()) != 0
                 || PRICE_COMPARATOR.compare(court.getPeakPricePerHour(), request.getPeakPricePerHour()) != 0
                 || !Objects.equals(court.getPeakStartTime(), request.getPeakStartTime())
@@ -290,16 +292,20 @@ public class CourtService {
 
     @Transactional
     public CourtResponse updateStatus(Long ownerId, Long id, String status) {
-        if (status == null || !Set.of("AVAILABLE", "MAINTENANCE", "INACTIVE").contains(status)) {
-            throw new IllegalArgumentException("Court status must be AVAILABLE, MAINTENANCE or INACTIVE");
-        }
         Court court = courtRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Court not found: " + id));
         if (!VenueManagementAccess.canManage(ownerId, court.getVenue().getOwner().getId())) {
             throw new ForbiddenException("Only the venue owner can change court status");
         }
-        court.setStatus(status);
+        applyStatus(court, status);
         return toCourtResponse(courtRepository.save(court));
+    }
+
+    private void applyStatus(Court court, String status) {
+        if (status == null || !Set.of("AVAILABLE", "MAINTENANCE", "INACTIVE").contains(status)) {
+            throw new IllegalArgumentException("Trạng thái sân không hợp lệ.");
+        }
+        court.setStatus(status);
     }
 
     private CourtResponse toCourtResponse(Court court) {

@@ -29,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     AccessControlService.class, TournamentBracketGenerationService.class, TournamentQueryService.class,
     TournamentStandingsService.class, TournamentKnockoutService.class, CompetitiveScoreCodec.class,
     TournamentRegistrationService.class, com.sporthub.controller.TeamController.class,
-    com.fasterxml.jackson.databind.ObjectMapper.class})
+    com.fasterxml.jackson.databind.ObjectMapper.class, ContractScope.class})
 @EnableMethodSecurity
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class MatchRankIntegrationTest {
@@ -50,6 +50,7 @@ class MatchRankIntegrationTest {
     @Autowired PlatformTransactionManager manager;
     @MockBean TournamentRosterGateway rosters;
     @MockBean RankSeasonLifecycleService seasons;
+    @org.springframework.boot.test.mock.mockito.SpyBean ContractScope contracts;
     @MockBean AzureBlobStorageService storage;
     @MockBean org.springframework.security.crypto.password.PasswordEncoder encoder;
     @Autowired UserService userService;
@@ -63,7 +64,22 @@ class MatchRankIntegrationTest {
     Long courtId, roundId;
 
     void auth(String... permissions) {
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("staff", "", Arrays.stream(permissions).map(SimpleGrantedAuthority::new).toList()));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("admin", "",
+            java.util.stream.Stream.concat(Arrays.stream(permissions), java.util.stream.Stream.of("ROLE_ADMIN"))
+                .map(SimpleGrantedAuthority::new).toList()));
+    }
+
+    @Test
+    void staffCannotMoveMatchToCourtOutsideScope() {
+        var actor = new UsernamePasswordAuthenticationToken("staff", "", List.of(
+            new SimpleGrantedAuthority("ROLE_STAFF"), new SimpleGrantedAuthority("MANAGE_MATCHES")));
+        SecurityContextHolder.getContext().setAuthentication(actor);
+        org.mockito.Mockito.doReturn(true).when(contracts).matchAllowed(actor, match.getId());
+        org.mockito.Mockito.doReturn(false).when(contracts).courtAllowed(actor, courtId);
+        var start = LocalDateTime.now().plusDays(1);
+        assertThrows(com.sporthub.exception.ForbiddenException.class,
+            () -> service.schedule(match.getId(), new MatchScheduleRequest(courtId, start, start.plusHours(1))));
+        assertNotEquals(start, tx(() -> matches.findById(match.getId()).orElseThrow().getScheduledStartAt()));
     }
     <T> T tx(java.util.function.Supplier<T> action) { return new TransactionTemplate(manager).execute(s -> action.get()); }
     <T> T save(T value) { em.persist(value); return value; }

@@ -15,6 +15,10 @@ import lombok.Setter;
 @Setter
 public class CourtRequest {
 
+    @jakarta.validation.constraints.Pattern(regexp = "AVAILABLE|MAINTENANCE|INACTIVE",
+            message = "Trạng thái sân không hợp lệ")
+    private String status;
+
     @NotNull(message = "venueId không được để trống")
     @Schema(example = "1")
     private Long venueId;

@@ -103,7 +103,6 @@ public class CourtOperationsController {
             return courtRepository.findAllOperationsCourts(venueId, sportId, keyword, status);
         }
         if (hasRole(authentication, Roles.OWNER)) {
-            contracts.requireOwner(userId);
             List<Long> venueIds = venueRepository.findByOwner_Id(userId).stream().map(venue -> venue.getId()).toList();
             if (venueIds.isEmpty() || (venueId != null && !venueIds.contains(venueId))) return List.of();
             return courtRepository.findOperationsCourts(venueIds, venueId, sportId, keyword, status);
