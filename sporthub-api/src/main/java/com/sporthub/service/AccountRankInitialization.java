@@ -52,7 +52,7 @@ public class AccountRankInitialization {
             if (sport.getId() == null || sport.getId() <= last) throw new IllegalStateException("Invalid ACTIVE Sport inventory");
             sports.put(sport.getId(), sport); last = sport.getId();
         }
-        var activeSeasons=seasonEnrollment==null?Map.<Long,Optional<RankCreationPolicy.Season>>of():seasonEnrollment.lockSeasons(sports.keySet());
+        var activeSeasons=seasonEnrollment==null?Map.<Long,List<RankCreationPolicy.Season>>of():seasonEnrollment.lockAccountInventory(sports.keySet());
         var prepared = new Prepared(holder, sports,activeSeasons);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void afterCompletion(int status) { prepared.open = false; }
@@ -90,11 +90,13 @@ public class AccountRankInitialization {
     public final class Prepared implements RankInitializationParticipant {
         private final EntityManagerHolder holder;
         private final Map<Long, Sport> sports;
-        private final Map<Long,Optional<RankCreationPolicy.Season>> activeSeasons;
+        private final Map<Long,List<RankCreationPolicy.Season>> activeSeasons;
+        private Set<Long> admittedSports=Set.of();private List<Long> deferred=List.of();
+        public List<Long> deferredSportIds(){requireAccountTransaction();return deferred;}
         private final Thread owner = Thread.currentThread();
         private boolean open = true;
         private long lastUser;
-        private Prepared(EntityManagerHolder holder, Map<Long, Sport> sports,Map<Long,Optional<RankCreationPolicy.Season>> activeSeasons) {
+        private Prepared(EntityManagerHolder holder, Map<Long, Sport> sports,Map<Long,List<RankCreationPolicy.Season>> activeSeasons) {
             this.activeSeasons=activeSeasons;
             this.holder = holder; this.sports = Collections.unmodifiableMap(new LinkedHashMap<>(sports));
         }
@@ -104,8 +106,10 @@ public class AccountRankInitialization {
                 if (user == null || user.getId() == null || user.getId() <= 0 || !em.contains(user) || user.getId() < lastUser)
                     throw new IllegalStateException("Managed accounts in ascending ID order required");
                 em.lock(user, LockModeType.PESSIMISTIC_WRITE); lastUser = user.getId();
+                var plan=seasonEnrollment==null?null:seasonEnrollment.accountPlan(activeSeasons);
+                admittedSports=new LinkedHashSet<>(sports.keySet().stream().filter(id->plan==null||plan.admitted().containsKey(id)).toList());deferred=plan==null?List.of():plan.deferred();
                 var results=RankCreationCore.initializeAccount(user.getId(), this);
-                if(seasonEnrollment!=null)for(var result:results){var season=activeSeasons.get(result.rank().sportId());if(season==null)throw new IllegalStateException("UNLOCKED_SEASON_INVENTORY");seasonEnrollment.complete(result.rank(),result.createdByRequest(),season);}
+                if(seasonEnrollment!=null)for(var result:results){var season=plan.admitted().get(result.rank().sportId());if(season==null)throw new IllegalStateException("UNLOCKED_SEASON_INVENTORY");seasonEnrollment.completeAt(result.rank(),result.createdByRequest(),season,plan.occurred());}
                 em.flush(); // Failure propagates to the owning account/seeder transaction.
             } catch (RuntimeException | Error failure) {
                 try { holder.getEntityManager().getTransaction().setRollbackOnly(); }
@@ -117,10 +121,10 @@ public class AccountRankInitialization {
             if (!open || owner != Thread.currentThread() || transaction() != holder)
                 throw new IllegalStateException("Rank initialization transaction scope ended");
         }
-        @Override public List<Long> lockedActiveSportIds() { requireAccountTransaction(); return List.copyOf(sports.keySet()); }
+        @Override public List<Long> lockedActiveSportIds() { requireAccountTransaction(); return List.copyOf(admittedSports); }
         @Override public Optional<RankCreationPolicy.Rank> findRank(long userId, long sportId) {
             requireAccountTransaction();
-            if (lastUser != userId || !sports.containsKey(sportId)) throw new IllegalStateException("Unowned initialization scope");
+            if (lastUser != userId || !admittedSports.contains(sportId)) throw new IllegalStateException("Unowned initialization scope");
             var rows = em.createQuery("select r from UserSportRank r where r.user.id=:user and r.sport.id=:sport", UserSportRank.class)
                 .setParameter("user", userId).setParameter("sport", sportId).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
             if (rows.size() > 1) throw new IllegalStateException("Duplicate User/Sport Rank");
@@ -128,7 +132,7 @@ public class AccountRankInitialization {
         }
         @Override public RankCreationPolicy.Rank insertInitialRank(RankCreationPolicy.Rank initial) {
             requireAccountTransaction();
-            if (initial.userId() != lastUser || !sports.containsKey(initial.sportId())
+            if (initial.userId() != lastUser || !admittedSports.contains(initial.sportId())
                     || !initial.equals(RankCreationPolicy.initialRank(lastUser, initial.sportId())))
                 throw new IllegalStateException("Initial Rank outside locked scope");
             var rank = new UserSportRank(); rank.setUser(em.getReference(User.class, lastUser)); rank.setSport(sports.get(initial.sportId()));

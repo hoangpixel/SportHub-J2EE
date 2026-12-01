@@ -31,4 +31,9 @@ public class AuthController {
         LoginResponse response = authService.login(request);
         return ResponseEntity.ok(response);
     }
+    @PostMapping("/rank-initialization")
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
+    public AuthService.RankInitializationResponse initializeRanks(org.springframework.security.core.Authentication authentication) {
+        return authService.initializeMyRanks(authentication.getName());
+    }
 }

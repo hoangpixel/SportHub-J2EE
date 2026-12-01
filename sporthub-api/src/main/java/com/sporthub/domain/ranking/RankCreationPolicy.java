@@ -61,6 +61,25 @@ public final class RankCreationPolicy {
         return Optional.of(active);
     }
 
+    /** Account provisioning may defer a Sport, but must never mistake blocked history for no history.
+     * Corrupt identity/proof and overlapping live Seasons remain errors, not deferrals. */
+    public static boolean admitsAccountRank(long sportId,List<Season> seasons,Instant occurred){
+        if(seasons==null||!microsecond(occurred))throw new IllegalStateException("Authoritative account Season inventory/time required");
+        if(seasons.isEmpty())return true;
+        var ids=new java.util.HashSet<Long>();
+        for(var s:seasons){
+            if(s==null||s.id()<=0||s.sportId()!=sportId||s.status()==null||!ids.add(s.id())||s.version()<=0
+                ||!microsecond(s.startAt())||!microsecond(s.endAt())||!s.startAt().isBefore(s.endAt()))throw new ConflictException("Invalid Season identity/state");
+            if(s.status()==SeasonStatus.ACTIVE||s.status()==SeasonStatus.CLOSING||s.status()==SeasonStatus.CLOSED||s.enrollmentActivatedAt()!=null)
+                seasonBarrier(sportId,List.of(new Season(s.id(),sportId,SeasonStatus.ACTIVE,s.version(),s.startAt(),s.endAt(),s.enrollmentActivatedAt())));
+        }
+        var live=seasons.stream().filter(s->s.status()==SeasonStatus.ACTIVE||s.status()==SeasonStatus.CLOSING).toList();
+        if(live.size()>1)throw new ConflictException("Overlapping live Seasons");
+        if(live.isEmpty()||live.getFirst().status()==SeasonStatus.CLOSING)return false;
+        var active=seasonBarrier(sportId,seasons).orElseThrow();
+        return !occurred.isBefore(active.startAt())&&occurred.isBefore(active.endAt())&&!occurred.isBefore(active.enrollmentActivatedAt());
+    }
+
     public static boolean isPersistedInitialRank(Rank rank, long userId, long sportId) {
         return rank != null && rank.id() > 0 && rank.userId() > 0 && rank.sportId() > 0
             && rank.userId() == userId && rank.sportId() == sportId
