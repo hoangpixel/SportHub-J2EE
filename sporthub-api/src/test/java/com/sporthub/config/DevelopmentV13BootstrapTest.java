@@ -34,12 +34,39 @@ class DevelopmentV13BootstrapTest {
         var corrupt=new ArrayList<>(history);var row=corrupt.getLast();corrupt.set(12,new SeasonRegistrationCandidate.Applied(13,"13",row.script(),row.checksum()+1,true,"SQL"));assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.history(source,corrupt));
     }
     @Test void rootProductionRemoteAndConflictingModesRejectBeforeConnections(){
-        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env().withProperty("spring.datasource.username","root")));
-        var prod=env();prod.setActiveProfiles("prod");assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(prod));
+        assertDoesNotThrow(()->DevelopmentV13Bootstrap.configured(env().withProperty("spring.datasource.username","root")));
+        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env().withProperty("spring.datasource.username","root").withProperty("spring.datasource.url",DevelopmentAutoMigrationTest.URL.replace(":3306",":3307"))));
+        var prod=env().withProperty("spring.datasource.username","root");prod.setActiveProfiles("prod");assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(prod));
         assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env().withProperty("DB_AUTO_MIGRATE_V11","true")));
-        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env().withProperty("spring.datasource.url",DevelopmentAutoMigrationTest.URL.replace("localhost","remote.example"))));
+        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env().withProperty("spring.datasource.username","root").withProperty("spring.datasource.url",DevelopmentAutoMigrationTest.URL.replace("localhost","remote.example"))));
         for(String schema:List.of("sporthub","nhom14","hoang_test","my_database"))assertEquals(schema,DevelopmentV13Bootstrap.configured(env().withProperty("spring.datasource.url",DevelopmentAutoMigrationTest.URL.replace(DevelopmentAutoMigrationTest.SCHEMA,schema))).schema());
         assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env().withProperty("spring.flyway.target","12")));
+    }
+    @Test void localRootGrantsAndInstalledDefinerRemainStrict(){
+        var grants=List.of("GRANT ALL PRIVILEGES ON *.* TO `root`@`localhost` WITH GRANT OPTION");
+        assertDoesNotThrow(()->DevelopmentV13Bootstrap.requireGrants(grants,"my_database","root"));
+        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.requireGrants(grants,"my_database","team_dev"));
+        assertTrue(MembershipSchemaVerifier.approvedDevelopmentViewDefiner("root@localhost","root@localhost","root","root@localhost"));
+        assertFalse(MembershipSchemaVerifier.approvedDevelopmentViewDefiner("root@localhost","root@localhost","team_dev","team_dev@localhost"));
+        assertFalse(MembershipSchemaVerifier.approvedDevelopmentViewDefiner("root@remote","root@remote","root","root@remote"));
+        assertFalse(MembershipSchemaVerifier.approvedDevelopmentViewDefiner("other@localhost","root@localhost","root","root@localhost"));
+        assertTrue(MembershipSchemaVerifier.approvedDevelopmentViewDefiner("migrator@localhost","migrator@localhost","root","root@localhost"));
+    }
+    @Test void rootInstalledTargetUsesAuthenticatedCompleteHistoryAndOriginalDefiner(){
+        var query=mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        var target=new TournamentResultSchemaVerifier.Target("sporthub_rank_demo","root",TournamentResultSchemaVerifierTest.UUID,"8.0.46",3306,"jdbc:mysql://localhost:3306/sporthub_rank_demo","root@localhost");
+        when(query.queryForObject(anyString(),eq(Integer.class))).thenReturn(1);
+        var facts=new ArrayList<Map<String,Object>>();int rank=0;
+        for(var entry:DevelopmentV13Bootstrap.sources().entrySet())facts.add(Map.of("installed_rank",++rank,"version",Integer.toString(rank),"script",entry.getKey(),"checksum",MembershipMigrationManifest.checksum(entry.getKey(),new String(entry.getValue(),StandardCharsets.UTF_8)),"success",1,"type","SQL"));
+        when(query.queryForList("SELECT installed_rank,version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank")).thenReturn(facts);
+        String view="SELECT DEFINER FROM information_schema.VIEWS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='team_membership_schema_triggers'";
+        when(query.queryForList(view)).thenReturn(List.of(Map.of("DEFINER","rank_demo_migrator@localhost")));
+        assertEquals("rank_demo_migrator@localhost",DevelopmentV13Bootstrap.installedTarget(query,target).definer());
+        when(query.queryForList(view)).thenReturn(List.of());assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.installedTarget(query,target));
+        when(query.queryForList(view)).thenReturn(List.of(Map.of("DEFINER","invalid definer")));assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.installedTarget(query,target));
+        when(query.queryForList("SELECT installed_rank,version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank")).thenReturn(facts.subList(0,12));
+        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.installedTarget(query,target));
+        verify(query,never()).execute(anyString());
     }
     @Test void defaultsOffAndDemoUsesOnlyVerifiedAccountsPath() throws Exception {
         assertFalse(DevelopmentV13Bootstrap.enabled(new org.springframework.mock.env.MockEnvironment()));

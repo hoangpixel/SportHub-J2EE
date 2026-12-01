@@ -115,7 +115,7 @@ public final class MembershipSchemaVerifier {
         }
         var viewRows=query.apply("SELECT VIEW_DEFINITION,SECURITY_TYPE,DEFINER FROM information_schema.VIEWS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='team_membership_schema_triggers'");
         require(viewRows.size()==1&&"DEFINER".equals(text(viewRows.getFirst(),"SECURITY_TYPE"))
-            &&(approvedDefiner!=null?approvedViewDefiner(text(viewRows.getFirst(),"DEFINER"),approvedDefiner):developmentUser!=null?text(identity.getFirst(),"principal").equals(text(viewRows.getFirst(),"DEFINER"))
+            &&(approvedDefiner!=null?approvedDevelopmentViewDefiner(text(viewRows.getFirst(),"DEFINER"),approvedDefiner,developmentUser,text(identity.getFirst(),"principal")):developmentUser!=null?text(identity.getFirst(),"principal").equals(text(viewRows.getFirst(),"DEFINER"))
                 :!text(viewRows.getFirst(),"DEFINER").toLowerCase(Locale.ROOT).startsWith("root@")&&!text(identity.getFirst(),"principal").equals(text(viewRows.getFirst(),"DEFINER"))),"Restricted metadata-view definer required");
         int viewStart=sql.indexOf("CREATE SQL SECURITY DEFINER VIEW team_membership_schema_triggers AS");
         require(viewStart>=0,"Metadata view source absent");
@@ -133,6 +133,9 @@ public final class MembershipSchemaVerifier {
     }
     static boolean approvedViewDefiner(String actual,String approved){
         return approved!=null&&approved.matches("[A-Za-z0-9_.$-]+@[%A-Za-z0-9_.:-]+")&&!approved.toLowerCase(Locale.ROOT).startsWith("root@")&&approved.equals(actual);
+    }
+    static boolean approvedDevelopmentViewDefiner(String actual,String approved,String developmentUser,String principal){
+        return approvedViewDefiner(actual,approved)||("root".equals(developmentUser)&&"root@localhost".equals(principal)&&principal.equals(approved)&&approved.equals(actual));
     }
     private static List<String> names(String names){return Arrays.stream(names.split(",")).map(String::strip).toList();}
     private static String expression(String sql,int start){

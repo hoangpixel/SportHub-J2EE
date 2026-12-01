@@ -18,7 +18,7 @@ public final class DevelopmentV13Bootstrap {
     private DevelopmentV13Bootstrap(){}
     public static boolean validSchema(String s){return s!=null&&s.length()<=64&&!s.isBlank()&&!s.endsWith(" ")&&s.chars().allMatch(c->c>31&&c<65536&&c!=127&&c!='/'&&c!='\\'&&c!='.'&&c!='`')&&!Set.of("mysql","information_schema","performance_schema","sys").contains(s.toLowerCase(Locale.ROOT));}
     public static boolean runtime(Environment env){return enabled(env)&&env.getProperty("sporthub.development.team-rank-runtime",Boolean.class,env.getProperty("TEAM_RANK_RUNTIME_ENABLED",Boolean.class,false));}
-    static TournamentResultSchemaVerifier.Target runtimeTarget(Environment env,DataSource ds){return identity(env,ds,new JdbcTemplate(ds));}
+    static TournamentResultSchemaVerifier.Target runtimeTarget(Environment env,DataSource ds){var query=new JdbcTemplate(ds);return installedTarget(query,identity(env,ds,query));}
     public static boolean enabled(Environment env){return env.getProperty(ENABLED,Boolean.class,env.getProperty("DB_AUTO_MIGRATE_V13",Boolean.class,false));}
     static PortableDevelopmentGuard.Target configured(Environment env){
         require(enabled(env)&&!DevelopmentAutoMigration.enabled(env)&&!LocalV12StartupTest.enabled(env)
@@ -26,7 +26,7 @@ public final class DevelopmentV13Bootstrap {
             &&!env.containsProperty(RuntimeMigrationSelection.LINEAGE)&&!env.containsProperty(V12RolloutPreparation.OPERATION),"MODE_CONFLICT");
         var target=PortableDevelopmentGuard.configured(env);
         require(validSchema(target.schema()),"DEDICATED_DEVELOPMENT_SCHEMA_REQUIRED");
-        require(!"root".equalsIgnoreCase(env.getProperty("spring.datasource.username")),"NON_ROOT_ACCOUNT_REQUIRED");
+        require(!"root".equalsIgnoreCase(env.getProperty("spring.datasource.username"))||target.port()==3306,"ROOT_REQUIRES_LOCAL_PORT_3306");
         require(!env.containsProperty("spring.flyway.target")||"13".equals(env.getProperty("spring.flyway.target")),"TARGET_MUST_BE_THIRTEEN");
         require("never".equals(env.getProperty("spring.sql.init.mode")),"SQL_INIT_FORBIDDEN");
         for(String flag:List.of("sporthub.workflow.v2.enabled","sporthub.workflow.v2.rollout-approved",
@@ -56,10 +56,25 @@ public final class DevelopmentV13Bootstrap {
             WorkflowSchemaVerifier.text(row,"uuid"),WorkflowSchemaVerifier.text(row,"version"),configured.port(),configured.url(),WorkflowSchemaVerifier.text(row,"principal"));
         FreshLineageInstallationGate.identity(query,target);
         var grants=query.query("SHOW GRANTS FOR CURRENT_USER()",(r,n)->r.getString(1));
-        require(grants.stream().noneMatch(g->g.contains("WITH GRANT OPTION")),"GRANT_OPTION_FORBIDDEN");
-        requireExactSchemaGrants(grants,target.schema());
-        // Exact schema rights only; no global, cross-schema or role-derived privileges.
+        requireGrants(grants,target.schema(),target.user());
+        // Non-root remains schema scoped. Explicit local root may have global administrative grants.
         FreshLineageInstallationGate.privileges(query,target);return target;
+    }
+    static void requireGrants(List<String> grants,String schema,String user){
+        if(!"root".equals(user)){
+            require(grants.stream().noneMatch(g->g.contains("WITH GRANT OPTION")),"GRANT_OPTION_FORBIDDEN");
+            requireExactSchemaGrants(grants,schema);
+        }
+        PortableDevelopmentGuard.developmentPrivileges(grants,schema,"root".equals(user),true);
+    }
+    static TournamentResultSchemaVerifier.Target installedTarget(JdbcTemplate query,TournamentResultSchemaVerifier.Target target){
+        if(!"root".equals(target.user()))return target;
+        // An installed schema may belong to a separate migrator. Never assume root owns its objects.
+        var rows=DevelopmentAutoMigration.history(query);history(sources(),rows);require(rows.size()==13,"COMPLETE_V13_REQUIRED");
+        var views=query.queryForList("SELECT DEFINER FROM information_schema.VIEWS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='team_membership_schema_triggers'");
+        require(views.size()==1,"METADATA_VIEW_REQUIRED");
+        return new TournamentResultSchemaVerifier.Target(target.schema(),target.user(),target.uuid(),target.version(),target.port(),target.url(),WorkflowSchemaVerifier.text(views.getFirst(),"DEFINER"),target.serverPort());
+        // The full verifier subsequently checks this exact definer, view body, trigger inventory and bodies.
     }
     static void requireExactSchemaGrants(List<String> grants,String schema){
         String exact="`"+schema.replace("%","\\%").replace("_","\\_")+"`.*";
@@ -72,6 +87,7 @@ public final class DevelopmentV13Bootstrap {
     public static void verifyInstalled(Environment env,DataSource ds){
         var query=new JdbcTemplate(ds);var target=identity(env,ds,query);var sources=sources();
         var rows=DevelopmentAutoMigration.history(query);history(sources,rows);require(rows.size()==13,"COMPLETE_V13_REQUIRED");
+        target=installedTarget(query,target);
         TournamentUnrankedSchemaVerifier.verifyForward(query::queryForList,RuntimeMigrationSelection.sources(),sources.get(TournamentUnrankedSchemaVerifier.SCRIPT),target,
             new String(sources.get(RankTerminalSchemaVerifier.SCRIPT),StandardCharsets.UTF_8));
     }

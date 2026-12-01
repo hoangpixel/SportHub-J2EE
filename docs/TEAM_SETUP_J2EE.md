@@ -18,7 +18,7 @@ GRANT ALL PRIVILEGES ON `my\_database`.*
 SHOW GRANTS FOR 'sporthub_team_dev'@'localhost';
 ```
 
-Lưu mật khẩu được MySQL sinh **riêng tư**, không chụp/commit log chứa mật khẩu. Account chỉ có quyền schema trên, không GLOBAL, role hoặc GRANT OPTION. Không chạy ứng dụng bằng root. Quyền ALL tại đúng schema dành cho bootstrap dev gồm CREATE/ALTER/INDEX/REFERENCES/TRIGGER/CREATE VIEW/SHOW VIEW, DML và metadata visibility; không phải cấu hình production.
+Lưu mật khẩu được MySQL sinh **riêng tư**, không chụp/commit log chứa mật khẩu. Account chỉ có quyền schema trên, không GLOBAL, role hoặc GRANT OPTION. Có thể dùng `DB_USERNAME=root` với mật khẩu MySQL hiện có trong profile `dev`, localhost:3306 và `DB_AUTO_MIGRATE_V13=true`; không cần cờ mới. Root được dùng grants quản trị hiện có; không phải tạo account hoặc đổi grants. Ngoại lệ này không áp dụng production/remote. Non-root vẫn phải có quyền giới hạn đúng schema như ví dụ trên. Quyền ALL tại đúng schema dành cho bootstrap dev gồm CREATE/ALTER/INDEX/REFERENCES/TRIGGER/CREATE VIEW/SHOW VIEW, DML và metadata visibility; không phải cấu hình production.
 
 Kiểm tra `SELECT @@log_bin,@@log_bin_trust_function_creators;`. Nếu binary logging bật và trust=0, non-root không thể tạo trigger của lineage này: **dừng, liên hệ quản trị**. Không tự GRANT SUPER, SET GLOBAL/SET PERSIST hoặc sửa my.ini. Cờ trust là cấu hình toàn server, cần quản trị phê duyệt riêng.
 
