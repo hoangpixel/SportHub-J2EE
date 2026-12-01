@@ -177,6 +177,7 @@ public final class JpaMatchSeasonCoordinator {
                 if(season==null||proof.season()!=season.getId())throw new ConflictException("Tournament bound Season differs from Match Season");
                 if((!completion&&current.startedAt()!=null)||(completion&&current.startedAt()==null))throw new ConflictException("Workflow Match start evidence missing or unexpected");
                 Instant start=completion?current.startedAt().toInstant(ZoneOffset.UTC):occurred;
+                if(completion)com.sporthub.domain.tournament.SeasonRegistrationPolicy.matchWindow(season.getStartAt(),season.getEndAt(),start,occurred);
                 if(start.isBefore(proof.approvedAt()))throw new ConflictException("Match cannot precede approved frozen roster");
                 Set<Long> roster=new HashSet<>(proof.firstPlayers());roster.addAll(proof.secondPlayers());
                 if(actualPlayers.stream().anyMatch(u->u==null||u<=0||!roster.contains(u)))throw new ConflictException("Actual player is outside frozen rosters");

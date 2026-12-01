@@ -61,6 +61,7 @@ class ProductionMatchCoordinatorIntegrationTest {
         season=new RankSeasonEntity();set(season,"id",5L);set(season,"sportId",2L);set(season,"status",SeasonStatus.ACTIVE);set(season,"version",2);set(season,"startAt",now.minusSeconds(1800));set(season,"endAt",now.plusSeconds(1800));set(season,"enrollmentActivatedAt",now.minusSeconds(1800));
         when(seasons.lockLive(eq(2L),any())).thenReturn(List.of(season));when(seasons.lockRequestedAndLive(eq(2L),eq(5L),any())).thenReturn(List.of(season));when(seasons.findBySportIdOrderByIdAsc(2L)).thenReturn(List.of(season));
         tournament=new Tournament();tournament.setId(4L);tournament.setName("Offline cup");tournament.setSport(sport);tournament.setRanked(true);tournament.setBracketType("SINGLE_ELIMINATION");tournament.setMinPlayersPerTeam(1);tournament.setMaxPlayersPerTeam(1);tournament.setMaxTeams(8);
+        tournament.setStartDate(now.atOffset(ZoneOffset.UTC).toLocalDate());tournament.setEndDate(tournament.getStartDate());
         for(long user:List.of(7L,8L)){
             User account=new User();account.setId(user);account.setStatus(UserStatus.ACTIVE);people.put(user,account);
             UserSportRank rank=new UserSportRank();rank.setId(user+10);rank.setUser(account);rank.setSport(sport);currentRanks.put(user,rank);

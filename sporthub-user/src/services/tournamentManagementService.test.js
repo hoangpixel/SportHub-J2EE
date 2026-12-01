@@ -16,6 +16,10 @@ const row = {
   version: 1
 };
 beforeEach(() => vi.resetAllMocks());
+it.each(['ACTIVE_SEASON_REQUIRED','TOURNAMENT_OUTSIDE_SEASON','SPORT_DURATION_NOT_CONFIGURED'])('shows server conflict %s without POST retry',reason=>{
+  expect(service.tournamentError({response:{status:409,data:{message:reason}}},true)).toContain(reason);
+  expect(api.post).not.toHaveBeenCalled();
+});
 it('reads exact paginated paths and validates server identifiers', async () => {
   api.get.mockResolvedValueOnce({
     data: {

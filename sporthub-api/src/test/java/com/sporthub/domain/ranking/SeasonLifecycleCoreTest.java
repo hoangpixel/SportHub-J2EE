@@ -244,6 +244,7 @@ class SeasonLifecycleCoreTest {
     }
     @Test void terminalCommandsRequireVerifiedEvidenceAndExplicitCommandIdentity() {
         setup(SeasonStatus.CLOSING);
+        assertThrows(ConflictException.class,()->core(END.minusNanos(1000)).prepareFinalization(2,5,3,9,HASH,"FINALIZE_SEASON_V1"));
         var plan=assertInstanceOf(FinalizationPlan.class, core(END).prepareFinalization(2, 5, 3, 9, HASH, "FINALIZE_SEASON_V1"));
         assertEquals(List.of(-1,-51),plan.standings().stream().map(Standing::nextRating).toList());
         assertEquals(4,plan.proposedVersion());
