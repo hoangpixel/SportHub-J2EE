@@ -51,9 +51,9 @@ Nếu port8080 đã được dùng, chọn port riêng:
 mvn spring-boot:run '-Dspring-boot.run.arguments=--server.port=8082 --server.address=127.0.0.1'
 ```
 
-Cờ V13 mặc định OFF. Khi bật: schema rỗng cài đúng V1→V13 qua Flyway hiện có; schema đủ13 được verify+validate, **không gọi migrate lần nữa**. Schema1–12, lỗi checksum/failed history, object lạ hoặc drift bị từ chối; không resume/repair/clean/baseline. Không bật đồng thời auto-V11, startup-test-V12, Rank demo hoặc Workflow/Result rollout cũ. V13 dùng resource `db/rank-terminal` đúng một lần, không cần copy thêm SQL vào `db/migration`.
+Cờ V13 mặc định OFF, tên cờ được giữ để tương thích nhưng hiện chọn V1→V14. Khi bật: schema rỗng cài V1→V14 qua Flyway; schema đủ13 được verify đầy đủ rồi nâng đúng một V14; đủ14 chỉ verify+validate, không migrate lại. Schema1–12, lỗi checksum/failed history, object lạ hoặc drift bị từ chối; không resume/repair/clean/baseline. Không bật đồng thời auto-V11, startup-test-V12, Rank demo hoặc Workflow/Result rollout cũ. V13 dùng `db/rank-terminal`, V14 dùng `db/season-time`, mỗi version đúng một lần và không tự được scan trong các mode cũ.
 
-Seeder nền roles/permissions/sports và demo accounts chạy sau Flyway/JPA readiness. Demo chỉ thêm account thiếu, không ghi đè account/password hiện có, không reset Rank/Elo hoặc tự tạo Season/Tournament/Match/enrollment. Tài khoản: `admin01`, `owner01`, `staff01`, `user01`…`user20`; dùng mật khẩu demo bạn cấu hình. ADMIN mới được cấp permission hiện có; không tự mở quyền cho role/tài khoản cũ.
+Seeder nền roles/permissions/sports và demo accounts chạy sau Flyway/JPA readiness. Demo chỉ thêm account thiếu, không ghi đè account/password hiện có và không reset Rank/Elo hoặc tự tạo Season/Tournament/Match. Khi bật team runtime V14, seeder bổ sung Rank còn thiếu cho `user01`…`user20` và `owner01` trên mọi Sport ACTIVE: Elo0/IRON và counters0. Nếu có Season ACTIVE đúng khoảng thời gian/proof, initializer hiện có tạo NEW_RANK enrollment; không giả baseline mùa cũ. `admin01`/`staff01` là persona quản trị, không tự được tạo Rank. Dùng mật khẩu demo bạn cấu hình. ADMIN mới được cấp permission hiện có; không tự mở quyền cho role/tài khoản cũ.
 
 ## Kiểm tra và React
 
@@ -62,7 +62,7 @@ Chọn **đúng schema riêng** trong Workbench:
 SELECT installed_rank,version,script,checksum,success
  FROM my_database.flyway_schema_history ORDER BY installed_rank;
 ```
-Phải có13 dòng version1–13, success=1. Chờ log ứng dụng STARTED/HTTP trước khi đăng nhập; compile PASS chưa đủ. Nếu DDL lỗi, giữ nguyên log/history, **không chạy lại bootstrap** trên schema partial và không tự xóa/sửa lịch sử.
+Phải có14 dòng version1–14, success=1. Chờ log ứng dụng STARTED/HTTP trước khi đăng nhập; compile PASS chưa đủ. Nếu DDL lỗi, giữ nguyên log/history, **không chạy lại bootstrap** trên schema partial và không tự xóa/sửa lịch sử.
 
 ```powershell
 cd sporthub-user
@@ -75,16 +75,26 @@ Nếu backend8082, thay URL thành `http://localhost:8082/api`; mở URL Vite th
 ## Sau khi cài xong
 
 - Đặt `DEMO_ACCOUNTS_ENABLED=false` để tắt account seeder. Restart không sửa Elo/Rank hoặc tạo account trùng.
-- Giữ `DB_AUTO_MIGRATE_V13=true` trên schema13: chỉ verify/validate, không DDL lặp. Nếu muốn cấm cả bootstrap schema rỗng, thêm `--sporthub.development.v13-validate-only=true` vào `spring-boot.run.arguments`.
-- Tắt cờ V13 không phải cách chạy schema13 bằng các gate V7/V11 cũ; các gate đó sẽ từ chối history13. Không tắt Flyway/Hibernate validation để né lỗi.
+- Giữ `DB_AUTO_MIGRATE_V13=true` trên schema14: chỉ verify/validate. Schema13 sẽ được nâng V14: cần duyệt đích và backup trước lần chạy đầu bằng source mới. `--sporthub.development.v13-validate-only=true` cấm cả bootstrap rỗng và nâng V13→V14.
+- Tắt cờ V13 không phải cách chạy schema14 bằng các gate V7/V11 cũ; các gate đó sẽ từ chối history14. Không tắt Flyway/Hibernate validation để né lỗi.
 - Production/V11/V12 giữ nguyên contract riêng; đây không phải rollout production hoặc tự bật Match/Result/Court writers.
 
 Result/Elo/History đã có minh chứng thật trên Rank demo. Reset API/UI đã triển khai; Reset thật chưa nghiệm thu vì Season2 chưa kết thúc. Mode bootstrap không thay đổi các điều kiện nghiệp vụ đó.
 
 ## Runtime Rank trên database tự chọn
 
-Đặt `TEAM_RANK_RUNTIME_ENABLED=true` cùng `DB_AUTO_MIGRATE_V13=true`. Cờ runtime bật composition Season, enrollment, Registration, Tournament START, Match SCHEDULE/START, fair-play, Result, History và Reset trên shared persistence unit sau full V13 verification. Không cấu hình tên database hoặc UUID của owner, không bật các cờ rank-demo cũ. Ví dụ tên database: `sporthub`, `nhom14`, `hoang_test`, `my_database`; không yêu cầu prefix.
+Đặt `TEAM_RANK_RUNTIME_ENABLED=true` cùng `DB_AUTO_MIGRATE_V13=true`. Cờ runtime bật composition Season, enrollment, Registration, Tournament START, Match SCHEDULE/START, fair-play, Result, History và Reset trên shared persistence unit sau full V14 verification. Không cấu hình tên database hoặc UUID của owner, không bật các cờ rank-demo cũ. Ví dụ tên database: `sporthub`, `nhom14`, `hoang_test`, `my_database`; không yêu cầu prefix.
 
-Đăng ký account qua API/UI sẽ khởi tạo Rank cho ACTIVE Sports. Demo seeder chỉ tạo account; tài khoản demo chưa có Rank không được tự gán Rank bằng SQL. Season ACTIVE, enrollment, membership/roster proofs, persisted permissions và version vẫn bắt buộc. Court phải có đúng Sport, venue, giờ mở cửa và lịch không xung đột. Calendar local dùng Asia/Ho_Chi_Minh, thứ Hai=1 đến Chủ nhật=7; mọi booking hiện có vẫn chiếm sân. Không bypass arbitration để nhập kết quả.
+Đăng ký account qua API/UI sẽ khởi tạo Rank cho ACTIVE Sports. Demo seeder V14 backfill cả tài khoản demo đã tồn tại và các môn thiếu Rank, giữ nguyên Elo/tier/thống kê/password/profile/role cũ; không dùng SQL để vá Rank/enrollment. Nếu bất kỳ môn nào có lịch sử Season nhưng không có ACTIVE hợp lệ (kể cả ACTIVE đã hết giờ), batch Rank bị chặn/rollback; không được bỏ enrollment để ép PASS. Cần xử lý lifecycle mùa cũ và kích hoạt mùa mới qua nghiệp vụ hợp lệ trước khi owner chạy lại seeder. Season ACTIVE, enrollment, membership/roster proofs, persisted permissions và version vẫn bắt buộc. Court phải có đúng Sport, venue, giờ mở cửa và lịch không xung đột. Calendar local dùng Asia/Ho_Chi_Minh, thứ Hai=1 đến Chủ nhật=7; mọi booking hiện có vẫn chiếm sân. Không bypass arbitration để nhập kết quả.
 
 Reset chỉ khi Season đã hết hạn, ở CLOSING và đủ replay evidence với quyền FINALIZE_RANK_SEASONS. Startup không tự tạo Season, Match, kết quả hoặc reset. Tắt cờ runtime thì các writer trên vẫn OFF. Schema hệ thống, tên quá64 ký tự, ký tự đường dẫn/control hoặc backtick bị từ chối; URL encode tên chứa ký tự đặc biệt. Cấp quyền đúng schema, escape underscore trong GRANT để không thành wildcard.
+
+## V14: Season và demo trong cùng ngày
+
+Không có cờ mới. **Chưa chạy source mới trên database hiện có trước khi owner duyệt database đích và backup/restore đã xác minh.** Account nâng cấp phải là definer migrator gốc; nếu root/runtime khác definer, guard dừng trước DDL, không tự đổi definer.
+
+Ngày Tournament là ngày UTC có giao với `[Season.startAt, Season.endAt)`. Form Season nhập giờ Việt Nam (UTC+7), gửi UTC: ví dụ 19:00–23:00 cùng ngày là 12:00–16:00Z. EndAt đúng 00:00Z không bao gồm ngày mới. Đặt thời gian đủ cho đăng ký, duyệt và tất cả trận theo thời lượng môn/sân.
+
+Sau khi verify V14: tạo Season Pickleball mới → activate vào giờ thực hợp lệ → Rank/enrollment → Tournament RANKED trong ngày → đăng ký/duyệt roster/đóng đăng ký → START giải → SCHEDULE/START Match qua workflow sân thật → attestation/kết quả trước endAt → hoàn tất Tournament. Lịch phải nằm chính xác trong khoảng Season, giờ sân và không xung đột. RESULT mới ngoài Season bị từ chối; retry đã commit vẫn xác thực receipt gốc và không settlement lại.
+
+Chờ đồng hồ thật đến endAt rồi Close → Terminal Preview → Finalize/Reset, với đủ kết quả, quyền FINALIZE_RANK_SEASONS, snapshots/audit và không còn Tournament cần Season. Không backdate, sửa đồng hồ hoặc Season2. V14 không tự tạo Season hay reset. Lỗi DDL/partial: dừng, giữ evidence; không repair/clean/retry.

@@ -76,7 +76,11 @@ public final class RankCreationPolicy {
         }
         if (!microsecond(now) || now.isBefore(season.startAt()) || !now.isBefore(season.endAt())
             || now.isBefore(season.enrollmentActivatedAt())) {
-            throw new ConflictException("NEW_RANK enrollment requires the ACTIVE interval and completed proof");
+            String reason=!microsecond(now)?"INVALID_TIME_PRECISION":now.isBefore(season.startAt())?"BEFORE_SEASON_START"
+                :!now.isBefore(season.endAt())?"SEASON_ENDED":"BEFORE_ACTIVATION";
+            throw new ConflictException("NEW_RANK enrollment requires the ACTIVE interval and completed proof"
+                +" [reason="+reason+", sport="+season.sportId()+", season="+season.id()
+                +", now="+now+", start="+season.startAt()+", end="+season.endAt()+", activated="+season.enrollmentActivatedAt()+"]");
         }
         return new Enrollment(season.id(), season.sportId(), persistedRank.userId(), persistedRank.id(),
             season.version(), persistedRank.ratingPoints(), persistedRank.rankTier(),

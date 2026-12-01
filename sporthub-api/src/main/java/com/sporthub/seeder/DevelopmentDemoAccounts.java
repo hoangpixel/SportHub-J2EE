@@ -24,6 +24,17 @@ public final class DevelopmentDemoAccounts {
         result.addAll(List.of(new Specification("admin01","admin01@example.com","Quản trị demo","ADMIN"),new Specification("owner01","owner01@example.com","Chủ sân demo","OWNER"),new Specification("staff01","staff01@example.com","Nhân viên demo","STAFF")));return List.copyOf(result);
     }
     public static List<Specification> accounts() {return SPECIFICATIONS;}
+    /** Demo USER personas and OWNER (which has the user competition capabilities).
+     * ADMIN/STAFF are management personas, not automatically enrolled athletes.
+     * This selects seeder scope only; it does not alter production player authorization.
+     */
+    public static boolean initializesRank(User user) {
+        if(user==null||user.getStatus()!=UserStatus.ACTIVE)return false;
+        return SPECIFICATIONS.stream().anyMatch(s->Set.of("USER","OWNER").contains(s.role())
+            &&s.username().equals(user.getUsername())&&s.email().equalsIgnoreCase(user.getEmail())
+            &&user.getUserRoles()!=null&&user.getUserRoles().size()==1&&user.getUserRoles().getFirst().getRole()!=null
+            &&s.role().equals(user.getUserRoles().getFirst().getRole().getName()));
+    }
     public static List<NewAccount> buildMissing(List<User> existing,List<Role> roles,String sharedPassword,PasswordEncoder encoder,Validator validator) {
         Objects.requireNonNull(existing);Objects.requireNonNull(roles);Objects.requireNonNull(encoder);Objects.requireNonNull(validator);
         // Reuse actual public registration validation. Additional BCrypt storage bound, no policy weakening.
