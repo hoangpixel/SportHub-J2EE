@@ -30,6 +30,9 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class CourtService {
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private RankDemoCourtGate demoGate;
+    private void arbitrateDemo(){if(demoGate!=null)demoGate.metadata();}
+
 
     private static final Set<String> SORT_FIELDS = Set.of("id", "name", "courtType", "capacity", "status", "createdAt", "updatedAt");
     private static final Comparator<BigDecimal> PRICE_COMPARATOR = Comparator.nullsFirst(BigDecimal::compareTo);
@@ -103,9 +106,10 @@ public class CourtService {
 
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public CourtResponse createCourt(
             Long ownerId, CourtRequest request) {
+        arbitrateDemo();
 
         Venue venue = venueRepository.findById(request.getVenueId())
                 .orElseThrow(() ->
@@ -148,9 +152,10 @@ public class CourtService {
         return toCourtResponse(court);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public CourtResponse updateCourt(
             Long ownerId, Long courtId, CourtRequest request) {
+        arbitrateDemo();
 
         Court court = courtRepository.findForUpdate(courtId)
                 .orElseThrow(() ->

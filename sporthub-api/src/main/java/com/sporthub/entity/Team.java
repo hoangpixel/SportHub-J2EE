@@ -8,8 +8,6 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
 @Entity
 @Table(name = "teams", indexes = {
@@ -44,9 +42,6 @@ public class Team {
 
     @Column(length = 30)
     private String status = "ACTIVE";
-
-    @OneToMany(mappedBy = "team", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<TeamMember> members = new ArrayList<>();
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

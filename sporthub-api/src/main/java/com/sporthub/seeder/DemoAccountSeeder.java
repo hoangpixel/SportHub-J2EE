@@ -14,11 +14,9 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Explicit dev-only bootstrap with a private secret; never updates existing accounts. */
-@Component
+/** Legacy four-account helper, not component-scanned. Automatic dev startup uses the existing 23-account writer. */
 @Profile("dev & !prod & !production")
 @ConditionalOnProperty(name="app.demo-accounts.enabled", havingValue="true")
 @Order(4)

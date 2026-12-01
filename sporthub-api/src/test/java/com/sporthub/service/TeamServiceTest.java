@@ -1,167 +1,163 @@
 package com.sporthub.service;
 
-import com.sporthub.constant.Permissions;
-import com.sporthub.dto.request.AddTeamMemberRequest;
-import com.sporthub.dto.request.CreateTeamRequest;
-import com.sporthub.dto.request.UpdateTeamRequest;
-import com.sporthub.entity.Sport;
-import com.sporthub.entity.Team;
-import com.sporthub.entity.TeamMember;
-import com.sporthub.entity.User;
-import com.sporthub.enums.SportStatus;
-import com.sporthub.enums.TeamMemberRole;
-import com.sporthub.exception.ConflictException;
-import com.sporthub.exception.ForbiddenException;
-import com.sporthub.repository.SportRepository;
-import com.sporthub.repository.TeamMemberRepository;
-import com.sporthub.repository.TeamRepository;
-import com.sporthub.repository.UserRepository;
-import com.sporthub.security.AuthHelper;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.authentication.TestingAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-
-import java.util.List;
-import java.util.Optional;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-@ExtendWith(MockitoExtension.class)
+import com.sporthub.dto.request.TeamRequests.*;
+import com.sporthub.entity.*;
+import com.sporthub.enums.SportStatus;
+import com.sporthub.exception.*;
+import com.sporthub.repository.*;
+import jakarta.persistence.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.data.domain.*;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.*;
+import org.springframework.transaction.support.*;
+
+/** Orchestration only: mocks do not prove real DB locks, grant revocation, SQL or rollback. */
 class TeamServiceTest {
-
-    @Mock
-    private TeamRepository teamRepository;
-
-    @Mock
-    private TeamMemberRepository teamMemberRepository;
-
-    @Mock
-    private UserRepository userRepository;
-
-    @Mock
-    private SportRepository sportRepository;
-
-    @Mock
-    private AuthHelper authHelper;
-
-    private TeamService service;
-    private User owner;
-    private User member;
-    private Sport sport;
-    private Team team;
-
-    @BeforeEach
-    void setUp() {
-        service = new TeamService(teamRepository, teamMemberRepository, userRepository, sportRepository, authHelper);
-        owner = user(1L, "captain");
-        member = user(2L, "member");
-        sport = new Sport();
-        sport.setId(10L);
-        sport.setName("Badminton");
-        sport.setStatus(SportStatus.ACTIVE);
-        team = new Team();
-        team.setId(20L);
-        team.setOwnerUser(owner);
-        team.setSport(sport);
-        team.setName("Smash");
-        when(authHelper.getCurrentUserId()).thenReturn(1L);
-        SecurityContextHolder.getContext().setAuthentication(
-                new TestingAuthenticationToken("captain", "n/a", Permissions.VIEW_TEAMS)
-        );
+    final TeamRepository teams = mock(TeamRepository.class);
+    final SportRepository sports = mock(SportRepository.class);
+    final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
+    final EntityManager em = mock(EntityManager.class);
+    final Query actor = mock(Query.class), grant = mock(Query.class), adminRole = mock(Query.class);
+    final Sport sport = new Sport(); final User owner = new User(); final Team team = new Team();
+    TeamService service;
+    @Test void globalInventoryUsesPersistedViewGrantEscapedFiltersAndActualOwner() {
+        when(teams.findInventory(any(),any(),anyString(),any())).thenReturn(new PageImpl<>(List.of(team)));
+        var result=service.inventory(99,"%_!",3L,"ACTIVE",0,20).getContent().getFirst();
+        assertEquals(1,result.team().ownerUserId());assertEquals("Public owner name",result.team().ownerName());
+        assertTrue(result.canEditMetadata());assertFalse(result.canManageMembership());
+        verify(teams).findInventory(3L,"ACTIVE","%!%!_!!%",PageRequest.of(0,20,Sort.by("id").ascending()));
+        verify(grant).setParameter("code","VIEW_TEAMS");verify(em,never()).persist(any());
     }
-
-    @AfterEach
-    void clearSecurity() {
-        SecurityContextHolder.clearContext();
+    @Test void revokedViewOrInactiveActorRejectsBeforeGlobalRepositoryAccess() {
+        when(grant.getResultList()).thenReturn(List.of());
+        assertThrows(SecurityException.class,()->service.inventory(99,null,null,null,0,20));
+        verifyNoInteractions(teams);verify(adminRole,never()).getResultList();
+        when(actor.getResultList()).thenReturn(List.of());
+        assertThrows(SecurityException.class,()->service.adminDetail(99,7));verifyNoInteractions(teams);
     }
-
-    @Test
-    void createTeamAddsOwnerAsCaptain() {
-        CreateTeamRequest request = new CreateTeamRequest();
-        request.setName(" Smash ");
-        request.setSportId(10L);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(owner));
-        when(sportRepository.findById(10L)).thenReturn(Optional.of(sport));
-        when(teamRepository.existsByNameIgnoreCaseAndSport_Id("Smash", 10L)).thenReturn(false);
-        when(teamRepository.save(any(Team.class))).thenAnswer(invocation -> {
-            Team saved = invocation.getArgument(0);
-            saved.setId(20L);
-            return saved;
-        });
-        when(teamMemberRepository.findByTeam_IdOrderByJoinedAtAsc(20L)).thenReturn(List.of(captain()));
-
-        var response = service.createTeam(request);
-
-        assertEquals("Smash", response.name());
-        verify(teamMemberRepository).save(argThat(item -> item.getUser().equals(owner)
-                && item.getRole() == TeamMemberRole.CAPTAIN));
+    @Test void globalDetailExposesMetadataCapabilityButNeverGivesAdminMembershipOwnership() {
+        when(teams.findDetailed(7L)).thenReturn(Optional.of(team));
+        // First actor has VIEW only; later reads keep VIEW while persisted ADMIN provides metadata authority.
+        when(grant.getResultList()).thenReturn(List.of(5L),List.of(),List.of(5L),List.of(5L));
+        var readonly=service.adminDetail(99,7);assertFalse(readonly.canEditMetadata());assertFalse(readonly.canManageMembership());
+        when(adminRole.getResultList()).thenReturn(List.of(4L));
+        var admin=service.adminDetail(99,7);assertTrue(admin.canEditMetadata());assertFalse(admin.canManageMembership());
+        var ownerView=service.adminDetail(1,7);assertTrue(ownerView.canManageMembership());
+        assertSame(owner,team.getOwnerUser());
     }
-
-    @Test
-    void duplicateMemberIsRejected() {
-        when(teamRepository.findById(20L)).thenReturn(Optional.of(team));
-        when(userRepository.findByUsernameIgnoreCaseOrEmailIgnoreCase("member@example.com", "member@example.com"))
-                .thenReturn(Optional.of(member));
-        when(teamMemberRepository.existsByTeam_IdAndUser_Id(20L, 2L)).thenReturn(true);
-        AddTeamMemberRequest request = new AddTeamMemberRequest();
-        request.setUsernameOrEmail("member@example.com");
-
-        assertThrows(ConflictException.class, () -> service.addMember(20L, request));
-        verify(teamMemberRepository, never()).save(any(TeamMember.class));
+    @Test void invalidInventoryFiltersDoNotQueryOrOpenTransactions() {
+        assertThrows(IllegalArgumentException.class,()->service.inventory(1,null,null,"UNKNOWN",0,20));
+        assertThrows(IllegalArgumentException.class,()->service.inventory(1,null,0L,null,0,20));
+        assertThrows(IllegalArgumentException.class,()->service.inventory(1,"x".repeat(151),null,null,0,20));
+        assertThrows(IllegalArgumentException.class,()->service.inventory(1,null,null,null,Integer.MAX_VALUE,50));
+        verifyNoInteractions(teams,manager);
     }
-
-    @Test
-    void nonCaptainCannotUpdateTeam() {
-        when(authHelper.getCurrentUserId()).thenReturn(2L);
-        when(teamRepository.findById(20L)).thenReturn(Optional.of(team));
-        when(teamMemberRepository.findByTeam_IdAndUser_Id(20L, 2L)).thenReturn(Optional.of(memberEntry()));
-        UpdateTeamRequest request = new UpdateTeamRequest();
-        request.setName("New name");
-
-        assertThrows(ForbiddenException.class, () -> service.updateTeam(20L, request));
-        verify(teamRepository, never()).save(any(Team.class));
+    @BeforeEach void setup() {
+        service = new TeamService(teams, sports, manager); ReflectionTestUtils.setField(service, "em", em);
+        when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus(true));
+        when(em.getEntityManagerFactory()).thenReturn(mock(EntityManagerFactory.class));
+        when(em.createNativeQuery(startsWith("SELECT id FROM users"))).thenReturn(actor);
+        when(em.createNativeQuery(startsWith("SELECT p.id"))).thenReturn(grant);
+        when(em.createNativeQuery(startsWith("SELECT r.id"))).thenReturn(adminRole);
+        when(adminRole.setParameter(anyString(),any())).thenReturn(adminRole); when(adminRole.getResultList()).thenReturn(List.of());
+        when(actor.setParameter(anyString(), any())).thenReturn(actor); when(grant.setParameter(anyString(), any())).thenReturn(grant);
+        when(actor.getResultList()).thenReturn(List.of(1L)); when(grant.getResultList()).thenReturn(List.of(5L));
+        sport.setId(3L); sport.setName("Tennis"); sport.setStatus(SportStatus.ACTIVE); owner.setId(1L); owner.setUsername("owner-from-database");
+        var profile = new UserProfile(); profile.setUser(owner); profile.setFullName("Public owner name"); owner.setProfile(profile);
+        team.setId(7L); team.setName("Original"); team.setOwnerUser(owner); team.setSport(sport);
+        when(sports.findLockedById(3L)).thenReturn(Optional.of(sport));
+        when(teams.findSportId(7L)).thenReturn(Optional.of(3L));
+        when(em.find(Team.class, 7L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(team);
+        when(em.getReference(User.class, 1L)).thenReturn(owner);
     }
-
-    @Test
-    void captainCannotBeRemoved() {
-        when(teamRepository.findById(20L)).thenReturn(Optional.of(team));
-        when(teamMemberRepository.findByTeam_IdAndUser_Id(20L, 1L)).thenReturn(Optional.of(captain()));
-        when(teamMemberRepository.findByTeam_IdAndUser_Id(20L, 1L)).thenReturn(Optional.of(captain()));
-
-        assertThrows(ConflictException.class, () -> service.removeMember(20L, 1L));
-        verify(teamMemberRepository, never()).delete(any(TeamMember.class));
+    @Test void createLocksSportThenActorAndUsesPersistedGrantAndRealOwner() {
+        doAnswer(call -> { ((Team)call.getArgument(0)).setId(8L); return null; }).when(em).persist(any(Team.class));
+        var result = service.create(1, new Create(3L, "New Team", null, null));
+        assertEquals(8, result.id()); assertEquals(1, result.ownerUserId()); assertEquals("Public owner name", result.ownerName()); assertEquals("ACTIVE", result.status());
+        verify(grant).setParameter("code", "CREATE_TEAM");
+        var order = inOrder(sports, em, manager); order.verify(sports).findLockedById(3L);
+        order.verify(em).refresh(sport, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(em).createNativeQuery(contains("users WHERE"));
+        order.verify(em).persist(any(Team.class)); order.verify(em).flush(); order.verify(manager).commit(any());
+        verify(em, never()).createNativeQuery(contains("team_members"));
     }
-
-    private User user(Long id, String username) {
-        User user = new User();
-        user.setId(id);
-        user.setUsername(username);
-        user.setEmail(username + "@example.com");
-        return user;
+    @Test void missingGrantAndInactiveUserCannotCreateEvenWithoutRoleChecks() {
+        when(grant.getResultList()).thenReturn(List.of());
+        assertThrows(SecurityException.class, () -> service.create(1, new Create(3L, "New", null, null)));
+        verify(em, never()).persist(any()); verify(manager).rollback(any());
+        when(actor.getResultList()).thenReturn(List.of());
+        assertThrows(SecurityException.class, () -> service.create(1, new Create(3L, "New", null, null)));
     }
-
-    private TeamMember captain() {
-        TeamMember captain = new TeamMember();
-        captain.setId(30L);
-        captain.setTeam(team);
-        captain.setUser(owner);
-        captain.setRole(TeamMemberRole.CAPTAIN);
-        return captain;
+    @Test void updatePreservesSportOwnerStatusAndLocksInCanonicalOrder() {
+        var result = service.update(1, 7, new Update("Edited", "Description", null));
+        assertEquals("Edited", result.name()); assertSame(sport, team.getSport()); assertSame(owner, team.getOwnerUser());
+        assertEquals("ACTIVE", team.getStatus()); verifyNoInteractions(grant);
+        var order = inOrder(sports, em); order.verify(sports).findLockedById(3L);
+        order.verify(em).createNativeQuery(contains("users WHERE")); order.verify(em).find(Team.class, 7L, LockModeType.PESSIMISTIC_WRITE);
     }
-
-    private TeamMember memberEntry() {
-        TeamMember entry = new TeamMember();
-        entry.setTeam(team);
-        entry.setUser(member);
-        entry.setRole(TeamMemberRole.MEMBER);
-        return entry;
+    @Test void ownerWithoutManageGrantCanEditButUnrelatedUserNeedsPersistedAuthority() {
+        when(grant.getResultList()).thenReturn(List.of());
+        assertEquals("Owner edit",service.update(1,7,new Update("Owner edit",null,null)).name());
+        verifyNoInteractions(grant);
+        assertThrows(SecurityException.class,()->service.update(99,7,new Update("Hacked",null,null)));
+        assertEquals("Owner edit",team.getName());verify(manager).rollback(any());
+    }
+    @Test void currentPersistedManageGrantAllowsAdministrativeMetadataEditWithoutOwnership() {
+        assertEquals("Manager edit",service.update(99,7,new Update("Manager edit",null,null)).name());
+        verify(grant).setParameter("code","MANAGE_TEAMS");verify(actor, atLeastOnce()).setParameter("actor",99L);assertSame(owner,team.getOwnerUser());assertSame(sport,team.getSport());assertEquals("ACTIVE",team.getStatus());
+        when(actor.getResultList()).thenReturn(List.of());assertThrows(SecurityException.class,()->service.update(99,7,new Update("Inactive",null,null)));
+        assertEquals("Manager edit",team.getName());
+    }
+    @Test void onlyCurrentPersistedAdminReceivesEffectiveManageAuthority() {
+        when(grant.getResultList()).thenReturn(List.of());when(adminRole.getResultList()).thenReturn(List.of(4L));
+        assertEquals("Admin edit",service.update(99,7,new Update("Admin edit",null,null)).name());
+        verify(adminRole).setParameter("role","ADMIN");verifyNoInteractions(grant);
+        when(adminRole.getResultList()).thenReturn(List.of());
+        var context=org.springframework.security.core.context.SecurityContextHolder.getContext();
+        try {
+            context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("forged-admin",null,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
+            assertThrows(SecurityException.class,()->service.update(99,7,new Update("Forged",null,null)));
+            assertEquals("Admin edit",team.getName());
+        } finally {org.springframework.security.core.context.SecurityContextHolder.clearContext();}
+    }
+    @Test void routingDriftInactiveSportAndMissingRecordsFailWithoutSuccess() {
+        team.setSport(new Sport()); team.getSport().setId(99L);
+        assertThrows(ConflictException.class, () -> service.update(1, 7, new Update("Edited", null, null)));
+        sport.setStatus(SportStatus.INACTIVE);
+        assertThrows(ConflictException.class, () -> service.create(1, new Create(3L, "New", null, null)));
+        when(teams.findSportId(7L)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> service.update(1, 7, new Update("Edited", null, null)));
+    }
+    @Test void commitFailureCannotReturnSuccessfulDto() {
+        doAnswer(call -> { ((Team)call.getArgument(0)).setId(8L); return null; }).when(em).persist(any());
+        doThrow(new TransactionSystemException("commit failure")).when(manager).commit(any());
+        assertThrows(TransactionSystemException.class, () -> service.create(1, new Create(3L, "New", null, null)));
+        verify(em).flush();
+    }
+    @Test void ownListIsBoundedStableAndDoesNotResolveMembersOrSensitiveUserFields() {
+        when(teams.findOwned(eq(1L), any())).thenReturn(new PageImpl<>(List.of(team)));
+        var page = service.mine(1, 0, 20); assertEquals(1, page.getContent().size()); assertEquals(7, page.getContent().getFirst().id());
+        verify(teams).findOwned(1, PageRequest.of(0, 20, Sort.by("id").ascending()));
+        verifyNoInteractions(grant); assertThrows(IllegalArgumentException.class, () -> service.mine(1, 0, 51));
+    }
+    @Test void detailRequiresOwnershipOrExactPersistedViewGrant() {
+        when(teams.findDetailed(7L)).thenReturn(Optional.of(team));
+        assertEquals(7, service.detail(1, 7).id()); verifyNoInteractions(grant);
+        assertEquals(7, service.detail(2, 7).id()); verify(grant).setParameter("code", "VIEW_TEAMS");
+        when(grant.getResultList()).thenReturn(List.of());
+        assertThrows(SecurityException.class, () -> service.detail(2, 7));
+    }
+    @Test void ambientTransactionIsRejectedBeforeAnyRoutingOrWrite() {
+        try {
+            TransactionSynchronizationManager.setActualTransactionActive(true);
+            assertThrows(IllegalStateException.class, () -> service.update(1, 7, new Update("Edited", null, null)));
+            verifyNoInteractions(teams, sports);
+        } finally { TransactionSynchronizationManager.setActualTransactionActive(false); }
     }
 }

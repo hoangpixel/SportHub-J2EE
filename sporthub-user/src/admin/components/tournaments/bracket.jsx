@@ -32,7 +32,9 @@ function MatchCard({ match, isFinal }) {
     return (<div className={cn('overflow-hidden rounded-lg border bg-card text-sm', live && 'border-destructive/50 ring-1 ring-destructive/20', isFinal && 'border-warning ring-1 ring-warning/40')}>
       <div className="flex items-center justify-between border-b bg-muted/50 px-3 py-1.5 text-xs">
         <span className="font-mono text-muted-foreground">
-          {match.scheduledAt.slice(8, 10)}/{match.scheduledAt.slice(5, 7)} · {match.scheduledAt.slice(11)} · {findCourt(match.courtId)?.name}
+          {typeof match.scheduledAt === 'string' && match.scheduledAt.length >= 16
+            ? `${match.scheduledAt.slice(8, 10)}/${match.scheduledAt.slice(5, 7)} · ${match.scheduledAt.slice(11)}`
+            : 'Chưa có lịch'} · {findCourt(match.courtId)?.name || 'Chưa có sân'}
         </span>
         {live ? (<span className="flex items-center gap-1 font-mono font-semibold text-destructive">
             <Radio className="size-3"/> LIVE

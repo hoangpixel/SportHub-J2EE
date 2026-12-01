@@ -71,9 +71,18 @@ class GoogleAuthIntegrationTest {
   @Autowired CustomUserDetailsService details;
   @Autowired jakarta.persistence.EntityManager em;
   @MockBean GoogleTokenVerifier verifier;
+  @MockBean AccountRankInitialization rankInitialization;
+  AccountRankInitialization.Prepared rankScope;
+
+  void assertInitialized(long userId) {
+    verify(rankInitialization, atLeastOnce()).prepare();
+    verify(rankScope).initialize(argThat(u -> u.getId().equals(userId)));
+  }
 
   @BeforeEach
   void seed() {
+    rankScope = mock(AccountRankInitialization.Prepared.class);
+    when(rankInitialization.prepare()).thenReturn(rankScope);
     var role = new Role();
     role.setName("USER");
     roles.save(role);
@@ -92,6 +101,7 @@ class GoogleAuthIntegrationTest {
   void googleOnlySessionIsSporthubJwtAndPasswordLoginCannotBypass() {
     when(verifier.verify("token")).thenReturn(claims("google@example.invalid"));
     var login = google.login("token");
+    assertInitialized(login.getUserId());
     assertEquals(login.getUsername(), jwt.extractUsername(login.getAccessToken()));
     assertEquals("Google Test User", login.getFullName());
     assertTrue(
@@ -111,7 +121,7 @@ class GoogleAuthIntegrationTest {
   @Test
   void localLoginAcceptsEmailAndRejectsWrongPassword() {
     var register = new RegisterRequest(); register.setUsername("emailLogin"); register.setEmail("email-login@example.invalid");
-    register.setFullName("Email Login"); register.setPassword("Password123!"); auth.register(register);
+    register.setFullName("Email Login"); register.setPassword("Password123!"); var registered = auth.register(register); assertInitialized(registered.getId());
     var request = new LoginRequest(); request.setUsername("EMAIL-LOGIN@example.invalid"); request.setPassword("Password123!");
     assertEquals("emailLogin", auth.login(request).getUsername());
     request.setPassword("wrong"); assertThrows(BadCredentialsException.class, () -> auth.login(request));
@@ -124,7 +134,7 @@ class GoogleAuthIntegrationTest {
     r.setEmail("legacy@example.invalid");
     r.setFullName("Legacy User");
     r.setPassword("Password123!");
-    auth.register(r);
+    var registered = auth.register(r); assertInitialized(registered.getId());
     when(verifier.verify("token")).thenReturn(claims(r.getEmail()));
     assertThrows(ConflictException.class, () -> google.login("token"));
     google.link("legacyUser", "token", "Password123!");
@@ -140,6 +150,7 @@ class GoogleAuthIntegrationTest {
   void disabledAccountInvalidatesBothGoogleLoginAndIssuedJwt() {
     when(verifier.verify("token")).thenReturn(claims("locked@example.invalid"));
     var login = google.login("token");
+    assertInitialized(login.getUserId());
     var u = users.findById(login.getUserId()).orElseThrow();
     u.setStatus(UserStatus.INACTIVE);
     users.saveAndFlush(u);
@@ -152,6 +163,7 @@ class GoogleAuthIntegrationTest {
   void googleOnlyUserCanSetFirstPasswordThenMustConfirmOldPassword() {
     when(verifier.verify("token")).thenReturn(claims("firstpassword@example.invalid"));
     var googleLogin = google.login("token");
+    assertInitialized(googleLogin.getUserId());
     String username = googleLogin.getUsername();
     assertFalse(userService.getCurrentUser(username).isHasPassword());
     var request = new ChangePasswordRequest();
@@ -186,6 +198,7 @@ class GoogleAuthIntegrationTest {
     payload.set("picture", "https://lh3.googleusercontent.com/profile-old=s96-c");
     when(verifier.verify("token")).thenReturn(payload);
     var login = google.login("token");
+    assertInitialized(login.getUserId());
     assertEquals(payload.get("picture"), login.getAvatarUrl());
     users.flush(); em.clear();
     assertEquals(payload.get("picture"), userService.getCurrentUser(login.getUsername()).getAvatarUrl());
@@ -200,6 +213,7 @@ class GoogleAuthIntegrationTest {
     var payload = claims("custom-avatar@example.invalid"); payload.set("picture", "https://lh3.googleusercontent.com/provider=s96-c");
     when(verifier.verify("token")).thenReturn(payload);
     var login = google.login("token");
+    assertInitialized(login.getUserId());
     String custom = "https://fixture.blob.core.windows.net/avatars/custom.png";
     users.findById(login.getUserId()).orElseThrow().getProfile().setAvatarUrl(custom);
     users.flush(); em.clear();
@@ -216,7 +230,7 @@ class GoogleAuthIntegrationTest {
   @Test
   void linkingGoogleFillsOnlyAnEmptyAvatar() {
     var r = new RegisterRequest(); r.setUsername("linkAvatar"); r.setEmail("link-avatar@example.invalid");
-    r.setPassword("FixturePassword123!"); r.setFullName("Link Avatar"); auth.register(r);
+    r.setPassword("FixturePassword123!"); r.setFullName("Link Avatar"); var registered = auth.register(r); assertInitialized(registered.getId());
     var payload = claims(r.getEmail()); payload.set("picture", "https://lh3.googleusercontent.com/linked=s96-c");
     when(verifier.verify("token")).thenReturn(payload);
     google.link(r.getUsername(), "token", r.getPassword()); users.flush(); em.clear();

@@ -16,4 +16,9 @@ public interface MatchHistoryProjection {
     String getRankTierBefore();
     String getRankTierAfter();
     LocalDateTime getPlayedAt();
+    String getPlayedAtText();
+    Long getSeasonId();
+    Boolean getRanked();
+    String getHomePlayers();
+    String getAwayPlayers();
 }

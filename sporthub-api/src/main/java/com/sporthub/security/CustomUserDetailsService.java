@@ -53,7 +53,8 @@ public class CustomUserDetailsService implements UserDetailsService {
                     )
             );
 
-            if (Roles.ADMIN.equals(roleName)) {
+            if (Roles.ADMIN.equals(roleName) && user.getId() != null && user.getId() > 0
+                    && user.getStatus() == UserStatus.ACTIVE) {
                 isAdmin = true;
             }
         }
@@ -63,26 +64,17 @@ public class CustomUserDetailsService implements UserDetailsService {
         // ==========================================
         if (isAdmin) {
 
-            // ADMIN luôn có toàn bộ quyền hệ thống,
-            // không phụ thuộc dữ liệu role_permissions.
-            for (String permissionCode : Permissions.ALL) {
-                authorities.add(
-                        new SimpleGrantedAuthority(
-                                permissionCode
-                        )
-                );
+            // Effective authority from the freshly loaded persisted ADMIN role, not DB assignments.
+            for (String permissionCode : Permissions.ADMIN_EFFECTIVE) {
+                authorities.add(new SimpleGrantedAuthority(permissionCode));
             }
 
-        } else {
+        }
 
-            for (Permission permission :
-                    permissionRepository.findPermissionsByUsername(username)) {
-
-                authorities.add(
-                        new SimpleGrantedAuthority(
-                                permission.getCode()
-                        )
-                );
+        // Never synthesize the new Rank read grant from ADMIN identity.
+        for (Permission permission : permissionRepository.findPermissionsByUsername(username)) {
+            if (!isAdmin || Permissions.VIEW_USER_SPORT_RANKS.equals(permission.getCode())) {
+                authorities.add(new SimpleGrantedAuthority(permission.getCode()));
             }
         }
 

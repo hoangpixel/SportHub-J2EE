@@ -40,14 +40,14 @@ it('uses real service parameters and API page size, respects boundaries and rese
   expect(screen.getByRole('button', { name: 'Trước' }).disabled).toBe(true);
 });
 it('renders /ranks full with its heading, personal stats and leaderboard', async () => {
-  mount(<RanksPage />); expect(screen.getByRole('heading', { level: 1, name: 'Bảng xếp hạng thể thao' })).not.toBeNull();
+  mount(<RanksPage />); expect(screen.getByRole('heading', { level: 1, name: 'Bảng xếp hạng theo mùa' })).not.toBeNull();
   await screen.findByRole('table', { name: 'Xếp hạng người chơi môn Tennis' });
   expect(within(summary()).getByText('Thắng').nextElementSibling.textContent).toBe('2');
   expect(within(summary()).getByText('Thua').nextElementSibling.textContent).toBe('1');
   expect(screen.queryByRole('link', { name: 'Xem bảng xếp hạng' })).toBeNull();
 });
 it('renders actual Profile compact with a /ranks link and never requests the leaderboard', async () => {
-  mount(<UserProfilePage />); await screen.findByRole('heading', { name: 'Alice Sport' }); await screen.findByRole('region', { name: 'Thành tích của bạn' });
+  mount(<UserProfilePage />); await screen.findByRole('heading', { name: 'Alice Sport' }); await screen.findByRole('region', { name: 'Xếp hạng hiện tại' });
   expect(screen.getByRole('link', { name: 'Xem bảng xếp hạng' }).getAttribute('href')).toBe('/ranks');
   expect(screen.queryByRole('table')).toBeNull(); expect(screen.queryByText('Trận ranked')).toBeNull(); expect(getLeaderboard).not.toHaveBeenCalled();
 });
@@ -55,11 +55,11 @@ it('supports keyboard sport selection and a labeled disabled loading trigger', a
   let resolve; getSports.mockImplementationOnce(() => new Promise(r => { resolve = r; })); const user = userEvent.setup(); mount(<RankPanel />);
   expect(screen.getByRole('combobox', { name: 'Môn thể thao' }).disabled).toBe(true); expect(screen.getByRole('status').textContent).toContain('Đang tải xếp hạng');
   await act(async () => resolve({ data: { content: sports } })); await screen.findByRole('region', { name: 'Thành tích của bạn' });
-  screen.getByRole('combobox').focus(); await user.keyboard('{ArrowDown}'); await screen.findByRole('option', { name: 'SHFIXRH1 Badminton' });
+  screen.getByRole('combobox', {name:'Môn thể thao'}).focus(); await user.keyboard('{ArrowDown}'); await screen.findByRole('option', { name: 'SHFIXRH1 Badminton' });
   await user.keyboard('{End}{Enter}'); await waitFor(() => expect(getMyRank).toHaveBeenLastCalledWith('2'));
 });
 it('allows sport switching while rank skeletons load without invented points', async () => {
-  getMyRank.mockReturnValue(new Promise(() => {})); mount(); await waitFor(() => expect(screen.getByRole('combobox').disabled).toBe(false));
+  getMyRank.mockReturnValue(new Promise(() => {})); mount(); await waitFor(() => expect(screen.getByRole('combobox', {name:'Môn thể thao'}).disabled).toBe(false));
   expect(screen.getByRole('status').textContent).toContain('Đang tải xếp hạng'); expect(screen.queryByRole('region', { name: 'Thành tích của bạn' })).toBeNull(); expect(screen.queryByRole('table')).toBeNull();
 });
 it('shows rank API errors and retries the same sport', async () => {
@@ -74,7 +74,7 @@ it('shows sports API errors and retries getSports before requesting a rank', asy
 });
 it('handles an empty sports list without rank calls', async () => {
   getSports.mockResolvedValue({ data: [] }); mount(); await screen.findByText('Chưa có môn thể thao');
-  expect(getMyRank).not.toHaveBeenCalled(); expect(getLeaderboard).not.toHaveBeenCalled(); expect(screen.getByRole('combobox').disabled).toBe(true);
+  expect(getMyRank).not.toHaveBeenCalled(); expect(getLeaderboard).not.toHaveBeenCalled(); expect(screen.getByRole('combobox', {name:'Môn thể thao'}).disabled).toBe(true);
 });
 it('shows API default 0/IRON and empty leaderboard without invented users or pagination', async () => {
   getMyRank.mockResolvedValue({ data: { ...mine, ratingPoints: 0, rankTier: 'IRON', wins: 0, losses: 0, rankedMatches: 0 } });
@@ -88,7 +88,7 @@ it('does not fabricate 0/IRON when the personal rank response is missing', async
 });
 it('ignores a slower result for the previously selected sport', async () => {
   let resolve; getMyRank.mockImplementation(sport => sport === '1' ? new Promise(r => { resolve = r; }) : Promise.resolve({ data: { ...mine, ratingPoints: 452, rankTier: 'GOLD' } }));
-  const user = userEvent.setup(); mount(); await waitFor(() => expect(screen.getByRole('combobox').disabled).toBe(false)); await selectSport(user); await screen.findByText('452');
+  const user = userEvent.setup(); mount(); await waitFor(() => expect(screen.getByRole('combobox', {name:'Môn thể thao'}).disabled).toBe(false)); await selectSport(user); await screen.findByText('452');
   await act(async () => resolve({ data: { ...mine, ratingPoints: 999, rankTier: 'CHALLENGER' } }));
   expect(within(summary()).getByText('452')).not.toBeNull(); expect(screen.queryByText('999')).toBeNull();
 });
@@ -114,7 +114,7 @@ it('does not repeat top medals on later pages', async () => {
 it('keeps long names accessible and provides mobile tier layout and semantic column headers', async () => {
   const name = 'Người chơi có tên rất dài '.repeat(8); getLeaderboard.mockResolvedValue({ data: { content: [{ ...players[0], fullName: name }], totalPages: 1 } }); mount();
   const table = await screen.findByRole('table', { name: 'Xếp hạng người chơi môn Tennis' }); expect(table.querySelector('[title]').getAttribute('title')).toBe(name);
-  expect(table.classList.contains('table-fixed')).toBe(true); expect(table.querySelectorAll('th[scope="col"]')).toHaveLength(4);
+  expect(table.classList.contains('table-fixed')).toBe(true); expect(table.querySelectorAll('th[scope="col"]')).toHaveLength(8);
   expect(table.querySelector('td.sm\\:table-cell').classList.contains('hidden')).toBe(true); expect(table.querySelector('div.sm\\:hidden').textContent).toContain('SILVER');
 });
 it('omits optional ranked match count if absent from the API', async () => {

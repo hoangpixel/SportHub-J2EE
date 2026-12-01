@@ -54,6 +54,11 @@ public class SharedDatabaseSafetyConfig {
     }
 
     private static boolean migrationAuthorized(Environment environment, String url) {
+        if (PortableDevelopmentGuard.active(environment)) {
+            PortableDevelopmentGuard.configured(environment);
+            // The team's guarded Flyway strategy still verifies live identity and history before writes.
+            return true;
+        }
         if (!environment.acceptsProfiles(org.springframework.core.env.Profiles.of("migrate"))
                 || !environment.getProperty("sporthub.migration.enabled", Boolean.class, false)) return false;
         String schema = environment.getProperty("sporthub.migration.schema", "");

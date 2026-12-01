@@ -55,15 +55,19 @@ public class Match {
     private Integer matchNumber;
 
     @Column(name = "scheduled_start_at")
+    @org.hibernate.annotations.JdbcType(com.sporthubrank.persistence.LiteralDateTimeJdbcType.class)
     private LocalDateTime scheduledStartAt;
 
     @Column(name = "scheduled_end_at")
+    @org.hibernate.annotations.JdbcType(com.sporthubrank.persistence.LiteralDateTimeJdbcType.class)
     private LocalDateTime scheduledEndAt;
 
     @Column(name = "actual_start_at")
+    @org.hibernate.annotations.JdbcType(com.sporthubrank.persistence.LiteralDateTimeJdbcType.class)
     private LocalDateTime actualStartAt;
 
     @Column(name = "actual_end_at")
+    @org.hibernate.annotations.JdbcType(com.sporthubrank.persistence.LiteralDateTimeJdbcType.class)
     private LocalDateTime actualEndAt;
 
     @Column(name = "team1_score")
@@ -91,9 +95,11 @@ public class Match {
     private User resultEnteredBy;
 
     @Column(name = "result_recorded_at")
+    @org.hibernate.annotations.JdbcType(com.sporthubrank.persistence.LiteralDateTimeJdbcType.class)
     private LocalDateTime resultEnteredAt;
 
     @Column(name = "rating_processed_at")
+    @org.hibernate.annotations.JdbcType(com.sporthubrank.persistence.LiteralDateTimeJdbcType.class)
     private LocalDateTime ratingProcessedAt;
 
     @CreationTimestamp

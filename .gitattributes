@@ -1,0 +1,25 @@
+# Preserve reviewed raw-byte migration pins across fresh Windows/Linux checkouts.
+/sporthub-api/src/main/resources/db/migration/V1__core_schema.sql text eol=crlf
+/sporthub-api/src/main/resources/db/migration/V2__password_reset.sql text eol=crlf
+/sporthub-api/src/main/resources/db/migration/V3__venue_court_schedule.sql text eol=crlf
+/sporthub-api/src/main/resources/db/migration/V4__court_reservations.sql text eol=crlf
+/sporthub-api/src/main/resources/db/migration/V5__team_membership.sql text eol=lf
+/sporthub-api/src/main/resources/db/migration/V6__tournament_management.sql text eol=crlf
+/docs/database/drafts/tournament-management/V6__tournament_management.READY-FOR-REVIEW.sql text eol=crlf
+/sporthub-api/src/main/resources/db/migration/V7__tournament_default_courts.sql text eol=crlf
+/docs/database/drafts/tournament-management/V7__tournament_default_courts.READY-FOR-REVIEW.sql text eol=crlf
+/docs/database/drafts/team-membership-only/V5__team_membership.READY-FOR-REVIEW.sql text eol=lf
+
+# Historical acceptance V10/V11 retain their existing exact raw-byte pins on Linux CI.
+/docs/database/drafts/rank-create-season/V10__tournament_roster_snapshot.READY-FOR-REVIEW.sql text eol=lf
+/docs/database/drafts/rank-create-season/V11__membership_registration_audits.READY-FOR-REVIEW.sql text eol=lf
+
+# V8 compatibility review candidate uses canonical LF bytes; not a runtime resource.
+/docs/database/drafts/tournament-registration/V8__season_compatibility.READY-FOR-REVIEW.sql text eol=lf
+
+# Current-lineage Tournament START candidate has its own canonical LF pin.
+/docs/database/drafts/tournament-start/V10__tournament_start.READY-FOR-REVIEW.sql text eol=lf
+
+# Forward terminal sources are hashed as raw LF bytes, including on fresh Windows clones.
+/sporthub-api/src/main/resources/db/rank-terminal/V13__rank_season_terminal_workflow.sql text eol=lf
+/docs/database/drafts/rank-terminal/V13__rank_season_terminal_workflow.READY-FOR-REVIEW.sql text eol=lf

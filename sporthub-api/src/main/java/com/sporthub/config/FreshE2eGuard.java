@@ -45,6 +45,7 @@ public class FreshE2eGuard {
     }
     public void verify() { verify(false); }
     public void verify(boolean seeding) {
+        if(PortableDevelopmentGuard.active(env)){PortableDevelopmentGuard.connection(env,dataSource,false);return;}
         String jdbc = env.getProperty("spring.datasource.url");
         String schema = authorizedSchema(jdbc);
         if (env.containsProperty("spring.datasource.hikari.connection-init-sql"))
@@ -62,6 +63,7 @@ public class FreshE2eGuard {
             throw new IllegalStateException("Production migration still requires explicit deployment opt-in.");
         if (!dev && !migration && !env.getProperty("app.migration.production-enabled", Boolean.class, false))
             throw new IllegalStateException("Non-development migration requires explicit deployment opt-in.");
+        if (seeding && dev) LocalDevelopmentTargetGuard.verify(env, dataSource);
         try (Connection c = dataSource.getConnection()) {
             if (!jdbc.equals(c.getMetaData().getURL()) || !schema.equals(c.getCatalog()))
                 throw new IllegalStateException("Effective JDBC connection differs from approved configuration.");

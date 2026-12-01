@@ -30,6 +30,7 @@ class UserPasswordConcurrencyTest {
   @Autowired UserService service;
   @Autowired UserRepository users;
   @Autowired PasswordEncoder encoder;
+  @MockBean AccountRankInitialization rankInitialization;
   @MockBean AzureBlobStorageService storage;
 
   @Test

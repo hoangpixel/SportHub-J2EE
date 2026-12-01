@@ -20,6 +20,9 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class VenueService {
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private RankDemoCourtGate demoGate;
+    private void arbitrateDemo(){if(demoGate!=null)demoGate.metadata();}
+
 
     private static final Set<String> SORT_FIELDS = Set.of("id", "name", "city", "district", "ward", "status", "createdAt", "updatedAt");
 
@@ -62,9 +65,10 @@ public class VenueService {
                 .map(this::toVenueResponse);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public VenueResponse createVenue(
             Long ownerId, VenueRequest request) {
+        arbitrateDemo();
 
         validateHours(request);
         User owner = userRepository.findById(ownerId)
@@ -95,9 +99,10 @@ public class VenueService {
         return toVenueResponse(venue);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public VenueResponse updateVenue(
             Long ownerId, Long venueId, VenueRequest request) {
+        arbitrateDemo();
 
         validateHours(request);
         Venue venue = venueRepository.findById(venueId)

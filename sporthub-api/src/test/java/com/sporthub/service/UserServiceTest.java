@@ -48,7 +48,7 @@ public class UserServiceTest {
             passwordEncoder,
             permissionRepository,
             azureBlobStorageService,
-            entityManager);
+            entityManager, mock(AccountRankInitialization.class));
   }
 
   private User createUser() {

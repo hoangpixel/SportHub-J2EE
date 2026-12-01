@@ -1,61 +1,50 @@
 package com.sporthub.controller;
 
-import com.sporthub.dto.request.RegisterTournamentRequest;
-import com.sporthub.dto.request.ReviewRegistrationRequest;
-import com.sporthub.registration.RegistrationResponse;
-import com.sporthub.service.TournamentRegistrationService;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Positive;
-import lombok.RequiredArgsConstructor;
+import com.sporthub.dto.request.RankedRegistrationCommandRequest;
+import com.sporthub.dto.request.RankedRegistrationApprovalRequest;
+import com.sporthub.security.CustomUserDetails;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.validation.annotation.Validated;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import java.util.List;
+import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/api/tournament-registrations")
-@RequiredArgsConstructor
-@Validated
+/** Registered transport boundary, deliberately NO database writer, receipt or success path.
+ * The approved SUBMIT_V1/APPROVE_V1 DTOs are reused; schema lineage/verifier and Season runner deployment remain blocked.
+ */
+@RestController @RequestMapping("/api/tournaments/{tournamentId}/registrations")
 public class TournamentRegistrationController {
-    private final TournamentRegistrationService service;
-
-    @GetMapping("/my")
-    public List<RegistrationResponse> mine() {
-        return service.mine();
+    @PostMapping({"", "/"})
+    public void submit(Authentication auth, @PathVariable long tournamentId, @RequestBody RankedRegistrationCommandRequest request) {
+        actor(auth); scope(tournamentId); throw unavailable();
     }
-
-    @GetMapping("/tournaments/{tournamentId}/options")
-    @PreAuthorize("hasAuthority('REGISTER_TOURNAMENT')")
-    public TournamentRegistrationService.Options options(@PathVariable @Positive Long tournamentId) {
-        return service.options(tournamentId);
+    @PostMapping({"/{entryId}/approve", "/{entryId}/approve/"})
+    public void approve(Authentication auth, @PathVariable long tournamentId, @PathVariable long entryId,
+            @RequestBody RankedRegistrationApprovalRequest request) {
+        actor(auth); scope(tournamentId); scope(entryId); throw unavailable();
     }
-
-    @PostMapping("/tournaments/{tournamentId}")
-    @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('REGISTER_TOURNAMENT')")
-    public RegistrationResponse register(@PathVariable @Positive Long tournamentId,
-                                         @Valid @RequestBody RegisterTournamentRequest request) {
-        return service.register(tournamentId, request);
+    public record Capabilities(boolean submitAvailable,boolean approveAvailable,boolean inventoryAvailable,String reason) {}
+    /** No feature flag or table-existence probe may certify an unreviewed registration lineage. */
+    @GetMapping("/capabilities")
+    public org.springframework.http.ResponseEntity<Capabilities> capabilities(Authentication auth,@PathVariable long tournamentId){
+        actor(auth);scope(tournamentId);return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .body(new Capabilities(false,false,false,"TOURNAMENT_REGISTRATION_RUNTIME_NOT_READY"));
     }
-
-    @GetMapping("/tournaments/{tournamentId}")
-    @PreAuthorize("hasAuthority('MANAGE_TOURNAMENTS')")
-    public List<RegistrationResponse> reviewQueue(@PathVariable @Positive Long tournamentId) {
-        return service.reviewQueue(tournamentId);
+    /** No inventory can be authenticated from V1-V7; do not query missing draft tables or return an empty fake page. */
+    @GetMapping({"", "/"})
+    public void registrations(Authentication auth,@PathVariable long tournamentId,
+            @RequestParam(required=false) String status,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){
+        actor(auth);scope(tournamentId);
+        if(status!=null&&!java.util.Set.of("PENDING","APPROVED").contains(status)||page<0||size<1||size>50||page>Integer.MAX_VALUE/size)throw new IllegalArgumentException("INVALID_REGISTRATION_PAGE");
+        throw unavailable();
     }
-
-    @GetMapping("/tournaments/{tournamentId}/approved")
-    @PreAuthorize("hasAuthority('MANAGE_TOURNAMENTS')")
-    public List<RegistrationResponse> approved(@PathVariable @Positive Long tournamentId) {
-        return service.approvedForTournament(tournamentId);
+    private static void actor(Authentication auth) {
+        if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof CustomUserDetails user)
+                || !user.isEnabled() || user.getId() == null || user.getId() <= 0)
+            throw new BadCredentialsException("TOURNAMENT_AUTHENTICATION_REQUIRED");
     }
-
-    @PutMapping("/tournaments/{tournamentId}/{registrationId}/decision")
-    @PreAuthorize("hasAuthority('MANAGE_TOURNAMENTS')")
-    public RegistrationResponse decide(@PathVariable @Positive Long tournamentId,
-                                       @PathVariable @Positive Long registrationId,
-                                       @Valid @RequestBody ReviewRegistrationRequest request) {
-        return service.decide(tournamentId, registrationId, request);
+    private static void scope(long id) { if (id <= 0) throw new IllegalArgumentException("INVALID_TOURNAMENT_SCOPE"); }
+    private static ResponseStatusException unavailable() {
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "TOURNAMENT_REGISTRATION_RUNTIME_NOT_READY");
     }
 }

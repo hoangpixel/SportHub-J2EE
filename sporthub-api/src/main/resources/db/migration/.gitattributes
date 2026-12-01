@@ -1,0 +1,6 @@
+# Promoted reviewed sources retain canonical LF bytes on Windows and Linux.
+/V8__season_enrollment_workflow.sql text eol=lf
+/V9__registration_approval_workflow.sql text eol=lf
+/V10__tournament_start.sql text eol=lf
+/V11__tournament_match_results.sql text eol=lf
+/V12__unranked_match_workflow.sql text eol=lf

@@ -23,4 +23,8 @@ public class MatchHistoryResponse {
     private String rankTierBefore;
     private String rankTierAfter;
     private LocalDateTime playedAt;
+    private Long seasonId;
+    private Boolean ranked;
+    private String homePlayers;
+    private String awayPlayers;
 }

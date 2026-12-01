@@ -1,3 +1,7 @@
+import AdminRanksPage from '@/admin/pages/ranks';
+import {RankSeasonDetailPage, RankReadinessPage, RankSchedulerPage} from '@/admin/pages/rank-seasons';
+import RankSeasonsPage from '@/admin/pages/rank-seasons';
+import ProfileHistoryPage from '@/user/pages/profile-history';
 import { Routes, Route, Navigate } from 'react-router-dom';
 
 // Admin Shell & Pages
@@ -33,7 +37,6 @@ import UserReviewPage from '@/user/pages/reviews';
 import UserProfilePage from '@/user/pages/profile';
 import UserChangePasswordPage from '@/user/pages/change-password';
 import UserMyTeamsPage from '@/user/pages/my-teams';
-import TournamentRegistrationPage from '@/user/pages/tournament-registration';
 import UserTournamentsPage from '@/user/pages/tournaments';
 import UserLoginPage from '@/user/pages/login';
 import UserRegisterPage from '@/user/pages/register';
@@ -57,6 +60,15 @@ export default function App() {
 
       {/* ===== User Facing Routes ===== */}
       <Route path="/account-links" element={<ProtectedRoute><UserLayout><AccountLinksPage /></UserLayout></ProtectedRoute>} />
+      <Route path="/profile/season-history" element={<ProtectedRoute><UserLayout><ProfileHistoryPage /></UserLayout></ProtectedRoute>} />
+      <Route path="/admin/ranks" element={<AccessRoute allowedPermissions={['VIEW_USER_SPORT_RANKS']}><AdminShell><AdminRanksPage/></AdminShell></AccessRoute>}/>
+      <Route path="/admin/rank-seasons" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankSeasonsPage/></AdminShell></AccessRoute>}/>
+      <Route path="/admin/rank-seasons/readiness" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankReadinessPage/></AdminShell></AccessRoute>}/>
+      <Route path="/admin/rank-seasons/scheduler" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankSchedulerPage/></AdminShell></AccessRoute>}/>
+      <Route path="/admin/rank-seasons/:id" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankSeasonDetailPage/></AdminShell></AccessRoute>}/>
+      <Route path="/profile/seasons" element={<Navigate to="/profile/season-history" replace/>}/>
+      <Route path="/profile/matches" element={<Navigate to="/match-history" replace/>}/>
+      <Route path="/leaderboard" element={<Navigate to="/ranks" replace/>}/>
       <Route path="/ranks" element={<ProtectedRoute><UserLayout><RanksPage /></UserLayout></ProtectedRoute>} />
       <Route path="/admin/matches" element={<AccessRoute allowedPermissions={['MANAGE_MATCHES']}><AdminShell><MatchesPage /></AdminShell></AccessRoute>} />
       <Route path="/" element={<UserLayout><UserHomePage /></UserLayout>} />
@@ -72,8 +84,8 @@ export default function App() {
       <Route path="/profile" element={<ProtectedRoute><UserLayout><UserProfilePage /></UserLayout></ProtectedRoute>} />
       <Route path="/change-password" element={<ProtectedRoute><UserLayout><UserChangePasswordPage /></UserLayout></ProtectedRoute>} />
       <Route path="/my-teams" element={<ProtectedRoute><UserLayout><UserMyTeamsPage /></UserLayout></ProtectedRoute>} />
-      <Route path="/my-registrations" element={<ProtectedRoute><UserLayout><TournamentRegistrationPage /></UserLayout></ProtectedRoute>} />
-      <Route path="/tournaments/:id/register" element={<ProtectedRoute><UserLayout><TournamentRegistrationPage /></UserLayout></ProtectedRoute>} />
+      <Route path="/my-registrations" element={<Navigate to="/tournaments" replace/>} />
+      <Route path="/tournaments/:id/register" element={<ProtectedRoute><UserLayout><UserTournamentsPage /></UserLayout></ProtectedRoute>} />
       <Route path="/tournaments" element={<UserLayout><UserTournamentsPage /></UserLayout>} />
       <Route path="/tournaments/:id" element={<UserLayout><UserTournamentsPage /></UserLayout>} />
       <Route path="/open-play" element={<UserLayout><UserOpenPlayPage /></UserLayout>} />

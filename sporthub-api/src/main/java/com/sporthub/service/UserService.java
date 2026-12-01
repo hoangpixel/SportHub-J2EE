@@ -41,6 +41,7 @@ public class UserService {
   private final PermissionRepository permissionRepository;
   private final AzureBlobStorageService azureBlobStorageService;
   private final jakarta.persistence.EntityManager entityManager;
+  private final AccountRankInitialization rankInitialization;
 
   // Lấy danh sách người dùng (tìm kiếm và phân trang)
   @Transactional(readOnly = true)
@@ -271,7 +272,7 @@ public class UserService {
   }
 
   // Quản trị viên tạo mới người dùng
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public UserResponse createUser(CreateAdminUserRequest request) {
     if (userRepository.existsByUsername(request.getUsername())) {
       throw new ConflictException("Username đã tồn tại: " + request.getUsername());
@@ -291,6 +292,7 @@ public class UserService {
                             () -> new IllegalArgumentException("Role không tồn tại: " + roleName)))
             .toList();
 
+    var rankScope = rankInitialization.prepare();
     User user = new User();
     user.setUsername(request.getUsername());
     user.setEmail(request.getEmail());
@@ -318,6 +320,7 @@ public class UserService {
       user.getUserRoles().add(savedRole);
     }
 
+    rankScope.initialize(user);
     User createdUser =
         userRepository
             .findWithRolesById(user.getId())

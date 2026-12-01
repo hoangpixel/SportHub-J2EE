@@ -40,61 +40,261 @@ public class MatchLifecycleService {
         required(TournamentTeam.class, teamId); return rosters.rosterUserIds(teamId);
     }
 
-    @Transactional
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+    private volatile com.sporthubrank.persistence.JpaMatchSeasonCoordinator seasonCoordinator;
+    private java.time.Clock legacyClock = java.time.Clock.systemDefaultZone();
+
+    /** Explicit opt-in after schema approval; no coordinator bean is registered by this module. */
+    public synchronized void configureSeasonCoordinator(com.sporthubrank.persistence.JpaMatchSeasonCoordinator coordinator) {
+        if (seasonCoordinator != null && seasonCoordinator != coordinator)
+            throw new IllegalStateException("Match coordinator cannot be replaced");
+        coordinator.bindWriter(this);
+        seasonCoordinator = Objects.requireNonNull(coordinator);
+    }
+    /** Explicit runtime wiring uses this exact shared proxy, preserving coordinator provenance.
+     * Not an HTTP surface. Installation is owned by the disabled-by-default Season configuration,
+     * rather than optional autowiring (which would create a Match/coordinator dependency cycle).
+     */
+    public EntityManager seasonPersistenceContext() { return em; }
+    public org.springframework.transaction.PlatformTransactionManager seasonTransactionManager() { return transactionManager; }
+    /** Checks the actual execution-path field, not a coordinator's registration claim. */
+    public boolean usesSeasonCoordinator(com.sporthubrank.persistence.JpaMatchSeasonCoordinator candidate, EntityManager unit) {
+        return seasonCoordinator == candidate && em == unit;
+    }
+
+    private <T> T matchTransaction(Long id, Collection<Long> players, boolean completion,
+            java.util.function.BiFunction<Map<Long, UserSportRank>, java.time.Instant, java.util.function.Supplier<T>> action) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Match writer requires its own clean transaction");
+        if (seasonCoordinator == null && rosters.requiresSeasonCoordinator())
+            throw new ConflictException("Coordinated Match evidence unavailable; workflow Match execution is not ready");
+        if (seasonCoordinator != null) return seasonCoordinator.execute(id, players, completion, action);
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return tx.execute(status -> {
+            Long sport = em.createQuery("select m.tournament.sport.id from Match m where m.id=:id", Long.class)
+                .setParameter("id", id).getResultStream().findFirst().orElseThrow(() -> new ResourceNotFoundException("Match not found"));
+            em.find(Sport.class, sport, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+            var current = new LinkedHashMap<Long, UserSportRank>();
+            Boolean ranked = em.createQuery("select m.tournament.ranked from Match m where m.id=:id", Boolean.class)
+                .setParameter("id", id).getSingleResult();
+            if (completion && Boolean.TRUE.equals(ranked))
+                for (Long user : new TreeSet<>(players)) current.put(user, ranks.lockOrCreate(user, sport));
+            var result = action.apply(current, legacyClock.instant()); em.flush(); return result.get();
+        });
+    }
+
     @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
     public MatchDto start(Long id) {
+        return matchTransaction(id, List.of(), false, (ignored, occurred) -> startLocked(id, occurred));
+    }
+    private java.util.function.Supplier<MatchDto> startLocked(Long id, java.time.Instant occurred) {
         Match m = locked(id);
         if (!"SCHEDULED".equals(m.getStatus())) throw new ConflictException("Match must be SCHEDULED");
         teams(m);
+        requireTrustedRoster(m.getTeam1TournamentTeam());
+        requireTrustedRoster(m.getTeam2TournamentTeam());
         if (m.getCourt() == null || m.getScheduledStartAt() == null || m.getScheduledEndAt() == null
             || !m.getScheduledEndAt().isAfter(m.getScheduledStartAt())) throw new ConflictException("Match is not scheduled completely");
-        m.setStatus("IN_PROGRESS"); m.setActualStartAt(LocalDateTime.now());
-        return dto(m);
+        m.setStatus("IN_PROGRESS"); m.setActualStartAt(matchTime(occurred));
+        return () -> dto(m);
     }
 
-    @Transactional
     @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
     public MatchDto complete(Long id, MatchResultRequest request, String username) {
+        Objects.requireNonNull(request);
+        if (request.team1PlayerIds() == null || request.team2PlayerIds() == null
+                || request.team1PlayerIds().stream().anyMatch(Objects::isNull)
+                || request.team2PlayerIds().stream().anyMatch(Objects::isNull))
+            throw new IllegalArgumentException("Actual players required");
+        var actual = new TreeSet<>(request.team1PlayerIds()); actual.addAll(request.team2PlayerIds());
+        return matchTransaction(id, actual, true, (current, occurred) -> completeLocked(id, request, username, current, occurred));
+    }
+    /** Internal future result adapter only; not a controller route or an ambient-transaction bypass. */
+    interface CompletionHooks<T> {
+        void beforeSettlement(com.sporthubrank.persistence.WorkflowActualPlayerEvidence.Evidence actual);
+        T afterSettlement(MatchDto settled);
+    }
+    <T>T completeCoordinated(Long id,MatchResultRequest request,String username,CompletionHooks<T> hooks){
+        Objects.requireNonNull(request);Objects.requireNonNull(hooks);
+        if(seasonCoordinator==null)throw new ConflictException("ACTUAL_WORKFLOW_COORDINATOR_REQUIRED");
+        if(request.team1PlayerIds()==null||request.team2PlayerIds()==null||request.team1PlayerIds().stream().anyMatch(Objects::isNull)||request.team2PlayerIds().stream().anyMatch(Objects::isNull))throw new IllegalArgumentException("Actual players required");
+        long actor=users.findByUsername(username).orElseThrow(()->new ResourceNotFoundException("Actor missing")).getId(); // Routing only.
+        var actual=new TreeSet<>(request.team1PlayerIds());actual.addAll(request.team2PlayerIds());
+        return seasonCoordinator.executeAuthorizedCompletion(id,actual,actor,(current,occurred)->{
+            seasonCoordinator.requireCompletionContext();
+            var participation=new com.sporthubrank.persistence.MatchCompletionParticipant(em,(org.springframework.orm.jpa.JpaTransactionManager)transactionManager);
+            var validation=seasonCoordinator.actualPlayerEvidence();
+            var selected=participation.run(()->{requirePersistedMatchActor(actor,username);var proof=validation.validate(id,request.team1PlayerIds(),request.team2PlayerIds(),current,occurred);hooks.beforeSettlement(proof);return proof;});
+            var group=request.team1Score()!=null&&request.team1Score().equals(request.team2Score())?new com.sporthubrank.persistence.GroupMatchEvidence(em).verify(id,selected.sport(),selected.season()):null;
+            var settled=participation.run(()->completeLocked(id,request,username,current,occurred,group));
+            return ()->participation.run(()->{
+                validation.verifyRecorded(selected,current,group);T result=hooks.afterSettlement(settled.get());em.flush();
+                validation.verifyRecorded(selected,current,group);requirePersistedMatchActor(actor,username);return result;
+            });
+        }); // Original actual Match runner alone owns commit. No success before its return.
+    }
+    /** Internal V2 adapter only. Actual coordinator is the sole transaction owner. */
+    interface ResultHooks<T> {
+        Optional<T> reconcile(Runnable authenticateLockedActor);
+        void beforeSettlement(com.sporthubrank.persistence.WorkflowActualPlayerEvidence.Evidence evidence,java.time.Instant occurred);
+        T afterSettlement(MatchDto settled);
+    }
+    <T>T completeResultCoordinated(Long id,MatchResultRequest request,String username,ResultHooks<T> hooks){
+        Objects.requireNonNull(request);Objects.requireNonNull(hooks);
+        if(seasonCoordinator==null)throw new ConflictException("ACTUAL_WORKFLOW_COORDINATOR_REQUIRED");
+        var selected=com.sporthub.domain.tournament.ActualMatchPlayers.select(request.team1PlayerIds(),request.team2PlayerIds(),request.team1PlayerIds(),request.team2PlayerIds(),1,100);
+        long actor=users.findByUsername(username).orElseThrow(()->new ResourceNotFoundException("Actor missing")).getId();
+        return seasonCoordinator.executeAuthorizedResult(id,selected.all(),actor,lockActor->{
+            boolean[] authenticated={false};
+            Optional<T> original=hooks.reconcile(()->{lockActor.run();requirePersistedMatchActor(actor,username);authenticated[0]=true;});
+            if(original.isPresent()&&!authenticated[0])throw new SecurityException("PERSISTED_RETRY_AUTHORIZATION_REQUIRED");
+            return original;
+        },(current,occurred)->{
+            seasonCoordinator.requireCompletionContext();
+            var participant=new com.sporthubrank.persistence.MatchCompletionParticipant(em,(org.springframework.orm.jpa.JpaTransactionManager)transactionManager);
+            var validation=seasonCoordinator.actualPlayerEvidence();
+            var evidence=participant.run(()->{requirePersistedMatchActor(actor,username);var proof=validation.validate(id,selected.first(),selected.second(),current,occurred);hooks.beforeSettlement(proof,occurred);return proof;});
+            var group=request.team1Score()!=null&&request.team1Score().equals(request.team2Score())?new com.sporthubrank.persistence.GroupMatchEvidence(em).verify(id,evidence.sport(),evidence.season()):null;
+            var settled=participant.run(()->completeLocked(id,request,username,current,occurred,group,true));
+            return ()->participant.run(()->{
+                validation.verifyRecorded(evidence,current,group);
+                T result=hooks.afterSettlement(settled.get());em.flush();
+                validation.verifyRecorded(evidence,current,group);requirePersistedMatchActor(actor,username);return result;
+            });
+        });
+    }
+    /** Authenticated immutable read inside the same Sport/Season owner; never a lifecycle write. */
+    <T>T readResultEvidence(Long id,String username,java.util.function.Supplier<T> read){
+        if(seasonCoordinator==null)throw new ConflictException("ACTUAL_WORKFLOW_COORDINATOR_REQUIRED");
+        long actor=users.findByUsername(username).orElseThrow(()->new ResourceNotFoundException("Actor missing")).getId();
+        return seasonCoordinator.executeAuthorizedAttestation(id,actor,lock->{
+            lock.run();requirePersistedMatchActor(actor,username);seasonCoordinator.requireCompletionContext();
+            var participant=new com.sporthubrank.persistence.MatchCompletionParticipant(em,(org.springframework.orm.jpa.JpaTransactionManager)transactionManager);
+            T value=participant.run(()->{T result=read.get();requirePersistedMatchActor(actor,username);return result;});return Optional.of(value);
+        },(ranks,occurred)->{throw new IllegalStateException("READ_MUST_NOT_ENTER_LIFECYCLE");});
+    }
+    interface AttestationHooks<T> {
+        Optional<T> reconcile(Runnable authenticate);
+        T write(Match match,java.time.Instant occurred);
+    }
+    <T>T attestationCommand(Long id,String authenticatedUsername,AttestationHooks<T> hooks){
+        Objects.requireNonNull(hooks);
+        if(seasonCoordinator==null)throw new ConflictException("ACTUAL_WORKFLOW_COORDINATOR_REQUIRED");
+        long actor=users.findByUsername(authenticatedUsername).orElseThrow(()->new ResourceNotFoundException("Actor missing")).getId();
+        return seasonCoordinator.executeAuthorizedAttestation(id,actor,lock->{
+            boolean[] checked={false};var original=hooks.reconcile(()->{lock.run();requirePersistedMatchActor(actor,authenticatedUsername);checked[0]=true;});
+            if(original.isPresent()&&!checked[0])throw new SecurityException("PERSISTED_RETRY_AUTHORIZATION_REQUIRED");
+            return original;
+        },(ranks,occurred)->{
+            seasonCoordinator.requireCompletionContext();
+            var participant=new com.sporthubrank.persistence.MatchCompletionParticipant(em,(org.springframework.orm.jpa.JpaTransactionManager)transactionManager);
+            return ()->participant.run(()->{
+                requirePersistedMatchActor(actor,authenticatedUsername);Match match=locked(id);
+                T receipt=hooks.write(match,occurred);em.flush();requirePersistedMatchActor(actor,authenticatedUsername);return receipt;
+            });
+        });
+    }
+    interface LifecycleHooks<T> {
+        Optional<T> reconcile(Runnable authenticate);
+        void prepare(Match match,java.time.Instant occurred);
+        T readback(Match match);
+    }
+    <T>T lifecycleCommand(Long id,String username,boolean schedule,MatchScheduleRequest request,LifecycleHooks<T> hooks){
+        Objects.requireNonNull(hooks);if(seasonCoordinator==null)throw new ConflictException("ACTUAL_WORKFLOW_COORDINATOR_REQUIRED");
+        long actor=users.findByUsername(username).orElseThrow(()->new ResourceNotFoundException("Actor missing")).getId();
+        String permission=schedule?"MANAGE_TOURNAMENTS":"MANAGE_MATCHES";
+        return seasonCoordinator.executeAuthorizedLifecycle(id,actor,schedule,lock->{
+            boolean[] authenticated={false};var original=hooks.reconcile(()->{lock.run();requirePersistedActor(actor,username,permission);authenticated[0]=true;});
+            if(original.isPresent()&&!authenticated[0])throw new SecurityException("PERSISTED_RETRY_AUTHORIZATION_REQUIRED");return original;
+        },(ranks,occurred)->{
+            seasonCoordinator.requireCompletionContext();var participant=new com.sporthubrank.persistence.MatchCompletionParticipant(em,(org.springframework.orm.jpa.JpaTransactionManager)transactionManager);
+            participant.run(()->{
+                requirePersistedActor(actor,username,permission);Match match=locked(id);
+                if(schedule)validateSchedule(match,Objects.requireNonNull(request));
+                else validateSchedule(match,new MatchScheduleRequest(match.getCourt()==null?null:match.getCourt().getId(),match.getScheduledStartAt(),match.getScheduledEndAt()));
+                hooks.prepare(match,occurred);
+                if(schedule){match.setCourt(required(Court.class,request.courtId()));match.setScheduledStartAt(request.startAt());match.setScheduledEndAt(request.endAt());match.setStatus("SCHEDULED");}
+                else startLocked(id,occurred);
+                return null;
+            });
+            return ()->participant.run(()->{T receipt=hooks.readback(locked(id));em.flush();requirePersistedActor(actor,username,permission);return receipt;});
+        });
+    }
+    private void requirePersistedActor(long actor,String username,String permission){
+        boolean active=!em.createNativeQuery("SELECT id FROM users WHERE id=:actor AND username=:name AND BINARY status='ACTIVE'").setParameter("actor",actor).setParameter("name",username).getResultList().isEmpty();
+        boolean grant=active&&!em.createNativeQuery("SELECT p.id FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=:actor AND BINARY p.code=:permission FOR SHARE").setParameter("actor",actor).setParameter("permission",permission).getResultList().isEmpty();
+        if(!grant)throw new SecurityException("PERSISTED_LIFECYCLE_PERMISSION_REQUIRED");
+    }
+    private void requirePersistedMatchActor(long actor,String username){
+        boolean active=!em.createNativeQuery("SELECT id FROM users WHERE id=:actor AND username=:name AND BINARY status='ACTIVE'").setParameter("actor",actor).setParameter("name",username).getResultList().isEmpty();
+        boolean grant=active&&!em.createNativeQuery("SELECT p.id FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=:actor AND BINARY p.code='MANAGE_MATCHES' FOR SHARE").setParameter("actor",actor).getResultList().isEmpty();
+        if(!grant)throw new SecurityException("PERSISTED_MATCH_PERMISSION_REQUIRED");
+    }
+    private java.util.function.Supplier<MatchDto> completeLocked(Long id, MatchResultRequest request, String username,
+            Map<Long, UserSportRank> current, java.time.Instant occurred) {
+        return completeLocked(id,request,username,current,occurred,null);
+    }
+    private java.util.function.Supplier<MatchDto> completeLocked(Long id,MatchResultRequest request,String username,
+            Map<Long,UserSportRank> current,java.time.Instant occurred,com.sporthubrank.persistence.GroupMatchEvidence.Proof group) {
+        return completeLocked(id,request,username,current,occurred,group,false);
+    }
+    private java.util.function.Supplier<MatchDto> completeLocked(Long id,MatchResultRequest request,String username,
+            Map<Long,UserSportRank> current,java.time.Instant occurred,com.sporthubrank.persistence.GroupMatchEvidence.Proof group,boolean deferredProgression){
         Match m = locked(id);
         if (!"IN_PROGRESS".equals(m.getStatus()) || m.getRatingProcessedAt() != null || m.getResultEnteredAt() != null)
             throw new ConflictException("Match result has already been recorded or match is not IN_PROGRESS");
         teams(m);
         if (request.team1Score() == null || request.team2Score() == null || request.team1Score() < 0 || request.team2Score() < 0
-            || request.team1Score().equals(request.team2Score())) throw new IllegalArgumentException("Non-negative, non-draw scores required");
+            || (request.team1Score().equals(request.team2Score())&&group==null)) throw new IllegalArgumentException("Non-negative scores; tied result requires immutable GROUP proof");
+        boolean draw=request.team1Score().equals(request.team2Score());
+        if(draw)group.recheck(id,m.getTournament().getSport().getId(),m.getTeam1TournamentTeam().getId(),m.getTeam2TournamentTeam().getId());
         List<Long> a = players(request.team1PlayerIds(), m.getTeam1TournamentTeam(), m.getTournament());
         List<Long> b = players(request.team2PlayerIds(), m.getTeam2TournamentTeam(), m.getTournament());
         Set<Long> all = new TreeSet<>(a);
         for (Long player : b) if (!all.add(player)) throw new IllegalArgumentException("Player cannot play on both teams");
         boolean aWins = request.team1Score() > request.team2Score();
-        TournamentTeam winner = aWins ? m.getTeam1TournamentTeam() : m.getTeam2TournamentTeam();
-        advance(m, winner);
-        LocalDateTime now = LocalDateTime.now();
+        TournamentTeam winner = draw?null:aWins ? m.getTeam1TournamentTeam() : m.getTeam2TournamentTeam();
+        if(!draw&&!deferredProgression)advance(m, winner);
+        // Resolve query-backed facts before dirtying the guarded Match row (AUTO flush).
+        boolean rankedResult=Boolean.TRUE.equals(m.getTournament().getRanked());
+        boolean seasonBound=rankedResult&&seasonCoordinator!=null&&seasonCoordinator.isSeasonBound(id);
+        User recorder=users.findByUsername(username).orElseThrow(() -> new ResourceNotFoundException("Recorder not found"));
+        LocalDateTime now = matchTime(occurred);
         m.setTeam1Score(request.team1Score()); m.setTeam2Score(request.team2Score()); m.setWinnerTournamentTeam(winner);
         m.setStatus("COMPLETED"); m.setActualEndAt(now); m.setResultEnteredAt(now);
-        m.setResultEnteredBy(users.findByUsername(username).orElseThrow(() -> new ResourceNotFoundException("Recorder not found")));
-        if (Boolean.TRUE.equals(m.getTournament().getRanked())) {
-            Map<Long, UserSportRank> current = new LinkedHashMap<>();
-            // All matches acquire user locks in the same order, including first-ever rank rows.
-            for (Long player : all) current.put(player, ranks.lockOrCreate(player, m.getTournament().getSport().getId()));
+        m.setResultEnteredBy(recorder);
+        if (rankedResult) {
+            if (!current.keySet().equals(all)) throw new ConflictException("Locked actual-player inventory changed");
             double avgA = a.stream().mapToInt(p -> current.get(p).getRatingPoints()).average().orElseThrow();
             double avgB = b.stream().mapToInt(p -> current.get(p).getRatingPoints()).average().orElseThrow();
-            int deltaA = elo.delta(avgA, avgB, aWins), deltaB = elo.delta(avgB, avgA, !aWins);
+            int deltaA = draw?EloPolicy.calculate(avgA,avgB,EloPolicy.Outcome.DRAW).deltaA():elo.delta(avgA, avgB, aWins), deltaB = draw?EloPolicy.calculate(avgB,avgA,EloPolicy.Outcome.DRAW).deltaA():elo.delta(avgB, avgA, !aWins);
+            // Participant existence queries/IDENTITY inserts may flush the Match first.
+            // Prepare its complete guarded row image before those writes, in this same owner.
+            m.setRatingProcessedAt(now);
             for (Long player : all) {
                 boolean sideA = a.contains(player), won = sideA == aWins;
                 UserSportRank rank = current.get(player);
-                int before = rank.getRatingPoints(), after = Math.max(0, Math.addExact(before, sideA ? deltaA : deltaB));
+                int before = rank.getRatingPoints(), after = Math.addExact(before, sideA ? deltaA : deltaB);
+                // Retain legacy non-Season behavior until that separate contract is migrated.
+                if (!seasonBound) after = Math.max(0, after);
                 String tierBefore = elo.tier(before), tierAfter = elo.tier(after);
-                rank.setRatingPoints(after); rank.setRankTier(tierAfter); rank.setRankedMatches(rank.getRankedMatches() + 1);
-                if (won) rank.setWins(rank.getWins() + 1); else rank.setLosses(rank.getLosses() + 1);
+                rank.setRatingPoints(after); rank.setRankTier(tierAfter); rank.setRankedMatches(Math.addExact(rank.getRankedMatches(), 1));
+                if(draw)rank.setDraws(Math.addExact(rank.getDraws(),1));else if (won) rank.setWins(Math.addExact(rank.getWins(), 1)); else rank.setLosses(Math.addExact(rank.getLosses(), 1));
                 history.recordParticipant(new RecordMatchParticipantRequest(m.getId(), player,
-                    (sideA ? m.getTeam1TournamentTeam() : m.getTeam2TournamentTeam()).getId(), won ? MatchResult.WIN : MatchResult.LOSS,
+                    (sideA ? m.getTeam1TournamentTeam() : m.getTeam2TournamentTeam()).getId(), draw?MatchResult.DRAW:won ? MatchResult.WIN : MatchResult.LOSS,
                     before, after - before, after, tierBefore, tierAfter));
             }
-            m.setRatingProcessedAt(now);
         }
-        return dto(m);
+        return () -> dto(m);
     }
 
+    private void requireTrustedRoster(TournamentTeam entry) {
+        List<Long> approved=rosters.rosterUserIds(entry.getId());
+        if(approved==null||approved.isEmpty()||new HashSet<>(approved).size()!=approved.size())
+            throw new ConflictException("Complete trusted tournament roster required");
+    }
     private List<Long> players(List<Long> ids, TournamentTeam team, Tournament tournament) {
         if (ids == null || ids.isEmpty() || ids.size() > 100 || ids.stream().anyMatch(Objects::isNull)
             || new HashSet<>(ids).size() != ids.size()) throw new IllegalArgumentException("Unique actual players required");
@@ -104,6 +304,9 @@ public class MatchLifecycleService {
             || tournament.getMaxPlayersPerTeam() != null && ids.size() > tournament.getMaxPlayersPerTeam())
             throw new IllegalArgumentException("Actual player count is outside tournament limits");
         return ids;
+    }
+    private LocalDateTime matchTime(java.time.Instant occurred) {
+        return LocalDateTime.ofInstant(occurred, seasonCoordinator == null ? legacyClock.getZone() : java.time.ZoneOffset.UTC);
     }
 
     private void teams(Match m) {
@@ -163,6 +366,10 @@ public class MatchLifecycleService {
     @PreAuthorize("hasAuthority('MANAGE_TOURNAMENTS')")
     public MatchDto schedule(Long id, MatchScheduleRequest r) {
         Match m = locked(id);
+        validateSchedule(m,r);
+        m.setCourt(required(Court.class,r.courtId()));m.setScheduledStartAt(r.startAt());m.setScheduledEndAt(r.endAt());m.setStatus("SCHEDULED");return dto(m);
+    }
+    private void validateSchedule(Match m,MatchScheduleRequest r){
         if (!Set.of("CREATED", "SCHEDULED").contains(m.getStatus())) throw new ConflictException("Cannot reschedule started match");
         if (r.startAt() == null || r.endAt() == null || !r.endAt().isAfter(r.startAt())) throw new IllegalArgumentException("Invalid schedule range");
         MatchSchedulePolicy policy = scheduling.getIfAvailable();
@@ -170,7 +377,6 @@ public class MatchLifecycleService {
         Court court = required(Court.class, r.courtId());
         if (!court.getSport().getId().equals(m.getTournament().getSport().getId())) throw new IllegalArgumentException("Court sport mismatch");
         policy.validateAndLock(m, r);
-        m.setCourt(court); m.setScheduledStartAt(r.startAt()); m.setScheduledEndAt(r.endAt()); m.setStatus("SCHEDULED"); return dto(m);
     }
 
     private Match locked(Long id) {

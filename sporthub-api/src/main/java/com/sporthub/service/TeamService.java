@@ -1,230 +1,144 @@
 package com.sporthub.service;
 
 import com.sporthub.constant.Permissions;
-import com.sporthub.dto.request.AddTeamMemberRequest;
-import com.sporthub.dto.request.CreateTeamRequest;
-import com.sporthub.dto.request.UpdateTeamRequest;
-import com.sporthub.dto.response.TeamMemberResponse;
+import com.sporthub.constant.Roles;
+import com.sporthub.dto.request.TeamRequests.*;
 import com.sporthub.dto.response.TeamResponse;
-import com.sporthub.entity.Sport;
-import com.sporthub.entity.Team;
-import com.sporthub.entity.TeamMember;
-import com.sporthub.entity.User;
+import com.sporthub.entity.*;
 import com.sporthub.enums.SportStatus;
-import com.sporthub.enums.TeamMemberRole;
-import com.sporthub.exception.ConflictException;
-import com.sporthub.exception.ForbiddenException;
-import com.sporthub.exception.ResourceNotFoundException;
-import com.sporthub.repository.SportRepository;
-import com.sporthub.repository.TeamMemberRepository;
-import com.sporthub.repository.TeamRepository;
-import com.sporthub.repository.UserRepository;
-import com.sporthub.security.AuthHelper;
-import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import com.sporthub.exception.*;
+import com.sporthub.repository.*;
+import jakarta.persistence.*;
+import java.util.function.Supplier;
+import org.hibernate.Session;
+import org.springframework.data.domain.*;
+import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.*;
+import org.springframework.transaction.support.*;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
+/** Existing V1 metadata only; no Season/Membership inventory, new manager or Rank mutation.
+ * Sport -> persisted actor -> Team locks align with shared writer ordering. Metadata updates
+ * never change sport/owner/status or frozen snapshots. No @Version/idempotency claim.
+ */
 @Service
-@RequiredArgsConstructor
 public class TeamService {
-
-    private final TeamRepository teamRepository;
-    private final TeamMemberRepository teamMemberRepository;
-    private final UserRepository userRepository;
-    private final SportRepository sportRepository;
-    private final AuthHelper authHelper;
-
-    @Transactional(readOnly = true)
-    public List<TeamResponse> getMyTeams() {
-        Long userId = authHelper.getCurrentUserId();
-        Map<Long, Team> teams = new LinkedHashMap<>();
-        teamRepository.findByOwnerUser_IdOrderByNameAsc(userId)
-                .forEach(team -> teams.put(team.getId(), team));
-        teamMemberRepository.findByUser_IdOrderByTeam_NameAsc(userId)
-                .forEach(member -> teams.putIfAbsent(member.getTeam().getId(), member.getTeam()));
-        return teams.values().stream().map(team -> toResponse(team, userId)).toList();
+    private final TeamRepository teams;
+    private final SportRepository sports;
+    private final PlatformTransactionManager manager;
+    @PersistenceContext private EntityManager em;
+    public TeamService(TeamRepository teams, SportRepository sports, PlatformTransactionManager manager) {
+        this.teams = teams; this.sports = sports; this.manager = manager;
     }
-
-    @Transactional(readOnly = true)
-    public TeamResponse getTeam(Long teamId) {
-        return toResponse(findTeam(teamId), authHelper.getCurrentUserId());
+    public record AdminView(TeamResponse team, boolean canEditMetadata, boolean canManageMembership) {}
+    public Page<AdminView> inventory(long actor, String keyword, Long sport, String status, int page, int size) {
+        if (page < 0 || size < 1 || size > 50 || page > Integer.MAX_VALUE / size || sport != null && sport <= 0
+                || keyword != null && keyword.length() > 150
+                || status != null && !java.util.Set.of("ACTIVE", "INACTIVE").contains(status))
+            throw new IllegalArgumentException("INVALID_TEAM_FILTER");
+        String pattern = "%" + (keyword == null ? "" : keyword.strip()).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        return read(() -> {
+            active(actor, false); grant(actor, Permissions.VIEW_TEAMS, false);
+            boolean manager = metadataManager(actor);
+            return teams.findInventory(sport, status, pattern, PageRequest.of(page, size, Sort.by("id").ascending()))
+                .map(team -> adminView(team, actor, manager));
+        });
     }
-
-    @Transactional
-    public TeamResponse createTeam(CreateTeamRequest request) {
-        Long userId = authHelper.getCurrentUserId();
-        User owner = findUser(userId);
-        Sport sport = sportRepository.findById(request.getSportId())
-                .filter(item -> item.getStatus() == SportStatus.ACTIVE)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy môn thể thao đang hoạt động"));
-
-        String name = normalizeName(request.getName());
-        if (teamRepository.existsByNameIgnoreCaseAndSport_Id(name, sport.getId())) {
-            throw new ConflictException("Tên đội đã tồn tại trong môn thể thao này");
-        }
-
-        Team team = new Team();
-        team.setOwnerUser(owner);
-        team.setSport(sport);
-        team.setName(name);
-        team.setDescription(trimToNull(request.getDescription()));
-        team.setLogoUrl(trimToNull(request.getLogoUrl()));
-        team.setStatus("ACTIVE");
-        teamRepository.save(team);
-
-        TeamMember captain = new TeamMember();
-        captain.setTeam(team);
-        captain.setUser(owner);
-        captain.setRole(TeamMemberRole.CAPTAIN);
-        teamMemberRepository.save(captain);
-        team.getMembers().add(captain);
-
-        return toResponse(team, userId);
+    public AdminView adminDetail(long actor, long id) {
+        positive(id);
+        return read(() -> {
+            active(actor, false); grant(actor, Permissions.VIEW_TEAMS, false);
+            var team = teams.findDetailed(id).orElseThrow(() -> new ResourceNotFoundException("Team not found"));
+            return adminView(team, actor, metadataManager(actor));
+        });
     }
-
-    @Transactional
-    public TeamResponse updateTeam(Long teamId, UpdateTeamRequest request) {
-        Long userId = authHelper.getCurrentUserId();
-        Team team = findTeam(teamId);
-        assertCanManage(team, userId);
-        team.setName(normalizeName(request.getName()));
-        team.setDescription(trimToNull(request.getDescription()));
-        team.setLogoUrl(trimToNull(request.getLogoUrl()));
-        return toResponse(teamRepository.save(team), userId);
+    private static AdminView adminView(Team team, long actor, boolean manager) {
+        boolean owner = team.getOwnerUser().getId() == actor;
+        return new AdminView(TeamResponse.from(team), "ACTIVE".equals(team.getStatus()) && (owner || manager), owner);
     }
-
-    @Transactional
-    public TeamResponse addMember(Long teamId, AddTeamMemberRequest request) {
-        Long userId = authHelper.getCurrentUserId();
-        Team team = findTeam(teamId);
-        assertCanManage(team, userId);
-
-        String identifier = request.getUsernameOrEmail().trim();
-        User memberUser = userRepository.findByUsernameIgnoreCaseOrEmailIgnoreCase(identifier, identifier)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
-        if (!memberUser.getStatus().name().equals("ACTIVE")) {
-            throw new ConflictException("Chỉ có thể thêm người dùng đang hoạt động");
-        }
-        if (teamMemberRepository.existsByTeam_IdAndUser_Id(teamId, memberUser.getId())) {
-            throw new ConflictException("Người dùng đã là thành viên của đội");
-        }
-
-        TeamMember member = new TeamMember();
-        member.setTeam(team);
-        member.setUser(memberUser);
-        member.setRole(TeamMemberRole.MEMBER);
-        teamMemberRepository.save(member);
-        team.getMembers().add(member);
-        return toResponse(team, userId);
+    /** Mirrors the EXISTING update policy for display only. update() still rechecks under locks. */
+    private boolean metadataManager(long actor) {
+        if (!em.createNativeQuery("SELECT r.id FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=:actor AND BINARY r.name=:role")
+                .setParameter("actor", actor).setParameter("role", Roles.ADMIN).getResultList().isEmpty()) return true;
+        return !em.createNativeQuery("SELECT p.id FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id "
+                + "JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=:actor AND BINARY p.code=:code")
+                .setParameter("actor", actor).setParameter("code", Permissions.MANAGE_TEAMS).getResultList().isEmpty();
     }
-
-    @Transactional
-    public void removeMember(Long teamId, Long memberUserId) {
-        Long userId = authHelper.getCurrentUserId();
-        Team team = findTeam(teamId);
-        TeamMember target = teamMemberRepository.findByTeam_IdAndUser_Id(teamId, memberUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thành viên trong đội"));
-
-        boolean admin = hasAuthority(Permissions.MANAGE_TEAMS);
-        boolean owner = team.getOwnerUser().getId().equals(userId);
-        boolean captain = teamMemberRepository.findByTeam_IdAndUser_Id(teamId, userId)
-                .map(member -> member.getRole() == TeamMemberRole.CAPTAIN)
-                .orElse(false);
-        boolean selfLeave = userId.equals(memberUserId);
-        if (!admin && !owner && !captain && !selfLeave) {
-            throw new ForbiddenException("Bạn không có quyền quản lý thành viên của đội");
-        }
-        if (target.getRole() == TeamMemberRole.CAPTAIN) {
-            throw new ConflictException("Không thể xóa đội trưởng khi chưa có cơ chế chuyển quyền");
-        }
-
-        teamMemberRepository.delete(target);
-        team.getMembers().removeIf(member -> member.getUser().getId().equals(memberUserId));
+    public Page<TeamResponse> mine(long actor, int page, int size) {
+        if (page < 0 || size < 1 || size > 50) throw new IllegalArgumentException("INVALID_TEAM_PAGE");
+        return read(() -> {
+            active(actor, false);
+            return teams.findOwned(actor, PageRequest.of(page, size, Sort.by("id").ascending())).map(TeamResponse::from);
+        });
     }
-
-    private Team findTeam(Long teamId) {
-        return teamRepository.findById(teamId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đội"));
+    public TeamResponse detail(long actor, long id) {
+        positive(id);
+        return read(() -> {
+            active(actor, false);
+            var team = teams.findDetailed(id).orElseThrow(() -> new ResourceNotFoundException("Team not found"));
+            if (team.getOwnerUser().getId() != actor) grant(actor, Permissions.VIEW_TEAMS, false);
+            return TeamResponse.from(team);
+        });
     }
-
-    private User findUser(Long userId) {
-        return userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng hiện tại"));
+    public TeamResponse create(long actor, Create request) {
+        return write(() -> {
+            var sport = sports.findLockedById(request.sportId()).orElseThrow(() -> new ResourceNotFoundException("Sport not found"));
+            em.refresh(sport, LockModeType.PESSIMISTIC_WRITE);
+            active(actor, true); grant(actor, Permissions.CREATE_TEAM, true);
+            if (sport.getStatus() != SportStatus.ACTIVE) throw new ConflictException("Sport inactive");
+            var team = new Team(); team.setSport(sport); team.setOwnerUser(em.getReference(User.class, actor));
+            team.setName(request.name().strip()); team.setDescription(request.description() == null ? null : request.description().strip()); team.setLogoUrl(request.logoUrl());
+            em.persist(team); em.flush();
+            return TeamResponse.from(team);
+        });
     }
-
-    private void assertCanManage(Team team, Long userId) {
-        if (hasAuthority(Permissions.MANAGE_TEAMS)
-                || team.getOwnerUser().getId().equals(userId)
-                || teamMemberRepository.findByTeam_IdAndUser_Id(team.getId(), userId)
-                .map(member -> member.getRole() == TeamMemberRole.CAPTAIN)
-                .orElse(false)) {
-            return;
-        }
-        throw new ForbiddenException("Bạn không có quyền quản lý đội này");
+    public TeamResponse update(long actor, long id, Update request) {
+        positive(id);
+        return write(() -> {
+            // Routing projection does not lock Team before Sport. Revalidate under locks below.
+            long sportId = teams.findSportId(id).orElseThrow(() -> new ResourceNotFoundException("Team not found"));
+            var sport = sports.findLockedById(sportId).orElseThrow(() -> new ResourceNotFoundException("Sport not found"));
+            em.refresh(sport, LockModeType.PESSIMISTIC_WRITE);
+            active(actor, true);
+            var team = em.find(Team.class, id, LockModeType.PESSIMISTIC_WRITE);
+            if (team == null) throw new ResourceNotFoundException("Team not found");
+            em.refresh(team, LockModeType.PESSIMISTIC_WRITE);
+            if (team.getSport().getId() != sportId) throw new ConflictException("Team sport changed");
+            if (team.getOwnerUser().getId() != actor) manage(actor);
+            if (!"ACTIVE".equals(team.getStatus())) throw new ConflictException("Team inactive");
+            team.setName(request.name().strip()); team.setDescription(request.description() == null ? null : request.description().strip()); team.setLogoUrl(request.logoUrl());
+            em.flush(); return TeamResponse.from(team);
+        });
     }
-
-    private boolean hasAuthority(String authority) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getAuthorities().stream()
-                .anyMatch(item -> authority.equals(item.getAuthority()));
+    private void active(long actor, boolean lock) {
+        if (actor <= 0 || em.createNativeQuery("SELECT id FROM users WHERE id=:actor AND status='ACTIVE'" + (lock ? " FOR UPDATE" : ""))
+                .setParameter("actor", actor).getResultList().isEmpty()) throw new SecurityException("ACTIVE actor required");
     }
-
-    private TeamResponse toResponse(Team team, Long currentUserId) {
-        List<TeamMember> members = teamMemberRepository.findByTeam_IdOrderByJoinedAtAsc(team.getId());
-        String currentRole = members.stream()
-                .filter(member -> member.getUser().getId().equals(currentUserId))
-                .map(member -> member.getRole().name())
-                .findFirst()
-                .orElse(null);
-        List<TeamMemberResponse> memberResponses = members.stream()
-                .map(member -> new TeamMemberResponse(
-                        member.getId(),
-                        member.getUser().getId(),
-                        member.getUser().getUsername(),
-                        member.getUser().getEmail(),
-                        member.getRole(),
-                        member.getJoinedAt()
-                ))
-                .toList();
-        return new TeamResponse(
-                team.getId(),
-                team.getName(),
-                team.getDescription(),
-                team.getLogoUrl(),
-                team.getStatus(),
-                team.getSport().getId(),
-                team.getSport().getName(),
-                team.getOwnerUser().getId(),
-                team.getOwnerUser().getUsername(),
-                currentRole,
-                canManage(team, currentUserId),
-                memberResponses
-        );
+    private void manage(long actor) {
+        // Existing Phase12E effective ADMIN policy, from current persisted role; never JWT/UI.
+        if (!em.createNativeQuery("SELECT r.id FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=:actor AND BINARY r.name=:role FOR SHARE")
+                .setParameter("actor", actor).setParameter("role", Roles.ADMIN).getResultList().isEmpty()) return;
+        grant(actor, Permissions.MANAGE_TEAMS, true);
     }
-
-    private boolean canManage(Team team, Long userId) {
-        return hasAuthority(Permissions.MANAGE_TEAMS)
-                || team.getOwnerUser().getId().equals(userId)
-                || teamMemberRepository.findByTeam_IdAndUser_Id(team.getId(), userId)
-                .map(member -> member.getRole() == TeamMemberRole.CAPTAIN)
-                .orElse(false);
+    private void grant(long actor, String code, boolean lock) {
+        if (em.createNativeQuery("SELECT p.id FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id "
+                + "JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=:actor AND BINARY p.code=:code" + (lock ? " FOR SHARE" : ""))
+                .setParameter("actor", actor).setParameter("code", code).getResultList().isEmpty()) throw new SecurityException("Persisted Team grant required");
     }
-
-    private String normalizeName(String value) {
-        String name = value == null ? "" : value.trim();
-        if (name.isBlank()) {
-            throw new IllegalArgumentException("Tên đội không được để trống");
-        }
-        return name;
+    private <T> T read(Supplier<T> work) {
+        var tx = new TransactionTemplate(manager); tx.setReadOnly(true);
+        return tx.execute(status -> work.get());
     }
-
-    private String trimToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+    private <T> T write(Supplier<T> work) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Independent Team transaction required");
+        var resource = TransactionSynchronizationManager.getResource(em.getEntityManagerFactory());
+        if (resource instanceof EntityManagerHolder holder && holder.getEntityManager().unwrap(Session.class).isDirty())
+            throw new IllegalStateException("Dirty persistence context forbidden");
+        var tx = new TransactionTemplate(manager); tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return tx.execute(status -> {
+            if (!status.isNewTransaction()) throw new IllegalStateException("Independent Team transaction required");
+            return work.get();
+        }); // Commit failure propagates, never returns a successful DTO.
     }
+    private static void positive(long id) { if (id <= 0) throw new IllegalArgumentException("INVALID_TEAM_ID"); }
 }
