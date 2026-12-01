@@ -202,7 +202,7 @@ class SeasonEnabledContextSmokeTest {
         } finally { assertEquals(0,boundary.datasource.attempts.get(),"BLOCKED: JDBC required"); }
         for(String field:List.of("scheduledStartAt","scheduledEndAt")) {
             assertEquals(LocalDateTime.class,Match.class.getDeclaredField(field).getType());
-            assertNull(Match.class.getDeclaredField(field).getAnnotation(JdbcType.class));
+            assertEquals(LiteralDateTimeJdbcType.class,Match.class.getDeclaredField(field).getAnnotation(JdbcType.class).value());
         }
     }
     private void assertFailure(Throwable failure,String expected) {

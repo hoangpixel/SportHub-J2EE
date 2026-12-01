@@ -10,6 +10,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class MatchHistoryReadContractTest {
+    @Test void defaultRepositoryQueryRequiresOnlyOriginalSchemaColumns()throws Exception{
+        var method=MatchParticipantRepository.class.getMethod("findMatchHistoryByUserId",Long.class,Long.class,String.class,Pageable.class);
+        var query=method.getAnnotation(org.springframework.data.jpa.repository.Query.class);
+        assertFalse(query.value().contains("rank_season_id"));assertFalse(query.value().contains("tournament_match_"));
+        assertFalse(query.value().contains("DATE_FORMAT"));assertTrue(query.value().contains("mp.user_id = :userId"));
+        assertTrue(query.countQuery().contains("mp.user_id = :userId"));
+    }
     @Test void defaultHistoryNeverQueriesForwardTables(){
         var repo=mock(MatchParticipantRepository.class);var users=mock(UserRepository.class);var u=new User();u.setId(25L);
         when(users.findByUsername("player")).thenReturn(Optional.of(u));when(repo.findMatchHistoryByUserId(eq(25L),isNull(),isNull(),any())).thenReturn(Page.empty());

@@ -84,7 +84,7 @@ class SeasonCompatibilityCandidateTest {
     }
     @Test void promotedRuntimeInventoryKeepsHistoricalCandidateRejectedAndDefaultSubsetGuarded() throws Exception {
         var baseline = SeasonCompatibilityCandidate.baseline();
-        var approved = RuntimeMigrationSelection.sources();
+        var approved = RuntimeMigrationSelection.repositorySources();
         try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
             var expected = new TreeSet<>(approved.keySet()); expected.add(".gitattributes");
             assertEquals(expected, new TreeSet<>(files.map(p -> p.getFileName().toString()).toList()));

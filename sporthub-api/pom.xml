@@ -144,7 +144,31 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <!-- Prevent automatic application migrations in all Boot test contexts.
                      Explicit offline Flyway fixtures/container harness own their own configuration. -->
-                <configuration><systemPropertyVariables>
+                <configuration>
+                    <!-- Tests declare synthetic targets/profiles themselves. Never inherit a developer's
+                         live datasource, credentials, migration opt-in or Spring JSON from the shell. -->
+                    <excludedEnvironmentVariables>
+                        <excludedEnvironmentVariable>DB_URL</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DB_USERNAME</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DB_PASSWORD</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>JWT_SECRET</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DB_AUTO_MIGRATE_V11</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DB_AUTO_MIGRATE_V13</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>LOCAL_V11_WORKFLOW_ENABLED</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>LOCAL_V12_STARTUP_TEST</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DEMO_ACCOUNTS_ENABLED</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DEVELOPMENT_DEMO_SHARED_PASSWORD</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DEMO_DEFAULT_PASSWORD</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_APPLICATION_JSON</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_PROFILES_ACTIVE</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_PROFILES_DEFAULT</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_DATASOURCE_URL</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_DATASOURCE_USERNAME</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_DATASOURCE_PASSWORD</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_CONFIG_LOCATION</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_CONFIG_ADDITIONAL_LOCATION</excludedEnvironmentVariable>
+                    </excludedEnvironmentVariables>
+                    <systemPropertyVariables>
                     <spring.flyway.enabled>false</spring.flyway.enabled>
                 </systemPropertyVariables></configuration>
             </plugin>

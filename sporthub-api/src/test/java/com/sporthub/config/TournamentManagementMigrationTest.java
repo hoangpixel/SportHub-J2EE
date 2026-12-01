@@ -10,7 +10,7 @@ class TournamentManagementMigrationTest {
         var file=Path.of("../docs/database/drafts/tournament-management/V6__tournament_management.READY-FOR-REVIEW.sql");String sql=Files.readString(file);var config=new ClassicConfiguration();config.setPlaceholderReplacement(false);int tables=0,triggers=0;
         try(var statements=new MySQLParser(config,new ParsingContext()).parse(MembershipMigrationManifest.resource("V6__tournament_management.sql",sql))){while(statements.hasNext()){String statement=statements.next().getSql();if(statement.contains("CREATE TABLE"))tables++;else if(statement.contains("CREATE TRIGGER"))triggers++;else fail(statement);assertFalse(statement.contains("DELIMITER"));}}
         assertEquals(2,tables);assertEquals(2,triggers);assertFalse(sql.contains("ALTER TABLE"));assertFalse(sql.contains("CREATE TABLE rank"));assertFalse(sql.contains("CREATE TABLE matches"));
-        try(var runtime=Files.list(Path.of("src/main/resources/db/migration"))){assertEquals(RuntimeMigrationSelection.sources().keySet(),runtime.filter(f->f.toString().endsWith(".sql")).map(f->f.getFileName().toString()).collect(java.util.stream.Collectors.toSet()));}
+        try(var runtime=Files.list(Path.of("src/main/resources/db/migration"))){assertEquals(RuntimeMigrationSelection.repositorySources().keySet(),runtime.filter(f->f.toString().endsWith(".sql")).map(f->f.getFileName().toString()).collect(java.util.stream.Collectors.toSet()));}
         assertArrayEquals(Files.readAllBytes(file),Files.readAllBytes(Path.of("src/main/resources/db/migration/V6__tournament_management.sql")));
         assertEquals(6,RuntimeMigrationManifest.load(new org.springframework.mock.env.MockEnvironment()).size());
     }

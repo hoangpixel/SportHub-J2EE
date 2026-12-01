@@ -117,7 +117,7 @@ class TournamentRegistrationCandidateTest {
         assertThrows(IllegalStateException.class, () -> TournamentRegistrationCandidate.history(sources, prefixDrift));
     }
     @Test void promotedRuntimeKeepsBothHistoricalCandidatesRejectedAndDefaultSubsetGuarded() throws Exception {
-        var approved = RuntimeMigrationSelection.sources();
+        var approved = RuntimeMigrationSelection.repositorySources();
         try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
             var expected = new TreeSet<>(approved.keySet()); expected.add(".gitattributes");
             assertEquals(expected, new TreeSet<>(files.map(p -> p.getFileName().toString()).toList()));

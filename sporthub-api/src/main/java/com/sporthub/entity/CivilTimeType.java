@@ -12,6 +12,8 @@ import org.hibernate.usertype.UserType;
 public final class CivilTimeType implements UserType<LocalTime> {
     private static final DateTimeFormatter FORMAT=DateTimeFormatter.ofPattern("HH:mm:ss.SSSSSS");
     public int getSqlType(){return Types.TIME;}
+    /** UserType's numeric default is 19; TIME requires fractional-second precision, not digit length. */
+    @Override public int getDefaultSqlPrecision(org.hibernate.dialect.Dialect dialect,org.hibernate.type.descriptor.jdbc.JdbcType jdbcType){return 6;}
     public Class<LocalTime> returnedClass(){return LocalTime.class;}
     public boolean equals(LocalTime a,LocalTime b){return Objects.equals(a,b);}
     public int hashCode(LocalTime t){return Objects.hashCode(t);}
