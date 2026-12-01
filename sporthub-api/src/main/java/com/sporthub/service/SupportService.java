@@ -1,228 +1,506 @@
 package com.sporthub.service;
 
-import com.sporthub.constant.Roles;
-import com.sporthub.dto.request.AssignSupportConversationRequest;
-import com.sporthub.dto.request.CreateSupportConversationRequest;
-import com.sporthub.dto.request.SendSupportMessageRequest;
-import com.sporthub.dto.request.UpdateSupportConversationStatusRequest;
-import com.sporthub.dto.response.SupportConversationResponse;
-import com.sporthub.dto.response.SupportMessageResponse;
-import com.sporthub.dto.response.SupportUserSummaryResponse;
-import com.sporthub.entity.Role;
-import com.sporthub.entity.SupportConversation;
-import com.sporthub.entity.SupportMessage;
-import com.sporthub.entity.User;
-import com.sporthub.entity.UserProfile;
-import com.sporthub.entity.UserRole;
-import com.sporthub.enums.SupportMessageType;
-import com.sporthub.enums.SupportStatus;
-import com.sporthub.event.SupportMessageCreatedEvent;
-import com.sporthub.exception.ConflictException;
-import com.sporthub.exception.ForbiddenException;
-import com.sporthub.exception.ResourceNotFoundException;
-import com.sporthub.repository.SupportConversationRepository;
-import com.sporthub.repository.SupportMessageRepository;
-import com.sporthub.repository.UserRepository;
+import com.sporthub.dto.request.*;
+import com.sporthub.dto.response.*;
+import com.sporthub.entity.*;
+import com.sporthub.enums.*;
+import com.sporthub.event.SupportChangedEvent;
+import com.sporthub.event.SupportEmailNotificationEvent;
+import com.sporthub.exception.*;
+import com.sporthub.repository.*;
+import java.time.LocalDateTime;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
-
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 public class SupportService {
+  private final UserRepository userRepository;
+  private final SupportConversationRepository conversationRepository;
+  private final SupportMessageRepository messageRepository;
+  private final ApplicationEventPublisher eventPublisher;
+  private final SupportConversationEventRepository events;
+  private final SupportContactGrantRepository grants;
+  private final SupportAccessPolicy access;
+  private final VenueRepository venues;
+  private final TournamentRepository tournaments;
 
-    private final UserRepository userRepository;
-    private final SupportConversationRepository conversationRepository;
-    private final SupportMessageRepository messageRepository;
-    private final ApplicationEventPublisher eventPublisher;
+  private Pageable page(int p, int s) {
+    if (p < 0 || s < 1 || s > 100)
+      throw new IllegalArgumentException("Phân trang không hợp lệ (size 1–100)");
+    return PageRequest.of(p, s);
+  }
 
-    @Transactional
-    public SupportConversationResponse createConversation(String username, CreateSupportConversationRequest request) {
-        User customer = findUserByUsername(username);
+  private User user(String name) {
+    return userRepository
+        .findWithRolesByUsername(name)
+        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
+  }
 
-        SupportConversation conversation = new SupportConversation();
-        conversation.setCustomerUser(customer);
-        conversation.setSubject(request.getSubject().trim());
-        conversation.setStatus(SupportStatus.OPEN);
-        conversation.setLastMessageAt(LocalDateTime.now());
+  private User user(Long id) {
+    return userRepository
+        .findWithRolesById(id)
+        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
+  }
 
-        return toConversationResponse(conversationRepository.save(conversation));
+  private SupportConversation conversation(Long id, boolean lock) {
+    return (lock ? conversationRepository.findLockedById(id) : conversationRepository.findById(id))
+        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hội thoại"));
+  }
+
+  @Transactional
+  public SupportConversationResponse createConversation(
+      String username, CreateSupportConversationRequest r) {
+    User customer = user(username);
+    if (customer.getStatus() != UserStatus.ACTIVE)
+      throw new ForbiddenException("Tài khoản đã bị khóa");
+    return create(customer, customer, r, false);
+  }
+
+  @Transactional
+  public SupportConversationResponse createStaffConversation(
+      String username, CreateStaffSupportConversationRequest r) {
+    User actor = user(username);
+    access.requireContact(actor, r.getCustomerUserId());
+    if (!(access.admin(actor) || access.generalReply(actor) || access.permission(actor, "MANAGE_SUPPORT")))
+      throw new ForbiddenException("Không có quyền tạo hội thoại");
+    User customer = user(r.getCustomerUserId());
+    if (customer.getStatus() != UserStatus.ACTIVE || !access.role(customer, "USER"))
+      throw new IllegalArgumentException("Khách hàng không hợp lệ");
+    return create(actor, customer, r, true);
+  }
+
+  private SupportConversationResponse create(
+      User actor, User customer, CreateSupportConversationRequest r, boolean staff) {
+    if (r.getSubject() == null || r.getSubject().isBlank() || r.getSubject().length() > 200)
+      throw new IllegalArgumentException("Chủ đề không hợp lệ");
+    validContent(r.getInitialMessage());
+    var c = new SupportConversation();
+    c.setCustomerUser(customer);
+    c.setInitiatedBy(actor);
+    c.setSubject(r.getSubject().trim());
+    if (staff) {
+      grants
+          .findByOperator_IdAndCustomer_Id(actor.getId(), customer.getId())
+          .ifPresent(
+              g -> {
+                c.setVenue(g.getVenue());
+                c.setTournament(g.getTournament());
+              });
+      c.setAssignedStaff(actor);
+      c.setAssignedAt(LocalDateTime.now());
     }
-
-    @Transactional(readOnly = true)
-    public Page<SupportConversationResponse> getMyConversations(String username, int page, int size) {
-        User user = findUserByUsername(username);
-        Pageable pageable = PageRequest.of(page, size);
-
-        return conversationRepository.findByCustomerUser_IdOrderByLastMessageAtDesc(user.getId(), pageable).map(this::toConversationResponse);
+    if (staff && !access.reply(actor, c))
+      throw new ForbiddenException("Support creation requires manage permission for the final scope");
+    conversationRepository.saveAndFlush(c);
+    audit(c, actor, "CREATED", null, null, "Đã tạo cuộc hội thoại.");
+    if (staff)
+      audit(c, actor, "ASSIGNED", null, null, display(actor) + " đã nhận xử lý yêu cầu của bạn.");
+    var firstMessage = saveMessage(actor, c, r.getInitialMessage());
+    changed(c);
+    if (!staff) {
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.REQUEST_RECEIVED, c.getId(), firstMessage.getId()));
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.CUSTOMER_MESSAGE_RECEIVED, c.getId(), firstMessage.getId()));
     }
+    return toConversationResponse(c);
+  }
 
-    @Transactional(readOnly = true)
-    public Page<SupportMessageResponse> getMessages(String username, Long conversationId, int page, int size) {
-        User currentUser = findUserByUsername(username);
-        SupportConversation conversation = findConversationById(conversationId);
+  @Transactional(readOnly = true)
+  public Page<SupportConversationResponse> getMyConversations(String name, int p, int s) {
+    return conversationRepository
+        .findByCustomerUser_IdOrderByLastMessageAtDesc(user(name).getId(), page(p, s))
+        .map(this::toConversationResponse);
+  }
 
-        checkCanViewConversation(currentUser, conversation);
+  @Transactional(readOnly = true)
+  public SupportConversationResponse getConversation(String name, Long id) {
+    var c = conversation(id, false);
+    access.requireView(user(name), c);
+    return toConversationResponse(c);
+  }
 
-        Pageable pageable = PageRequest.of(page, size);
-        return messageRepository.findByConversation_IdAndDeletedFalseOrderBySentAtDesc(conversationId, pageable).map(this::toMessageResponse);
+  @Transactional(readOnly = true)
+  public Page<SupportMessageResponse> getMessages(String name, Long id, int p, int s) {
+    var c = conversation(id, false);
+    access.requireView(user(name), c);
+    return messageRepository
+        .findByConversation_IdAndDeletedFalseOrderBySentAtDesc(id, page(p, s))
+        .map(this::toMessageResponse);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<SupportEventResponse> getEvents(String name, Long id, int p, int s) {
+    var c = conversation(id, false);
+    access.requireView(user(name), c);
+    return events
+        .findByConversation_IdOrderByIdDesc(id, page(p, s))
+        .map(
+            e ->
+                new SupportEventResponse(
+                    e.getId(),
+                    toUserSummary(e.getActor()),
+                    e.getEventType(),
+                    e.getOldStatus(),
+                    e.getNewStatus(),
+                    e.getOldAssigneeId(),
+                    e.getNewAssigneeId(),
+                    e.getNote(),
+                    e.getCreatedAt()));
+  }
+
+  @Transactional
+  public SupportMessageResponse sendMessage(String name, Long id, SendSupportMessageRequest r) {
+    User sender = user(name);
+    var c = conversation(id, true);
+    access.requireView(sender, c);
+    validContent(r.getContent());
+    if (c.getStatus() == SupportStatus.CLOSED)
+      throw new ConflictException("Cuộc hội thoại đã đóng. Vui lòng tạo cuộc hội thoại mới.");
+    if (c.getCustomerUser().getId().equals(sender.getId())) {
+      if (c.getStatus() == SupportStatus.RESOLVED) {
+        var old = c.getStatus();
+        c.setStatus(SupportStatus.OPEN);
+        c.setResolvedAt(null);
+        audit(c, sender, "REOPENED", old, null, "Khách hàng yêu cầu tiếp tục hỗ trợ.");
+      }
+    } else {
+      access.requireOperator(sender);
+      if (!access.reply(sender, c))
+        throw new ForbiddenException("Bạn không có quyền trả lời hội thoại");
+      // Replying takes responsibility, including an authorized handover from another operator.
+      // The conversation row remains locked until the message and assignment commit together.
+      Long previousAssignee = c.getAssignedStaff() == null ? null : c.getAssignedStaff().getId();
+      if (!sender.getId().equals(previousAssignee)) {
+        c.setAssignedStaff(sender);
+        c.setAssignedAt(LocalDateTime.now());
+        audit(
+            c,
+            sender,
+            previousAssignee == null ? "ASSIGNED" : "REASSIGNED",
+            c.getStatus(),
+            previousAssignee,
+            display(sender) + " đã tiếp nhận hội thoại khi trả lời.");
+      }
     }
+    var result = saveMessage(sender, c, r.getContent());
+    changed(c);
+    if (!sender.getId().equals(c.getCustomerUser().getId()))
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.PUBLIC_REPLY_RECEIVED, c.getId(), result.getId()));
+    else
+      eventPublisher.publishEvent(new SupportEmailNotificationEvent(
+          SupportEmailNotificationEvent.Kind.CUSTOMER_MESSAGE_RECEIVED, c.getId(), result.getId()));
+    return result;
+  }
 
-    @Transactional
-    public SupportMessageResponse sendMessage(String username, Long conversationId, SendSupportMessageRequest request) {
-        User sender = findUserWithRolesByUsername(username);
-        SupportConversation conversation = findConversationById(conversationId);
+  private SupportMessageResponse saveMessage(User sender, SupportConversation c, String text) {
+    var m = new SupportMessage();
+    m.setConversation(c);
+    m.setSender(sender);
+    m.setContent(text.trim());
+    m.setMessageType(SupportMessageType.TEXT);
+    messageRepository.saveAndFlush(m);
+    c.setLastMessageAt(m.getSentAt());
+    conversationRepository.save(c);
+    return toMessageResponse(m);
+  }
 
-        boolean isSupportStaff = hasRole(sender, Roles.STAFF) || hasRole(sender, Roles.ADMIN);
-        if (isSupportStaff && conversation.getAssignedStaff() == null) conversation.setAssignedStaff(sender);
+  private void validContent(String s) {
+    if (s == null || s.isBlank() || s.length() > 10000)
+      throw new IllegalArgumentException("Tin nhắn phải có từ 1 đến 10000 ký tự");
+  }
 
-        checkCanSendMessage(sender, conversation);
+  private void requireReply(User u, SupportConversation c) {
+    if (!access.reply(u, c)
+        || (!access.admin(u)
+            && (c.getAssignedStaff() == null || !c.getAssignedStaff().getId().equals(u.getId()))))
+      throw new ForbiddenException("Bạn chưa được giao xử lý hội thoại");
+  }
 
-        SupportMessage message = new SupportMessage();
-        message.setConversation(conversation);
-        message.setSender(sender);
-        message.setContent(request.getContent().trim());
-        message.setMessageType(SupportMessageType.TEXT);
+  @Transactional(readOnly = true)
+  public Page<SupportConversationResponse> getStaffConversations(
+      String name, SupportStatus status, int p, int s) {
+    User actor = user(name);
+    access.requireOperator(actor);
+    Specification<SupportConversation> spec = access.visibleTo(actor);
+    if (status != null) spec = spec.and((root, q, cb) -> cb.equal(root.get("status"), status));
+    Pageable pg = page(p, s);
+    return conversationRepository
+        .findAll(
+            spec,
+            PageRequest.of(
+                pg.getPageNumber(),
+                pg.getPageSize(),
+                Sort.by(Sort.Direction.DESC, "lastMessageAt", "id")))
+        .map(this::toConversationResponse);
+  }
 
-        SupportMessage savedMessage = messageRepository.save(message);
+  @Transactional(readOnly = true)
+  public Page<SupportUserSummaryResponse> searchCustomers(
+      String name, String keyword, int p, int s) {
+    User actor = user(name);
+    access.requireOperator(actor);
+    String term = (keyword == null ? "" : keyword.trim().toLowerCase());
+    if (term.length() > 100) throw new IllegalArgumentException("Từ khóa quá dài");
+    Specification<User> spec =
+        (root, q, cb) -> {
+          var conditions = new ArrayList<jakarta.persistence.criteria.Predicate>();
+          conditions.add(cb.equal(root.get("status"), UserStatus.ACTIVE));
+          var role = q.subquery(Long.class);
+          var ur = role.from(UserRole.class);
+          role.select(ur.get("user").get("id"));
+          role.where(cb.equal(ur.get("role").get("name"), "USER"));
+          conditions.add(root.get("id").in(role));
+          if (!access.admin(actor) && !access.generalReply(actor)) {
+            var sub = q.subquery(Long.class);
+            var g = sub.from(SupportContactGrant.class);
+            sub.select(g.get("customer").get("id"));
+            sub.where(cb.equal(g.get("operator").get("id"), actor.getId()));
+            if (access.role(actor, "OWNER")) {
+              var v = g.join("venue", jakarta.persistence.criteria.JoinType.LEFT);
+              var t = g.join("tournament", jakarta.persistence.criteria.JoinType.LEFT);
+              var tv = t.join("venue", jakarta.persistence.criteria.JoinType.LEFT);
+              sub.where(
+                  sub.getRestriction(),
+                  cb.or(
+                      cb.equal(v.get("owner").get("id"), actor.getId()),
+                      cb.equal(t.get("createdBy").get("id"), actor.getId()),
+                      cb.equal(tv.get("owner").get("id"), actor.getId())));
+            }
+            conditions.add(root.get("id").in(sub));
+          }
+          var profile = root.join("profile", jakarta.persistence.criteria.JoinType.LEFT);
+          String pattern =
+              "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+          conditions.add(
+              cb.or(
+                  cb.like(cb.lower(root.get("username")), pattern, '!'),
+                  cb.like(cb.lower(root.get("email")), pattern, '!'),
+                  cb.like(cb.lower(profile.get("fullName")), pattern, '!')));
+          return cb.and(conditions.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+    return userRepository.findAll(spec, page(p, s)).map(this::toUserSummary);
+  }
 
-        conversation.setLastMessageAt(savedMessage.getSentAt());
-        conversationRepository.save(conversation);
+  @Transactional
+  public SupportConversationResponse assignConversation(
+      String name, Long id, AssignSupportConversationRequest r) {
+    User actor = user(name);
+    access.requireOperator(actor);
+    var c = conversation(id, true);
+    access.requireView(actor, c);
+    if (c.getStatus() == SupportStatus.CLOSED) throw new ConflictException("Hội thoại đã đóng");
+    if (!access.reply(actor, c)) throw new ForbiddenException("Phân công hội thoại cần quyền xử lý phù hợp");
+    User target = user(r.getStaffId());
+    access.requireOperator(target);
+    if (!access.view(target, c))
+      throw new ForbiddenException("Người nhận ngoài phạm vi tài nguyên của hội thoại");
+    if (!access.reply(target, c))
+      throw new ForbiddenException("Người nhận không có quyền xử lý");
+    Long old = c.getAssignedStaff() == null ? null : c.getAssignedStaff().getId();
+    if (Objects.equals(old, target.getId())) return toConversationResponse(c);
+    if (old != null) {
+      if (!access.manage(actor, c) || r.getReason() == null || r.getReason().isBlank())
+        throw new ConflictException(
+            "Hội thoại đã có người phụ trách. Chuyển giao cần quyền quản lý và lý do.");
+    } else if (!actor.getId().equals(target.getId()) && !access.manage(actor, c))
+      throw new ForbiddenException("Không có quyền phân công");
+    c.setAssignedStaff(target);
+    c.setAssignedAt(LocalDateTime.now());
+    audit(
+        c,
+        actor,
+        old == null ? "ASSIGNED" : "REASSIGNED",
+        c.getStatus(),
+        old,
+        display(target)
+            + " đã nhận xử lý yêu cầu của bạn."
+            + (r.getReason() == null ? "" : " " + r.getReason().trim()));
+    changed(c);
+    return toConversationResponse(c);
+  }
 
-        SupportMessageResponse response = toMessageResponse(savedMessage);
-        eventPublisher.publishEvent(new SupportMessageCreatedEvent(conversationId, response));
+  @Transactional
+  public SupportConversationResponse updateStatus(
+      String name, Long id, UpdateSupportConversationStatusRequest r) {
+    User actor = user(name);
+    access.requireOperator(actor);
+    var c = conversation(id, true);
+    access.requireView(actor, c);
+    if (!access.manage(actor, c)) requireReply(actor, c);
+    var old = c.getStatus();
+    var next = r.getStatus();
+    if (next == null) throw new IllegalArgumentException("Thiếu trạng thái");
+    if (old == next) return toConversationResponse(c);
+    if (next == SupportStatus.OPEN) {
+      if (!access.manage(actor, c) || r.getReason() == null || r.getReason().isBlank())
+        throw new ForbiddenException("Mở lại cần quyền quản lý và lý do");
+      c.setClosedAt(null);
+      c.setResolvedAt(null);
+    } else if (old == SupportStatus.CLOSED) throw new ConflictException("Hội thoại đã đóng");
+    c.setStatus(next);
+    if (next == SupportStatus.RESOLVED) c.setResolvedAt(LocalDateTime.now());
+    if (next == SupportStatus.CLOSED) c.setClosedAt(LocalDateTime.now());
+    audit(
+        c,
+        actor,
+        next == SupportStatus.OPEN ? "REOPENED" : next.name(),
+        old,
+        c.getAssignedStaff() == null ? null : c.getAssignedStaff().getId(),
+        next == SupportStatus.RESOLVED
+            ? "Yêu cầu của bạn đã được xử lý."
+            : next == SupportStatus.CLOSED ? "Cuộc hội thoại đã đóng." : r.getReason().trim());
+    changed(c);
+    return toConversationResponse(c);
+  }
 
-        return response;
+  @Transactional
+  public SupportConversationResponse reopenConversation(String name, Long id) {
+    User actor = user(name);
+    var c = conversation(id, true);
+    access.requireView(actor, c);
+    if (c.getStatus() == SupportStatus.CLOSED)
+      throw new ConflictException("Hội thoại CLOSED không thể tự mở lại");
+    if (!c.getCustomerUser().getId().equals(actor.getId()))
+      throw new ForbiddenException("Chỉ khách hàng phản hồi yêu cầu");
+    if (c.getStatus() == SupportStatus.RESOLVED) {
+      c.setStatus(SupportStatus.OPEN);
+      c.setResolvedAt(null);
+      audit(
+          c,
+          actor,
+          "REOPENED",
+          SupportStatus.RESOLVED,
+          null,
+          "Khách hàng yêu cầu tiếp tục hỗ trợ.");
+      changed(c);
     }
+    return toConversationResponse(c);
+  }
 
-    @Transactional(readOnly = true)
-    public Page<SupportConversationResponse> getStaffConversations(String username, SupportStatus status, int page, int size) {
-        User currentUser = findUserWithRolesByUsername(username);
-        requireStaffOrAdmin(currentUser);
+  @Transactional
+  public Long grantContact(String name, SupportContactGrantRequest r) {
+    User actor = user(name);
+    if (!access.admin(actor))
+      throw new ForbiddenException("Chỉ ADMIN cấp phạm vi liên hệ khách hàng");
+    User operator = user(r.operatorId()), customer = user(r.customerUserId());
+    if (!access.operator(operator) || !access.role(customer, "USER"))
+      throw new IllegalArgumentException("Người nhận quyền/khách hàng không hợp lệ");
+    if (grants.existsByOperator_IdAndCustomer_Id(operator.getId(), customer.getId()))
+      throw new ConflictException("Đã cấp quyền liên hệ");
+    var grant = new SupportContactGrant();
+    grant.setOperator(operator);
+    grant.setCustomer(customer);
+    grant.setGrantedBy(actor);
+    grant.setReason(r.reason().trim());
+    if (r.venueId() != null && r.tournamentId() != null)
+      throw new IllegalArgumentException("Chọn một phạm vi sân hoặc giải đấu");
+    if (r.venueId() != null)
+      grant.setVenue(
+          venues
+              .findById(r.venueId())
+              .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sân")));
+    if (r.tournamentId() != null)
+      grant.setTournament(
+          tournaments
+              .findById(r.tournamentId())
+              .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giải đấu")));
+    if (!access.ownsScope(operator, grant))
+      throw new ForbiddenException("OWNER phải sở hữu sân/giải đấu được cấp");
+    return grants.saveAndFlush(grant).getId();
+  }
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by("lastMessageAt").descending());
+  @Transactional
+  public void revokeContact(String name, Long id) {
+    if (!access.admin(user(name))) throw new ForbiddenException("Chỉ ADMIN thu hồi quyền");
+    grants.deleteById(id);
+  }
 
-        Page<SupportConversation> conversations = status == null ? conversationRepository.findAll(pageable) : conversationRepository.findByStatusOrderByLastMessageAtDesc(status, pageable);
+  private void audit(
+      SupportConversation c,
+      User actor,
+      String type,
+      SupportStatus old,
+      Long oldAssignee,
+      String note) {
+    var e = new SupportConversationEvent();
+    e.setConversation(c);
+    e.setActor(actor);
+    e.setEventType(type);
+    e.setOldStatus(old == null ? null : old.name());
+    e.setNewStatus(c.getStatus().name());
+    e.setOldAssigneeId(
+        oldAssignee == null
+                && !List.of("CREATED", "ASSIGNED", "REASSIGNED").contains(type)
+                && c.getAssignedStaff() != null
+            ? c.getAssignedStaff().getId()
+            : oldAssignee);
+    e.setNewAssigneeId(c.getAssignedStaff() == null ? null : c.getAssignedStaff().getId());
+    e.setNote(note == null ? null : note.substring(0, Math.min(500, note.length())));
+    events.save(e);
+    c.setLastMessageAt(LocalDateTime.now());
+  }
 
-        return conversations.map(this::toConversationResponse);
-    }
+  private void changed(SupportConversation c) {
+    conversationRepository.flush();
+    Set<String> recipients = new LinkedHashSet<>();
+    recipients.add(c.getCustomerUser().getUsername());
+    userRepository.findSupportAdmins().forEach(u -> recipients.add(u.getUsername()));
+    userRepository.findSupportEmailCandidates().stream()
+        .filter(u -> access.view(u, c))
+        .forEach(u -> recipients.add(u.getUsername()));
+    eventPublisher.publishEvent(new SupportChangedEvent(c.getId(), List.copyOf(recipients)));
+  }
 
-    @Transactional
-    public SupportConversationResponse assignConversation(String username, Long conversationId, AssignSupportConversationRequest request) {
-        User currentUser = findUserWithRolesByUsername(username);
-        requireStaffOrAdmin(currentUser);
+  private String display(User u) {
+    return u.getProfile() != null && u.getProfile().getFullName() != null
+        ? u.getProfile().getFullName()
+        : u.getUsername();
+  }
 
-        SupportConversation conversation = findConversationById(conversationId);
-        User staff = userRepository.findWithRolesById(request.getStaffId()).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên có id = " + request.getStaffId()));
+  private SupportConversationResponse toConversationResponse(SupportConversation c) {
+    return new SupportConversationResponse(
+        c.getVenue() == null ? null : c.getVenue().getId(),
+        c.getTournament() == null ? null : c.getTournament().getId(),
+        c.getId(),
+        toUserSummary(c.getCustomerUser()),
+        c.getAssignedStaff() == null ? null : toUserSummary(c.getAssignedStaff()),
+        c.getSubject(),
+        c.getStatus(),
+        c.getLastMessageAt(),
+        c.getCreatedAt(),
+        c.getUpdatedAt(),
+        c.getInitiatedBy() == null ? null : c.getInitiatedBy().getId(),
+        c.getAssignedAt(),
+        c.getResolvedAt(),
+        c.getClosedAt());
+  }
 
-        if (!hasRole(staff, Roles.STAFF) && !hasRole(staff, Roles.ADMIN)) {
-            throw new IllegalArgumentException("Người được gán phải có role STAFF hoặc ADMIN");
-        }
+  private SupportMessageResponse toMessageResponse(SupportMessage m) {
+    return new SupportMessageResponse(
+        m.getId(),
+        toUserSummary(m.getSender()),
+        m.getContent(),
+        m.getMessageType(),
+        m.getSentAt(),
+        m.getEditedAt());
+  }
 
-        conversation.setAssignedStaff(staff);
-        return toConversationResponse(conversationRepository.save(conversation));
-    }
-
-    @Transactional
-    public SupportConversationResponse updateStatus(String username, Long conversationId, UpdateSupportConversationStatusRequest request) {
-        User currentUser = findUserWithRolesByUsername(username);
-        requireStaffOrAdmin(currentUser);
-
-        SupportConversation conversation = findConversationById(conversationId);
-        requireAssignedStaffOrAdmin(currentUser, conversation);
-
-        conversation.setStatus(request.getStatus());
-        return toConversationResponse(conversationRepository.save(conversation));
-    }
-
-    private User findUserByUsername(String username) {
-        return userRepository.findByUsername(username).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
-    }
-
-    private User findUserWithRolesByUsername(String username) {
-        return userRepository.findWithRolesByUsername(username).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
-    }
-
-    private SupportConversation findConversationById(Long conversationId) {
-        return conversationRepository.findById(conversationId).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy cuộc hội thoại hỗ trợ"));
-    }
-
-    private void checkCanViewConversation(User currentUser, SupportConversation conversation) {
-        if (conversation.getCustomerUser().getId().equals(currentUser.getId())) return;
-
-        User userWithRoles = userRepository.findWithRolesById(currentUser.getId()).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
-        if (hasRole(userWithRoles, Roles.STAFF) || hasRole(userWithRoles, Roles.ADMIN)) return;
-
-        throw new ForbiddenException("Bạn không có quyền xem cuộc hội thoại này");
-    }
-
-    private void checkCanSendMessage(User sender, SupportConversation conversation) {
-        if (conversation.getStatus() == SupportStatus.CLOSED) throw new ConflictException("Cuộc hội thoại đã đóng");
-
-        if (conversation.getCustomerUser().getId().equals(sender.getId())) return;
-
-        User senderWithRoles = userRepository.findWithRolesById(sender.getId()).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
-
-        if (hasRole(senderWithRoles, Roles.ADMIN)) return;
-
-        if (hasRole(senderWithRoles, Roles.STAFF)) {
-            if (conversation.getAssignedStaff() == null) throw new ConflictException("Cuộc hội thoại chưa được gán cho nhân viên");
-
-            if (!conversation.getAssignedStaff().getId().equals(sender.getId())) throw new ForbiddenException("Cuộc hội thoại đang được nhân viên khác phụ trách");
-
-            return;
-        }
-
-        throw new ForbiddenException("Bạn không có quyền gửi tin nhắn trong cuộc hội thoại này");
-    }
-
-    private void requireStaffOrAdmin(User user) {
-        if (!hasRole(user, Roles.STAFF) && !hasRole(user, Roles.ADMIN)) throw new ForbiddenException("Chỉ Staff hoặc Admin mới được thực hiện chức năng này");
-    }
-
-    private void requireAssignedStaffOrAdmin(User user, SupportConversation conversation) {
-        if (hasRole(user, Roles.ADMIN)) return;
-
-        if (conversation.getAssignedStaff() == null || !conversation.getAssignedStaff().getId().equals(user.getId())) {
-            throw new ForbiddenException("Bạn không phải nhân viên phụ trách cuộc hội thoại này");
-        }
-    }
-
-    private boolean hasRole(User user, String roleName) {
-        return user.getUserRoles().stream().map(UserRole::getRole).map(Role::getName).anyMatch(roleName::equals);
-    }
-
-    private SupportConversationResponse toConversationResponse(SupportConversation conversation) {
-        SupportUserSummaryResponse customer = toUserSummary(conversation.getCustomerUser());
-        SupportUserSummaryResponse assignedStaff = conversation.getAssignedStaff() == null ? null : toUserSummary(conversation.getAssignedStaff());
-
-        return new SupportConversationResponse(conversation.getId(), customer, assignedStaff, conversation.getSubject(), conversation.getStatus(), conversation.getLastMessageAt(), conversation.getCreatedAt(), conversation.getUpdatedAt());
-    }
-
-    private SupportMessageResponse toMessageResponse(SupportMessage message) {
-        return new SupportMessageResponse(message.getId(), toUserSummary(message.getSender()), message.getContent(), message.getMessageType(), message.getSentAt(), message.getEditedAt());
-    }
-
-    private SupportUserSummaryResponse toUserSummary(User user) {
-        UserProfile profile = user.getProfile();
-        List<String> roles = user.getUserRoles().stream().map(UserRole::getRole).map(Role::getName).toList();
-
-        return new SupportUserSummaryResponse(
-                user.getId(),
-                user.getUsername(),
-                profile != null ? profile.getFullName() : null,
-                profile != null ? profile.getPhone() : null,
-                profile != null ? profile.getAvatarUrl() : null,
-                roles
-        );
-    }
+  private SupportUserSummaryResponse toUserSummary(User u) {
+    var p = u.getProfile();
+    return new SupportUserSummaryResponse(
+        u.getId(),
+        u.getUsername(),
+        p == null ? null : p.getFullName(),
+        null,
+        p == null ? null : p.getAvatarUrl(),
+        u.getUserRoles().stream().map(x -> x.getRole().getName()).toList());
+  }
 }

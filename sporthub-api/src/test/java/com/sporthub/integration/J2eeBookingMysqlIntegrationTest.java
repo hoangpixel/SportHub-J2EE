@@ -21,6 +21,61 @@ import static org.mockito.Mockito.doReturn;
 
 @EnabledIfSystemProperty(named = "sporthub.mysql-test.run", matches = "true")
 class J2eeBookingMysqlIntegrationTest extends J2eeBookingHttpIntegrationTest {
+    @Test
+    void mergedTeamMetadataAndPublicRankReadsKeepTheirSecurityContracts() {
+        assertEquals(401,request(HttpMethod.GET,"/ranks/me",null,null).getStatusCode().value());
+        assertEquals(200,request(HttpMethod.GET,"/ranks/users/"+fixture.bookerId(),null,null).getStatusCode().value());
+        var command=Map.of("sportId",fixture.sportId(),"name","Parity "+UUID.randomUUID(),"description","Isolated merge acceptance");
+        assertEquals(403,request(HttpMethod.POST,"/teams",fixture.adminToken(),command).getStatusCode().value());
+        // Team creation deliberately requires a persisted CREATE_TEAM grant even for this fixture's ADMIN.
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var role=manager.createQuery("select r from Role r where r.name='ADMIN'",com.sporthub.entity.Role.class).getSingleResult();
+            var permissions=manager.createQuery("select p from Permission p where p.code='CREATE_TEAM'",com.sporthub.entity.Permission.class).getResultList();
+            var permission=permissions.isEmpty()?new com.sporthub.entity.Permission():permissions.getFirst();
+            if(permissions.isEmpty()){permission.setCode("CREATE_TEAM");manager.persist(permission);}
+            var link=new com.sporthub.entity.RolePermission();link.setRole(role);link.setPermission(permission);
+            link.setId(new com.sporthub.entity.RolePermissionId(role.getId(),permission.getId()));manager.persist(link);
+        });
+        var created=request(HttpMethod.POST,"/teams",fixture.adminToken(),command);
+        assertEquals(201,created.getStatusCode().value(),created.toString());
+        long id=created.getBody().path("id").asLong(); assertTrue(id>0);
+        var mine=request(HttpMethod.GET,"/teams/me",fixture.adminToken(),null);
+        assertEquals(200,mine.getStatusCode().value(),mine.toString());
+        assertTrue(mine.getBody().path("content").toString().contains("Parity "));
+        assertEquals(403,request(HttpMethod.PUT,"/teams/"+id,fixture.strangerToken(),
+                Map.of("name","Unauthorized change","description","Denied")).getStatusCode().value());
+        assertEquals(200,request(HttpMethod.GET,"/ranks/leaderboard?sportId="+fixture.sportId(),null,null).getStatusCode().value());
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> manager.createNativeQuery(
+                "delete rp from role_permissions rp join roles r on r.id=rp.role_id join permissions p on p.id=rp.permission_id where r.name='ADMIN' and p.code='CREATE_TEAM'").executeUpdate());
+        assertEquals(403,request(HttpMethod.POST,"/teams",fixture.adminToken(),command).getStatusCode().value());
+    }
+    @Test
+    void migratedSchemaReadsLegacyBookingsAndEnforcesConstraints() throws Exception {
+        boolean parity = System.getProperty("sporthub.mysql-test.session", "").contains("parity/");
+        if (!parity && !System.getProperty("sporthub.mysql-test.session", "").contains("p0/")) return;
+        var session = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.nio.file.Path.of(
+                System.getProperty("sporthub.mysql-test.session")).toFile());
+        var jdbc=context.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+        assertEquals(parity ? "14" : "7", jdbc.queryForObject("select version from flyway_schema_history where success=1 order by installed_rank desc limit 1", String.class));
+        assertEquals(0, jdbc.queryForObject("select count(*) from information_schema.routines where routine_schema=database() and routine_name like 'sporthub_v5_%'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("select count(distinct index_name) from information_schema.statistics where table_schema=database() and table_name='payments' and index_name='uk_payments_booking' and non_unique=0", Integer.class));
+        long bookingId=create();
+        assertEquals(201,pay(bookingId,fixture.bookerToken()).getStatusCode().value());
+        assertThrows(org.springframework.dao.DuplicateKeyException.class, () -> jdbc.update(
+                "insert into payments(amount,booking_id,user_id,payment_method,status,created_at,refunded_amount) select amount,booking_id,user_id,payment_method,status,created_at,0 from payments where booking_id=?",bookingId));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> jdbc.update(
+                "insert into reviews(booking_id,court_id,user_id,rating,created_at) values(-1,?,?,5,'2026-11-01')",fixture.courtId(),fixture.bookerId()));
+        if (session.path("schema").asText().endsWith("_clone")) {
+            var snapshot = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.nio.file.Path.of("target/p0/source-copy-fingerprints.json").toFile());
+            assertTrue(snapshot.path("bookings").path("rows").asLong() > 0, "A genuine preexisting booking is required for clone acceptance");
+            // Original IDs precede newly generated fixtures. This GET maps old rows through the real API.
+            Long id=jdbc.queryForObject("select min(id) from bookings",Long.class);
+            var response=request(HttpMethod.GET,"/bookings/"+id,fixture.adminToken(),null);
+            assertEquals(200,response.getStatusCode().value(),response.toString());
+            assertEquals(id.longValue(),response.getBody().path("id").asLong());
+            assertFalse(response.getBody().path("details").isEmpty());
+        }
+    }
     @DynamicPropertySource
     static void mysql(DynamicPropertyRegistry registry) throws Exception {
         MysqlTestEnvironment.verifiedProperties().forEach((key, value) -> registry.add(key, () -> value));

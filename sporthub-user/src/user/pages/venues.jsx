@@ -1,74 +1,145 @@
-import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
+import { useEffect, useState } from 'react';
+import { MapPin } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { BookingPanel, BookingCard, BookingError } from '@/user/components/booking-ui';
-import { bookingApi, apiError } from '@/services/bookingService';
+import { Button } from '@/components/ui/button';
+import AddressFilters from '@/components/shared/AddressFilters';
+import { getVenues, venueError } from '@/services/venueService';
+import { VenueAreaMapResource } from '@/user/components/venue-area-map-resource';
 import { getSports } from '@/services/sportService';
+import { getCourtCatalog } from '@/services/courtService';
+import { cleanVenueDescription } from '@/services/venue-facilities.mjs';
+import { SportImage } from '@/components/shared/sport-image';
+
+const sportNames = { football: 'Bóng đá', badminton: 'Cầu lông', pickleball: 'Pickleball', tennis: 'Tennis', basketball: 'Bóng rổ' };
 
 export default function UserVenuesPage() {
   const [params] = useSearchParams();
+  const [search, setSearch] = useState('');
   const [keyword, setKeyword] = useState('');
-  const [query, setQuery] = useState('');
+  const [city, setCity] = useState(() => params.get('city') || 'all');
+  const [district, setDistrict] = useState(() => params.get('district') || 'all');
+  const [ward, setWard] = useState(() => params.get('ward') || 'all');
+  const [sportId, setSportId] = useState(() => /^\d+$/.test(params.get('sport') || '') ? params.get('sport') : '');
+  const [sports, setSports] = useState([]);
+  const [sportError, setSportError] = useState('');
+  const [sort, setSort] = useState('name:asc');
+  const [viewMode, setViewMode] = useState('venue');
+  const emptyCourtFilters = { courtType: '', minCapacity: '', date: '', startTime: '', endTime: '', minPrice: '', maxPrice: '' };
+  const [courtFilters, setCourtFilters] = useState(emptyCourtFilters);
+  const [appliedCourtFilters, setAppliedCourtFilters] = useState(emptyCourtFilters);
+  const [filterError, setFilterError] = useState('');
   const [page, setPage] = useState(0);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState({ content: [], totalElements: 0, totalPages: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [mode, setMode] = useState(params.get('mode') === 'venue' ? 'venue' : 'court');
-  const [sportId, setSportId] = useState(params.get('sportId') || '');
-  const [sports, setSports] = useState([]);
-  const [city, setCity] = useState(params.get('city') || '');
-  const [district, setDistrict] = useState(params.get('district') || '');
-  const [sortBy, setSortBy] = useState('name');
-  const venueId = params.get('venueId');
+  const [revision, setRevision] = useState(0);
+
   useEffect(() => {
     let active = true;
-    getSports('', 0, 100).then(({ data }) => { if (active) setSports(data.content || []); }).catch(() => {});
+    setSportError('');
+    getSports('', 0, 100).then(({ data }) => {
+      if (!active) return;
+      const items = data.content ?? data;
+      setSports(items);
+      const requestedName = sportNames[params.get('sport')];
+      if (requestedName) {
+        const selected = items.find((sport) => sport.name.toLocaleLowerCase('vi') === requestedName.toLocaleLowerCase('vi'));
+        if (selected) { setSportId(String(selected.id)); setPage(0); }
+      }
+    })
+      .catch(() => { if (active) setSportError('Không tải được bộ lọc môn thể thao.'); });
     return () => { active = false; };
-  }, []);
+  }, [revision]);
+
   useEffect(() => {
-    let active = true;
-    setLoading(true); setError(''); setResult(null);
-    const request = mode === 'venue'
-      ? bookingApi.venues({ keyword: query, page, size: 9, status: 'ACTIVE', city: city || undefined, district: district || undefined, sortBy, direction: 'asc' })
-      : bookingApi.courts({ keyword: query, page, size: 9, status: 'AVAILABLE', sortBy, direction: 'asc', ...(venueId ? { venueId } : {}), ...(sportId ? { sportId } : {}) });
-    request
-      .then((data) => { if (active) setResult(data); })
-      .catch((failure) => { if (active) setError(apiError(failure)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [query, page, venueId, mode, sportId, city, district, sortBy]);
-  return <BookingPanel title="Tìm sân cho trận đấu tiếp theo">
-    <form className="flex gap-3" onSubmit={(event) => { event.preventDefault(); setPage(0); setQuery(keyword.trim()); }}>
-      <Input aria-label="Tên sân" placeholder="Nhập tên sân" value={keyword} onChange={(event) => setKeyword(event.target.value)} />
-      <Button type="submit">Tìm kiếm</Button>
-    </form>
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <label className="text-sm">Hiển thị<select aria-label="Hiển thị" className="block w-full rounded-lg border bg-background p-2" value={mode} onChange={(event) => { setMode(event.target.value); setPage(0); }}><option value="court">Sân thể thao</option><option value="venue">Cơ sở sân</option></select></label>
-      {mode === 'court' ? <label className="text-sm">Bộ môn<select aria-label="Bộ môn" className="block w-full rounded-lg border bg-background p-2" value={sportId} onChange={(event) => { setSportId(event.target.value); setPage(0); }}><option value="">Tất cả bộ môn</option>{sports.map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}</select></label> : <>
-        <label className="text-sm">Tỉnh / Thành phố<Input aria-label="Tỉnh / Thành phố" value={city} onChange={(event) => { setCity(event.target.value); setPage(0); }} /></label>
-        <label className="text-sm">Quận / Huyện<Input aria-label="Quận / Huyện" value={district} onChange={(event) => { setDistrict(event.target.value); setPage(0); }} /></label>
-      </>}
-      <label className="text-sm">Sắp xếp<select aria-label="Sắp xếp" className="block w-full rounded-lg border bg-background p-2" value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(0); }}><option value="name">Tên tăng dần</option><option value="id">ID tăng dần</option></select></label>
+    const timer = setTimeout(() => { setKeyword(search.trim()); setPage(0); }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const [sortBy, direction] = sort.split(':');
+    setLoading(true);
+    setError('');
+    const extraFilters = Object.fromEntries(Object.entries(appliedCourtFilters).map(([key, value]) => [key, value === '' ? undefined : value]));
+    const load = viewMode === 'court' ? getCourtCatalog : getVenues;
+    load({ ...(viewMode === 'court' ? extraFilters : {}), keyword, city: city === 'all' ? undefined : city, district: district === 'all' ? undefined : district,
+      ward: ward === 'all' ? undefined : ward, sportId: sportId || undefined, status: 'ACTIVE', page, size: 12, sortBy, direction }, controller.signal)
+      .then(({ data }) => { if (!controller.signal.aborted) setResult(data); })
+      .catch((failure) => { if (!controller.signal.aborted) setError(venueError(failure)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [keyword, city, district, ward, sportId, sort, page, revision, viewMode, appliedCourtFilters]);
+
+  const changeFilter = (setter) => (value) => { setter(value); setPage(0); };
+  const reset = () => { setSearch(''); setKeyword(''); setCity('all'); setDistrict('all'); setWard('all'); setSportId(''); setCourtFilters(emptyCourtFilters); setAppliedCourtFilters(emptyCourtFilters); setFilterError(''); setPage(0); };
+  const applyCourtFilters = (event) => {
+    event.preventDefault();
+    if ((Boolean(courtFilters.startTime) !== Boolean(courtFilters.endTime))
+      || (courtFilters.startTime && (!courtFilters.date || courtFilters.startTime >= courtFilters.endTime))
+      || (courtFilters.minPrice !== '' && courtFilters.maxPrice !== '' && Number(courtFilters.minPrice) > Number(courtFilters.maxPrice))) {
+      setFilterError('Chọn ngày và đủ giờ bắt đầu/kết thúc hợp lệ; giá từ không được lớn hơn giá đến.'); return;
+    }
+    setFilterError(''); setAppliedCourtFilters({ ...courtFilters }); setPage(0);
+  };
+
+  return <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+    <header className="space-y-2 border-b pb-6"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Khám phá cơ sở thể thao</p><h1 className="text-3xl font-extrabold tracking-tight">Tìm nơi cho trận đấu tiếp theo.</h1></header>
+    <div className="flex gap-2" role="group" aria-label="Chế độ tìm kiếm">
+      <Button variant={viewMode === 'venue' ? 'default' : 'outline'} aria-pressed={viewMode === 'venue'} onClick={() => { setViewMode('venue'); setSort('name:asc'); setPage(0); }}>Cơ sở</Button>
+      <Button variant={viewMode === 'court' ? 'default' : 'outline'} aria-pressed={viewMode === 'court'} onClick={() => { setViewMode('court'); setPage(0); }}>Sân thể thao</Button>
     </div>
-    <p className="text-sm text-muted-foreground">Danh sách sân từ API. Chọn sân để xem lịch trống và giá theo ngày.</p>
-    <BookingError message={error} />
-    {loading ? <p role="status">Đang tìm sân...</p> : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-      {mode === 'court' ? result?.content.map((court) => <BookingCard key={court.id}>
-        {court.imageUrl && <img src={court.imageUrl} alt={court.name} className="aspect-video w-full object-cover rounded-xl" />}
-        <h2 className="text-lg font-bold">{court.name}</h2>
-        <Link to={'/venues/' + court.venueId} className="text-sm text-primary">{court.venueName}</Link>
-        <p className="text-sm">{[court.sportName, court.courtType, court.capacity ? court.capacity + ' người' : null].filter(Boolean).join(' · ')}</p>
-        <Button asChild className="w-full"><Link to={'/court-booking/' + court.id}>Xem lịch trống</Link></Button>
-      </BookingCard>) : result?.content.map((venue) => <BookingCard key={venue.id}>
-        {venue.imageUrl && <img src={venue.imageUrl} alt={venue.name} className="aspect-video w-full object-cover rounded-xl" />}
-        <h2 className="text-lg font-bold">{venue.name}</h2>
-        <p className="text-sm">{[venue.address, venue.ward, venue.district, venue.city].filter(Boolean).join(', ')}</p>
-        <Button asChild><Link to={'/venues/' + venue.id}>Xem cơ sở và sân</Link></Button>
-      </BookingCard>)}
-    </div>}
-    {!loading && result?.content.length === 0 && <p>Không tìm thấy sân phù hợp.</p>}
-    <div className="flex gap-3 items-center"><Button variant="outline" disabled={loading || page === 0} onClick={() => setPage((value) => value - 1)}>Trang trước</Button>
-      <span>Trang {page + 1}</span><Button variant="outline" disabled={loading || !result || result.last} onClick={() => setPage((value) => value + 1)}>Trang sau</Button></div>
-  </BookingPanel>;
+    <div className="grid items-start gap-6 lg:grid-cols-[260px_1fr]">
+      <Card><CardContent className="space-y-4 p-5">
+        <div className="flex items-center justify-between"><h2 className="font-semibold">Bộ lọc</h2><Button variant="ghost" size="sm" onClick={reset}>Xóa lọc</Button></div>
+        <Input aria-label="Tìm cơ sở" placeholder="Tên hoặc địa chỉ cơ sở..." value={search} onChange={(event) => setSearch(event.target.value)} />
+        <AddressFilters city={city} district={district} ward={ward}
+          onCityChange={(value) => { setCity(value); setDistrict('all'); setWard('all'); setPage(0); }}
+          onDistrictChange={(value) => { setDistrict(value); setWard('all'); setPage(0); }} onWardChange={changeFilter(setWard)} />
+        <label className="block space-y-1 text-sm"><span>Môn thể thao</span><select className="h-10 w-full rounded-md border bg-background px-2" value={sportId} onChange={(event) => changeFilter(setSportId)(event.target.value)}>
+          <option value="">Tất cả môn</option>{sports.map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
+        </select></label>
+        {sportError && <p role="alert" className="text-sm text-destructive">{sportError}</p>}
+        <label className="block space-y-1 text-sm"><span>Sắp xếp</span><select className="h-10 w-full rounded-md border bg-background px-2" value={sort} onChange={(event) => changeFilter(setSort)(event.target.value)}>
+          <option value="name:asc">Tên A–Z</option><option value="name:desc">Tên Z–A</option><option value="id:desc">Mới nhất</option>
+          {viewMode === 'court' && <><option value="price:asc">Giá tăng dần</option><option value="price:desc">Giá giảm dần</option></>}
+        </select></label>
+        {viewMode === 'court' && <form onSubmit={applyCourtFilters} className="space-y-3 border-t pt-4">
+          <h3 className="text-sm font-semibold">Thông tin sân và lịch–giá</h3>
+          <label className="block text-sm">Loại sân<Input value={courtFilters.courtType} onChange={(event) => setCourtFilters({ ...courtFilters, courtType: event.target.value })} placeholder="Trong nhà, sân 5 người..." /></label>
+          <label className="block text-sm">Sức chứa tối thiểu<Input type="number" min="1" value={courtFilters.minCapacity} onChange={(event) => setCourtFilters({ ...courtFilters, minCapacity: event.target.value })} /></label>
+          <label className="block text-sm">Ngày áp dụng<Input type="date" value={courtFilters.date} onChange={(event) => setCourtFilters({ ...courtFilters, date: event.target.value, ...(event.target.value ? {} : { startTime: '', endTime: '' }) })} /></label>
+          <div className="grid grid-cols-2 gap-2"><label className="text-sm">Từ giờ<Input type="time" disabled={!courtFilters.date} value={courtFilters.startTime} onChange={(event) => setCourtFilters({ ...courtFilters, startTime: event.target.value })} /></label>
+            <label className="text-sm">Đến giờ<Input type="time" disabled={!courtFilters.date} value={courtFilters.endTime} onChange={(event) => setCourtFilters({ ...courtFilters, endTime: event.target.value })} /></label></div>
+          <label className="block text-sm">Giá từ (VND)<Input type="number" min="0" step="0.01" value={courtFilters.minPrice} onChange={(event) => setCourtFilters({ ...courtFilters, minPrice: event.target.value })} /></label>
+          <label className="block text-sm">Giá đến (VND)<Input type="number" min="0" step="0.01" value={courtFilters.maxPrice} onChange={(event) => setCourtFilters({ ...courtFilters, maxPrice: event.target.value })} /></label>
+          {filterError && <p role="alert" className="text-sm text-destructive">{filterError}</p>}
+          <Button type="submit" variant="outline">Áp dụng bộ lọc sân</Button>
+          <p className="text-xs text-muted-foreground">Giá theo từng khung giờ, không phải giá theo giờ đồng nhất. Không chọn ngày sẽ dùng giá hôm nay; bộ lọc không kiểm tra Booking/Match.</p>
+        </form>}
+      </CardContent></Card>
+      <section className="min-w-0 space-y-4" aria-label="Danh sách cơ sở">
+        <VenueAreaMapResource sportId={sportId} revision={revision} area={{ city, district, ward }} />
+        {loading ? <p role="status">Đang tải cơ sở...</p> : error ? <div role="alert" className="space-y-3"><p className="text-destructive">{error}</p><Button onClick={() => setRevision((value) => value + 1)}>Thử lại</Button></div> : <>
+          <p className="text-sm text-muted-foreground">{result.totalElements} {viewMode === 'court' ? 'sân' : 'cơ sở'} phù hợp</p>
+          <div data-venue-result-grid className="grid auto-rows-fr gap-5 sm:grid-cols-2 xl:grid-cols-3">{result.content.map((venue) => <Card key={venue.id} data-venue-result-card className="group h-full min-w-0 gap-0 overflow-hidden rounded-2xl py-0">
+            <Link to={viewMode === 'court' ? `/court-booking/${venue.id}` : `/venues/${venue.id}`} className="relative block aspect-[16/10] shrink-0 overflow-hidden bg-muted"><SportImage src={venue.imageUrl} alt={venue.name} className="size-full object-cover transition-transform duration-300 group-hover:scale-105" /></Link>
+            <CardContent className="flex min-w-0 flex-1 flex-col gap-3 p-4"><h2 className="truncate font-bold" title={venue.name}><Link to={viewMode === 'court' ? `/court-booking/${venue.id}` : `/venues/${venue.id}`}>{venue.name}</Link></h2>
+              {viewMode === 'court' && <><p className="text-sm">{venue.venueName} · {venue.sportName}</p><p className="text-sm text-muted-foreground">{venue.courtType || 'Chưa có loại sân'}{venue.capacity ? ` · ${venue.capacity} người` : ''}</p>
+                <p className="font-semibold">{venue.minPrice == null ? 'Chưa có giá áp dụng' : `Từ ${Number(venue.minPrice).toLocaleString('vi-VN')} đ/khung giờ`}</p></>}
+              <p className="flex min-h-10 gap-2 text-sm text-muted-foreground"><MapPin className="mt-0.5 size-4 shrink-0" /><span className="line-clamp-2 min-w-0 break-words">{[venue.address, venue.ward, venue.district, venue.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ'}</span></p>
+              <p className="line-clamp-2 min-h-10 break-words text-sm text-muted-foreground">{cleanVenueDescription(venue.description) || 'Chưa có mô tả.'}</p><div className="mt-auto pt-1"><Link className="inline-flex items-center rounded-full border px-4 py-2 text-sm font-medium hover:bg-muted" to={viewMode === 'court' ? `/court-booking/${venue.id}` : `/venues/${venue.id}`}>Xem sân và lịch</Link></div>
+            </CardContent>
+          </Card>)}</div>
+          {!result.content.length && <p>Không có kết quả phù hợp. Hãy thử thay đổi bộ lọc.</p>}
+          {result.totalPages > 1 && <div className="flex items-center justify-center gap-3">
+            <Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</Button><span>{page + 1}/{result.totalPages}</span>
+            <Button variant="outline" disabled={page + 1 >= result.totalPages} onClick={() => setPage(page + 1)}>Sau</Button>
+          </div>}
+        </>}
+      </section>
+    </div>
+  </div>;
 }

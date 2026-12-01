@@ -43,15 +43,50 @@ public class BookingService {
     private final BookingTime bookingTime;
     private final VoucherService voucherService;
     private final BookingCancellationService cancellationService;
+    private final BookingQuoteService quoteService;
+
+    public record Creation(BookingResponse booking, boolean created) { }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BookingResponse createBooking(CreateBookingRequest request) {
-        Long userId = authHelper.getCurrentUserId();
+        return create(authHelper.getCurrentUserId(), request, false).booking();
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Creation createReservation(Long userId, CreateBookingRequest request) {
+        return create(userId, request, true);
+    }
+
+    static void validateSlots(CreateBookingRequest request) {
         if (request.getTimeSlotIds() == null || request.getTimeSlotIds().isEmpty()
                 || request.getTimeSlotIds().size() > 48
                 || new HashSet<>(request.getTimeSlotIds()).size() != request.getTimeSlotIds().size()) {
             throw new IllegalArgumentException("Choose 1 to 48 distinct time slots");
         }
+    }
+
+    private Creation create(Long userId, CreateBookingRequest request, boolean reservation) {
+        validateSlots(request);
+        if (request.getRevision() != null && request.getExpectedTotal() == null)
+            throw new IllegalArgumentException("Revision requires expectedTotal");
+        if (new UUID(0,0).equals(request.getRequestId())) throw new IllegalArgumentException("Request ID must not be zero");
+        String fingerprint = request.getRequestId() == null ? null : BookingRequestIdentity.request(userId,request);
+        if (request.getRequestId() != null) {
+            // Serializes same-user retries across courts; payment never takes a User lock.
+            User user = userRepository.findLockedById(userId).orElseThrow(()->new ResourceNotFoundException("User not found"));
+            if (user.getStatus() != com.sporthub.enums.UserStatus.ACTIVE) throw new ForbiddenException("Account is inactive");
+            var existing = bookingRepository.findByBookingCode(BookingRequestIdentity.code(request.getRequestId()));
+            if (existing.isPresent()) {
+                Booking prior=existing.get();
+                boolean matches=prior.getUser().getId().equals(userId) && (prior.getRequestFingerprint()!=null
+                        ? prior.getRequestFingerprint().equals(fingerprint) : legacyReplay(prior,request));
+                if (!matches) throw new ConflictException("Request ID has already been used for different content");
+                return new Creation(toResponse(prior), false);
+            }
+        }
+        if (reservation && (request.getBookingDate().equals(java.time.LocalDate.of(9999,12,31))
+                || request.getBookingDate().isBefore(bookingTime.now().toLocalDate())))
+            throw new IllegalArgumentException("Invalid reservation date");
         Court court = bookingCourtRepository.lockById(request.getCourtId())
                 .orElseThrow(() -> new ResourceNotFoundException("Court not found"));
         LocalDateTime now = bookingTime.now();
@@ -77,7 +112,8 @@ public class BookingService {
         Booking booking = new Booking();
         booking.setUser(userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found")));
-        booking.setBookingCode("BK-" + UUID.randomUUID());
+        booking.setBookingCode(request.getRequestId()==null ? "BK-" + UUID.randomUUID() : BookingRequestIdentity.code(request.getRequestId()));
+        booking.setRequestFingerprint(fingerprint);
         booking.setBookingDate(request.getBookingDate());
         booking.setBookingType(request.getBookingType());
         booking.setMinPlayers(request.getMinPlayers());
@@ -103,16 +139,37 @@ public class BookingService {
         }
         booking.setSubtotal(subtotal);
         booking.setTotalAmount(subtotal);
-        voucherService.applyVoucher(booking, request.getVoucherCode());
+        try { voucherService.applyVoucher(booking, request.getVoucherCode()); }
+        catch (ConflictException | ResourceNotFoundException failure) {
+            if (request.getExpectedTotal()==null && request.getRevision()==null) throw failure;
+            throw new com.sporthub.exception.BookingQuoteChangedException(quoteService.snapshot(booking,request.getVoucherCode(),failure.getMessage()));
+        }
+        if (request.getExpectedTotal()!=null || request.getRevision()!=null) {
+            var quote=quoteService.snapshot(booking,request.getVoucherCode(),null);
+            if ((request.getExpectedTotal()!=null && request.getExpectedTotal().compareTo(booking.getTotalAmount())!=0)
+                    || (request.getRevision()!=null && !request.getRevision().equals(quote.revision())))
+                throw new com.sporthub.exception.BookingQuoteChangedException(quote);
+            booking.setQuoteRevision(quote.revision());
+        }
         if (!bookingTime.now().isBefore(bookingTime.expiresAt(booking))) {
             throw new ConflictException("Booking hold expired while waiting; please retry");
         }
         Booking saved = bookingRepository.saveAndFlush(booking);
         voucherService.recordUsage(saved);
-        return toResponse(saved);
+        return new Creation(toResponse(saved), true);
     }
 
-    private void validateType(CreateBookingRequest request, LocalDateTime start, LocalDateTime now) {
+    private boolean legacyReplay(Booking prior, CreateBookingRequest request) {
+        return request.getRevision()==null && BookingRequestIdentity.voucher(request.getVoucherCode())==null
+                && request.getMinPlayers()==null && request.getMaxPlayers()==null && request.getJoinDeadline()==null
+                && prior.getBookingType()==request.getBookingType() && Objects.equals(prior.getNote(),request.getNote())
+                && prior.getBookingDate().equals(request.getBookingDate())
+                && request.getExpectedTotal()!=null && request.getExpectedTotal().compareTo(prior.getTotalAmount())==0
+                && prior.getDetails().stream().allMatch(d->d.getCourt().getId().equals(request.getCourtId()))
+                && prior.getDetails().stream().map(d->d.getTimeSlot().getId()).sorted().toList().equals(request.getTimeSlotIds().stream().sorted().toList());
+    }
+
+    static void validateType(CreateBookingRequest request, LocalDateTime start, LocalDateTime now) {
         if (request.getBookingType() == null) {
             throw new IllegalArgumentException("Booking type is required");
         }

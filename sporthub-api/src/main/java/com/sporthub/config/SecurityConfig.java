@@ -1,9 +1,11 @@
 package com.sporthub.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sporthub.dto.response.ErrorResponse;
 import com.sporthub.security.CustomUserDetailsService;
 import com.sporthub.security.JwtAuthenticationFilter;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,144 +25,128 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.nio.charset.StandardCharsets;
-import java.util.List;
-
 @Configuration
 @EnableMethodSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    private final CustomUserDetailsService userDetailsService;
-    private final PasswordEncoder passwordEncoder;
-    private final JwtAuthenticationFilter jwtAuthenticationFilter;
-    private final ObjectMapper objectMapper;
+  private final CustomUserDetailsService userDetailsService;
+  private final PasswordEncoder passwordEncoder;
+  private final JwtAuthenticationFilter jwtAuthenticationFilter;
+  private final ObjectMapper objectMapper;
 
-    @Bean
-    public DaoAuthenticationProvider authenticationProvider() {
-        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
-        provider.setUserDetailsService(userDetailsService);
-        provider.setPasswordEncoder(passwordEncoder);
-        return provider;
-    }
+  @Bean
+  public DaoAuthenticationProvider authenticationProvider() {
+    DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
+    provider.setUserDetailsService(userDetailsService);
+    provider.setPasswordEncoder(passwordEncoder);
+    return provider;
+  }
 
-    @Bean
-    public AuthenticationManager authenticationManager(DaoAuthenticationProvider authenticationProvider) {
-        return new ProviderManager(authenticationProvider);
-    }
+  @Bean
+  public AuthenticationManager authenticationManager(
+      DaoAuthenticationProvider authenticationProvider) {
+    return new ProviderManager(authenticationProvider);
+  }
 
-    @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http,
-            DaoAuthenticationProvider authenticationProvider) throws Exception {
+  @Bean
+  public SecurityFilterChain securityFilterChain(
+      HttpSecurity http, DaoAuthenticationProvider authenticationProvider) throws Exception {
 
-        http
-                .csrf(csrf -> csrf.disable())
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-                )
-                .authenticationProvider(authenticationProvider)
+    http.csrf(csrf -> csrf.disable())
+        .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authenticationProvider(authenticationProvider)
+        .authorizeHttpRequests(
+            auth ->
+                auth.requestMatchers(HttpMethod.POST,
+                        "/api/auth/password-reset/request", "/api/auth/password-reset/verify", "/api/auth/password-reset/reset")
+                    .permitAll()
+                    .requestMatchers(
+                        "/api/auth/register", "/api/auth/login", "/api/auth/google", "/error")
+                    .permitAll()
 
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
-                                "/api/auth/register",
-                                "/api/auth/login",
-                                "/error"
-                        ).permitAll()
+                    // Swagger / OpenAPI
+                    .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
+                    .permitAll()
 
-                        // Swagger / OpenAPI
-                        .requestMatchers(
-                                "/swagger-ui.html",
-                                "/swagger-ui/**",
-                                "/v3/api-docs/**"
-                        ).permitAll()
+                    // Rank reads marked AllowAnonymous in .NET checkpoint 5e9a1c6c.
+                    // Exact GET shapes only; /me, mutations and administrative routes stay protected.
+                    .requestMatchers(HttpMethod.GET,
+                        "/api/ranks/leaderboard",
+                        "/api/ranks/users/{userId:[0-9]+}",
+                        "/api/ranks/users/{userId:[0-9]+}/sports/{sportId:[0-9]+}",
+                        "/api/ranks/sports/{sportId:[0-9]+}/leaderboard",
+                        "/api/user-sport-ranks/leaderboard",
+                        "/api/user-sport-ranks/users/{userId:[0-9]+}",
+                        "/api/user-sport-ranks/users/{userId:[0-9]+}/sports/{sportId:[0-9]+}",
+                        "/api/user-sport-ranks/sports/{sportId:[0-9]+}/leaderboard")
+                    .permitAll()
 
-                        // Public GET endpoints
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/api/sports",
-                                "/api/sports/**",
-                                "/api/venues",
-                                "/api/venues/**",
-                                "/api/courts",
-                                "/api/courts/**",
-                                "/api/time-slots"
-                        ).permitAll()
-                        
-                        .requestMatchers("/ws-support", "/ws-support/**").permitAll()
+                    // Public GET endpoints
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/sports",
+                        "/api/sports/**",
+                        "/api/venues",
+                        "/api/venues/**",
+                        "/api/courts",
+                        "/api/courts/**",
+                        "/api/time-slots")
+                    .permitAll()
+                    .requestMatchers("/ws-support", "/ws-support/**")
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
+        .exceptionHandling(
+            exception ->
+                exception
+                    .authenticationEntryPoint(
+                        (request, response, ex) -> {
+                          response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                          response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                          response.setCharacterEncoding(StandardCharsets.UTF_8.name());
 
-                        .anyRequest().authenticated()
-                )
-
-                .exceptionHandling(exception -> exception
-                        .authenticationEntryPoint((request, response, ex) -> {
-                            response.setStatus(HttpStatus.UNAUTHORIZED.value());
-                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-
-                            objectMapper.writeValue(
-                                    response.getWriter(),
-                                    new ErrorResponse(
-                                            HttpStatus.UNAUTHORIZED.value(),
-                                            "Chưa đăng nhập hoặc token không hợp lệ"
-                                    )
-                            );
+                          objectMapper.writeValue(
+                              response.getWriter(),
+                              new ErrorResponse(
+                                  HttpStatus.UNAUTHORIZED.value(),
+                                  "Chưa đăng nhập hoặc token không hợp lệ"));
                         })
+                    .accessDeniedHandler(
+                        (request, response, ex) -> {
+                          response.setStatus(HttpStatus.FORBIDDEN.value());
+                          response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                          response.setCharacterEncoding(StandardCharsets.UTF_8.name());
 
-                        .accessDeniedHandler((request, response, ex) -> {
-                            response.setStatus(HttpStatus.FORBIDDEN.value());
-                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                          objectMapper.writeValue(
+                              response.getWriter(),
+                              new ErrorResponse(
+                                  HttpStatus.FORBIDDEN.value(),
+                                  "Bạn không có quyền thực hiện chức năng này"));
+                        }))
+        .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
-                            objectMapper.writeValue(
-                                    response.getWriter(),
-                                    new ErrorResponse(
-                                            HttpStatus.FORBIDDEN.value(),
-                                            "Bạn không có quyền thực hiện chức năng này"
-                                    )
-                            );
-                        })
-                )
+    return http.build();
+  }
 
-                .addFilterBefore(
-                        jwtAuthenticationFilter,
-                        UsernamePasswordAuthenticationFilter.class
-                );
+  @Bean
+  public CorsConfigurationSource corsConfigurationSource() {
+    CorsConfiguration configuration = new CorsConfiguration();
 
-        return http.build();
-    }
+    configuration.setAllowedOrigins(java.util.stream.Stream.of(System.getenv().getOrDefault("FRONTEND_ORIGIN", "http://localhost:5173"), "http://127.0.0.1:5173").distinct().toList());
 
-    @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration configuration = new CorsConfiguration();
+    configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 
-        configuration.setAllowedOrigins(List.of(
-                "http://localhost:5173",
-                "http://127.0.0.1:5173"
-        ));
+    configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
 
-        configuration.setAllowedMethods(List.of(
-                "GET",
-                "POST",
-                "PUT",
-                "PATCH",
-                "DELETE",
-                "OPTIONS"
-        ));
+    configuration.setAllowCredentials(false);
 
-        configuration.setAllowedHeaders(List.of(
-                "Authorization",
-                "Content-Type"
-        ));
+    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 
-        configuration.setAllowCredentials(false);
+    source.registerCorsConfiguration("/**", configuration);
 
-        UrlBasedCorsConfigurationSource source =
-                new UrlBasedCorsConfigurationSource();
-
-        source.registerCorsConfiguration("/**", configuration);
-
-        return source;
-    }
+    return source;
+  }
 }

@@ -1,0 +1,47 @@
+import api from '@/config/axiosClient';
+const MAX=9223372036854775807n;
+export function serverId(value){const s=typeof value==='string'?value:Number.isSafeInteger(value)?String(value):'';if(!/^[1-9][0-9]*$/.test(s)||BigInt(s)>MAX)throw Error('INVALID_V2_ID');return s;}
+const uuid=s=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s);
+const hash=s=>typeof s==='string'&&/^[0-9A-F]{64}$/.test(s);
+const nullable=v=>v===null?null:serverId(v);
+const reject=()=>{throw Error('INVALID_V2_RESPONSE');};
+const root=(t,m)=>'/admin/tournaments/'+serverId(t)+'/matches/'+serverId(m);
+const options={timeout:15000};
+export async function fixtures(t,page=0){
+ if(!Number.isSafeInteger(page)||page<0)throw Error('INVALID_PAGE');
+ const {data}=await api.get('/staff/matches',{...options,params:{tournamentId:serverId(t),page,size:20}});
+ if(!data||!Array.isArray(data.content)||data.content.length>20||data.number!==page||data.size!==20||!Number.isSafeInteger(data.totalElements)||data.totalElements<0||!Number.isSafeInteger(data.totalPages)||data.totalPages<0||data.content.length>data.totalElements)reject();
+ const seen=new Set();const content=data.content.map(r=>{const id=serverId(r.id);if(seen.has(id)||serverId(r.tournamentId)!==serverId(t)||typeof r.status!=='string')reject();seen.add(id);const a=nullable(r.team1TournamentTeamId),b=nullable(r.team2TournamentTeamId);if(a!==null&&a===b)reject();return {...r,id,tournamentId:serverId(t),team1TournamentTeamId:a,team2TournamentTeamId:b,team1Name:typeof r.team1Name==='string'?r.team1Name:null,team2Name:typeof r.team2Name==='string'?r.team2Name:null};});
+ return {...data,content};
+}
+export function validateMatch(data,t,m){
+ if(!data||data.tournamentId!==serverId(t)||data.matchId!==serverId(m)||!['CREATED','SCHEDULED','IN_PROGRESS','COMPLETED','CANCELLED'].includes(data.status)||!['GROUP','KNOCKOUT'].includes(data.stage))reject();
+ serverId(data.version);nullable(data.homeEntryId);nullable(data.awayEntryId);
+ if(data.homeEntryId!==null&&data.homeEntryId===data.awayEntryId||data.lastCommandId!==null&&!uuid(data.lastCommandId)||data.attestationCommandId!==null&&!uuid(data.attestationCommandId))reject();
+ return data;
+}
+export async function readMatch(t,m){return validateMatch((await api.get(root(t,m)+'/result-v2',options)).data,t,m);}
+export async function frozenPlayers(entry){
+ const {data}=await api.get('/staff/matches/roster/'+serverId(entry),options);
+ if(!Array.isArray(data)||!data.length||data.length>100)reject();const ids=data.map(serverId);if(new Set(ids).size!==ids.length)reject();return ids;
+}
+function command(c){if(!uuid(c?.commandId))throw Error('INVALID_V2_UUID');const v=serverId(c.expectedVersion);if(BigInt(v)>=MAX)throw Error('INVALID_V2_VERSION');return v;}
+function integer(n,min,max){if(!Number.isInteger(n)||n<min||n>max)throw Error('INVALID_EXPLICIT_INTEGER');return n;}
+export function selectedPlayers(first,second,homeRoster,awayRoster){
+ const normalize=(ids,allowed)=>{if(!Array.isArray(ids)||!ids.length||ids.length>100)throw Error('ACTUAL_PLAYERS_REQUIRED');const out=ids.map(serverId);if(new Set(out).size!==out.length||out.some(id=>!allowed.includes(id)))throw Error('INVALID_ACTUAL_PLAYERS');return out.sort((a,b)=>BigInt(a)<BigInt(b)?-1:1);};
+ const a=normalize(first,homeRoster),b=normalize(second,awayRoster);if(a.some(id=>b.includes(id)))throw Error('PLAYER_ON_BOTH_SIDES');return [a,b];
+}
+export async function attest(t,m,c){
+ const version=command(c),home=integer(c.homeFairPlay,-2147483648,0),away=integer(c.awayFairPlay,-2147483648,0);
+ const {data}=await api.post(root(t,m)+'/fair-play-attestation',{commandId:c.commandId,expectedVersion:version,homeFairPlay:home,awayFairPlay:away},options);
+ if(!data||data.protocol!=='FAIR_PLAY_ATTEST_V1'||data.commandId!==c.commandId||data.matchId!==serverId(m)||data.tournamentId!==serverId(t)||data.version!=='1'||!hash(data.fingerprint)||!hash(data.auditFingerprint)||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{6}Z$/.test(data.finalizedAt)||!Number.isFinite(Date.parse(data.finalizedAt)))reject();return data;
+}
+export async function record(t,m,c,view,homeRoster,awayRoster){
+ const version=command(c);validateMatch(view,t,m);if(view.version!==version||view.status!=='IN_PROGRESS'||!view.attestationCommandId||c.commandId===view.attestationCommandId)throw Error('ATTESTED_CURRENT_MATCH_REQUIRED');
+ const home=integer(c.homeScore,0,2147483647),away=integer(c.awayScore,0,2147483647);if(home===away&&view.stage!=='GROUP')throw Error('KNOCKOUT_DRAW_INVALID');
+ const [team1Players,team2Players]=selectedPlayers(c.team1Players,c.team2Players,homeRoster,awayRoster);
+ const {data}=await api.post(root(t,m)+'/result-v2',{commandId:c.commandId,expectedVersion:version,homeScore:home,awayScore:away,team1Players,team2Players},options);
+ if(!data||data.protocol!=='TOURNAMENT_MATCH_V2'||data.commandId!==c.commandId||data.tournamentId!==serverId(t)||data.matchId!==serverId(m)||data.version!==(BigInt(version)+1n).toString()||!hash(data.fingerprint)||!hash(data.generationFingerprint)||!uuid(data.startCommandId))reject();return data;
+}
+export function unknownOutcome(e){return !e?.response||e.response.status>=500;}
+export function errorMessage(e){return ({400:'Dữ liệu chưa hợp lệ. Kiểm tra hai đội và người chơi đã chọn.',401:'Vui lòng đăng nhập lại.',403:'Máy chủ từ chối quyền hoặc phạm vi quản lý trận.',404:'Không tìm thấy trận đấu đã lưu.',409:'Phiên bản, đội hình hoặc bằng chứng đã thay đổi. Hãy tải lại dữ liệu.',503:'Chức năng kết quả trận đấu hiện chưa khả dụng. Không thể ghi dữ liệu.'})[e?.response?.status]||'Kết quả chưa rõ. Không gửi lại; tải lại để đối chiếu lệnh gốc.';}

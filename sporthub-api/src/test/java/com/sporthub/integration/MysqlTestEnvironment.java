@@ -17,14 +17,14 @@ import java.util.Properties;
 import java.util.UUID;
 
 public final class MysqlTestEnvironment {
-    private static final Path SESSION = Path.of("target/mysql-test-session.json");
+    private static final Path SESSION = Path.of(System.getProperty("sporthub.mysql-test.session", "target/mysql-test-session.json"));
     private static final String PREFIX = "sporthub_j2ee_test_";
 
     private MysqlTestEnvironment() {}
 
     private static Properties credentials() throws Exception {
         Properties values = new Properties();
-        Path env = Path.of(System.getenv().getOrDefault("MYSQL_TEST_CREDENTIALS_FILE", ".env"));
+        Path env = Path.of(".env");
         if (Files.exists(env)) {
             try (var reader = Files.newBufferedReader(env, StandardCharsets.UTF_8)) {
                 values.load(reader);

@@ -40,16 +40,34 @@ public class SharedDatabaseSafetyConfig {
                 throw new IllegalStateException("Shared database schema generation is forbidden: " + key);
             }
         }
+        boolean migration = migrationAuthorized(environment, url);
         if (!"never".equals(environment.getProperty("spring.sql.init.mode", "embedded"))
-                || environment.getProperty("spring.flyway.enabled", Boolean.class, true)
+                || (environment.getProperty("spring.flyway.enabled", Boolean.class, true) && !migration)
                 || environment.getProperty("spring.liquibase.enabled", Boolean.class, true)
-                || environment.getProperty("sporthub.seed.enabled", Boolean.class, false)) {
-            throw new IllegalStateException("Non-memory databases forbid startup SQL/migration/seed");
+                || (environment.getProperty("sporthub.seed.enabled", Boolean.class, false) && !migration)) {
+            throw new IllegalStateException("Non-memory startup writes require the explicit verified migration profile; SQL init/Liquibase remain forbidden");
         }
         if (environment.getProperty("sporthub.payment.mock-enabled", Boolean.class, false)
                 && !isolatedMysqlTest(environment, url)) {
             throw new IllegalStateException("Mock payments require isolated H2 or an explicitly opted-in local MySQL test schema");
         }
+    }
+
+    private static boolean migrationAuthorized(Environment environment, String url) {
+        if (PortableDevelopmentGuard.active(environment)) {
+            PortableDevelopmentGuard.configured(environment);
+            // The team's guarded Flyway strategy still verifies live identity and history before writes.
+            return true;
+        }
+        if (!environment.acceptsProfiles(org.springframework.core.env.Profiles.of("migrate"))
+                || !environment.getProperty("sporthub.migration.enabled", Boolean.class, false)) return false;
+        String schema = environment.getProperty("sporthub.migration.schema", "");
+        String server = environment.getProperty("sporthub.migration.server-uuid", "");
+        if (!schema.matches("[A-Za-z0-9_]+") || !server.matches("[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
+                || !schema.equals(FreshE2eGuard.authorizedSchema(url))) {
+            throw new IllegalStateException("Migration requires an exact expected schema and server UUID");
+        }
+        return true;
     }
 
     private static boolean isolatedMysqlTest(Environment environment, String url) {

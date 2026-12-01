@@ -1,3 +1,35 @@
+# Temp patch/fix scripts
+fix-*.js
+patch-*.js
+patch.js
+patch2.js
+patch4.js
+patch5.js
+run.js
+runpatch3.js
+
+# pnpm store
+.pnpm-store/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.audit-local/
+
 /docs/audits/
-/docs/evidence/
 /docs/requirements/*.docx
+/docs/evidence/integration-dat/
+
+/J2EE_BASELINE_AUDIT.md
+/J2EE_P0_MIGRATION_AUDIT.md
+*.log
+*.sql.bak
+*.dump
+*.docx

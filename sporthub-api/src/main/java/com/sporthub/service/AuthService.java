@@ -16,6 +16,7 @@ import com.sporthub.repository.RoleRepository;
 import com.sporthub.repository.UserRepository;
 import com.sporthub.repository.UserRoleRepository;
 import com.sporthub.security.JwtService;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -26,71 +27,91 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-
 @Service
 @RequiredArgsConstructor
 public class AuthService {
 
-    private final UserRepository userRepository;
-    private final RoleRepository roleRepository;
-    private final UserRoleRepository userRoleRepository;
-    private final AuthenticationManager authenticationManager;
-    private final JwtService jwtService;
-    private final PasswordEncoder passwordEncoder;
+  private final UserRepository userRepository;
+  private final RoleRepository roleRepository;
+  private final UserRoleRepository userRoleRepository;
+  private final AuthenticationManager authenticationManager;
+  private final JwtService jwtService;
+  private final PasswordEncoder passwordEncoder;
+  private final AccountRankInitialization rankInitialization;
 
-    @Transactional
-    public RegisterResponse register(RegisterRequest request) {
-        if (userRepository.existsByUsername(request.getUsername())) {
-            throw new ConflictException("Username đã tồn tại");
-        }
-
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new ConflictException("Email đã tồn tại");
-        }
-
-        User user = new User();
-        user.setUsername(request.getUsername());
-        user.setEmail(request.getEmail());
-        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-        user.setStatus(UserStatus.ACTIVE);
-
-        UserProfile profile = new UserProfile();
-        profile.setFullName(request.getFullName());
-        profile.setUser(user);
-        user.setProfile(profile);
-
-        user = userRepository.save(user);
-
-        Role userRole = roleRepository.findByName(Roles.USER)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy role USER"));
-
-        UserRole userRoleEntity = new UserRole();
-        userRoleEntity.setId(new UserRoleId(user.getId(), userRole.getId()));
-        userRoleEntity.setUser(user);
-        userRoleEntity.setRole(userRole);
-        userRoleRepository.save(userRoleEntity);
-
-        return new RegisterResponse(user.getId(), user.getUsername(), user.getEmail(), user.getProfile().getFullName());
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+  public RegisterResponse register(RegisterRequest request) {
+    if (userRepository.existsByUsername(request.getUsername())) {
+      throw new ConflictException("Username đã tồn tại");
     }
 
-    public LoginResponse login(LoginRequest request) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
-        );
-
-        UserDetails userDetails = (UserDetails) authentication.getPrincipal();
-
-        User user = userRepository.findByUsername(userDetails.getUsername())
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy user"));
-
-        List<String> authorities = userDetails.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
-        List<String> roles = authorities.stream().filter(a -> a.startsWith("ROLE_")).toList();
-        List<String> permissions = authorities.stream().filter(a -> !a.startsWith("ROLE_")).toList();
-
-        // Truyền đủ 3 tham số: userDetails, userId, userEmail
-        String accessToken = jwtService.generateToken(userDetails, user.getId(), user.getEmail());
-
-        return new LoginResponse(accessToken, "Bearer", user.getId(), userDetails.getUsername(), roles, permissions);
+    if (userRepository.existsByEmail(request.getEmail())) {
+      throw new ConflictException("Email đã tồn tại");
     }
+
+    var rankScope = rankInitialization.prepare();
+    User user = new User();
+    user.setUsername(request.getUsername());
+    user.setEmail(request.getEmail());
+    user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+    user.setStatus(UserStatus.ACTIVE);
+
+    UserProfile profile = new UserProfile();
+    profile.setFullName(request.getFullName());
+    profile.setUser(user);
+    user.setProfile(profile);
+
+    user = userRepository.save(user);
+
+    Role userRole =
+        roleRepository
+            .findByName(Roles.USER)
+            .orElseThrow(() -> new RuntimeException("Không tìm thấy role USER"));
+
+    UserRole userRoleEntity = new UserRole();
+    userRoleEntity.setId(new UserRoleId(user.getId(), userRole.getId()));
+    userRoleEntity.setUser(user);
+    userRoleEntity.setRole(userRole);
+    userRoleRepository.save(userRoleEntity);
+
+    rankScope.initialize(user);
+    return new RegisterResponse(
+        user.getId(), user.getUsername(), user.getEmail(), user.getProfile().getFullName());
+  }
+
+  @Transactional(readOnly = true)
+  public LoginResponse login(LoginRequest request) {
+    String identifier = request.getUsername().trim();
+    String loginUsername = identifier.contains("@")
+        ? userRepository.findByEmailIgnoreCase(identifier).map(User::getUsername).orElse(identifier)
+        : identifier;
+    Authentication authentication =
+        authenticationManager.authenticate(
+            new UsernamePasswordAuthenticationToken(loginUsername, request.getPassword()));
+
+    UserDetails userDetails = (UserDetails) authentication.getPrincipal();
+
+    User user =
+        userRepository
+            .findByUsername(userDetails.getUsername())
+            .orElseThrow(() -> new RuntimeException("Không tìm thấy user"));
+
+    List<String> authorities =
+        userDetails.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
+    List<String> roles = authorities.stream().filter(a -> a.startsWith("ROLE_")).toList();
+    List<String> permissions = authorities.stream().filter(a -> !a.startsWith("ROLE_")).toList();
+
+    // Truyền đủ 3 tham số: userDetails, userId, userEmail
+    String accessToken = jwtService.generateToken(userDetails, user.getId(), user.getEmail());
+
+    return new LoginResponse(
+        accessToken,
+        "Bearer",
+        user.getId(),
+        userDetails.getUsername(),
+        roles,
+        permissions,
+        user.getProfile() == null ? null : user.getProfile().getFullName(),
+        user.getProfile() == null ? null : user.getProfile().getAvatarUrl());
+  }
 }

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -183,6 +183,44 @@ export const FormModal = ({
                       ))}
                     </SelectContent>
                   </Select>
+                ) : field.type === 'image' ? (
+                  <div className="flex items-center gap-3">
+                    {value ? (
+                      <div className="relative size-10 shrink-0 rounded border border-border overflow-hidden shadow-sm">
+                        <img src={value} alt="Preview" className="w-full h-full object-cover" />
+                      </div>
+                    ) : (
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded border border-dashed border-border bg-muted/50 text-muted-foreground text-[9px] text-center uppercase tracking-wider font-semibold">
+                        Ảnh
+                      </div>
+                    )}
+                    <div className="relative flex-1">
+                      <Input
+                        type="text"
+                        value={value.startsWith('blob:') ? 'Đã chọn ảnh từ máy...' : value}
+                        placeholder="Nhập link ảnh hoặc tải lên..."
+                        onChange={(e) => handleChange(field.name, e.target.value)}
+                        className="pr-10"
+                      />
+                      <label
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-7 w-8 cursor-pointer items-center justify-center rounded-sm bg-muted/50 text-muted-foreground hover:bg-emerald-100 hover:text-emerald-700 transition-colors"
+                        title="Tải ảnh từ máy lên"
+                      >
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              handleChange(field.name, URL.createObjectURL(file));
+                            }
+                          }}
+                        />
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                      </label>
+                    </div>
+                  </div>
                 ) : (
                   <Input
                     id={field.name}

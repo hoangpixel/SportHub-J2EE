@@ -16,6 +16,9 @@ RUN ./mvnw package -DskipTests -B
 
 FROM eclipse-temurin:21-jre
 
+# Standalone deployment defaults to production; Compose local-dev overrides explicitly.
+ENV SPRING_PROFILES_ACTIVE=production
+
 WORKDIR /app
 
 COPY --from=build /app/target/sporthub-api-0.0.1-SNAPSHOT.jar app.jar

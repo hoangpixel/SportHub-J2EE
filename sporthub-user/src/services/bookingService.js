@@ -8,6 +8,7 @@ export const bookingApi = {
   availability: (id, date) => axiosClient.get('/courts/' + id + '/availability', { params: { date } }).then(({ data }) => data),
   profile: () => axiosClient.get('/users/me').then(({ data }) => data),
   quote: (code, amount) => axiosClient.get('/vouchers/validate', { params: { code, amount } }).then(({ data }) => data),
+  bookingQuote: (body) => axiosClient.post('/bookings/quote', body).then(({ data }) => data),
   create: (body) => axiosClient.post('/bookings', body).then(({ data }) => data),
   get: (id) => axiosClient.get('/bookings/' + id).then(({ data }) => data),
   mine: (page = 0) => axiosClient.get('/bookings/my', { params: { page, size: 10 } }).then(({ data }) => data),

@@ -158,6 +158,9 @@ export default function UsersPage() {
 
   const [search, setSearch] = useState('');
   const [keyword, setKeyword] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [userSort, setUserSort] = useState('id:desc');
 
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] =
@@ -231,7 +234,8 @@ export default function UsersPage() {
         await getAdminUsers(
           keyword,
           page,
-          pageSize
+          pageSize,
+          { status: statusFilter || undefined, role: roleFilter || undefined, sortBy: userSort.split(':')[0], direction: userSort.split(':')[1] }
         );
 
       const data = response.data;
@@ -265,7 +269,7 @@ export default function UsersPage() {
 
   useEffect(() => {
     loadUsers();
-  }, [keyword, page]);
+  }, [keyword, page, statusFilter, roleFilter, userSort]);
 
   // ==========================================
   // SEARCH DEBOUNCE
@@ -843,6 +847,11 @@ export default function UsersPage() {
             </CardDescription>
           </div>
 
+          <div className="flex flex-wrap gap-2">
+            <select aria-label="Lọc trạng thái người dùng" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(0); }} className="border rounded p-2 bg-background"><option value="">Mọi trạng thái</option><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Vô hiệu hóa</option></select>
+            <select aria-label="Lọc vai trò" value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(0); }} className="border rounded p-2 bg-background"><option value="">Mọi vai trò</option>{['USER','OWNER','STAFF','ADMIN'].map(r => <option key={r}>{r}</option>)}</select>
+            <select aria-label="Sắp xếp người dùng" value={userSort} onChange={e => { setUserSort(e.target.value); setPage(0); }} className="border rounded p-2 bg-background"><option value="id:desc">Mới nhất</option><option value="username:asc">Username A-Z</option><option value="email:asc">Email A-Z</option></select>
+          </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 

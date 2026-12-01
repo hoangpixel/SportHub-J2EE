@@ -3,6 +3,10 @@ package com.sporthub.controller;
 import com.sporthub.dto.response.CourtResponse;
 import com.sporthub.dto.response.CourtSummaryDto;
 import com.sporthub.service.CourtService;
+import com.sporthub.service.CourtCatalogService;
+import com.sporthub.dto.request.CourtSearchRequest;
+import com.sporthub.dto.response.CourtCatalogResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +18,12 @@ import org.springframework.web.bind.annotation.*;
 public class CourtController {
 
     private final CourtService courtService;
+    private final CourtCatalogService catalogService;
+
+    @GetMapping("/catalog")
+    public Page<CourtCatalogResponse> searchCatalog(@Valid @ModelAttribute CourtSearchRequest request) {
+        return catalogService.search(request);
+    }
 
     @GetMapping
     public ResponseEntity<Page<CourtResponse>> getCourts(

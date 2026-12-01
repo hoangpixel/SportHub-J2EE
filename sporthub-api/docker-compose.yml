@@ -1,5 +1,7 @@
+# LOCAL DEVELOPMENT ONLY: explicitly select --profile dev. Not a production deployment.
 services:
   mysql:
+    profiles: ["dev"]
     image: mysql:8.4
     container_name: sporthub-mysql
 
@@ -22,12 +24,14 @@ services:
 
 
   backend:
+    profiles: ["dev"]
     build: .
     container_name: sporthub-api
 
     environment:
       DB_URL: jdbc:mysql://mysql:3306/sporthub_j2ee?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh
       DB_USERNAME: root
+      SPRING_PROFILES_ACTIVE: dev
       DB_PASSWORD: ${DB_PASSWORD}
 
       JWT_SECRET: ${JWT_SECRET}

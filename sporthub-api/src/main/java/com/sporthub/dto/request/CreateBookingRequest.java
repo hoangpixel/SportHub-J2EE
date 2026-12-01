@@ -37,4 +37,12 @@ public class CreateBookingRequest {
 
     @Size(max = 50)
     private String voucherCode;
+
+    @DecimalMin("0") @DecimalMax("9999999999.99") @Digits(integer = 10, fraction = 2)
+    private java.math.BigDecimal expectedTotal;
+
+    @Pattern(regexp = "[a-f0-9]{64}")
+    private String revision;
+
+    private java.util.UUID requestId;
 }

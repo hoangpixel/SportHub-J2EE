@@ -16,4 +16,8 @@ public interface CourtPriceRepository
             Long courtId, Long timeSlotId, Integer dayOfWeek);
 
     void deleteByCourtId(Long courtId);
+
+    boolean existsByTimeSlotId(Long timeSlotId);
+
+    void deleteByCourtIdAndDayOfWeek(Long courtId, Integer dayOfWeek);
 }

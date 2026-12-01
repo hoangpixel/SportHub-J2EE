@@ -6,8 +6,8 @@ import { XIcon } from "lucide-react";
 function Dialog({ ...props }) {
     return <DialogPrimitive.Root data-slot="dialog" {...props}/>;
 }
-function DialogTrigger({ asChild, ...props }) {
-    return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props}/>;
+function DialogTrigger({ asChild, children, render, ...props }) {
+    return <DialogPrimitive.Trigger data-slot="dialog-trigger" render={asChild ? React.Children.only(children) : render} {...props}>{asChild ? undefined : children}</DialogPrimitive.Trigger>;
 }
 function DialogPortal({ ...props }) {
     return <DialogPrimitive.Portal data-slot="dialog-portal" {...props}/>;
@@ -16,7 +16,7 @@ function DialogClose({ ...props }) {
     return <DialogPrimitive.Close data-slot="dialog-close" {...props}/>;
 }
 function DialogOverlay({ className, ...props }) {
-    return (<DialogPrimitive.Backdrop data-slot="dialog-overlay" className={cn("fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0", className)} {...props}/>);
+    return (<DialogPrimitive.Backdrop data-slot="dialog-overlay" className={cn("fixed inset-0 isolate z-50 bg-black/50 dark:bg-black/75 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0", className)} {...props}/>);
 }
 function DialogContent({ className, children, showCloseButton = true, ...props }) {
     return (<DialogPortal>

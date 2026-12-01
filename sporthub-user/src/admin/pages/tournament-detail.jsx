@@ -1,4 +1,5 @@
-﻿import { useParams, Link, Navigate } from 'react-router-dom';
+import DemoDataNotice from '@/components/shared/DemoDataNotice';
+import { useParams, Link, Navigate } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, MapPin, Pencil, Share2, Trophy, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,6 +20,7 @@ export default function TournamentDetailPage() {
     const hasBracket = tournamentRounds.some((r) => r.tournamentId === t.id);
 
     return (<>
+      <DemoDataNotice detail />
       <div className="flex flex-col gap-4">
         <Link to="/tournaments" className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4"/> Tất cả giải đấu
@@ -50,14 +52,14 @@ export default function TournamentDetailPage() {
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" className="bg-card">
+            <Button disabled title="Chức năng minh họa, chưa khả dụng" variant="outline" className="bg-card">
               <Share2 className="size-4"/> Chia sẻ
             </Button>
-            <Button variant="outline" className="bg-card">
+            <Button disabled title="Chức năng minh họa, chưa khả dụng" variant="outline" className="bg-card">
               <Pencil className="size-4"/> Chỉnh sửa
             </Button>
-            {t.status === 'ongoing' && <Button>Cập nhật tỷ số</Button>}
-            {t.status === 'registration' && <Button>Duyệt đội đăng ký</Button>}
+            {t.status === 'ongoing' && <Button disabled title="Không thể ghi kết quả từ dữ liệu demo">Cập nhật tỷ số</Button>}
+            {t.status === 'registration' && <Button disabled title="Runtime duyệt giải chưa khả dụng">Duyệt đội đăng ký</Button>}
           </div>
         </div>
       </div>

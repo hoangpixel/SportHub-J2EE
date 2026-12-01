@@ -34,4 +34,5 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
                  where detail.booking = booking and detail.court.venue.owner.id <> :ownerId))
             """)
     long countForDashboard(@Param("ownerId") Long ownerId, @Param("status") BookingStatus status);
+    Optional<Booking> findByBookingCode(String bookingCode);
 }

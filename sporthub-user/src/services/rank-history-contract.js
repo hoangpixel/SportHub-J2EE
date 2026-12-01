@@ -1,0 +1,24 @@
+import { getMyMatchHistory } from './matchHistoryService';
+
+export const seasonReadUnavailable = 'J2EE chưa có API danh sách mùa và kết quả lịch sử theo mùa. Không dùng Rank hiện tại thay cho thành tích cuối mùa.';
+export function historyError(error) {
+  return ({ 400: 'Bộ lọc lịch sử chưa hợp lệ.', 401: 'Vui lòng đăng nhập lại để xem lịch sử cá nhân.',
+    403: 'Bạn không có quyền xem dữ liệu này.', 404: 'Không tìm thấy lịch sử được yêu cầu.',
+    409: 'Dữ liệu lịch sử đang cần đối soát.', 503: 'Dịch vụ lịch sử hiện chưa khả dụng.' })[error?.response?.status]
+    || 'Không thể tải lịch sử. Bạn có thể chủ động tải lại.';
+}
+
+export async function personalHistory(page = 0, result = '') {
+  if (!Number.isSafeInteger(page) || page < 0 || !['', 'WIN', 'LOSS', 'DRAW'].includes(result)) throw new Error('Bộ lọc không hợp lệ.');
+  const { data } = await getMyMatchHistory(page, 10, { result: result || undefined });
+  if (!Array.isArray(data?.content) || !Number.isSafeInteger(data.totalPages) || data.totalPages < 0
+      || !Number.isSafeInteger(data.totalElements) || data.totalElements < 0
+      || data.content.some(row => row == null || row.matchId == null)) throw new Error('Dữ liệu lịch sử không hợp lệ.');
+  return data; // Java Spring Page, zero-based; never adapt .NET items/one-based pages by guessing.
+}
+
+// Java returns LocalDateTime without offset and may use a scheduled-time fallback. Do not invent UTC.
+export function recordedTime(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)
+    ? value.replace('T', ' ') : 'Chưa rõ thời gian';
+}

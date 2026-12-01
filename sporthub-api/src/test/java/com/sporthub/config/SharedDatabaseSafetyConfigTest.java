@@ -44,6 +44,22 @@ class SharedDatabaseSafetyConfigTest {
     }
 
     @Test
+    void migrationRequiresExplicitProfileOptInAndExactIdentity() {
+        var env=shared().withProperty("spring.flyway.enabled", "true")
+                .withProperty("sporthub.migration.enabled", "true")
+                .withProperty("sporthub.migration.schema", "shared")
+                .withProperty("sporthub.migration.server-uuid", "11111111-1111-1111-1111-111111111111");
+        assertThrows(IllegalStateException.class, () -> SharedDatabaseSafetyConfig.validate(env));
+        env.setActiveProfiles("migrate");
+        assertDoesNotThrow(() -> SharedDatabaseSafetyConfig.validate(env));
+        env.setProperty("sporthub.migration.schema", "different");
+        assertThrows(IllegalStateException.class, () -> SharedDatabaseSafetyConfig.validate(env));
+        env.setProperty("sporthub.migration.schema", "shared");
+        env.setProperty("sporthub.migration.server-uuid", "");
+        assertThrows(IllegalStateException.class, () -> SharedDatabaseSafetyConfig.validate(env));
+    }
+
+    @Test
     void sharedDatabaseIsValidatedWithoutConnecting() {
         assertDoesNotThrow(() -> SharedDatabaseSafetyConfig.validate(shared()));
     }

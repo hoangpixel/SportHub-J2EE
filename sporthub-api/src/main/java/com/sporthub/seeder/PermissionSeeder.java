@@ -15,7 +15,6 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 @Component
-@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "sporthub.seed.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class PermissionSeeder {
 
@@ -23,10 +22,13 @@ public class PermissionSeeder {
     private final RoleRepository roleRepository;
     private final RolePermissionRepository rolePermissionRepository;
 
-    public void seed() {
+    /** Catalog-only callers cannot reset role assignments. Startup supplies only newly created roles. */
+    public void seed() { seed(java.util.Set.of()); }
+
+    public void seed(java.util.Set<String> newlyCreatedRoles) {
 
         // 1. Tạo toàn bộ permission chưa tồn tại
-        for (String permissionCode : Permissions.ALL) {
+        for (String permissionCode : Permissions.CATALOG) {
             createPermissionIfNotExists(permissionCode);
         }
 
@@ -87,10 +89,12 @@ public class PermissionSeeder {
 
                 Permissions.CREATE_VENUE,
                 Permissions.UPDATE_OWN_VENUE,
+                Permissions.DELETE_OWN_VENUE,
                 Permissions.MANAGE_OWN_COURTS,
 
                 Permissions.VIEW_OWNER_BOOKINGS,
                 Permissions.MANAGE_BOOKINGS,
+                Permissions.OPERATE_COURTS,
 
                 Permissions.VIEW_PAYMENTS
         );
@@ -106,6 +110,7 @@ public class PermissionSeeder {
                 Permissions.VIEW_COURTS,
 
                 Permissions.MANAGE_BOOKINGS,
+                Permissions.OPERATE_COURTS,
 
                 Permissions.VIEW_PAYMENTS,
 
@@ -122,12 +127,12 @@ public class PermissionSeeder {
         );
 
         // USER / OWNER / STAFF chỉ seed mặc định nếu chưa được cấu hình
-        assignDefaultsIfEmpty(userRole, userPermissions);
-        assignDefaultsIfEmpty(ownerRole, ownerPermissions);
-        assignDefaultsIfEmpty(staffRole, staffPermissions);
+        if (newlyCreatedRoles.contains(Roles.USER)) assignDefaultsIfEmpty(userRole, userPermissions);
+        if (newlyCreatedRoles.contains(Roles.OWNER)) assignDefaultsIfEmpty(ownerRole, ownerPermissions);
+        if (newlyCreatedRoles.contains(Roles.STAFF)) assignDefaultsIfEmpty(staffRole, staffPermissions);
 
-        // ADMIN luôn có tất cả quyền
-        assignPermissions(adminRole, Permissions.ALL);
+        // Owner-approved fresh ADMIN only: persist the full catalog. Existing roles/revocations are untouched.
+        if (newlyCreatedRoles.contains(Roles.ADMIN)) assignDefaultsIfEmpty(adminRole, Permissions.CATALOG);
     }
 
     private Role getRole(String roleName) {
@@ -141,15 +146,15 @@ public class PermissionSeeder {
 
         private void createPermissionIfNotExists(String code) {
 
-        Permission permission = permissionRepository.findByCode(code)
-                .orElseGet(() -> {
-                        Permission newPermission = new Permission();
-                        newPermission.setCode(code);
-                        return newPermission;
-                });
-
-        permission.setDescription(createDescription(code));
-
+        var existing = permissionRepository.findByCode(code);
+        if (existing.isPresent()) {
+            if (!code.equals(existing.get().getCode()) || existing.get().getId() == null || existing.get().getId() <= 0)
+                throw new IllegalStateException("Canonical permission identity unavailable");
+            return;
+        }
+        Permission permission = new Permission();
+        permission.setCode(code);
+        permission.setDescription(Permissions.catalogDescription(code, createDescription(code)));
         permissionRepository.save(permission);
         }
 
@@ -271,12 +276,18 @@ public class PermissionSeeder {
             case Permissions.UPDATE_OWN_VENUE ->
                     "Cập nhật cơ sở của mình";
 
+            case Permissions.DELETE_OWN_VENUE ->
+                    "Xóa cơ sở của mình";
+
             // Court
             case Permissions.VIEW_COURTS ->
                     "Xem danh sách sân";
 
             case Permissions.MANAGE_OWN_COURTS ->
                     "Quản lý sân của mình";
+
+            case Permissions.OPERATE_COURTS ->
+                    "Vận hành sân tại cơ sở được phân công";
 
             // Booking
             case Permissions.CREATE_BOOKING ->
@@ -340,6 +351,8 @@ public class PermissionSeeder {
                     "Quản lý trận đấu và kết quả";
 
             // Support
+            case Permissions.VIEW_GENERAL_SUPPORT -> "Xem hỗ trợ chung SportHub (cấp tường minh)";
+            case Permissions.MANAGE_GENERAL_SUPPORT -> "Xử lý hỗ trợ chung SportHub (cấp tường minh)";
             case Permissions.VIEW_SUPPORT ->
                     "Xem yêu cầu hỗ trợ";
 

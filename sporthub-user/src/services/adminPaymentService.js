@@ -1,14 +1,7 @@
 import axios from 'axios';
 import axiosClient from '@/config/axiosClient';
 
-export const paymentSessionToken = () => localStorage.getItem('accessToken');
-export function subscribePaymentSession(listener) {
-  window.addEventListener('storage', listener);
-  window.addEventListener('focus', listener);
-  // Same-tab replacements do not emit storage events.
-  const timer = setInterval(listener, 500);
-  return () => { window.removeEventListener('storage', listener); window.removeEventListener('focus', listener); clearInterval(timer); };
-}
+export { paymentSessionToken, subscribePaymentSession } from './payment-session';
 
 // Payment Management handles errors locally and clears inaccessible data.
 const client = axios.create({ baseURL: axiosClient.defaults.baseURL, timeout: 20000 });

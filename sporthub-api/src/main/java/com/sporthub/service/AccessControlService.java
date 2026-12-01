@@ -53,10 +53,8 @@ public class AccessControlService {
 
         List<AdminPermissionResponse> result = new ArrayList<>();
 
-        // Chỉ trả những permission đang tồn tại
-        // trong Permissions.ALL.
-        // Tránh các permission cũ còn sót lại trong DB.
-        for (String code : Permissions.ALL) {
+        // Full declared catalog requires real provisioned rows; reads never create them.
+        for (String code : Permissions.CATALOG) {
 
             Permission permission = permissionRepository
                     .findByCode(code)
@@ -70,7 +68,7 @@ public class AccessControlService {
                     new AdminPermissionResponse(
                             permission.getId(),
                             permission.getCode(),
-                            permission.getDescription()
+                            Permissions.catalogDescription(permission.getCode(), permission.getDescription())
                     )
             );
         }
@@ -116,7 +114,7 @@ public class AccessControlService {
 
         for (String code : uniqueCodes) {
 
-            if (!Permissions.ALL.contains(code)) {
+            if (!Permissions.CATALOG.contains(code)) {
                 throw new IllegalArgumentException(
                         "Permission không hợp lệ: " + code
                 );
@@ -137,10 +135,16 @@ public class AccessControlService {
         List<RolePermission> oldPermissions =
                 rolePermissionRepository.findByRole_Id(roleId);
 
-        rolePermissionRepository.deleteAll(oldPermissions);
+        Set<Long> requestedIds = permissions.stream().map(Permission::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        Set<Long> existingIds = oldPermissions.stream().map(link -> link.getPermission().getId())
+                .collect(java.util.stream.Collectors.toSet());
+        rolePermissionRepository.deleteAll(oldPermissions.stream()
+                .filter(link -> !requestedIds.contains(link.getPermission().getId())).toList());
 
         // Gán lại permission mới
         for (Permission permission : permissions) {
+            if (existingIds.contains(permission.getId())) continue;
 
             RolePermission rolePermission =
                     new RolePermission();
@@ -168,10 +172,12 @@ public class AccessControlService {
 
         List<String> permissions;
 
-        // ADMIN luôn được xem là có toàn bộ quyền,
-        // kể cả DB role_permissions bị thiếu.
+        // Effective ADMIN authority; these codes do not assert persisted role_permission links.
         if (Roles.ADMIN.equals(role.getName())) {
-                permissions = Permissions.ALL;
+                permissions = java.util.stream.Stream.concat(Permissions.ADMIN_EFFECTIVE.stream(),
+                        rolePermissionRepository.findByRole_Id(role.getId()).stream()
+                                .map(RolePermission::getPermission).map(Permission::getCode)
+                                .filter(Permissions.VIEW_USER_SPORT_RANKS::equals)).distinct().toList();
         } else {
                 permissions = rolePermissionRepository
                         .findByRole_Id(role.getId())

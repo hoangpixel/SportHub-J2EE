@@ -7,6 +7,7 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,6 +45,20 @@ public class Court {
     private String courtType;
 
     private Integer capacity;
+
+    @Column(name = "price_per_hour", nullable = false, precision = 12, scale = 2)
+    private BigDecimal pricePerHour = BigDecimal.ZERO;
+
+    @Column(name = "peak_price_per_hour", precision = 12, scale = 2)
+    private BigDecimal peakPricePerHour;
+
+    @Column(name = "peak_start_time")
+    @org.hibernate.annotations.Type(CivilTimeType.class)
+    private java.time.LocalTime peakStartTime = java.time.LocalTime.of(17, 0);
+
+    @Column(name = "peak_end_time")
+    @org.hibernate.annotations.Type(CivilTimeType.class)
+    private java.time.LocalTime peakEndTime = java.time.LocalTime.of(21, 0);
 
     @Column(length = 30)
     private String status = "AVAILABLE";
