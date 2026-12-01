@@ -14,8 +14,13 @@ import org.springframework.transaction.support.*;
 public final class WorkflowTransaction {
     private final EntityManager em;
     private final TransactionTemplate tx;
+    private final Runnable readiness;
     public WorkflowTransaction(EntityManager em, JpaTransactionManager manager) {
+        this(em,manager,()->{});
+    }
+    public WorkflowTransaction(EntityManager em, JpaTransactionManager manager,Runnable readiness) {
         this.em=Objects.requireNonNull(em);
+        this.readiness=Objects.requireNonNull(readiness);
         if(manager.getEntityManagerFactory()!=em.getEntityManagerFactory()||manager.getDataSource()==null
             ||!"UTC".equals(String.valueOf(em.getEntityManagerFactory().getProperties().get("hibernate.jdbc.time_zone"))))
             throw new IllegalStateException("EXISTING_UTC_JPA_UNIT_REQUIRED");
@@ -28,6 +33,7 @@ public final class WorkflowTransaction {
         if(resource instanceof EntityManagerHolder h && h.getEntityManager().unwrap(Session.class).isDirty())throw new IllegalStateException("DIRTY_CONTEXT_FORBIDDEN");
         return tx.execute(status->{
             if(!status.isNewTransaction())throw new IllegalStateException("OWNING_WORKFLOW_TRANSACTION_REQUIRED");
+            readiness.run(); // Actual V11/unit recheck inside the SAME owner, before business mutations.
             var s=em.find(Sport.class,sport,LockModeType.PESSIMISTIC_WRITE);if(s==null)throw new ResourceNotFoundException("Sport not found");
             em.refresh(s,LockModeType.PESSIMISTIC_WRITE);
             var seasons=em.createQuery("select s from RankSeasonEntity s where s.sportId=:sport order by s.id",RankSeasonEntity.class)

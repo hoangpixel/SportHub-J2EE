@@ -12,7 +12,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Repository inventory is not execution authorization. No V8-V11 migrate path is enabled here. */
+/** Repository inventory is not execution authorization. Default and accepted-ten are unchanged; fresh-eleven and the exact local upgrade require separate gates. */
 public final class RuntimeMigrationSelection {
     public static final String LINEAGE = "sporthub.workflow.migrations.lineage";
     public static final String CONSENT = "VALIDATE_ACCEPTED_V1_V10";
@@ -58,20 +58,35 @@ public final class RuntimeMigrationSelection {
         return Collections.unmodifiableMap(ordered);
     }
 
-    public static Map<String,byte[]> sources() {
+    /** Exact repository discovery includes parked V12; historical verifiers deliberately receive V1-V11. */
+    public static Map<String,byte[]> sources(){var prefix=new LinkedHashMap<>(repositorySources());prefix.remove(TournamentUnrankedSchemaVerifier.SCRIPT);return Collections.unmodifiableMap(prefix);}
+    public static Map<String,byte[]> repositoryInventory(List<Source> discovered){
+        require(discovered!=null,"EXACT_V1_V12_REPOSITORY_INVENTORY_REQUIRED");
+        var prefix=new ArrayList<Source>();byte[] twelve=null;
+        for(var item:discovered){require(item!=null,"UNEXPECTED_RUNTIME_MIGRATION");if(TournamentUnrankedSchemaVerifier.SCRIPT.equals(item.name())){require(twelve==null&&item.bytes()!=null,"DUPLICATE_RUNTIME_MIGRATION");twelve=item.bytes().clone();}else prefix.add(item);}
+        require(twelve!=null,"EXACT_V1_V12_REPOSITORY_INVENTORY_REQUIRED");var all=new LinkedHashMap<>(inventory(prefix));
+        TournamentUnrankedSchemaVerifier.source(all,twelve);all.put(TournamentUnrankedSchemaVerifier.SCRIPT,twelve);return Collections.unmodifiableMap(all);
+    }
+    public static Map<String,byte[]> repositorySources() {
         try {
             var resources = new PathMatchingResourcePatternResolver().getResources("classpath*:db/migration/*.sql");
             var discovered = new ArrayList<Source>();
             for (var resource : resources) try (var in = resource.getInputStream()) {
                 discovered.add(new Source(resource.getFilename(), in.readAllBytes()));
             }
-            return inventory(discovered);
+            return repositoryInventory(discovered);
         } catch (Exception rejected) {
             throw new IllegalStateException("RUNTIME_MIGRATION_SOURCE_INVENTORY_REJECTED");
         }
     }
 
     public static boolean acceptedTen(Environment env) {
+        V12RolloutPreparation.beforeSelection(env);
+        if(LocalV12Application.enabled(env)){LocalV12Application.configured(env);return false;}
+        if(LocalV12StartupTest.enabled(env)){LocalV12StartupTest.configured(env);return false;}
+        if(DevelopmentAutoMigration.enabled(env)){DevelopmentAutoMigration.configured(env);return false;}
+        if (LocalDevelopmentV11Upgrade.requested(env)) { LocalDevelopmentV11Upgrade.approval(env); return false; }
+        if (FreshLineageInstallationGate.requested(env)) { FreshLineageInstallationGate.approval(env); return false; }
         String value = env.getProperty(LINEAGE, "7");
         require(Set.of("7", "10").contains(value), "UNSUPPORTED_RUNTIME_LINEAGE");
         if (value.equals("7")) return false;
@@ -94,24 +109,33 @@ public final class RuntimeMigrationSelection {
     public static void customize(Environment env, FluentConfiguration config) {
         var selected = selectedSources(env);
         config.resourceProvider(new SelectedResources(selected));
+        if(DevelopmentV13Bootstrap.enabled(env)||FreshLineageInstallationGate.requested(env)||DevelopmentAutoMigration.enabled(env)||LocalV12StartupTest.enabled(env)||RankDemoMode.enabled(env))config.ignoreMigrationPatterns(new String[0]).connectRetries(0).lockRetryCount(0);
         // Prevent classpath callbacks/Java migrations from escaping the reviewed SQL inventory.
         config.javaMigrationClassProvider(NO_JAVA).javaMigrations().callbacks(new org.flywaydb.core.api.callback.Callback[0]).skipDefaultCallbacks(true);
+        if(LocalDevelopmentV11Upgrade.requested(env))config.callbacks(LocalDevelopmentV11Upgrade.callback(env));
+        if(DevelopmentAutoMigration.enabled(env))config.callbacks(DevelopmentAutoMigration.callback(env));
+        if(RankDemoMode.install(env))config.callbacks(RankDemoMode.callback(env));
+        if(LocalV12StartupTest.enabled(env))config.callbacks(LocalV12StartupTest.callback(env));
+        if(DevelopmentV13Bootstrap.enabled(env))config.callbacks(DevelopmentV13Bootstrap.callback(env));
     }
 
-    /** V11 is repository-only. Even accepted-ten validation cannot see/execute it. */
+    /** Accepted-ten cannot see V11; only explicit fresh-install or exact local-upgrade gates select all eleven. */
     private static Map<String,byte[]> selectedSources(Environment env){
-        boolean ten=acceptedTen(env);var selected=new LinkedHashMap<>(sources());
+        if(DevelopmentV13Bootstrap.enabled(env)){DevelopmentV13Bootstrap.configured(env);return DevelopmentV13Bootstrap.sources();}
+        boolean ten=acceptedTen(env);if(LocalV12StartupTest.enabled(env)||LocalV12Application.enabled(env)){var selectedForward=new LinkedHashMap<>(repositorySources());if(RankTerminalSchemaVerifier.enabled(env))selectedForward.put(RankTerminalSchemaVerifier.SCRIPT,RankTerminalSchemaVerifier.source());return selectedForward;}var selected=new LinkedHashMap<>(sources());
+        if(FreshLineageInstallationGate.requested(env)||DevelopmentAutoMigration.enabled(env))return selected;
         selected.remove(TournamentResultSchemaVerifier.SCRIPT);
         if(!ten)selected.keySet().removeAll(Set.of(SeasonRegistrationCandidate.V8,SeasonRegistrationCandidate.V9,TournamentStartSchemaVerifier.SCRIPT));
         return selected;
     }
 
     static void requireSelection(Environment env, Configuration config) {
+        V12RolloutPreparation.beforeSelection(env);
         require(config.getResourceProvider() instanceof SelectedResources, "GUARDED_RUNTIME_SELECTION_REQUIRED");
         var actual = (SelectedResources) config.getResourceProvider();
         var expected = selectedSources(env);
         require(actual.matches(expected) && config.getJavaMigrations().length == 0
-                && config.getCallbacks().length == 0 && config.isSkipDefaultCallbacks()
+                && (DevelopmentV13Bootstrap.enabled(env)?DevelopmentV13Bootstrap.callbackMatches(config.getCallbacks()):RankDemoMode.enabled(env)?RankDemoMode.callbackMatches(config.getCallbacks(),env):LocalV12StartupTest.enabled(env)?LocalV12StartupTest.callbackMatches(config.getCallbacks(),env):DevelopmentAutoMigration.enabled(env)?DevelopmentAutoMigration.callbackMatches(config.getCallbacks(),env):LocalDevelopmentV11Upgrade.requested(env)?LocalDevelopmentV11Upgrade.callbackMatches(config.getCallbacks(),env):config.getCallbacks().length==0) && config.isSkipDefaultCallbacks()
                 && config.getJavaMigrationClassProvider() == NO_JAVA && config.getResolvers().length == 0
                 && !config.isSkipDefaultResolvers(), "GUARDED_RUNTIME_SELECTION_CHANGED");
     }

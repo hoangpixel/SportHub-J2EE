@@ -26,6 +26,38 @@ class TeamServiceTest {
     final Query actor = mock(Query.class), grant = mock(Query.class), adminRole = mock(Query.class);
     final Sport sport = new Sport(); final User owner = new User(); final Team team = new Team();
     TeamService service;
+    @Test void globalInventoryUsesPersistedViewGrantEscapedFiltersAndActualOwner() {
+        when(teams.findInventory(any(),any(),anyString(),any())).thenReturn(new PageImpl<>(List.of(team)));
+        var result=service.inventory(99,"%_!",3L,"ACTIVE",0,20).getContent().getFirst();
+        assertEquals(1,result.team().ownerUserId());assertEquals("Public owner name",result.team().ownerName());
+        assertTrue(result.canEditMetadata());assertFalse(result.canManageMembership());
+        verify(teams).findInventory(3L,"ACTIVE","%!%!_!!%",PageRequest.of(0,20,Sort.by("id").ascending()));
+        verify(grant).setParameter("code","VIEW_TEAMS");verify(em,never()).persist(any());
+    }
+    @Test void revokedViewOrInactiveActorRejectsBeforeGlobalRepositoryAccess() {
+        when(grant.getResultList()).thenReturn(List.of());
+        assertThrows(SecurityException.class,()->service.inventory(99,null,null,null,0,20));
+        verifyNoInteractions(teams);verify(adminRole,never()).getResultList();
+        when(actor.getResultList()).thenReturn(List.of());
+        assertThrows(SecurityException.class,()->service.adminDetail(99,7));verifyNoInteractions(teams);
+    }
+    @Test void globalDetailExposesMetadataCapabilityButNeverGivesAdminMembershipOwnership() {
+        when(teams.findDetailed(7L)).thenReturn(Optional.of(team));
+        // First actor has VIEW only; later reads keep VIEW while persisted ADMIN provides metadata authority.
+        when(grant.getResultList()).thenReturn(List.of(5L),List.of(),List.of(5L),List.of(5L));
+        var readonly=service.adminDetail(99,7);assertFalse(readonly.canEditMetadata());assertFalse(readonly.canManageMembership());
+        when(adminRole.getResultList()).thenReturn(List.of(4L));
+        var admin=service.adminDetail(99,7);assertTrue(admin.canEditMetadata());assertFalse(admin.canManageMembership());
+        var ownerView=service.adminDetail(1,7);assertTrue(ownerView.canManageMembership());
+        assertSame(owner,team.getOwnerUser());
+    }
+    @Test void invalidInventoryFiltersDoNotQueryOrOpenTransactions() {
+        assertThrows(IllegalArgumentException.class,()->service.inventory(1,null,null,"UNKNOWN",0,20));
+        assertThrows(IllegalArgumentException.class,()->service.inventory(1,null,0L,null,0,20));
+        assertThrows(IllegalArgumentException.class,()->service.inventory(1,"x".repeat(151),null,null,0,20));
+        assertThrows(IllegalArgumentException.class,()->service.inventory(1,null,null,null,Integer.MAX_VALUE,50));
+        verifyNoInteractions(teams,manager);
+    }
     @BeforeEach void setup() {
         service = new TeamService(teams, sports, manager); ReflectionTestUtils.setField(service, "em", em);
         when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus(true));

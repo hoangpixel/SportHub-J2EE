@@ -27,7 +27,7 @@ class TournamentCurrentMysqlHarnessSafetyTest {
         return new org.springframework.core.io.ByteArrayResource(bytes){@Override public String getFilename(){return name;}};
     }
     static List<org.springframework.core.io.Resource> runtimeResources(){
-        return new ArrayList<>(RuntimeMigrationSelection.sources().entrySet().stream().map(e->resource(e.getKey(),e.getValue())).toList());
+        return new ArrayList<>(RuntimeMigrationSelection.repositorySources().entrySet().stream().map(e->resource(e.getKey(),e.getValue())).toList());
     }
     @Test void realResourceScannerAuthenticatesElevenButStagesExactlyNine()throws Exception{
         var resources=runtimeResources();resources.add(resource(".gitattributes","*.sql text eol=lf".getBytes(StandardCharsets.UTF_8)));

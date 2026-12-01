@@ -15,7 +15,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import static com.sporthub.domain.tournament.SeasonRegistrationPolicy.require;
 
-/** V2 lifecycle adapter reusing existing plans and same-unit Match evidence. No terminal/reset API. */
+/** V2 lifecycle and terminal commands using original same-unit owners and immutable receipts. */
 public final class SeasonWorkflowV2 {
     public record CreateCommand(String commandId,long sportId,int number,String name,Instant startAt,Instant endAt) {
         public CreateCommand { uuid(commandId);if(sportId<=0||number<=0||name==null||name.isBlank()||name.strip().length()>150||startAt==null||endAt==null||!startAt.isBefore(endAt)
@@ -24,7 +24,47 @@ public final class SeasonWorkflowV2 {
     public record ActionCommand(String commandId,int expectedVersion){public ActionCommand{uuid(commandId);if(expectedVersion<=0||expectedVersion==Integer.MAX_VALUE)throw new IllegalArgumentException("INVALID_SEASON_VERSION");}}
     public record Receipt(String protocol,String commandId,String operation,String fingerprint,String auditId,String seasonId,String sportId,String status,int version,Instant occurredAt) {}
     private final EntityManager em;private final WorkflowTransaction transactions;private final JpaSeasonMatchEvidence evidence;
-    private final Clock clock;private final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
+    private final Clock clock;private final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    private JpaSeasonLifecycleWriter terminal;
+    public void configureTerminal(JpaSeasonLifecycleWriter writer){if(terminal!=null)throw new IllegalStateException("TERMINAL_ALREADY_CONFIGURED");terminal=Objects.requireNonNull(writer);}
+    public SeasonEvidencePort.TerminalEvidence terminalPreview(long actor,long sport,long season,boolean finalize){
+        if(terminal==null)throw new IllegalStateException("TERMINAL_SCHEMA_NOT_READY");return terminal.terminalEvidence(sport,season,actor,finalize);
+    }
+    public Receipt terminalReceipt(long actor,long sport,long season,String command){
+        uuid(command);if(terminal==null)throw new IllegalStateException("TERMINAL_SCHEMA_NOT_READY");
+        return transactions.write(sport,scope->{scope.lockUsers(List.of(actor));
+            var context=new SeasonLifecycleStore.Context(sport,scope.sport().getStatus()==SportStatus.ACTIVE,true,List.of(),List.of(),List.of(),Set.of());
+            if(!new JpaSeasonAuthorization(em).hasCurrentGrant(context,actor,SeasonAuthorizationPort.Grant.FINALIZE_RANK_SEASONS))throw new SecurityException("PERSISTED_TERMINAL_GRANT_REQUIRED");
+            var rows=em.createNativeQuery("SELECT actor_user_id,season_id,operation,CAST(receipt_json AS CHAR CHARACTER SET utf8mb4),command_fingerprint FROM season_workflow_commands WHERE command_id=:c").setParameter("c",command).getResultList();
+            require(rows.size()==1,"ORIGINAL_TERMINAL_RECEIPT_REQUIRED");Object[] row=(Object[])rows.getFirst();
+            require(row[0] instanceof Number a&&a.longValue()==actor&&row[1] instanceof Number s&&s.longValue()==season&&Set.of("FINALIZE","VOID").contains(row[2]),"TERMINAL_RECEIPT_SCOPE_MISMATCH");
+            try{var result=json.readValue(row[3].toString(),Receipt.class);require("SEASON_LIFECYCLE_V2".equals(result.protocol())&&Objects.equals(row[4],result.fingerprint())&&Objects.equals(row[2],result.operation())&&result.commandId().equals(command)&&result.sportId().equals(Long.toString(sport))&&result.seasonId().equals(Long.toString(season)),"TERMINAL_RECEIPT_SCOPE_MISMATCH");verifyReceipt(result,actor);return result;}
+            catch(com.fasterxml.jackson.core.JsonProcessingException invalid){throw new ConflictException("CORRUPT_TERMINAL_RECEIPT");}
+        });
+    }
+    public Receipt terminate(long actor,long sport,long season,String command,int expected,String fingerprint,String confirmation,String reason){
+        uuid(command);if(terminal==null)throw new IllegalStateException("TERMINAL_SCHEMA_NOT_READY");
+        String operation=reason==null?"FINALIZE":"VOID";
+        String digest=SeasonRegistrationProtocol.digest(Arrays.asList("SEASON_TERMINAL_V2",command,actor,sport,season,expected,fingerprint,confirmation,reason));
+        Receipt[] committed={null};
+        terminal.terminalCommand(sport,season,expected,actor,fingerprint,confirmation,reason,receipt->{
+            var saved=em.createNativeQuery("SELECT command_fingerprint,actor_user_id,operation,CAST(receipt_json AS CHAR CHARACTER SET utf8mb4) FROM season_workflow_commands WHERE command_id=:c").setParameter("c",command).getResultList();
+            require(saved.size()<=1,"AMBIGUOUS_TERMINAL_COMMAND");
+            if(!saved.isEmpty()){
+                Object[] row=(Object[])saved.getFirst();require(digest.equals(row[0])&&row[1] instanceof Number n&&n.longValue()==actor&&operation.equals(row[2]),"TERMINAL_COMMAND_CONFLICT");
+                try{var original=json.readValue(row[3].toString(),Receipt.class);require(command.equals(original.commandId())&&digest.equals(original.fingerprint())&&operation.equals(original.operation())&&original.seasonId().equals(Long.toString(season))&&original.version()==receipt.version(),"TERMINAL_RECEIPT_CONFLICT");verifyReceipt(original,actor);committed[0]=original;return receipt;}
+                catch(com.fasterxml.jackson.core.JsonProcessingException invalid){throw new ConflictException("CORRUPT_TERMINAL_RECEIPT");}
+            }
+            require(receipt.changed(),"EXACT_ORIGINAL_TERMINAL_COMMAND_REQUIRED");
+            var entity=em.find(RankSeasonEntity.class,season);Instant at=reason==null?entity.getClosedAt():entity.getVoidedAt();
+            var event=RankSeasonLifecycleAuditEntity.from(new RankSeasonLifecycleAuditEntity.Data(season,sport,"CLOSING",receipt.status().name(),expected,receipt.version(),"MANUAL",actor,at));em.persist(event);em.flush();
+            var result=new Receipt("SEASON_LIFECYCLE_V2",command,operation,digest,Long.toString(event.getId()),Long.toString(season),Long.toString(sport),receipt.status().name(),receipt.version(),at);
+            String encoded;try{encoded=json.writeValueAsString(result);}catch(Exception invalid){throw new IllegalStateException("TERMINAL_ENCODING_FAILED");}
+            int count=em.createNativeQuery("INSERT INTO season_workflow_commands(command_id,operation,command_fingerprint,actor_user_id,season_id,expected_version,resulting_version,receipt_json,occurred_at) VALUES(:c,:o,:f,:a,:s,:v,:n,CAST(:r AS JSON),:at)").setParameter("c",command).setParameter("o",operation).setParameter("f",digest).setParameter("a",actor).setParameter("s",season).setParameter("v",expected).setParameter("n",receipt.version()).setParameter("r",encoded).setParameter("at",Timestamp.from(at)).executeUpdate();
+            require(count==1,"TERMINAL_COMMAND_WRITE_COUNT");em.flush();verifyReceipt(result,actor);committed[0]=result;return receipt;
+        });
+        require(committed[0]!=null,"TERMINAL_COMMITTED_RECEIPT_REQUIRED");return committed[0];
+    }
     public SeasonWorkflowV2(EntityManager em,WorkflowTransaction tx,JpaSeasonMatchEvidence evidence,Clock clock){this.em=em;this.transactions=tx;this.evidence=evidence;this.clock=clock;}
     static void uuid(String value){if(value==null||!value.matches("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"))throw new IllegalArgumentException("CANONICAL_UUID_V4_REQUIRED");}
     public Receipt create(long actor,CreateCommand command){return execute(actor,command.sportId(),null,"CREATE",command.commandId(),0,List.of(command.number(),command.name(),command.startAt(),command.endAt()),command);}
@@ -79,7 +119,7 @@ public final class SeasonWorkflowV2 {
         long auditId,seasonId;try{auditId=Long.parseLong(receipt.auditId());seasonId=Long.parseLong(receipt.seasonId());}catch(RuntimeException invalid){throw new ConflictException("CORRUPT_SEASON_RECEIPT");}
         var audit=em.find(RankSeasonLifecycleAuditEntity.class,auditId);require(audit!=null&&audit.getSeasonId()==seasonId&&Long.toString(audit.getSportId()).equals(receipt.sportId())&&Objects.equals(audit.getActorUserId(),actor)
             &&audit.getNewVersion()==receipt.version()&&audit.getNewStatus().equals(receipt.status())&&audit.getOccurredAt().equals(receipt.occurredAt())&&"MANUAL".equals(audit.getSource()),"CORRUPT_SEASON_AUDIT");
-        var target=switch(receipt.operation()){case "CREATE"->"UPCOMING";case "ACTIVATE"->"ACTIVE";case "CLOSE"->"CLOSING";default->throw new ConflictException("CORRUPT_SEASON_OPERATION");};require(target.equals(audit.getNewStatus()),"CORRUPT_SEASON_AUDIT");
+        var target=switch(receipt.operation()){case "CREATE"->"UPCOMING";case "ACTIVATE"->"ACTIVE";case "CLOSE"->"CLOSING";case "FINALIZE"->"CLOSED";case "VOID"->"VOIDED";default->throw new ConflictException("CORRUPT_SEASON_OPERATION");};require(target.equals(audit.getNewStatus()),"CORRUPT_SEASON_AUDIT");
         var all=em.createQuery("select a from RankSeasonLifecycleAuditEntity a where a.seasonId=:id order by a.newVersion",RankSeasonLifecycleAuditEntity.class).setParameter("id",seasonId).getResultList();
         int previousVersion=0;String previousStatus=null;Instant previousTime=null;
         for(var event:all){require(event.getSportId()==audit.getSportId()&&event.getPreviousVersion()==previousVersion&&event.getNewVersion()==previousVersion+1&&Objects.equals(previousStatus,event.getPreviousStatus())&&(previousTime==null||!event.getOccurredAt().isBefore(previousTime)),"BROKEN_SEASON_AUDIT_CHAIN");previousVersion=event.getNewVersion();previousStatus=event.getNewStatus();previousTime=event.getOccurredAt();}

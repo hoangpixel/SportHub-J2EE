@@ -405,3 +405,32 @@ it('verified V7 saves Court identity and reopening reads the authoritative saved
   render(<TournamentsPage/>);let d=await open('Sửa Server Cup');fireEvent.change(within(d).getByLabelText('Cơ sở tổ chức'),{target:{value:'41'}});await screen.findByRole('option',{name:'Real court'});fireEvent.change(within(d).getByLabelText('Sân thi đấu mặc định'),{target:{value:'61'}});expect(within(d).getByRole('button',{name:'Lưu giải đấu'}).disabled).toBe(false);fireEvent.submit(d.querySelector('form'));
   await waitFor(()=>expect(api.updateTournament).toHaveBeenCalledWith(7,expect.objectContaining({location:{venueId:41,defaultCourtId:61}}),1,expect.any(String)));await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());api.getTournament.mockResolvedValue(saved);d=await open('Sửa Server Cup');await screen.findByRole('option',{name:'Real court'});expect(within(d).getByLabelText('Sân thi đấu mặc định').value).toBe('61');
 });
+it('create and edit expose roster limits, send exact values and reload them from server',async()=>{
+  const saved={...row,name:'Roster Cup',minPlayersPerTeam:2,maxPlayersPerTeam:4};
+  api.createTournament.mockImplementation(async()=>{api.listTournaments.mockResolvedValue({...listing(1),content:[saved]});api.getTournament.mockResolvedValue(saved);return saved;});
+  const first=render(<TournamentsPage/>);let d=await open('Tạo giải đấu');
+  for(const [label,value] of [['Tên giải','Roster Cup'],['Môn thể thao','1'],['Mở đăng ký','2027-01-01'],['Đóng đăng ký','2027-01-02'],['Bắt đầu giải','2027-01-03'],['Kết thúc giải','2027-01-05'],['Số vận động viên tối thiểu mỗi đội','2'],['Số vận động viên tối đa mỗi đội','4']])fireEvent.change(within(d).getByLabelText(label),{target:{value}});
+  fireEvent.submit(d.querySelector('form'));
+  await waitFor(()=>expect(api.createTournament).toHaveBeenCalledWith(expect.objectContaining({minPlayersPerTeam:2,maxPlayersPerTeam:4}),expect.any(String)));
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());await screen.findByText('Roster Cup');
+  first.unmount();render(<TournamentsPage/>);d=await open('Sửa Roster Cup');
+  expect(within(d).getByLabelText('Số vận động viên tối thiểu mỗi đội').value).toBe('2');
+  expect(within(d).getByLabelText('Số vận động viên tối đa mỗi đội').value).toBe('4');
+  fireEvent.change(within(d).getByLabelText('Số vận động viên tối đa mỗi đội'),{target:{value:'6'}});
+  api.updateTournament.mockImplementation(async()=>{const updated={...saved,maxPlayersPerTeam:6,version:2};api.getTournament.mockResolvedValue(updated);api.listTournaments.mockResolvedValue({...listing(1),content:[updated]});return updated;});fireEvent.submit(d.querySelector('form'));
+  await waitFor(()=>expect(api.updateTournament).toHaveBeenCalledWith(7,expect.objectContaining({minPlayersPerTeam:2,maxPlayersPerTeam:6}),1,expect.any(String)));
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());d=await open('Sửa Roster Cup');expect(within(d).getByLabelText('Số vận động viên tối đa mỗi đội').value).toBe('6');
+});
+it.each([['0','2'],['1','101'],['3','2'],['1.5','2']])('invalid roster limits %s–%s prevent admin writes',async(minimum,maximum)=>{
+ render(<TournamentsPage/>);const d=await open('Sửa Server Cup');
+ fireEvent.change(within(d).getByLabelText('Số vận động viên tối thiểu mỗi đội'),{target:{value:minimum}});
+ fireEvent.change(within(d).getByLabelText('Số vận động viên tối đa mỗi đội'),{target:{value:maximum}});
+ fireEvent.submit(d.querySelector('form'));expect(d.querySelector('[aria-invalid="true"]')).not.toBeNull();expect(within(d).getByText(/Số (tối thiểu|tối đa) phải/)).toBeTruthy();expect(api.updateTournament).not.toHaveBeenCalled();
+});
+it('nullable limits remain empty with documented defaults and are sent as null when unchanged',async()=>{
+ api.getTournament.mockResolvedValue({...row,minPlayersPerTeam:null,maxPlayersPerTeam:null});api.updateTournament.mockResolvedValue({...row,minPlayersPerTeam:null,maxPlayersPerTeam:null,version:2});
+ render(<TournamentsPage/>);const d=await open('Sửa Server Cup');
+ expect(within(d).getByLabelText('Số vận động viên tối thiểu mỗi đội').placeholder).toBe('Mặc định 1');
+ expect(within(d).getByLabelText('Số vận động viên tối đa mỗi đội').value).toBe('');
+ fireEvent.submit(d.querySelector('form'));await waitFor(()=>expect(api.updateTournament).toHaveBeenCalledWith(7,expect.objectContaining({minPlayersPerTeam:null,maxPlayersPerTeam:null}),1,expect.any(String)));
+});

@@ -18,6 +18,19 @@ const row = { matchId: 7, tournamentName: 'Giải API thật', result: 'LOSS', s
   ratingAfter: -17, ratingChange: -16, rankTierAfter: 'IRON', playedAt: '2026-11-28T08:30:00.123456' };
 const page = (content = [row], totalPages = 1, totalElements = content.length) => ({ content, totalPages, totalElements });
 
+it('shows persisted unranked players without inventing rating settlement',async()=>{
+  getMyMatchHistory.mockResolvedValue({data:page([{...row,ranked:false,seasonId:2,homePlayers:'user02',awayPlayers:'user03',ratingBefore:null,ratingAfter:null,ratingChange:null}])});
+  mount(<PersonalMatchHistory />);
+  expect((await screen.findAllByText(/Không tính Elo/)).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/user02 \/ user03/).length).toBeGreaterThan(0);
+});
+it('shows signed recorded delta with explicit ranked mode and season',async()=>{
+  getMyMatchHistory.mockResolvedValue({data:page([{...row,ranked:true,seasonId:2,homePlayers:'rankdemo02',awayPlayers:'rankdemo03'}])});
+  mount(<PersonalMatchHistory />);
+  expect((await screen.findAllByText(/-16 \(bản ghi\)/)).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Mùa #2/).length).toBeGreaterThan(0);
+});
+
 it('adapts only the Java zero-based Spring Page and preserves signed stored values', async () => {
   const data = page(); getMyMatchHistory.mockResolvedValueOnce({ data });
   expect(await personalHistory(0, 'LOSS')).toBe(data);

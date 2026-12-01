@@ -10,6 +10,8 @@ import java.util.function.Function;
 
 /** Unwired; same EntityManager/unit as the supplied shared runner. No missing-schema fallback. */
 public final class JpaSeasonLifecycleStore implements SeasonLifecycleStore {
+    private Runnable readiness=()->{};
+    public void requireReadiness(Runnable check){this.readiness=Objects.requireNonNull(check);}
     private final JpaSportTransactionRunner runner;
     private final EntityManager em;
     private final UserSeasonEnrollmentJpaRepository enrollments;
@@ -22,7 +24,7 @@ public final class JpaSeasonLifecycleStore implements SeasonLifecycleStore {
         return execute(sportId, seasonId, scope -> action.apply(context(scope, seasonId)));
     }
     <T> T execute(long sportId, Long seasonId, Function<JpaSportTransactionRunner.Scope, T> action) {
-        return runner.execute(sportId, seasonId, action);
+        return runner.execute(sportId,seasonId,scope->{readiness.run();return action.apply(scope);});
     }
     Context context(JpaSportTransactionRunner.Scope scope, Long seasonId) {
         long sport = scope.sport().getId();

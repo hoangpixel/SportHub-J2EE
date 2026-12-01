@@ -36,7 +36,12 @@ public class SeasonRegistrationV2Controller {
     }
     @GetMapping("/tournaments/{tournamentId}/registrations") public RegistrationWorkflowV2.Inventory inventory(Authentication auth,@PathVariable long tournamentId,@RequestParam(required=false)String status,@RequestParam(defaultValue="0")int page,@RequestParam(defaultValue="20")int size){long actor=actor(auth);positive(tournamentId);return registrationWriter().inventory(actor,tournamentId,status,page,size);}
     @GetMapping("/tournaments/{tournamentId}/registrations/own") public RegistrationWorkflowV2.OwnRegistration own(Authentication auth,@PathVariable long tournamentId,@RequestParam long teamId){long actor=actor(auth);positive(tournamentId);positive(teamId);return registrationWriter().own(actor,tournamentId,teamId);}
+    @GetMapping("/tournaments/{tournamentId}/registration-preparation") public ResponseEntity<RegistrationWorkflowV2.Preparation> preparation(Authentication auth,@PathVariable long tournamentId,@RequestParam long teamId){long actor=actor(auth);positive(tournamentId);positive(teamId);return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(registrationWriter().prepare(actor,tournamentId,teamId));}
     @GetMapping("/tournaments/{tournamentId}/registrations/{registrationId}/approval-preview") public RegistrationWorkflowV2.ApprovalPreview preview(Authentication auth,@PathVariable long tournamentId,@PathVariable long registrationId){long actor=actor(auth);positive(tournamentId);positive(registrationId);return registrationWriter().preview(actor,tournamentId,registrationId);}
+    @GetMapping("/tournaments/{tournamentId}/registration-commands/{commandId}") public ResponseEntity<RegistrationWorkflowV2.NominationRecovery> recoverNomination(Authentication auth,@PathVariable long tournamentId,@PathVariable String commandId,@RequestParam long teamId){
+        long actor=actor(auth);positive(tournamentId);positive(teamId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(registrationWriter().recoverNomination(actor,tournamentId,teamId,commandId));
+    }
     @PostMapping("/tournaments/{tournamentId}/registrations") public Object submit(Authentication auth,@PathVariable long tournamentId,@RequestBody JsonNode body){
         long actor=actor(auth);positive(tournamentId);fields(body,"commandId","teamId","memberUserIds");var command=new Command(text(body,"commandId"),"SUBMIT",tournamentId,integer(body,"teamId"),0,members(body),null);return registrationWriter().execute(actor,tournamentId,command);
     }
@@ -45,6 +50,16 @@ public class SeasonRegistrationV2Controller {
         var command=new Command(text(body,"commandId"),action.toUpperCase(Locale.ROOT),registrationId,0,integer(body,"expectedVersion"),action.equals("amend")?members(body):List.of(),action.equals("reject")?text(body,"reason"):null);return registrationWriter().execute(actor,tournamentId,command);
     }
     @PostMapping("/tournaments/{tournamentId}/registration-close") public Object closeRegistration(Authentication auth,@PathVariable long tournamentId,@RequestBody JsonNode body){long actor=actor(auth);positive(tournamentId);fields(body,"commandId","expectedVersion");var command=new Command(text(body,"commandId"),"CLOSE_REGISTRATION",tournamentId,0,integer(body,"expectedVersion"),List.of(),null);return registrationWriter().closeRegistration(actor,tournamentId,command);}
+    @GetMapping("/sports/{sportId}/seasons/{seasonId}/terminal-preview") public Object terminalPreview(Authentication auth,@PathVariable long sportId,@PathVariable long seasonId,@RequestParam(defaultValue="FINALIZE")String operation){
+        if(!java.util.Set.of("FINALIZE","VOID").contains(operation))throw new IllegalArgumentException("INVALID_TERMINAL_OPERATION");return seasonWriter().terminalPreview(actor(auth),sportId,seasonId,operation.equals("FINALIZE"));
+    }
+    @GetMapping("/sports/{sportId}/seasons/{seasonId}/terminal-receipt") public SeasonWorkflowV2.Receipt terminalReceipt(Authentication auth,@PathVariable long sportId,@PathVariable long seasonId,@RequestParam String commandId){return seasonWriter().terminalReceipt(actor(auth),sportId,seasonId,commandId);}
+    @PostMapping("/sports/{sportId}/seasons/{seasonId}/finalize") public SeasonWorkflowV2.Receipt finalizeSeason(Authentication auth,@PathVariable long sportId,@PathVariable long seasonId,@RequestBody JsonNode body){
+        fields(body,"commandId","expectedVersion","evidenceFingerprint","confirmation");return seasonWriter().terminate(actor(auth),sportId,seasonId,text(body,"commandId"),intValue(body,"expectedVersion"),text(body,"evidenceFingerprint"),text(body,"confirmation"),null);
+    }
+    @PostMapping("/sports/{sportId}/seasons/{seasonId}/void") public SeasonWorkflowV2.Receipt voidSeason(Authentication auth,@PathVariable long sportId,@PathVariable long seasonId,@RequestBody JsonNode body){
+        fields(body,"commandId","expectedVersion","evidenceFingerprint","reason");return seasonWriter().terminate(actor(auth),sportId,seasonId,text(body,"commandId"),intValue(body,"expectedVersion"),text(body,"evidenceFingerprint"),null,text(body,"reason"));
+    }
     private SeasonWorkflowV2 seasonWriter(){var writer=seasons.getIfAvailable();if(writer==null)throw unavailable();return writer;}
     private RegistrationWorkflowV2 registrationWriter(){var writer=registrations.getIfAvailable();if(writer==null)throw unavailable();return writer;}
     private static ResponseStatusException unavailable(){return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"WORKFLOW_RUNTIME_NOT_READY");}

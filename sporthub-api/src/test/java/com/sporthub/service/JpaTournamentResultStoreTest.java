@@ -13,6 +13,32 @@ import static org.mockito.Mockito.*;
 import static com.sporthub.domain.tournament.TournamentMatchResultCommand.*;
 /** Native-query/receipt tests with mocked Tuple rows. No SQL engine, transaction or connection is opened. */
 class JpaTournamentResultStoreTest {
+    @Test void tournamentCompletionRequiresEveryFixtureAndGroup(){
+        var pair=new TournamentResultEngine.Pair(1L,2L);var score=new TournamentPlanner.Score(21,17,0,0);
+        var done=new TournamentResultEngine.FixtureState(1,1L,1,1,false,pair,score,1L,2L);
+        var pending=new TournamentResultEngine.FixtureState(2,2L,2,1,false,pair,null,null,null);
+        assertFalse(JpaTournamentResultStore.allFixturesComplete(new TournamentResultEngine.Projection(List.of(),List.of(),Map.of())));
+        assertFalse(JpaTournamentResultStore.allFixturesComplete(new TournamentResultEngine.Projection(List.of(),List.of(done,pending),Map.of())));
+        assertFalse(JpaTournamentResultStore.allFixturesComplete(new TournamentResultEngine.Projection(List.of(new TournamentResultEngine.GroupTable(1,"A",false,List.of())),List.of(done),Map.of())));
+        assertTrue(JpaTournamentResultStore.allFixturesComplete(new TournamentResultEngine.Projection(List.of(new TournamentResultEngine.GroupTable(1,"A",true,List.of())),List.of(done),Map.of())));
+    }
+    @Test void untouchedStartFixtureIsNotASettledOrAdmittedMatch(){
+        var values=new HashMap<String,Object>();values.put("status","CREATED");
+        assertDoesNotThrow(()->JpaTournamentResultStore.requirePristineUnadmitted(new JpaTournamentResultStore.Row(values)));
+        for(String key:List.of("court_id","actual_start_at","rank_season_id","policy_id","team1_score","result_sequence","rating_processed_at")){
+            values.put(key,1L);assertThrows(RuntimeException.class,()->JpaTournamentResultStore.requirePristineUnadmitted(new JpaTournamentResultStore.Row(values)));values.remove(key);
+        }
+        values.put("status","IN_PROGRESS");assertThrows(RuntimeException.class,()->JpaTournamentResultStore.requirePristineUnadmitted(new JpaTournamentResultStore.Row(values)));
+    }
+    @Test void nativeTimestampUsesVerifiedUtcJdbcInstantNotJvmWallClock(){
+        var previous=TimeZone.getDefault();
+        try{TimeZone.setDefault(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
+            var instant=java.time.Instant.parse("2026-12-01T07:35:45.180295Z");
+            var row=new JpaTournamentResultStore.Row(Map.of("started_at",java.sql.Timestamp.from(instant)));
+            assertEquals(instant,ReflectionTestUtils.invokeMethod(store,"time",row,"started_at"));
+            assertEquals("2026-12-01T07:35:45.180295Z",ReflectionTestUtils.invokeMethod(store,"utc",row,"started_at"));
+        }finally{TimeZone.setDefault(previous);}
+    }
     static final String ID="00000000-0000-4000-8000-000000000001",START="00000000-0000-4000-8000-000000000002",GEN="A".repeat(64);
     EntityManager em;EntityManagerFactory emf;MatchLifecycleService lifecycle;JpaTransactionManager manager;WorkflowRosterReader rosters;JpaTournamentResultStore store;
     final List<Map<String,Object>> commands=new ArrayList<>();final Map<String,Map<String,Object>> receipts=new HashMap<>();

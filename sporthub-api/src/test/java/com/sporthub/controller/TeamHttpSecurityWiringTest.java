@@ -26,7 +26,7 @@ import org.springframework.transaction.TransactionSystemException;
 /** Real MVC/security/advice slice; JWT crypto and persistence are mocked, no commit/DB proof. */
 @WebMvcTest(properties = {"spring.config.location=optional:classpath:/phase9-no-config/",
     "spring.flyway.enabled=false"})
-@ContextConfiguration(classes = {TeamController.class, TeamErrors.class, GlobalExceptionHandler.class,
+@ContextConfiguration(classes = {TeamController.class, AdminTeamController.class, TeamErrors.class, GlobalExceptionHandler.class,
     SecurityConfig.class, JwtAuthenticationFilter.class})
 class TeamHttpSecurityWiringTest {
     @Autowired MockMvc mvc;
@@ -44,11 +44,18 @@ class TeamHttpSecurityWiringTest {
     }
 
     @Test void anonymousCannotReadOrMutateTeams() throws Exception {
-        for (var request : List.of(get("/api/teams/me"), get("/api/teams/7"),
+        for (var request : List.of(get("/api/admin/teams"), get("/api/admin/teams/7"), get("/api/teams/me"), get("/api/teams/7"),
                 post("/api/teams").contentType("application/json").content("{\"sportId\":3,\"name\":\"Team\"}"),
                 put("/api/teams/7").contentType("application/json").content("{\"name\":\"Team\"}")))
             mvc.perform(request).andExpect(status().isUnauthorized());
         verifyNoInteractions(teams);
+    }
+    @Test void administrativeReadKeepsJwtIdentityAndPropagatesPersistedGrantRejection() throws Exception {
+        bearer(true);
+        when(teams.adminDetail(42,7)).thenThrow(new SecurityException("Persisted VIEW revoked"));
+        mvc.perform(get("/api/admin/teams/7?actorUserId=999").header("Authorization","Bearer synthetic-token"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("TEAM_FORBIDDEN"));
+        verify(teams).adminDetail(42,7);
     }
 
     @Test void disabledPrincipalIsRejectedBeforeServiceEvenWithValidMockToken() throws Exception {

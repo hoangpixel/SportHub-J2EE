@@ -206,6 +206,15 @@ class JpaSeasonTerminalWriterTest {
         assertEquals(4,low.getRankedMatches()); assertEquals(3,low.getWins()); assertEquals(1,low.getLosses());
         assertFalse(writer.finalizeSeason(2,5,3,9,hash,"FINALIZE_SEASON_V1").changed());
     }
+    @Test void v2ReceiptSealRunsInsideOriginalOwnerAndFailureRollsBack(){
+        ratedResult();String hash=fingerprint(true);clearInvocations(base.tx);
+        assertThrows(IllegalStateException.class,()->writer.terminalCommand(2,5,3,9,hash,"FINALIZE_SEASON_V1",null,receipt->{
+            verify(base.tx,never()).commit(any());
+            throw new IllegalStateException("receipt insert failed");
+        }));
+        // Physical rollback is verified separately on MySQL; mocked entities retain their attempted values.
+        verify(base.tx).rollback(any());verify(base.tx,never()).commit(any());
+    }
     @Test void corruptReceiptChainCannotBeUsedAsTerminalEvidence() {
         ratedResult(); chains=List.of(new Object[]{3L,0,15,15,"IRON","IRON"},new Object[]{7L,-101,-12,-113,"IRON","IRON"});
         var result=writer.terminalEvidence(2,5,9,true); assertEquals(SeasonEvidencePort.Status.BLOCKED,result.scope().status());

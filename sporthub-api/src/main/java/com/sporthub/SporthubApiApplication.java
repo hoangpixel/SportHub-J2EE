@@ -18,18 +18,24 @@ public class SporthubApiApplication {
     private static final Set<String> DEV_KEYS = Set.of("DB_URL", "DB_USERNAME", "DB_PASSWORD",
         "JWT_SECRET", "JWT_EXPIRATION", "AZURE_STORAGE_CONNECTION_STRING", "AZURE_STORAGE_CONTAINER",
         "GOOGLE_CLIENT_ID", "MAIL_USERNAME", "MAIL_APP_PASSWORD", "PASSWORD_RESET_HMAC_SECRET",
-        "PASSWORD_RESET_ENABLED", "SUPPORT_EMAIL_ENABLED", "DEMO_ACCOUNTS_ENABLED", "DEMO_DEFAULT_PASSWORD", "DEVELOPMENT_DEMO_SHARED_PASSWORD");
+        "PASSWORD_RESET_ENABLED", "SUPPORT_EMAIL_ENABLED", "DEMO_ACCOUNTS_ENABLED", "DEMO_DEFAULT_PASSWORD", "DEVELOPMENT_DEMO_SHARED_PASSWORD", "DB_AUTO_MIGRATE_V11", "DB_AUTO_MIGRATE_V13", "LOCAL_V11_WORKFLOW_ENABLED");
 
     public static void main(String[] args) {
         var early = new StandardEnvironment();
         if (args.length > 0) early.getPropertySources().addFirst(new SimpleCommandLinePropertySource(args));
+        var fresh = freshInstallInputs(early);
         var application = new SpringApplication(SporthubApiApplication.class);
+        application.addInitializers(context -> verifyFreshInstallInputs(fresh, context.getEnvironment()));
         // Lowest precedence: command line, JVM properties and OS environment always win.
         application.setDefaultProperties(devDotenvDefaults(early, SporthubApiApplication::readDevDotenv));
         application.run(args);
     }
 
     static Map<String, Object> devDotenvDefaults(Environment early, Supplier<Map<String, Object>> source) {
+        if(com.sporthub.config.RankDemoMode.enabled(early))return Map.of();
+        if(early.getProperty("sporthub.development.v12-application",Boolean.class,false))return Map.of();
+        if(early.getProperty("sporthub.development.v12-startup-test",Boolean.class,early.getProperty("LOCAL_V12_STARTUP_TEST",Boolean.class,false)))return Map.of();
+        if (!freshInstallInputs(early).isEmpty()) return Map.of(); // Before even checking .env existence.
         String profiles = early.getProperty("spring.profiles.active");
         if (profiles == null || profiles.isBlank()) profiles = early.getProperty("spring.profiles.default", "dev");
         // No dotenv for owner migration paths, mixed profiles or production.
@@ -39,6 +45,64 @@ public class SporthubApiApplication {
         var defaults = new HashMap<String, Object>();
         source.get().forEach((key, value) -> { if (DEV_KEYS.contains(key) && value != null) defaults.put(key, value); });
         return Map.copyOf(defaults);
+    }
+
+    private static final String MIGRATIONS="sporthub.workflow.migrations.";
+    private static final String FRESH_OPERATION="INSTALL_FRESH_V1_V11";
+
+    /** Only CLI/JVM/OS inputs visible before ConfigData/dotenv may request fresh installation. */
+    static Map<String,String> freshInstallInputs(Environment env) {
+        String operation=env.getProperty(MIGRATIONS+"operation");
+        if(env.getProperty("sporthub.development.auto-migrate-v11",Boolean.class,env.getProperty("DB_AUTO_MIGRATE_V11",Boolean.class,false))){
+            if(operation!=null)throw new IllegalStateException("AUTO_DEV_MODE_CONFLICTS_WITH_LEGACY_OPERATION");
+            return Map.of();
+        }
+        if(operation==null){
+            if("11".equals(env.getProperty(MIGRATIONS+"lineage"))||"11".equals(env.getProperty("spring.flyway.target")))
+                throw new IllegalStateException("FRESH_OPERATION_MUST_BE_EXPLICIT_BEFORE_DOTENV");
+            return Map.of();
+        }
+        if("UPGRADE_LOCAL_V6_V11".equals(operation))return Map.of(); // Separate dev-only gate; normal dotenv remains lowest priority.
+        if(!FRESH_OPERATION.equals(operation))throw new IllegalStateException("AMBIGUOUS_FRESH_OPERATION_BEFORE_DOTENV");
+        var keys=new java.util.ArrayList<String>();
+        for(String name:new String[]{"operation","lineage","consent","fresh-install-approved","approved-schema",
+                "approved-server-uuid","approved-server-port","approved-mysql-version","migrator-definer"})keys.add(MIGRATIONS+name);
+        for(int i=1;i<=11;i++)keys.add(MIGRATIONS+"approved-v"+i+"-sha256");
+        keys.add("spring.flyway.target");
+        for(String key:new String[]{"DB_URL","DB_USERNAME","spring.datasource.url","spring.datasource.username"})
+            if(env.containsProperty(key))keys.add(key);
+        var inputs=new HashMap<String,String>();
+        for(String key:keys){
+            String value=env.getProperty(key);
+            if(value==null||value.isBlank()||value.contains("${"))throw new IllegalStateException("MISSING_EXPLICIT_FRESH_INPUT:"+key);
+            if(env instanceof org.springframework.core.env.ConfigurableEnvironment configured){
+                for(var properties:configured.getPropertySources()){
+                    Object supplied=properties.getProperty(key);
+                    if(supplied!=null&&!value.equals(env.resolveRequiredPlaceholders(String.valueOf(supplied))))
+                        throw new IllegalStateException("CONFLICTING_FRESH_INPUT:"+key);
+                }
+            }
+            inputs.put(key,value);
+        }
+        // Normalize supported aliases, while rejecting two independently supplied targets.
+        for(String[] aliases:new String[][]{{"spring.datasource.url","DB_URL"},{"spring.datasource.username","DB_USERNAME"}}){
+            String direct=inputs.remove(aliases[0]),external=inputs.remove(aliases[1]);
+            if(direct!=null&&external!=null&&!direct.equals(external))throw new IllegalStateException("CONFLICTING_FRESH_DATASOURCE_INPUT");
+            String value=direct==null?external:direct;
+            if(value==null)throw new IllegalStateException("MISSING_EXPLICIT_FRESH_DATASOURCE_INPUT");
+            inputs.put(aliases[0],value);
+        }
+        if(!"11".equals(inputs.get(MIGRATIONS+"lineage"))||!"11".equals(inputs.get("spring.flyway.target"))
+                ||!"true".equals(inputs.get(MIGRATIONS+"fresh-install-approved"))
+                ||!"INSTALL_FRESH_V1_V11_ON_APPROVED_EMPTY_TARGET".equals(inputs.get(MIGRATIONS+"consent")))
+            throw new IllegalStateException("INVALID_FRESH_APPROVAL_BEFORE_DOTENV");
+        return Map.copyOf(inputs);
+    }
+
+    /** Reject late ConfigData/JSON operation injection or alteration before any bean is created. */
+    static void verifyFreshInstallInputs(Map<String,String> early,Environment effective){
+        if(!early.equals(freshInstallInputs(effective)))
+            throw new IllegalStateException("FRESH_INSTALL_INPUTS_CHANGED_AFTER_EARLY_CONFIGURATION");
     }
 
     private static Map<String, Object> readDevDotenv() {

@@ -15,3 +15,7 @@
 
 # Current-lineage Tournament START candidate has its own canonical LF pin.
 /docs/database/drafts/tournament-start/V10__tournament_start.READY-FOR-REVIEW.sql text eol=lf
+
+# Forward terminal sources are hashed as raw LF bytes, including on fresh Windows clones.
+/sporthub-api/src/main/resources/db/rank-terminal/V13__rank_season_terminal_workflow.sql text eol=lf
+/docs/database/drafts/rank-terminal/V13__rank_season_terminal_workflow.READY-FOR-REVIEW.sql text eol=lf

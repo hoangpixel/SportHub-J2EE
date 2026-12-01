@@ -237,6 +237,24 @@ class JpaMatchSeasonCoordinatorTest {
     }
 
     enum InventoryCase { MISSING_RESULT_TIME, VALID_RESULT, EMPTY, IN_PROGRESS, OUT_OF_SEASON }
+    /** H2 has no MySQL unary BINARY operator. Translate only the three known predicates,
+     * casting BOTH operands to bytes so case and trailing spaces remain significant.
+     * Everything else in the actual production query, including CASE, is executed unchanged.
+     */
+    private static String h2InventorySql(String sql) {
+        var predicates = new LinkedHashMap<String,String>();
+        predicates.put("BINARY p.result<>'DRAW'", "CAST(p.result AS VARBINARY)<>CAST('DRAW' AS VARBINARY)");
+        predicates.put("BINARY p.result NOT IN ('WIN','LOSS')", "CAST(p.result AS VARBINARY) NOT IN (CAST('WIN' AS VARBINARY),CAST('LOSS' AS VARBINARY))");
+        predicates.put("BINARY p.result<>CASE WHEN p.tournament_team_id=m.winner_tournament_team_id THEN 'WIN' ELSE 'LOSS' END",
+            "CAST(p.result AS VARBINARY)<>CAST(CASE WHEN p.tournament_team_id=m.winner_tournament_team_id THEN 'WIN' ELSE 'LOSS' END AS VARBINARY)");
+        for (var predicate : predicates.entrySet()) {
+            assertEquals(1, sql.split(java.util.regex.Pattern.quote(predicate.getKey()), -1).length - 1,
+                "Review H2 compatibility when the production binary predicate changes");
+            sql = sql.replace(predicate.getKey(), predicate.getValue());
+        }
+        assertFalse(sql.contains("BINARY p.result"));
+        return sql;
+    }
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(InventoryCase.class)
     void evidenceRunsItsActualInventoryQueryAgainstOfflineH2Fixtures(InventoryCase scenario) throws Exception {
@@ -271,7 +289,7 @@ class JpaMatchSeasonCoordinatorTest {
             when(query.setParameter(anyString(), any())).thenAnswer(call -> { parameters.put(call.getArgument(0),call.getArgument(1)); return query; });
             var selected = new ArrayList<Object[]>();
             when(em.createNativeQuery(startsWith("SELECT m.id,t.sport_id"))).thenAnswer(call -> {
-                String sql = call.getArgument(0);
+                String sql = h2InventorySql(call.getArgument(0));
                 when(query.getResultList()).thenAnswer(read -> {
                     selected.clear();
                     selected.addAll(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(dataSource)
@@ -296,6 +314,27 @@ class JpaMatchSeasonCoordinatorTest {
                     default -> SeasonEvidencePort.Status.VERIFIED;
                 }, status);
                 assertEquals(scenario == InventoryCase.EMPTY || scenario == InventoryCase.OUT_OF_SEASON ? 0 : 1, selected.size());
+                if (valid) {
+                    // Exercise the real SQL aggregation, not precomputed mocked result rows.
+                    var evidence = new JpaSeasonMatchEvidence(em,coordinator);
+                    assertEquals(0, ((Number)selected.getFirst()[14]).intValue());
+                    for (String invalid : Arrays.asList("win", "Win", "WIN ", "LOSS", "DRAW", null)) {
+                        jdbc.update("UPDATE match_participants SET result=? WHERE user_id=7", invalid);
+                        assertEquals(SeasonEvidencePort.Status.BLOCKED,evidence.unboundMatches(context,state).status());
+                        assertEquals(1,((Number)selected.getFirst()[14]).intValue(),"Invalid participant outcome: " + invalid);
+                    }
+                    jdbc.update("UPDATE match_participants SET result='WIN' WHERE user_id=7");
+                    assertEquals(SeasonEvidencePort.Status.VERIFIED,evidence.unboundMatches(context,state).status());
+                    // Equal scores must count only genuine uppercase DRAW outcomes as consistent.
+                    // Without immutable group provenance the overall evidence must still fail closed.
+                    jdbc.update("UPDATE matches SET team1_score=7,winner_tournament_team_id=NULL WHERE id=9");
+                    jdbc.update("UPDATE match_participants SET result='DRAW'");
+                    assertEquals(SeasonEvidencePort.Status.BLOCKED,evidence.unboundMatches(context,state).status());
+                    assertEquals(0,((Number)selected.getFirst()[14]).intValue());
+                    jdbc.update("UPDATE match_participants SET result='draw' WHERE user_id=7");
+                    assertEquals(SeasonEvidencePort.Status.BLOCKED,evidence.unboundMatches(context,state).status());
+                    assertEquals(1,((Number)selected.getFirst()[14]).intValue());
+                }
             } finally { org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(previous); }
         }
     }

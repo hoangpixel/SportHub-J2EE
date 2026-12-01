@@ -68,7 +68,10 @@ function errors(form, sport) {
   if (form.registrationEnd > form.startDate) e.startDate = 'Không trước ngày kết thúc đăng ký.';
   if (form.startDate > form.endDate) e.endDate = 'Không trước ngày bắt đầu giải.';
   if (!counts.includes(Number(form.maxTeams))) e.maxTeams = 'Số đội chưa được hỗ trợ.';
-  if (form.minPlayersPerTeam !== '' && Number(form.minPlayersPerTeam) <= 0 || form.maxPlayersPerTeam !== '' && Number(form.maxPlayersPerTeam) <= 0 || form.minPlayersPerTeam !== '' && form.maxPlayersPerTeam !== '' && Number(form.minPlayersPerTeam) > Number(form.maxPlayersPerTeam)) e.players = 'Giới hạn cầu thủ chưa hợp lệ.';
+  const minimum=form.minPlayersPerTeam===''?1:Number(form.minPlayersPerTeam), maximum=form.maxPlayersPerTeam===''?100:Number(form.maxPlayersPerTeam);
+  if(!Number.isInteger(minimum)||minimum<1||minimum>100) e.minPlayersPerTeam='Số tối thiểu phải là số nguyên từ 1 đến 100.';
+  if(!Number.isInteger(maximum)||maximum<1||maximum>100) e.maxPlayersPerTeam='Số tối đa phải là số nguyên từ 1 đến 100.';
+  else if(maximum<minimum)e.maxPlayersPerTeam='Số tối đa phải lớn hơn hoặc bằng số tối thiểu.';
   return e;
 }
 export default function TournamentsPage() {
@@ -84,6 +87,7 @@ export default function TournamentsPage() {
     [refresh, setRefresh] = useState(0);
   const [sports, setSports] = useState([]),
     [sportsError, setSportsError] = useState('');
+  const [detailCommandBusy,setDetailCommandBusy]=useState(false);
   const [modal, setModal] = useState(null),
     [row, setRow] = useState(null),
     [form, setForm] = useState(empty),
@@ -168,7 +172,7 @@ export default function TournamentsPage() {
     });
   }
   function close() {
-    if (busy) return;
+    if (busy || detailCommandBusy) return;
     activeModal.current++;
     setModal(null);
     setError('');
@@ -242,7 +246,7 @@ export default function TournamentsPage() {
   }
   async function runPreview() {
     const e = errors(form, selectedSport); // Dates and Sport must be real; sample name/registration do not affect preview.
-    for (const key of ['name', 'registrationStart', 'registrationEnd', 'players']) delete e[key];
+    for (const key of ['name', 'registrationStart', 'registrationEnd', 'minPlayersPerTeam', 'maxPlayersPerTeam']) delete e[key];
     if (!form.startDate) e.startDate = 'Chọn ngày.';
     setValidation(e);
     if (Object.keys(e).length) return;
@@ -309,15 +313,15 @@ export default function TournamentsPage() {
       }))}>Sau</Button></nav>}
     <Dialog open={!!modal} onOpenChange={open => {
       if (!open) close();
-    }}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl" showCloseButton={!busy}><DialogTitle>{title || 'Giải đấu'}</DialogTitle><DialogDescription>{modal === 'preview' ? 'Preview giả định từ đội mẫu, không phải đội được duyệt và không lưu fixtures.' : 'Thao tác tại đây giữ nguyên trang và bộ lọc. Máy chủ kiểm tra quyền và vòng đời.'}</DialogDescription>
+    }}><DialogContent className={modal==='view'?"flex h-[94dvh] max-h-[94dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:h-auto sm:max-h-[90dvh] sm:max-w-[1120px]":"max-h-[90dvh] overflow-y-auto sm:max-w-3xl"} showCloseButton={modal==='view'?false:!busy&&!detailCommandBusy}><header className={modal==='view'?"shrink-0 border-b p-5 pr-14 sm:p-6":"contents"}><DialogTitle className="break-words">{modal==='view'&&row?row.name:title || 'Giải đấu'}</DialogTitle>{modal==='view'&&row&&<><p className="mt-2 text-sm text-muted-foreground">{row.sportName} · {statusNames[row.status]||row.status}</p><Button variant="ghost" aria-label="Đóng cửa sổ giải đấu" className="absolute right-3 top-3" disabled={busy||detailCommandBusy} onClick={close}>×</Button></>}<DialogDescription>{modal === 'preview' ? 'Preview giả định từ đội mẫu, không phải đội được duyệt và không lưu fixtures.' : 'Thao tác tại đây giữ nguyên trang và bộ lọc. Máy chủ kiểm tra quyền và vòng đời.'}</DialogDescription></header><div className={modal==='view'?"min-h-0 flex-1 overflow-y-auto p-4 sm:p-6":"contents"}>
       {error && <p role="alert" className="text-destructive">{error}</p>}
-      {(modal === 'create' || modal === 'edit') && <form onSubmit={save} className="grid gap-4"><div className="grid gap-3 sm:grid-cols-2"><Field name="Tên giải" error={validation.name}><input required maxLength={200} className={styles} value={form.name} onChange={e => change('name', e.target.value)} /></Field><Field name="Môn thể thao" error={validation.sportId}><select required className={styles} disabled={modal === 'edit'} value={form.sportId} onChange={e => change('sportId', e.target.value)}><option value="">Chọn môn</option>{sports.map(s => <option key={s.id} value={s.id} disabled={s.status !== 'ACTIVE'}>{s.name}</option>)}</select></Field><Field name="Mở đăng ký" error={validation.registrationStart}><input required type="date" className={styles} value={form.registrationStart} onChange={e => change('registrationStart', e.target.value)} /></Field><Field name="Đóng đăng ký" error={validation.registrationEnd}><input required type="date" className={styles} value={form.registrationEnd} onChange={e => change('registrationEnd', e.target.value)} /></Field><Field name="Bắt đầu giải" error={validation.startDate}><input required type="date" className={styles} value={form.startDate} onChange={e => change('startDate', e.target.value)} /></Field><Field name="Kết thúc giải" error={validation.endDate}><input required type="date" className={styles} value={form.endDate} onChange={e => change('endDate', e.target.value)} /></Field><Field name="Số đội tối đa" error={validation.maxTeams}><select className={styles} value={form.maxTeams} onChange={e => change('maxTeams', Number(e.target.value))}>{counts.map(n => <option key={n}>{n}</option>)}</select></Field><Field name="Nghỉ giữa trận (phút)"><input type="number" required min={0} max={1440} className={styles} value={form.breakDurationMinutes} onChange={e => change('breakDurationMinutes', e.target.value)} /></Field></div><TournamentLocationFields value={form.location} sportId={form.sportId} onChange={value=>change('location',value)} onBlockedChange={setLocationBlocked}/><Field name="Mô tả"><textarea maxLength={10000} className={styles} value={form.description || ''} onChange={e => change('description', e.target.value)} /></Field><p role="status">Thời lượng từ môn: {selectedSport?.defaultMatchDurationMinutes ?? 'Chưa cấu hình'} phút/trận. {modal === 'edit' ? 'Snapshot giải: ' + row.matchDurationMinutes + ' phút, giữ nguyên khi sửa metadata.' : 'Khi tạo sẽ snapshot giá trị hiện tại.'}</p>{validation.duration && <p role="alert">{validation.duration}</p>}<label className="flex items-center gap-2"><input type="checkbox" checked={form.ranked} onChange={e => change('ranked', e.target.checked)} />Giải xếp hạng (không tự bật Season/Rank runtime)</label><TournamentFormatOptions options={form.options} option={option} maxTeams={form.maxTeams} /><Button type="button" variant="outline" disabled={busy} onClick={() => {
+      {(modal === 'create' || modal === 'edit') && <form onSubmit={save} className="grid gap-4"><div className="grid gap-3 sm:grid-cols-2"><Field name="Tên giải" error={validation.name}><input required maxLength={200} className={styles} value={form.name} onChange={e => change('name', e.target.value)} /></Field><Field name="Môn thể thao" error={validation.sportId}><select required className={styles} disabled={modal === 'edit'} value={form.sportId} onChange={e => change('sportId', e.target.value)}><option value="">Chọn môn</option>{sports.map(s => <option key={s.id} value={s.id} disabled={s.status !== 'ACTIVE'}>{s.name}</option>)}</select></Field><Field name="Mở đăng ký" error={validation.registrationStart}><input required type="date" className={styles} value={form.registrationStart} onChange={e => change('registrationStart', e.target.value)} /></Field><Field name="Đóng đăng ký" error={validation.registrationEnd}><input required type="date" className={styles} value={form.registrationEnd} onChange={e => change('registrationEnd', e.target.value)} /></Field><Field name="Bắt đầu giải" error={validation.startDate}><input required type="date" className={styles} value={form.startDate} onChange={e => change('startDate', e.target.value)} /></Field><Field name="Kết thúc giải" error={validation.endDate}><input required type="date" className={styles} value={form.endDate} onChange={e => change('endDate', e.target.value)} /></Field><Field name="Số đội tối đa" error={validation.maxTeams}><select className={styles} value={form.maxTeams} onChange={e => change('maxTeams', Number(e.target.value))}>{counts.map(n => <option key={n}>{n}</option>)}</select></Field><Field name="Số vận động viên tối thiểu mỗi đội" error={validation.minPlayersPerTeam}><input type="number" min={1} max={100} step={1} placeholder="Mặc định 1" className={styles} value={form.minPlayersPerTeam} onChange={e=>change('minPlayersPerTeam',e.target.value)} /></Field><Field name="Số vận động viên tối đa mỗi đội" error={validation.maxPlayersPerTeam}><input type="number" min={1} max={100} step={1} placeholder="Mặc định 100" className={styles} value={form.maxPlayersPerTeam} onChange={e=>change('maxPlayersPerTeam',e.target.value)} /></Field><Field name="Nghỉ giữa trận (phút)"><input type="number" required min={0} max={1440} className={styles} value={form.breakDurationMinutes} onChange={e => change('breakDurationMinutes', e.target.value)} /></Field></div><TournamentLocationFields value={form.location} sportId={form.sportId} onChange={value=>change('location',value)} onBlockedChange={setLocationBlocked}/><Field name="Mô tả"><textarea maxLength={10000} className={styles} value={form.description || ''} onChange={e => change('description', e.target.value)} /></Field><p role="status">Thời lượng từ môn: {selectedSport?.defaultMatchDurationMinutes ?? 'Chưa cấu hình'} phút/trận. {modal === 'edit' ? 'Snapshot giải: ' + row.matchDurationMinutes + ' phút, giữ nguyên khi sửa metadata.' : 'Khi tạo sẽ snapshot giá trị hiện tại.'}</p>{validation.duration && <p role="alert">{validation.duration}</p>}<label className="flex items-center gap-2"><input type="checkbox" checked={form.ranked} onChange={e => change('ranked', e.target.checked)} />Giải xếp hạng (không tự bật Season/Rank runtime)</label><TournamentFormatOptions options={form.options} option={option} maxTeams={form.maxTeams} /><Button type="button" variant="outline" disabled={busy} onClick={() => {
             setPreviewReturn(modal);
             setPreview(null);
             setError('');
             setModal('preview');
           }}>Xem trước thể thức</Button><Button type="submit" disabled={busy || unknown || locationBlocked}>{busy ? 'Đang lưu…' : 'Lưu giải đấu'}</Button></form>}
-      {modal === 'view' && row && <TournamentManagementDetail row={row} statusNames={statusNames}/>}
+      {modal === 'view' && row && <TournamentManagementDetail key={row.id} row={row} statusNames={statusNames} onBusyChange={setDetailCommandBusy}/>}
       {modal === 'cancel' && <form onSubmit={save} className="grid gap-3"><p>Hủy {row?.name}. Không xóa lịch sử. Giải đã có đăng ký/vòng/trận sẽ bị từ chối; không tự hoàn tiền hay rút đội.</p><Field name="Lý do hủy" error={validation.reason}><textarea required maxLength={500} className={styles} value={reason} onChange={e => setReason(e.target.value)} /></Field><Button variant="destructive" type="submit" disabled={busy || unknown}>Xác nhận hủy</Button></form>}
       {modal === 'preview' && <div className="grid gap-3"><p>Đội mẫu giả định; số đội thực tế quyết định thể thức, capacity chỉ là giới hạn. Không sử dụng roster/Rank giả.</p><Field name="Số đội mẫu"><select className={styles} value={sampleCount} onChange={e => {
               setSampleCount(Number(e.target.value));
@@ -327,7 +331,7 @@ export default function TournamentsPage() {
           setModal(previewReturn);
           setError('');
           setValidation({});
-        }}>Quay lại biểu mẫu</Button>}<Button variant="outline" onClick={close} disabled={busy}>Đóng</Button>
+        }}>Quay lại biểu mẫu</Button>}</div><footer className={modal==='view'?"flex shrink-0 flex-wrap justify-end gap-2 border-t bg-background p-4 sm:px-6":"contents"}>{modal==='view'&&row&&<Button variant="outline" disabled={busy||detailCommandBusy} onClick={async()=>{setBusy(true);setError('');try{setRow(await api.getTournament(row.id));}catch(e){setError(api.tournamentError(e));}finally{setBusy(false);}}}>Làm mới thông tin giải</Button>}<Button variant="outline" onClick={close} disabled={busy||detailCommandBusy}>Đóng</Button></footer>
     </DialogContent></Dialog>
   </>;
 }

@@ -20,6 +20,11 @@ public class TournamentStartController {
     }}
     public record Capabilities(boolean available,String reason){}
     @GetMapping("/competition-capabilities") public Capabilities capabilities(Authentication auth,@PathVariable long id){require(auth,id);var w=writer();return new Capabilities(w!=null&&w.available(),w==null?BLOCKED:null);}
+    @GetMapping("/start-readiness") public ResponseEntity<com.sporthubrank.persistence.TournamentStartWriter.Inspection> readiness(Authentication auth,@PathVariable long id){
+        require(auth,id);var w=writer();
+        var result=w==null?new com.sporthubrank.persistence.TournamentStartWriter.Inspection(false,false,Long.toString(id),null,null,null,false,null,java.util.List.of("RUNTIME_NOT_READY")):w.readiness(actor(auth),id);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(result);
+    }
     @PostMapping("/start") public ResponseEntity<?> start(Authentication auth,@PathVariable long id,@RequestBody Command command){require(auth,id);if(command==null)throw new IllegalArgumentException();var w=writer();return w==null?unavailable():ResponseEntity.ok(w.start(actor(auth),id,new com.sporthubrank.persistence.TournamentStartWriter.Command(command.commandId(),command.expectedVersion())));}
     @GetMapping("/structure") public ResponseEntity<?> structure(Authentication auth,@PathVariable long id){require(auth,id);var w=writer();return w==null?unavailable():ResponseEntity.ok(w.read(actor(auth),id));}
     private ResponseEntity<ErrorResponse> unavailable(){return ResponseEntity.status(503).body(new ErrorResponse(503,BLOCKED));}

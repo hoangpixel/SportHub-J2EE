@@ -34,7 +34,11 @@ public final class TournamentResultV2Controller {
     @GetMapping("/result-v2") public JpaTournamentResultStore.MatchRead read(Authentication a,@PathVariable long id,@PathVariable long match){authenticate(a,id,match);return service().read(id,match);}
     @ExceptionHandler(BadCredentialsException.class) public ResponseEntity<ErrorResponse> unauthorized(){return error(401,"AUTHENTICATION_REQUIRED");}
     @ExceptionHandler(SecurityException.class) public ResponseEntity<ErrorResponse> forbidden(){return error(403,"RESULT_V2_FORBIDDEN");}
-    @ExceptionHandler(com.sporthub.exception.ConflictException.class) public ResponseEntity<ErrorResponse> conflict(){return error(409,"RESULT_V2_CONFLICT");}
+    @ExceptionHandler(com.sporthub.exception.ConflictException.class) public ResponseEntity<ErrorResponse> conflict(com.sporthub.exception.ConflictException exception){
+        String reason=exception.getMessage();
+        if(reason!=null&&reason.matches("[A-Z][A-Z0-9_]{1,100}"))org.slf4j.LoggerFactory.getLogger(getClass()).warn("RESULT_V2_CONFLICT:{}",reason);
+        return error(409,"RESULT_V2_CONFLICT");
+    }
     @ExceptionHandler(com.sporthub.exception.ResourceNotFoundException.class) public ResponseEntity<ErrorResponse> missing(){return error(404,"RESULT_V2_NOT_FOUND");}
     @ExceptionHandler({IllegalArgumentException.class,org.springframework.http.converter.HttpMessageNotReadableException.class,org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class}) public ResponseEntity<ErrorResponse> invalid(){return error(400,"INVALID_RESULT_V2_COMMAND");}
     @ExceptionHandler(IllegalStateException.class) public ResponseEntity<ErrorResponse> unavailable(){return error(503,"RESULT_V2_NOT_READY");}

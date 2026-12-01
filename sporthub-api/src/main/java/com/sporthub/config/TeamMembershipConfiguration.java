@@ -21,8 +21,15 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(name="sporthub.team.membership.enabled",havingValue="true")
 public class TeamMembershipConfiguration {
     @Bean static BeanFactoryPostProcessor membershipApproval(Environment env){return beans->TeamMembershipRuntimePrerequisites.verify(env);}
-    @Bean static PersistenceManagedTypes membershipManagedTypes(ResourceLoader loader){
+    @Bean static PersistenceManagedTypes membershipManagedTypes(ResourceLoader loader,Environment env){
         var base=new PersistenceManagedTypesScanner(loader).scan("com.sporthub");
+        if(LocalV11WorkflowConfiguration.enabled(env)){var workflow=SeasonRegistrationCandidate.managedTypes(base);if(!RankTerminalSchemaVerifier.enabled(env))return workflow;var names=new java.util.LinkedHashSet<>(workflow.getManagedClassNames());for(var type:java.util.List.of(com.sporthubrank.persistence.UserSeasonRankResultEntity.class,com.sporthubrank.persistence.RankSeasonFinalizationAuditEntity.class,com.sporthubrank.persistence.RankSeasonVoidAuditEntity.class))names.add(type.getName());return PersistenceManagedTypes.of(new java.util.ArrayList<>(names),workflow.getManagedPackages());}
+        return membershipTypes(base);
+    }
+    static PersistenceManagedTypes membershipManagedTypes(ResourceLoader loader){
+        return membershipTypes(new PersistenceManagedTypesScanner(loader).scan("com.sporthub"));
+    }
+    private static PersistenceManagedTypes membershipTypes(PersistenceManagedTypes base){
         var names=new ArrayList<>(base.getManagedClassNames());
         names.add(TeamMembershipEntity.class.getName());names.add(TeamMembershipAuditEntity.class.getName());
         return PersistenceManagedTypes.of(names,base.getManagedPackages());

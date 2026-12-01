@@ -24,6 +24,40 @@ public class TournamentStartWriterTest {
  TournamentStartWriter.Command command(){return new TournamentStartWriter.Command("00000000-0000-4000-8000-000000000001",1);}
  <T>T evidence(Supplier<T> work){try(var official=mockConstruction(OfficialEntryMaterializer.class);var reader=mockConstruction(WorkflowRosterReader.class,(m,context)->when(m.entry(anyLong())).thenAnswer(c->{long id=c.getArgument(0);var receipt=new OfficialEntryMaterializer.MaterializationReceipt(OfficialEntryMaterializer.PROTOCOL,String.format("00000000-0000-4000-8000-%012d",id),"00000000-0000-4000-8000-999999999999","A".repeat(64),Long.toString(id-100),Long.toString(id),"4",Long.toString(id-90),"2","5",2,"B".repeat(64),now.minusSeconds(60),"A".repeat(64));return new OfficialEntryMaterializer.Verified(receipt,List.of(new SeasonRegistrationPolicy.FrozenPlayer(id-94,70+id,1,true,80L+id,90L+id,0,"IRON")));}))){return work.get();}}
  TournamentStartWriter.Result start(){return evidence(()->writer.start(1,4,command()));}
+ @Test void readinessRunsTheRealLockedPreflightWithoutGeneratingAnything(){
+  var result=evidence(()->writer.readiness(1,4));assertTrue(result.available());assertTrue(result.ready());assertEquals("1",result.expectedVersion());assertEquals(3,result.officialTeams());assertEquals(3,result.initialMatches());assertTrue(result.blockers().isEmpty());assertNotNull(result.options());
+  assertTrue(matches.isEmpty());assertTrue(rounds.isEmpty());assertTrue(table("tournament_starts").isEmpty());assertEquals("UPCOMING",t.getStatus());assertEquals(1,stateVersion);verify(em,never()).persist(any());
+  var generated=start();assertEquals(3,generated.fixtures().size());assertEquals(result.options(),generated.options());
+ }
+ @Test void readinessReturnsSafeSpecificBlockersAndNeverFabricatesGlobalAvailabilityAsReady(){
+  closed=false;assertEquals(List.of("REGISTRATION_CLOSURE_REQUIRED"),evidence(()->writer.readiness(1,4)).blockers());closed=true;
+  pending=true;assertEquals(List.of("PENDING_REGISTRATIONS_REMAIN"),evidence(()->writer.readiness(1,4)).blockers());pending=false;
+  provenance=false;assertEquals(List.of("SEASON_PROVENANCE_REQUIRED"),evidence(()->writer.readiness(1,4)).blockers());provenance=true;
+  t.setMaxTeams(2);assertEquals(List.of("UNSUPPORTED_OFFICIAL_COUNT"),evidence(()->writer.readiness(1,4)).blockers());t.setMaxTeams(8);
+  t.setStatus("CANCELLED");assertEquals(List.of("TOURNAMENT_NOT_ELIGIBLE"),evidence(()->writer.readiness(1,4)).blockers());t.setStatus("UPCOMING");
+  t.setMatchDurationMinutes(0);assertEquals(List.of("START_CLOCK_OR_DURATION_INVALID"),evidence(()->writer.readiness(1,4)).blockers());assertTrue(matches.isEmpty());verify(em,never()).persist(any());
+ }
+ @Test void readinessRequiresPersistedPermissionAndReturnsNoScopedDataToUnauthorizedActors(){
+  granted=false;assertThrows(SecurityException.class,()->writer.readiness(1,4));granted=true;active=false;assertThrows(SecurityException.class,()->writer.readiness(1,4));verify(em,never()).persist(any());
+ }
+ @Test void readinessRejectsMissingFrozenProofWithoutInferringPlayersOrCreatingRanks(){
+  try(var materializer=mockConstruction(OfficialEntryMaterializer.class);var roster=mockConstruction(WorkflowRosterReader.class,(m,c)->when(m.entry(anyLong())).thenThrow(new com.sporthub.exception.ConflictException("corrupt roster details")))){
+   assertEquals(List.of("OFFICIAL_ROSTER_EVIDENCE_REQUIRED"),writer.readiness(1,4).blockers());assertTrue(matches.isEmpty());verify(em,never()).persist(any());
+  }
+ }
+ @Test void alreadyStartedReadinessReconcilesTheOriginalStructureAndCannotStartAgain(){
+  var original=start();var result=evidence(()->writer.readiness(1,4));assertFalse(result.ready());assertTrue(result.alreadyStarted());assertEquals(List.of("ALREADY_STARTED"),result.blockers());assertEquals(original.version(),result.expectedVersion());assertEquals(3,matches.size());
+ }
+ @Test void readinessObservesVersionButDoesNotAuthorizeAStaleCommand(){
+  stateVersion=5;assertEquals("5",evidence(()->writer.readiness(1,4)).expectedVersion());assertThrows(com.sporthub.exception.ConflictException.class,this::start);assertTrue(matches.isEmpty());
+ }
+ @Test void v11InitialTopologyIsBuiltBeforeFreezeAndDoesNotPretendToStartMatches()throws Exception{
+  String sql=java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/db/migration/V11__tournament_match_results.sql"));
+  String guard=sql.substring(sql.indexOf("CREATE TRIGGER tr_result_match_guard"),sql.indexOf("CREATE TRIGGER tr_result_state_update"));
+  assertTrue(guard.contains("s.capture_state='FROZEN'"));assertTrue(guard.contains("V11 prepared versioned command required"));assertTrue(guard.contains("V11 immutable START topology"));
+  var phases=new ArrayList<String>();doAnswer(i->{phases.add(table("tournament_starts").isEmpty()?"EMPTY":String.valueOf(table("tournament_starts").getFirst().get("capture_state")));return null;}).when(em).flush();
+  start();assertTrue(phases.contains("BUILDING"));assertEquals("FROZEN",phases.getLast());assertTrue(matches.values().stream().allMatch(m->"CREATED".equals(m.getStatus())&&m.getActualStartAt()==null&&m.getTeam1Score()==null&&m.getTeam2Score()==null));
+ }
  @Test void actualWriterPersistsRoundsMatchesSnapshotsReceiptAndReadsAgainAfterCommit(){var result=start();assertEquals("2",result.version());assertEquals(3,matches.size());assertEquals(3,rounds.size());assertEquals("ONGOING",t.getStatus());assertTrue(matches.values().stream().allMatch(m->m.getStatus().equals("CREATED")&&m.getWinnerTournamentTeam()==null&&m.getTeam1Score()==null));var read=evidence(()->writer.read(1,4));assertEquals(result,read);assertEquals(1,table("tournament_starts").size());verify(manager,times(2)).commit(any());}
  @Test void exactRetryReturnsOriginalDurableResultAndConflictDoesNotRecapture(){var first=start();assertEquals(first,start());assertThrows(RuntimeException.class,()->evidence(()->writer.start(1,4,new TournamentStartWriter.Command("00000000-0000-4000-8000-000000000002",1))));assertEquals(3,matches.size());}
  @Test void actorClosurePendingAndSeasonEvidenceRejectBeforeGeneration(){for(String kind:List.of("grant","inactive","closure","pending","provenance")){granted=!kind.equals("grant");active=!kind.equals("inactive");closed=!kind.equals("closure");pending=kind.equals("pending");provenance=!kind.equals("provenance");assertThrows(RuntimeException.class,this::start,kind);assertTrue(table("tournament_starts").isEmpty());assertTrue(matches.isEmpty());}}

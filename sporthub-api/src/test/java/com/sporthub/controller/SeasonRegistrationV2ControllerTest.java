@@ -15,6 +15,30 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class SeasonRegistrationV2ControllerTest {
     ObjectProvider<SeasonWorkflowV2> seasons;ObjectProvider<RegistrationWorkflowV2> registrations;MockMvc mvc;
     static final String ROOT="/api/workflows/v2",ID="20d08858-a0a9-4d8c-bd0c-8beecf88fa4a";
+    @Test void preparationRequiresRuntimeAndUsesAuthenticatedActorNotClientAuthority()throws Exception {
+        mvc.perform(get(ROOT+"/tournaments/2/registration-preparation?teamId=7")).andExpect(status().isUnauthorized());
+        mvc.perform(get(ROOT+"/tournaments/2/registration-preparation?teamId=7").principal(principal(true))).andExpect(status().isServiceUnavailable());
+        var writer=mock(RegistrationWorkflowV2.class);when(registrations.getIfAvailable()).thenReturn(writer);
+        when(writer.prepare(7,2,7)).thenReturn(new RegistrationWorkflowV2.Preparation("2","7","1",2,4,List.of(),java.time.Instant.parse("2026-11-30T00:00:00Z")));
+        mvc.perform(get(ROOT+"/tournaments/2/registration-preparation?teamId=7&actorUserId=1").principal(principal(true)))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.minimum").value(2));
+        verify(writer).prepare(7,2,7);
+    }
+    @Test void recoveryIsAuthenticatedNoStoreGetUsingServerPrincipalAndExistingRuntime()throws Exception {
+        String route=ROOT+"/tournaments/2/registration-commands/"+ID+"?teamId=7";
+        mvc.perform(get(route)).andExpect(status().isUnauthorized());
+        mvc.perform(get(route).principal(principal(true))).andExpect(status().isServiceUnavailable());
+        var writer=mock(RegistrationWorkflowV2.class);when(registrations.getIfAvailable()).thenReturn(writer);
+        when(writer.recoverNomination(7,2,7,ID)).thenReturn(new RegistrationWorkflowV2.NominationRecovery(null,List.of("9")));
+        mvc.perform(get(route+"&actorUserId=999").principal(principal(true))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.memberUserIds[0]").value("9"));
+        verify(writer).recoverNomination(7,2,7,ID);verify(writer,never()).execute(anyLong(),anyLong(),any());
+        doThrow(new SecurityException()).when(writer).recoverNomination(7,2,7,ID);
+        mvc.perform(get(route).principal(principal(true))).andExpect(status().isForbidden());
+        doThrow(new com.sporthub.exception.ResourceNotFoundException("missing")).when(writer).recoverNomination(7,2,7,ID);
+        mvc.perform(get(route).principal(principal(true))).andExpect(status().isNotFound());
+        doThrow(new com.sporthub.exception.ConflictException("corrupt")).when(writer).recoverNomination(7,2,7,ID);
+        mvc.perform(get(route).principal(principal(true))).andExpect(status().isConflict());
+    }
     @BeforeEach @SuppressWarnings("unchecked")void setup(){seasons=mock(ObjectProvider.class);registrations=mock(ObjectProvider.class);mvc=MockMvcBuilders.standaloneSetup(new SeasonRegistrationV2Controller(seasons,registrations)).setControllerAdvice(new SeasonRegistrationV2Errors()).build();}
     java.security.Principal principal(boolean enabled){return new UsernamePasswordAuthenticationToken(new CustomUserDetails(7L,"user","user@example.invalid","",enabled,List.of()),null,List.of());}
     @Test void disabledSubmissionIs503NeverSuccess()throws Exception {mvc.perform(post(ROOT+"/tournaments/3/registrations").principal(principal(true)).contentType(MediaType.APPLICATION_JSON).content("{\"commandId\":\""+ID+"\",\"teamId\":\"4\",\"memberUserIds\":[\"7\"]}")).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.message").value("WORKFLOW_RUNTIME_NOT_READY"));verify(registrations).getIfAvailable();verifyNoInteractions(seasons);}

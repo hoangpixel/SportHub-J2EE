@@ -24,7 +24,9 @@ public final class MembershipSchemaVerifier {
     }
     /** V2 calls only after separately validating the complete exact nine-version history. */
     static void verifyWorkflowPrefix(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String runtimeUser){verify(query,sources,schema,runtimeUser);}
-    private static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String developmentUser){
+    static void verifyWorkflowPrefix(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String runtimeUser,String approvedDefiner){verify(query,sources,schema,runtimeUser,approvedDefiner);}
+    private static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String developmentUser){verify(query,sources,schema,developmentUser,null);}
+    private static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String developmentUser,String approvedDefiner){
         require(schema!=null&&schema.matches("[a-zA-Z0-9_]+"),"Invalid schema scope");
         var history=query.apply("SELECT version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank");
         require((sources.size()==5||sources.size()==6||sources.size()==7)&&history.size()==sources.size(),"Exact approved migration history required");
@@ -113,7 +115,7 @@ public final class MembershipSchemaVerifier {
         }
         var viewRows=query.apply("SELECT VIEW_DEFINITION,SECURITY_TYPE,DEFINER FROM information_schema.VIEWS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='team_membership_schema_triggers'");
         require(viewRows.size()==1&&"DEFINER".equals(text(viewRows.getFirst(),"SECURITY_TYPE"))
-            &&(developmentUser!=null?text(identity.getFirst(),"principal").equals(text(viewRows.getFirst(),"DEFINER"))
+            &&(approvedDefiner!=null?approvedViewDefiner(text(viewRows.getFirst(),"DEFINER"),approvedDefiner):developmentUser!=null?text(identity.getFirst(),"principal").equals(text(viewRows.getFirst(),"DEFINER"))
                 :!text(viewRows.getFirst(),"DEFINER").toLowerCase(Locale.ROOT).startsWith("root@")&&!text(identity.getFirst(),"principal").equals(text(viewRows.getFirst(),"DEFINER"))),"Restricted metadata-view definer required");
         int viewStart=sql.indexOf("CREATE SQL SECURITY DEFINER VIEW team_membership_schema_triggers AS");
         require(viewStart>=0,"Metadata view source absent");
@@ -128,6 +130,9 @@ public final class MembershipSchemaVerifier {
         }
         require(count==5&&triggers.size()==5,"Exact membership triggers required");
         if(sources.size()>=6)TournamentSchemaVerifier.verify(query,sources,schema);
+    }
+    static boolean approvedViewDefiner(String actual,String approved){
+        return approved!=null&&approved.matches("[A-Za-z0-9_.$-]+@[%A-Za-z0-9_.:-]+")&&!approved.toLowerCase(Locale.ROOT).startsWith("root@")&&approved.equals(actual);
     }
     private static List<String> names(String names){return Arrays.stream(names.split(",")).map(String::strip).toList();}
     private static String expression(String sql,int start){

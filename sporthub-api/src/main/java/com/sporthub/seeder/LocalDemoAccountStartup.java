@@ -40,7 +40,12 @@ public final class LocalDemoAccountStartup implements CommandLineRunner {
         approved.getPropertySources().addLast(new PropertySource<Environment>("verified-development-startup",environment) {
             public Object getProperty(String key) {return policy.containsKey(key)?policy.get(key):source.getProperty(key);}
         });
-        var result=new DevelopmentDemoAccountSeeder(em,manager,encoder,validator,approved,rankInitialization).execute();
+        var seeder=new DevelopmentDemoAccountSeeder(em,manager,encoder,validator,approved,rankInitialization);
+        var result=com.sporthub.config.RankDemoMode.enabled(environment)
+            ?seeder.executeAccountsOnly(()->com.sporthub.config.LocalV12Application.verify(environment,datasource))
+            :PortableDevelopmentGuard.demoAccountsOnly(environment)
+            ?seeder.executeAccountsOnly(()->PortableDevelopmentGuard.verifyV11DemoAccounts(environment,datasource))
+            :seeder.execute();
         if(!"COMMITTED".equals(result.mode()))throw new IllegalStateException("Local development accounts were not committed");
         // No password/hash/entity/receipt log. Boot readiness follows successful completion of all runners.
     }

@@ -10,6 +10,12 @@ class SeasonRegistrationPolicyTest {
     final Instant start=Instant.parse("2026-01-01T00:00:00Z"),end=Instant.parse("2027-01-01T00:00:00Z"),now=Instant.parse("2026-11-29T00:00:00Z");
     Season season(){return new Season(1,2,SeasonStatus.ACTIVE,2,start,end,start);}
     Member member(boolean ranked){var rank=new Rank(11,7,2,-351,"IRON",10,2,7,1);var e=new Enrollment(1,2,7,11,2,-351,"IRON",10,2,7,1,EnrollmentSource.LEGACY_CARRY_FORWARD,start,start);return new Member(7,5,2,true,7L,start,true,ranked?rank:null,ranked?e:null,ranked?13L:null);}
+    @Test void explicitRosterCountsMustRespectConfiguredMinimumAndMaximum(){
+        assertThrows(IllegalArgumentException.class,()->nominees(List.of(7L),2,3));
+        assertThrows(IllegalArgumentException.class,()->nominees(List.of(7L,8L,9L,10L),2,3));
+        assertEquals(List.of(7L,8L),nominees(List.of(8L,7L),2,3));
+        assertEquals(List.of(7L),nominees(List.of(7L),1,100));
+    }
     @Test void pendingDoesNotConsumeCapacityOrCapture(){var p=transition(Operation.SUBMIT,null,0,0,0,8,8,null);assertEquals("PENDING",p.newStatus());assertEquals(1,p.newVersion());assertFalse(p.capturesRoster());}
     @Test void onlyApprovalConsumesFinalSlot(){assertTrue(transition(Operation.APPROVE,"PENDING",1,1,1,7,8,null).capturesRoster());assertThrows(ConflictException.class,()->transition(Operation.APPROVE,"PENDING",1,1,1,8,8,null));}
     @Test void rejectionPersistsMeaningfulReasonWithoutCapture(){var p=transition(Operation.REJECT,"PENDING",2,2,2,8,8,"  invalid roster  ");assertEquals("REJECTED",p.newStatus());assertEquals("invalid roster",p.reason());assertEquals(3,p.newVersion());assertFalse(p.capturesRoster());for(String reason:Arrays.asList(null," ","x\n"))assertThrows(IllegalArgumentException.class,()->transition(Operation.REJECT,"PENDING",1,1,1,0,8,reason));}

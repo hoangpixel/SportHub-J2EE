@@ -8,8 +8,10 @@ final class WorkflowSqlExpression {
     private final List<String> tokens=new ArrayList<>();private int index;
     static String normalize(String sql){return new WorkflowSqlExpression(sql).parse();}
     private WorkflowSqlExpression(String sql){
-        var matcher=Pattern.compile("\\s+|'(?:''|[^'])*'|"+(char)96+"[a-zA-Z_][a-zA-Z_0-9]*"+(char)96+"|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+(?:\\.[0-9]+)?|<>|>=|<=|[(),=<>+*/-]").matcher(sql);int end=0;
-        while(matcher.find()){need(matcher.start()==end);end=matcher.end();String token=matcher.group();if(token.isBlank())continue;if(token.charAt(0)==96)token=token.substring(1,token.length()-1);tokens.add(token.startsWith("'")?token:token.toLowerCase(Locale.ROOT));}need(end==sql.length());
+        // MySQL CHECK_CLAUSE can expose charset-prefixed escaped quote delimiters.
+        // Accept only this bounded literal form; never strip backslashes from literal contents.
+        var matcher=Pattern.compile("\\s+|'(?:''|[^'])*'|(?i:_(?:utf8mb4|ascii))\\\\'([^'\\\\]*)\\\\'|"+(char)96+"[a-zA-Z_][a-zA-Z_0-9]*"+(char)96+"|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+(?:\\.[0-9]+)?|<>|>=|<=|[(),=<>+*/-]").matcher(sql);int end=0;
+        while(matcher.find()){need(matcher.start()==end);end=matcher.end();String token=matcher.group(1)==null?matcher.group():"'"+matcher.group(1)+"'";if(token.isBlank())continue;if(token.charAt(0)==96)token=token.substring(1,token.length()-1);tokens.add(token.startsWith("'")?token:token.toLowerCase(Locale.ROOT));}need(end==sql.length());
         // MySQL renders string literals with charset introducers; only recognize an introducer directly before a literal.
         for(int i=tokens.size()-2;i>=0;i--)if(tokens.get(i).matches("_[a-z0-9]+")&&tokens.get(i+1).startsWith("'"))tokens.remove(i);
     }

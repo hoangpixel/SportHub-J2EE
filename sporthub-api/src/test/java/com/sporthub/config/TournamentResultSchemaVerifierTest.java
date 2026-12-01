@@ -25,13 +25,16 @@ class TournamentResultSchemaVerifierTest {
         final TournamentResultSchemaModel expected;
         final Map<String,List<Map<String,Object>>> facts=new HashMap<>();
         Fixture()throws Exception{
-            expected=TournamentResultSchemaVerifier.model(prefix(),candidate());
+            this(TournamentResultSchemaVerifier.model(prefix(),candidate()));
+        }
+        Fixture(TournamentResultSchemaModel supplied){
+            expected=supplied;
             for(String category:List.of("TABLES","COLUMNS","STATISTICS","KEY_COLUMN_USAGE","TABLE_CONSTRAINTS","TRIGGERS"))facts.put(category,new ArrayList<>());
             for(var e:expected.model.tables.entrySet()){
                 String table=e.getKey();var shape=e.getValue();facts.get("TABLES").add(row("TABLE_NAME",table,"TABLE_TYPE","BASE TABLE","ENGINE","InnoDB","TABLE_COLLATION","utf8mb4_0900_ai_ci"));int ordinal=0;
                 for(var c:shape.columns.entrySet()){var v=c.getValue();facts.get("COLUMNS").add(row("TABLE_NAME",table,"COLUMN_NAME",c.getKey(),"ORDINAL_POSITION",++ordinal,"COLUMN_TYPE",v.type().equals("boolean")?"tinyint(1)":v.type(),"IS_NULLABLE",v.nullable()?"YES":"NO","EXTRA",v.extra(),"COLUMN_DEFAULT",v.defaultValue(),"COLLATION_NAME",v.collation(),"DATETIME_PRECISION",v.type().equals("datetime(6)")?6:null,"GENERATION_EXPRESSION",v.generated()));}
                 for(var k:shape.keys.entrySet()){int seq=0;for(String col:k.getValue().columns())facts.get("STATISTICS").add(row("TABLE_NAME",table,"INDEX_NAME",k.getKey(),"COLUMN_NAME",col,"SEQ_IN_INDEX",++seq,"NON_UNIQUE",k.getValue().unique()?0:1,"SUB_PART",null,"EXPRESSION",null,"INDEX_TYPE","BTREE","IS_VISIBLE","YES"));}
-                for(var fk:shape.fks.entrySet()){var v=fk.getValue();for(int i=0;i<v.columns().size();i++)facts.get("KEY_COLUMN_USAGE").add(row("TABLE_NAME",table,"CONSTRAINT_NAME",fk.getKey(),"COLUMN_NAME",v.columns().get(i),"ORDINAL_POSITION",i+1,"REFERENCED_TABLE_SCHEMA",SCHEMA,"REFERENCED_TABLE_NAME",v.parent(),"REFERENCED_COLUMN_NAME",v.parentColumns().get(i),"UPDATE_RULE","NO ACTION","DELETE_RULE","NO ACTION"));}
+                for(var fk:shape.fks.entrySet()){var v=fk.getValue();for(int i=0;i<v.columns().size();i++)facts.get("KEY_COLUMN_USAGE").add(row("TABLE_NAME",table,"CONSTRAINT_NAME",fk.getKey(),"COLUMN_NAME",v.columns().get(i),"ORDINAL_POSITION",i+1,"REFERENCED_TABLE_SCHEMA",SCHEMA,"REFERENCED_TABLE_NAME",v.parent(),"REFERENCED_COLUMN_NAME",v.parentColumns().get(i),"UPDATE_RULE",expected.defaultForeignKeys.contains(fk.getKey())?"NO ACTION":"RESTRICT","DELETE_RULE",expected.defaultForeignKeys.contains(fk.getKey())?"NO ACTION":"RESTRICT"));}
                 for(var check:shape.checks.entrySet())facts.get("TABLE_CONSTRAINTS").add(row("TABLE_NAME",table,"CONSTRAINT_NAME",check.getKey(),"ENFORCED","YES","CHECK_CLAUSE",check.getValue()));
             }
             for(var tr:expected.model.triggers)facts.get("TRIGGERS").add(row("TRIGGER_NAME",tr.name(),"EVENT_OBJECT_TABLE",tr.table(),"ACTION_TIMING","BEFORE","EVENT_MANIPULATION",tr.event(),"ACTION_STATEMENT",tr.body(),"ACTION_ORDER",tr.order()));

@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @org.springframework.context.annotation.Profile({"dev", "local-e2e"})
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="sporthub.development.v12-startup-test",havingValue="false",matchIfMissing=true)
+@org.springframework.context.annotation.Conditional(LocalV12SeederDisabled.class)
 @Order(1)
 @RequiredArgsConstructor
 public class DatabaseSeeder implements CommandLineRunner {

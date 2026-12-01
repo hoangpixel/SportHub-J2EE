@@ -47,6 +47,10 @@ class JdbcTournamentRosterGatewayTest {
     }
     MatchLifecycleService service(Match match, boolean ranked, EntityManager em, MatchRepository matches,
             RankService ranks, MatchHistoryService history, PlatformTransactionManager manager) {
+        return service(match,ranked,em,matches,ranks,history,manager,gateway);
+    }
+    MatchLifecycleService service(Match match, boolean ranked, EntityManager em, MatchRepository matches,
+            RankService ranks, MatchHistoryService history, PlatformTransactionManager manager,TournamentRosterGateway roster) {
         var sport=match.getTournament().getSport();
         @SuppressWarnings("unchecked") var routing=(TypedQuery<Long>)mock(TypedQuery.class,RETURNS_SELF);
         @SuppressWarnings("unchecked") var rating=(TypedQuery<Boolean>)mock(TypedQuery.class,RETURNS_SELF);
@@ -56,7 +60,7 @@ class JdbcTournamentRosterGatewayTest {
         when(rating.getSingleResult()).thenReturn(ranked);
         when(matches.findLockedById(9L)).thenReturn(Optional.of(match));
         @SuppressWarnings("unchecked") var scheduling=(ObjectProvider<MatchSchedulePolicy>)mock(ObjectProvider.class);
-        var writer=new MatchLifecycleService(matches,mock(UserRepository.class),ranks,new EloService(),history,gateway,em,scheduling);
+        var writer=new MatchLifecycleService(matches,mock(UserRepository.class),ranks,new EloService(),history,roster,em,scheduling);
         ReflectionTestUtils.setField(writer,"transactionManager",manager); return writer;
     }
     Match match(boolean ranked) {
@@ -90,7 +94,7 @@ class JdbcTournamentRosterGatewayTest {
         if(ranked) { verify(ranks).lockOrCreate(7L,2L); verify(ranks).lockOrCreate(8L,2L); }
         else verifyNoInteractions(ranks);
     }
-    @Test void legacyUnrankedStartDoesNotAcquireInventedRosterOrChangeStartContract() {
+    @Test void legacyUnrankedStartRejectsUnavailableRosterWithoutInventingEvidence() {
         var match=match(false); match.setStatus("SCHEDULED"); var court=new Court(); court.setId(1L); match.setCourt(court);
         match.setScheduledStartAt(LocalDateTime.of(2026,11,28,8,0)); match.setScheduledEndAt(LocalDateTime.of(2026,11,28,9,0));
         var round=new TournamentRound(); round.setId(1L); round.setTournament(match.getTournament()); match.setRound(round);
@@ -99,8 +103,23 @@ class JdbcTournamentRosterGatewayTest {
         var em=mock(EntityManager.class); var matches=mock(MatchRepository.class); var ranks=mock(RankService.class);
         var history=mock(MatchHistoryService.class); var manager=mock(PlatformTransactionManager.class); var tx=mock(TransactionStatus.class);
         when(manager.getTransaction(any())).thenReturn(tx);
-        var result=service(match,false,em,matches,ranks,history,manager).start(9L);
-        assertEquals("IN_PROGRESS",result.status()); assertNotNull(result.actualStartAt());
-        verifyNoInteractions(jdbc,ranks,history); verify(manager).commit(tx);
+        var previousStart=match.getActualStartAt();
+        assertThrows(ConflictException.class,()->service(match,false,em,matches,ranks,history,manager).start(9L));
+        assertEquals("SCHEDULED",match.getStatus());assertEquals(previousStart,match.getActualStartAt());
+        verifyNoInteractions(jdbc,ranks,history);verify(em,never()).flush();verify(manager).rollback(tx);verify(manager,never()).commit(any());
+    }
+    @Test void legacyUnrankedStartWithBothTrustedRostersPreservesStartContract() {
+        var match=match(false);match.setStatus("SCHEDULED");var court=new Court();court.setId(1L);match.setCourt(court);
+        match.setScheduledStartAt(LocalDateTime.of(2026,11,28,8,0));match.setScheduledEndAt(LocalDateTime.of(2026,11,28,9,0));
+        var round=new TournamentRound();round.setId(1L);round.setTournament(match.getTournament());match.setRound(round);
+        var a=new Team();a.setName("A");match.getTeam1TournamentTeam().setTeam(a);
+        var b=new Team();b.setName("B");match.getTeam2TournamentTeam().setTeam(b);
+        var em=mock(EntityManager.class);var matches=mock(MatchRepository.class);var ranks=mock(RankService.class);
+        var history=mock(MatchHistoryService.class);var manager=mock(PlatformTransactionManager.class);var tx=mock(TransactionStatus.class);
+        when(manager.getTransaction(any())).thenReturn(tx);var trusted=mock(TournamentRosterGateway.class);
+        when(trusted.rosterUserIds(20L)).thenReturn(List.of(7L));when(trusted.rosterUserIds(21L)).thenReturn(List.of(8L));
+        var result=service(match,false,em,matches,ranks,history,manager,trusted).start(9L);
+        assertEquals("IN_PROGRESS",result.status());assertNotNull(result.actualStartAt());
+        verify(trusted).rosterUserIds(20L);verify(trusted).rosterUserIds(21L);verifyNoInteractions(jdbc,ranks,history);verify(manager).commit(tx);verify(manager,never()).rollback(any());
     }
 }

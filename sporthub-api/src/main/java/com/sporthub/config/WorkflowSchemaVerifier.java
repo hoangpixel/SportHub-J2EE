@@ -19,7 +19,7 @@ public final class WorkflowSchemaVerifier {
         for(var type:SeasonRegistrationCandidate.additionalTypes())em.getMetamodel().entity(type);
     }
     public static void verify(Function<String,List<Map<String,Object>>> query,Map<String,byte[]> sourceBytes,String schema,String runtimeUser){
-        require(schema!=null&&schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")&&runtimeUser!=null&&!runtimeUser.isBlank());
+        require(schema!=null&&(schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")||RankDemoMode.SCHEMA.equals(schema))&&runtimeUser!=null&&!runtimeUser.isBlank());
         var sources=SeasonRegistrationCandidate.inventory(sourceBytes);
         var identity=query.apply("SELECT DATABASE() AS db,@@foreign_key_checks AS fk,@@unique_checks AS uk,@@sql_mode AS mode,@@session.time_zone AS tz");
         require(identity.size()==1&&schema.equals(text(identity.getFirst(),"db"))&&number(identity.getFirst(),"fk")==1&&number(identity.getFirst(),"uk")==1&&Set.of("+00:00","UTC").contains(text(identity.getFirst(),"tz"))&&text(identity.getFirst(),"mode").contains("NO_ENGINE_SUBSTITUTION")&&(text(identity.getFirst(),"mode").contains("STRICT_TRANS_TABLES")||text(identity.getFirst(),"mode").contains("STRICT_ALL_TABLES")));
@@ -37,6 +37,7 @@ public final class WorkflowSchemaVerifier {
         // Original grant, Membership view, five Membership triggers, V6 and V7 checks remain enforced.
         MembershipSchemaVerifier.verifyWorkflowPrefix(query,base,schema,runtimeUser);
     }
+    static void verifyBase(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> base,String schema,String runtimeUser,String approvedDefiner){MembershipSchemaVerifier.verifyWorkflowPrefix(query,base,schema,runtimeUser,approvedDefiner);}
     static void verifyObjects(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema){
         verifyModel(query,new WorkflowSchemaModel(sources),schema);
     }

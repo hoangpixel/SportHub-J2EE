@@ -11,6 +11,13 @@ import org.springframework.mock.env.MockEnvironment;
 
 /** Synthetic dotenv input only: never opens the developer's real .env or starts Boot/JDBC. */
 class SporthubApiApplicationTest {
+    @Test void explicitV12StartupNeverLoadsDotenvOrLegacyTarget(){
+        @SuppressWarnings("unchecked") Supplier<Map<String,Object>> source=mock(Supplier.class);
+        for(String key:new String[]{"sporthub.development.v12-startup-test","LOCAL_V12_STARTUP_TEST"}){
+            var env=new MockEnvironment().withProperty(key,"true");assertTrue(SporthubApiApplication.devDotenvDefaults(env,source).isEmpty());
+        }
+        verifyNoInteractions(source);
+    }
     @Test void defaultDevLoadsOnlyTheFourCredentialKeysWithoutChangingProfiles() {
         var env = new MockEnvironment();
         var defaults = SporthubApiApplication.devDotenvDefaults(env, () -> Map.of(

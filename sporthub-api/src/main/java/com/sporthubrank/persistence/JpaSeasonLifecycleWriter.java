@@ -49,6 +49,9 @@ public final class JpaSeasonLifecycleWriter {
         return new JpaSeasonTerminalWriter(store,em,authorization,evidence,clock)
             .execute(sport,season,expected,actor,fingerprint,confirmation,null);
     }
+    public Receipt terminalCommand(long sport,long season,int expected,long actor,String fingerprint,String confirmation,String reason,java.util.function.UnaryOperator<Receipt> seal){
+        return new JpaSeasonTerminalWriter(store,em,authorization,evidence,clock).execute(sport,season,expected,actor,fingerprint,confirmation,reason,seal);
+    }
     public Receipt voidSeason(long sport,long season,int expected,long actor,String fingerprint,String reason) {
         return new JpaSeasonTerminalWriter(store,em,authorization,evidence,clock)
             .execute(sport,season,expected,actor,fingerprint,null,reason);

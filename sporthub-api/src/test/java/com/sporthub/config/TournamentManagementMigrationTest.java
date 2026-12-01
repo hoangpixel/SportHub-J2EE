@@ -10,7 +10,7 @@ class TournamentManagementMigrationTest {
         var file=Path.of("../docs/database/drafts/tournament-management/V6__tournament_management.READY-FOR-REVIEW.sql");String sql=Files.readString(file);var config=new ClassicConfiguration();config.setPlaceholderReplacement(false);int tables=0,triggers=0;
         try(var statements=new MySQLParser(config,new ParsingContext()).parse(MembershipMigrationManifest.resource("V6__tournament_management.sql",sql))){while(statements.hasNext()){String statement=statements.next().getSql();if(statement.contains("CREATE TABLE"))tables++;else if(statement.contains("CREATE TRIGGER"))triggers++;else fail(statement);assertFalse(statement.contains("DELIMITER"));}}
         assertEquals(2,tables);assertEquals(2,triggers);assertFalse(sql.contains("ALTER TABLE"));assertFalse(sql.contains("CREATE TABLE rank"));assertFalse(sql.contains("CREATE TABLE matches"));
-        try(var runtime=Files.list(Path.of("src/main/resources/db/migration"))){assertEquals(7,runtime.filter(f->f.toString().endsWith(".sql")).count());}
+        try(var runtime=Files.list(Path.of("src/main/resources/db/migration"))){assertEquals(RuntimeMigrationSelection.sources().keySet(),runtime.filter(f->f.toString().endsWith(".sql")).map(f->f.getFileName().toString()).collect(java.util.stream.Collectors.toSet()));}
         assertArrayEquals(Files.readAllBytes(file),Files.readAllBytes(Path.of("src/main/resources/db/migration/V6__tournament_management.sql")));
         assertEquals(6,RuntimeMigrationManifest.load(new org.springframework.mock.env.MockEnvironment()).size());
     }
@@ -19,7 +19,9 @@ class TournamentManagementMigrationTest {
         var sources=RuntimeMigrationManifest.load(new org.springframework.mock.env.MockEnvironment());
         var ds=new org.h2.jdbcx.JdbcDataSource();ds.setURL("jdbc:h2:mem:v6_history_"+java.util.UUID.randomUUID());
         try(var connection=ds.getConnection()){
-            var flyway=org.flywaydb.core.Flyway.configure().dataSource(ds).locations("classpath:db/migration").target("6").cleanDisabled(true).baselineOnMigrate(false).createSchemas(false).outOfOrder(false).load();
+            var config=org.flywaydb.core.Flyway.configure().dataSource(ds).locations("classpath:db/migration").target("6").cleanDisabled(true).baselineOnMigrate(false).createSchemas(false).outOfOrder(false);
+            RuntimeMigrationSelection.customize(new org.springframework.mock.env.MockEnvironment(),config);
+            var flyway=config.load();
             SafeFlywayConfiguration.requireInventory(flyway.info().all(),RuntimeMigrationManifest.all(new org.springframework.mock.env.MockEnvironment()));assertEquals(6,flyway.info().pending().length);
             MembershipIndependentRuntimeTest.createManifestHistory(connection,sources);
             assertDoesNotThrow(()->MembershipMigrationManifest.validate(ds,sources));
@@ -41,7 +43,9 @@ class TournamentManagementMigrationTest {
     }
     @Test void pinnedV6OnlyToleratesLineEndingsNotSourceDrift()throws Exception{
         String sql=RuntimeMigrationManifest.load(new org.springframework.mock.env.MockEnvironment()).get(RuntimeMigrationManifest.SCRIPT);
-        assertEquals(RuntimeMigrationManifest.SHA256,RuntimeMigrationManifest.sourceSha(sql.replace("\n","\r\n")));assertNotEquals(RuntimeMigrationManifest.SHA256,RuntimeMigrationManifest.sourceSha(sql+"-- drift"));
+        String lf=sql.replace("\r\n","\n");
+        assertEquals(RuntimeMigrationManifest.SHA256,RuntimeMigrationManifest.sourceSha(lf));
+        assertEquals(RuntimeMigrationManifest.SHA256,RuntimeMigrationManifest.sourceSha(lf.replace("\n","\r\n")));assertNotEquals(RuntimeMigrationManifest.SHA256,RuntimeMigrationManifest.sourceSha(sql+"-- drift"));
     }
 
     @Test void oldV5ApprovalCannotSilentlyAuthorizeV6ButExplicitExistingTargetCan(){

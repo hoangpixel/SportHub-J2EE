@@ -30,7 +30,7 @@ public class SafeFlywayConfiguration {
     @Bean FlywayConfigurationCustomizer membershipMigrationTarget(Environment env){
         return config->{
             RuntimeMigrationSelection.customize(env,config);
-            String target=RuntimeMigrationSelection.acceptedTen(env)?"10":PortableDevelopmentGuard.active(env)?("7".equals(env.getProperty("spring.flyway.target"))?"7":"6"):deployV5(env)||env.getProperty("sporthub.team.membership.rollout-approved",Boolean.class,false)?"5":"4";
+            String target=DevelopmentV13Bootstrap.enabled(env)?"13":RankTerminalSchemaVerifier.enabled(env)?"13":LocalV12Application.enabled(env)||LocalV12StartupTest.enabled(env)?"12":DevelopmentAutoMigration.enabled(env)||FreshLineageInstallationGate.requested(env)?"11":RuntimeMigrationSelection.acceptedTen(env)?"10":PortableDevelopmentGuard.active(env)?("7".equals(env.getProperty("spring.flyway.target"))?"7":"6"):deployV5(env)||env.getProperty("sporthub.team.membership.rollout-approved",Boolean.class,false)?"5":"4";
             if(env.containsProperty("spring.flyway.target")&&!target.equals(env.getProperty("spring.flyway.target")))
                 throw new IllegalStateException("Flyway target conflicts with approved migration scope");
             config.target(target);
@@ -40,8 +40,15 @@ public class SafeFlywayConfiguration {
         return beans->{RuntimeMigrationSelection.acceptedTen(env);if(PortableDevelopmentGuard.active(env)){PortableDevelopmentGuard.configured(env);return;}if(LocalDevelopmentTargetGuard.isLocal(env))LocalDevelopmentTargetGuard.configured(env);deployV5(env);};
     }
     @Bean FlywayMigrationStrategy safeMigrationStrategy(FreshE2eGuard guard,DataSource dataSource,Environment env){
+        var freshAttempted=new java.util.concurrent.atomic.AtomicBoolean();
         return flyway->{
             RuntimeMigrationSelection.requireSelection(env,flyway.getConfiguration());
+            if(DevelopmentV13Bootstrap.enabled(env)){DevelopmentV13Bootstrap.execute(env,dataSource,flyway,freshAttempted);return;}
+            if(LocalV12Application.enabled(env)){LocalV12Application.validate(env,dataSource,flyway);return;}
+            if(LocalV12StartupTest.enabled(env)){LocalV12StartupTest.execute(env,dataSource,flyway,freshAttempted);return;}
+            if(DevelopmentAutoMigration.enabled(env)){DevelopmentAutoMigration.execute(env,dataSource,flyway,freshAttempted);return;}
+            if(LocalDevelopmentV11Upgrade.requested(env)){LocalDevelopmentV11Upgrade.execute(env,dataSource,flyway,freshAttempted);return;}
+            if(FreshLineageInstallationGate.requested(env)){FreshLineageInstallationGate.install(env,dataSource,flyway,freshAttempted);return;}
             if(RuntimeMigrationSelection.acceptedTen(env)){RuntimeMigrationSelection.validateAccepted(env,dataSource,flyway);return;}
             if(PortableDevelopmentGuard.active(env)){PortableDevelopmentGuard.migrate(env,dataSource,flyway);return;}
             var config=flyway.getConfiguration();boolean deploy=deployV5(env);

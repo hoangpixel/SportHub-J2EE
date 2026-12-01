@@ -17,7 +17,7 @@ import static com.sporthub.domain.tournament.SeasonRegistrationPolicy.require;
 public final class OfficialEntryMaterializer {
     public static final String PROTOCOL="OFFICIAL_ENTRY_V1";
     private final EntityManager em;
-    private final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
+    private final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     public OfficialEntryMaterializer(EntityManager em){this.em=Objects.requireNonNull(em);}
     public record MaterializationReceipt(String protocol,String commandId,String approveCommandId,String approveFingerprint,
         String requestId,String tournamentTeamId,String tournamentId,String teamId,String sportId,String seasonId,

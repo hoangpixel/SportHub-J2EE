@@ -35,4 +35,28 @@ class WorkflowMatchEvidenceIntegrationTest {
     @Test void missingProvenanceIsMissingEvenWithInstalledCoordinator(){matches.configureSeasonCoordinator(coordinator);when(metadata.getSingleResult()).thenReturn(3L);assertEquals(SeasonEvidencePort.Status.MISSING,new JpaSeasonMatchEvidence(em,coordinator).unboundMatches(context,state).status());verifyNoInteractions(inventory);}
     @Test void legacyRankedMatchWithoutProvenanceCannotPassActivation(){matches.configureSeasonCoordinator(coordinator);Object[] legacy={3L,2L,null,null,null,null,"COMPLETED",null,null,null,null,null,null,0L,0L,0L,0L};when(inventory.getResultList()).thenReturn(Collections.singletonList(legacy));var evidence=new JpaSeasonMatchEvidence(em,coordinator).unboundMatches(context,state);assertEquals(SeasonEvidencePort.Status.UNKNOWN,evidence.status());assertInstanceOf(SeasonLifecyclePolicy.NotReady.class,SeasonLifecyclePolicy.activate(context,state,1,7,start,evidence));}
     @Test void activeMatchInventoryBlocksCloseRatherThanAssumingNoPendingWork(){matches.configureSeasonCoordinator(coordinator);var active=new Season(1,2,SeasonStatus.ACTIVE,2,start,end,start);state=new SeasonLifecyclePolicy.State(active,1,"Season",0);context=new SeasonLifecycleStore.Context(2,true,true,List.of(state),List.of(),List.of(),Set.of(SeasonStatus.UPCOMING,SeasonStatus.ACTIVE));Object[] inProgress={3L,2L,1L,2,null,JpaMatchSeasonCoordinator.POLICY,"IN_PROGRESS",null,null,null,null,null,null,0L,0L,0L,0L};when(inventory.getResultList()).thenReturn(Collections.singletonList(inProgress));var evidence=new JpaSeasonMatchEvidence(em,coordinator).unboundMatches(context,state);assertEquals(SeasonEvidencePort.Status.BLOCKED,evidence.status());assertInstanceOf(SeasonLifecyclePolicy.NotReady.class,SeasonLifecyclePolicy.close(context,state,2,7,end,evidence));}
+    @Test void evidenceOnlyCoordinatorVerifiesActualInventoryInSharedOwnerButCannotExecuteMatch(){
+        var ds=mock(javax.sql.DataSource.class);var manager=mock(org.springframework.orm.jpa.JpaTransactionManager.class);
+        when(manager.getEntityManagerFactory()).thenReturn(emf);when(manager.getDataSource()).thenReturn(ds);when(emf.getProperties()).thenReturn(Map.of("hibernate.jdbc.time_zone","UTC"));when(em.isOpen()).thenReturn(true);
+        var holder=(EntityManagerHolder)TransactionSynchronizationManager.getResource(emf);holder.setSynchronizedWithTransaction(true);
+        TransactionSynchronizationManager.bindResource(ds,new org.springframework.jdbc.datasource.ConnectionHolder(mock(java.sql.Connection.class)));
+        TransactionSynchronizationManager.initSynchronization();
+        org.springframework.test.util.ReflectionTestUtils.setField(matches,"transactionManager",manager);
+        var runner=JpaSportTransactionRunner.forWorkflowMatches(em,manager,mock(SportRepository.class),mock(RankSeasonJpaRepository.class),mock(UserRepository.class),mock(UserSportRankRepository.class));
+        var reader=new WorkflowRosterReader(em,mock(RegistrationWorkflowV2.class));
+        var evidenceCoordinator=JpaMatchSeasonCoordinator.forSeasonEvidenceOnly(runner,em,Clock.fixed(start,ZoneOffset.UTC),reader);
+        try{
+            matches.configureSeasonCoordinator(evidenceCoordinator);
+            var evidence=new JpaSeasonMatchEvidence(em,evidenceCoordinator);
+            var verified=evidence.unboundMatches(context,state);assertEquals(SeasonEvidencePort.Status.VERIFIED,verified.status());verify(inventory).getResultList();
+            var activation=assertInstanceOf(SeasonLifecyclePolicy.ActivationPlan.class,SeasonLifecyclePolicy.activate(context,state,1,7,start,verified));assertTrue(activation.baselines().isEmpty());
+            Object[] legacy={3L,2L,null,null,null,null,"COMPLETED",null,null,null,null,null,null,0L,0L,0L,0L};when(inventory.getResultList()).thenReturn(Collections.singletonList(legacy));
+            assertEquals(SeasonEvidencePort.Status.UNKNOWN,evidence.unboundMatches(context,state).status());
+            assertThrows(com.sporthub.exception.ConflictException.class,evidenceCoordinator::requireCompletionContext);
+            assertThrows(com.sporthub.exception.ConflictException.class,()->evidenceCoordinator.execute(3,List.of(),false,(r,t)->()->"forbidden"));
+            TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
+            assertEquals(SeasonEvidencePort.Status.UNKNOWN,evidence.unboundMatches(context,state).status());
+            verify(manager,never()).getTransaction(any());verify(em,never()).persist(any());
+        }finally{TransactionSynchronizationManager.unbindResource(ds);TransactionSynchronizationManager.clearSynchronization();}
+    }
 }

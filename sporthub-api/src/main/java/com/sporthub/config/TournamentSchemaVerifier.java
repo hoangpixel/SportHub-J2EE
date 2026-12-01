@@ -18,12 +18,19 @@ public class TournamentSchemaVerifier {
     public int version(){
         require(PortableDevelopmentGuard.active(environment),"Tournament writes require verified local dev");
         String schema=PortableDevelopmentGuard.configured(environment).schema();
+        if(DevelopmentV13Bootstrap.enabled(environment)){DevelopmentV13Bootstrap.verifyInstalled(environment,jdbc.getDataSource());return 7;}
+        if(LocalV12Application.enabled(environment)){LocalV12Application.verify(environment,jdbc.getDataSource());return 7;}
+        if(DevelopmentAutoMigration.enabled(environment)){DevelopmentAutoMigration.verifyInstalled(environment,jdbc.getDataSource());return 7;}
+        if(LocalDevelopmentV11Upgrade.requested(environment)){
+            LocalDevelopmentV11Upgrade.verifyInstalled(environment,jdbc.getDataSource());
+            return 7; // Verified base Tournament/Default Court capability level; actual history remains V1-V11.
+        }
         var sources=RuntimeMigrationManifest.installed(environment,jdbc.getDataSource());
         verify(jdbc::queryForList,sources,schema);return sources.size();
     }
     static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema){
         RuntimeMigrationManifest.requireSources(sources);
-        require(schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}"),"Tournament V6 is local-dev only");
+        require((schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")||RankDemoMode.SCHEMA.equals(schema)),"Tournament V6 is local-dev only");
         var identity=query.apply("SELECT DATABASE() AS db,@@foreign_key_checks AS fk,@@unique_checks AS uk,@@sql_mode AS mode");
         require(identity.size()==1&&schema.equals(text(identity.getFirst(),"db"))&&number(identity.getFirst(),"fk")==1&&number(identity.getFirst(),"uk")==1
             &&text(identity.getFirst(),"mode").contains("NO_ENGINE_SUBSTITUTION")&&(text(identity.getFirst(),"mode").contains("STRICT_TRANS_TABLES")||text(identity.getFirst(),"mode").contains("STRICT_ALL_TABLES")),"V6 database/session scope rejected");

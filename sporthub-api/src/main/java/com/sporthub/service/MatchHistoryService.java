@@ -22,6 +22,7 @@ public class MatchHistoryService {
 
     private final MatchParticipantRepository matchParticipantRepository;
     private final UserRepository userRepository;
+    @org.springframework.beans.factory.annotation.Value("${sporthub.development.rank-demo-matches:false}") private boolean forwardHistory;
 
     @Transactional(readOnly = true)
     public Page<MatchHistoryResponse> getMyMatchHistory(String username, int page, int size) {
@@ -38,9 +39,7 @@ public class MatchHistoryService {
 
         Pageable pageable = PageRequest.of(safePage, safeSize);
 
-        return matchParticipantRepository
-                .findMatchHistoryByUserId(user.getId(), sportId, result == null ? null : result.name(), pageable)
-                .map(this::toResponse);
+        return (forwardHistory?matchParticipantRepository.findV12MatchHistoryByUserId(user.getId(),sportId,result==null?null:result.name(),pageable):matchParticipantRepository.findMatchHistoryByUserId(user.getId(),sportId,result==null?null:result.name(),pageable)).map(this::toResponse);
     }
 
     @Transactional
@@ -80,7 +79,7 @@ public class MatchHistoryService {
                 item.getRatingAfter(),
                 item.getRankTierBefore(),
                 item.getRankTierAfter(),
-                item.getPlayedAt()
+                item.getPlayedAtText()==null?item.getPlayedAt():java.time.LocalDateTime.parse(item.getPlayedAtText()),item.getSeasonId(),item.getRanked(),item.getHomePlayers(),item.getAwayPlayers()
         );
     }
 }

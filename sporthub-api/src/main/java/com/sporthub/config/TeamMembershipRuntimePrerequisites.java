@@ -23,6 +23,10 @@ public final class TeamMembershipRuntimePrerequisites {
     }
     public static void verifyDatabase(Environment env,DataSource ds){
         verify(env);
+        if(DevelopmentV13Bootstrap.enabled(env)){DevelopmentV13Bootstrap.verifyInstalled(env,ds);return;}
+        if(LocalV12Application.enabled(env)){LocalV12Application.verify(env,ds);return;}
+        if(DevelopmentAutoMigration.enabled(env)){DevelopmentAutoMigration.verifyInstalled(env,ds);return;}
+        if(LocalDevelopmentV11Upgrade.requested(env)){LocalDevelopmentV11Upgrade.verifyInstalled(env,ds);return;}
         if(PortableDevelopmentGuard.active(env))PortableDevelopmentGuard.connection(env,ds,false);
         else {LocalDevelopmentTargetGuard.verify(env,ds);new FreshE2eGuard(ds,env).verify();}
         var sources=PortableDevelopmentGuard.active(env)?RuntimeMigrationManifest.installed(env,ds):MembershipMigrationManifest.load(env);

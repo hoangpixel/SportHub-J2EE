@@ -64,7 +64,7 @@ final class TournamentCurrentMysqlSupport {
             require(name!=null&&name.endsWith(".sql"),"UNEXPECTED_RUNTIME_RESOURCE");
             try(var in=resource.getInputStream()){discovered.add(new RuntimeMigrationSelection.Source(name,in.readAllBytes()));}
         }
-        return RuntimeMigrationSelection.inventory(discovered);
+        var all=new LinkedHashMap<>(RuntimeMigrationSelection.repositoryInventory(discovered));all.remove(TournamentUnrankedSchemaVerifier.SCRIPT);return Collections.unmodifiableMap(all);
     }
     static SortedMap<String,byte[]> acceptanceSources(Map<String,byte[]> runtime,byte[] eight,byte[] nine){
         var authenticated=RuntimeMigrationSelection.inventory(runtime.entrySet().stream().map(e->new RuntimeMigrationSelection.Source(e.getKey(),e.getValue())).toList());

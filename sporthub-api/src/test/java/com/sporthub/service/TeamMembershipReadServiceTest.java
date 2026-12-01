@@ -42,11 +42,12 @@ class TeamMembershipReadServiceTest {
         }
     }
     @Test void memberListReturnsOnlyPersistedRowsAndBoundedPreconditions(){
-        Object[] row={7L,3L,2L,"member","Public name","Team", "ACTIVE",1L,2L,"Football","ACTIVE",null};
+        Object[] row={7L,3L,2L,"member","Public name","Team", "ACTIVE",1L,2L,"Football","ACTIVE",null,"MEMBER"};
         var members=query("SELECT m.id",Collections.singletonList(row));var count=query("SELECT COUNT(*) FROM team_members",List.of());when(count.getSingleResult()).thenReturn(1L);
         var result=service.members(1,3,0,20);var member=result.members().getContent().getFirst();
         assertEquals(2,member.userId());assertEquals("Public name",member.displayName());assertEquals(Status.ACTIVE,member.status());assertEquals("Football",member.sportName());assertEquals("ACTIVE",member.teamStatus());assertNull(member.logoUrl());
         assertEquals(1,member.invitationGeneration());assertEquals(2,member.version());assertEquals(1,result.actorUserId());assertEquals(1,result.ownerUserId());
+        assertEquals("MEMBER",member.teamRole());
         verify(members).setParameter("team",3L);verify(members).setMaxResults(20);verify(em,never()).persist(any());verify(tx).commit(any());
     }
     @Test void lookupIsOwnerOnlyAndDoesNotEnumerateEmailsForUnrelatedUsers(){
@@ -68,7 +69,7 @@ class TeamMembershipReadServiceTest {
         assertThrows(ConflictException.class,()->service.lookup(1,3,"person@example.invalid"));verify(em,never()).persist(any());
     }
     @Test void invitedInboxUsesAuthenticatedActorScope(){
-        var rows=query("SELECT m.id",Collections.singletonList(new Object[]{8L,3L,1L,"me","Me","Team","INVITED",2L,4L,"Football","ACTIVE",null}));
+        var rows=query("SELECT m.id",Collections.singletonList(new Object[]{8L,3L,1L,"me","Me","Team","INVITED",2L,4L,"Football","ACTIVE",null,"MEMBER"}));
         var count=query("SELECT COUNT(*) FROM team_members",List.of());when(count.getSingleResult()).thenReturn(1L);
         assertEquals(Status.INVITED,service.invitations(1,0,20).getContent().getFirst().status());verify(rows).setParameter("actor",1L);
     }

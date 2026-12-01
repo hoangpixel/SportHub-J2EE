@@ -22,6 +22,56 @@ class TournamentManagementServiceTest {
     Sport sport;Tournament persisted;Map<String,Object> state;boolean permitted=true,active=true;long activity=0;int duration=37;
     Input input(){return new Input("Cup",null,1,LocalDate.of(2027,1,1),LocalDate.of(2027,1,2),LocalDate.of(2027,1,3),LocalDate.of(2027,1,5),8,"SINGLE_ELIMINATION",options,false,1,5,5);}
     String command(){return "a8d5650d-a343-426d-b0af-af19e1a6bd1b";}
+    Input limits(Integer minimum,Integer maximum){var i=input();return new Input(i.name(),i.description(),i.sportId(),i.registrationStart(),i.registrationEnd(),i.startDate(),i.endDate(),i.maxTeams(),i.bracketType(),i.options(),i.ranked(),minimum,maximum,i.breakDurationMinutes());}
+    @Test void rosterLimitsCreateAndUpdateMapExactColumnsAndPreserveNullDefaults(){
+        var created=service.create(9,new Write(command(),null,limits(2,4)));
+        assertEquals(2,persisted.getMinPlayersPerTeam());assertEquals(4,created.maxPlayersPerTeam());
+        existing();var updated=service.update(9,7,new Write(command(),1L,limits(3,6)));
+        assertEquals(3,persisted.getMinPlayersPerTeam());assertEquals(6,updated.maxPlayersPerTeam());
+        existing();state.put("version",1L);var legacy=service.update(9,7,new Write(command(),1L,limits(null,null)));
+        assertNull(persisted.getMinPlayersPerTeam());assertNull(legacy.maxPlayersPerTeam());
+    }
+    @Test void rosterLimitsRejectInvalidEffectiveRangesAndChangedRetryPayload()throws Exception{
+        for(var pair:List.of(new int[]{0,2},new int[]{1,101},new int[]{101,101},new int[]{3,2}))
+            assertThrows(IllegalArgumentException.class,()->limits(pair[0],pair[1]));
+        assertDoesNotThrow(()->limits(null,2));assertDoesNotThrow(()->limits(2,null));assertDoesNotThrow(()->limits(null,null));
+        var original=service.create(9,new Write(command(),null,limits(2,4)));
+        var receipt=mockingDetails(jdbc).getInvocations().stream().filter(i->i.getMethod().getName().equals("update")&&((String)i.getArgument(0)).startsWith("INSERT INTO tournament_management_commands")).findFirst().orElseThrow();
+        when(jdbc.queryForList(startsWith("SELECT fingerprint,receipt_json"),any(Object[].class))).thenReturn(List.of(Map.of("fingerprint",receipt.getArgument(5),"receipt_json",json.writeValueAsString(original))));
+        assertEquals(original,service.create(9,new Write(command(),null,limits(2,4))));
+        assertThrows(ConflictException.class,()->service.create(9,new Write(command(),null,limits(2,5))));
+        verify(em,times(1)).persist(any());
+    }
+    @Test void rosterLimitUpdateRejectsActivityAndStaleVersionBeforeChangingFields(){
+        existing();persisted.setMinPlayersPerTeam(1);persisted.setMaxPlayersPerTeam(5);
+        activity=1;assertThrows(ConflictException.class,()->service.update(9,7,new Write(command(),1L,limits(2,4))));
+        assertEquals(1,persisted.getMinPlayersPerTeam());assertEquals(5,persisted.getMaxPlayersPerTeam());
+        activity=0;assertThrows(ConflictException.class,()->service.update(9,7,new Write(command(),2L,limits(2,4))));
+        verify(jdbc,never()).update(startsWith("INSERT INTO tournament_management_commands"),any(Object[].class));
+    }
+    @Test void workflowPendingRegistrationMakesViewReadOnlyAndRejectsLimitEditBeforeApply(){
+        existing();persisted.setMinPlayersPerTeam(1);persisted.setMaxPlayersPerTeam(5);
+        var binding=mock(com.sporthubrank.persistence.TournamentSeasonBinding.class);
+        var locked=mock(com.sporthubrank.persistence.TournamentSeasonBinding.Locked.class);
+        ReflectionTestUtils.setField(service,"workflowBinding",binding);when(binding.lock(sport)).thenReturn(locked);
+        Query requests=mock(Query.class,RETURNS_SELF);when(requests.getSingleResult()).thenReturn(1L);
+        when(em.createNativeQuery(contains("FROM tournament_registration_requests"))).thenReturn(requests);
+        when(em.createNativeQuery(contains("FROM information_schema.tables"))).thenReturn(requests);
+        assertFalse(service.detail(9,7).editable());
+        doThrow(new ConflictException("EXISTING_NOMINATION_REQUIRES_LIFECYCLE_REVIEW")).when(locked).validate(input().startDate(),input().endDate(),7L);
+        assertThrows(ConflictException.class,()->service.update(9,7,new Write(command(),1L,limits(2,4))));
+        assertEquals(1,persisted.getMinPlayersPerTeam());assertEquals(5,persisted.getMaxPlayersPerTeam());
+        verify(jdbc,never()).update(startsWith("INSERT INTO tournament_management_commands"),any(Object[].class));
+    }
+    @Test void installedWorkflowRequestsRemainProtectedEvenWhenCompositionIsOff(){
+        existing();persisted.setMinPlayersPerTeam(1);persisted.setMaxPlayersPerTeam(5);
+        Query requests=mock(Query.class,RETURNS_SELF);when(requests.getSingleResult()).thenReturn(1L);
+        when(em.createNativeQuery(contains("FROM tournament_registration_requests"))).thenReturn(requests);
+        when(em.createNativeQuery(contains("FROM information_schema.tables"))).thenReturn(requests);
+        assertFalse(service.detail(9,7).editable());
+        assertThrows(ConflictException.class,()->service.update(9,7,new Write(command(),1L,limits(2,4))));
+        assertEquals(1,persisted.getMinPlayersPerTeam());verify(jdbc,never()).update(startsWith("INSERT INTO tournament_management_commands"),any(Object[].class));
+    }
     @BeforeEach void setup(){ReflectionTestUtils.setField(service,"em",em);sport=new Sport();sport.setId(1L);sport.setName("Configured sport");sport.setDefaultMatchDurationMinutes(duration);sport.setStatus(SportStatus.ACTIVE);state=new HashMap<>();state.put("version",1L);state.put("four_team_mode","Knockout");state.put("twelve_team_mode","ThreeGroups");state.put("has_final",false);state.put("has_third_place",false);state.put("tie_breaker","H2hFirst");
         when(em.find(eq(Sport.class),eq(1L),any(LockModeType.class))).thenReturn(sport);when(em.find(Sport.class,1L)).thenReturn(sport);when(em.getReference(User.class,9L)).thenReturn(new User());
         when(em.createNativeQuery(anyString())).thenAnswer(call->{String sql=call.getArgument(0);Query q=mock(Query.class);when(q.setParameter(anyString(),any())).thenReturn(q);when(q.getResultList()).thenAnswer(x->sql.contains("FROM users")?(active?List.of(9L):List.of()):(permitted?List.of(1L):List.of()));when(q.getSingleResult()).thenAnswer(x->sql.contains("registration_status")?0L:activity);return q;});

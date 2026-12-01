@@ -13,6 +13,7 @@ public class WorkflowOfficialEntryEntity {
     @Column(name="season_id",nullable=false,updatable=false) private Long seasonId;
     @Column(name="approve_command_id",nullable=false,updatable=false,length=36) private String approveCommandId;
     @Column(name="approval_version",nullable=false,updatable=false) private Long approvalVersion;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.CHAR)
     @Column(name="roster_fingerprint",nullable=false,updatable=false,length=64) private String rosterFingerprint;
     @Column(name="materialization_command_id",nullable=false,updatable=false,length=36) private String materializationCommandId;
     @Convert(converter=com.sporthubrank.persistence.UtcInstantConverter.class)

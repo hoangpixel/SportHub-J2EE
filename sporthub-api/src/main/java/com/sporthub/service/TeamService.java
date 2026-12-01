@@ -30,6 +30,40 @@ public class TeamService {
     public TeamService(TeamRepository teams, SportRepository sports, PlatformTransactionManager manager) {
         this.teams = teams; this.sports = sports; this.manager = manager;
     }
+    public record AdminView(TeamResponse team, boolean canEditMetadata, boolean canManageMembership) {}
+    public Page<AdminView> inventory(long actor, String keyword, Long sport, String status, int page, int size) {
+        if (page < 0 || size < 1 || size > 50 || page > Integer.MAX_VALUE / size || sport != null && sport <= 0
+                || keyword != null && keyword.length() > 150
+                || status != null && !java.util.Set.of("ACTIVE", "INACTIVE").contains(status))
+            throw new IllegalArgumentException("INVALID_TEAM_FILTER");
+        String pattern = "%" + (keyword == null ? "" : keyword.strip()).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        return read(() -> {
+            active(actor, false); grant(actor, Permissions.VIEW_TEAMS, false);
+            boolean manager = metadataManager(actor);
+            return teams.findInventory(sport, status, pattern, PageRequest.of(page, size, Sort.by("id").ascending()))
+                .map(team -> adminView(team, actor, manager));
+        });
+    }
+    public AdminView adminDetail(long actor, long id) {
+        positive(id);
+        return read(() -> {
+            active(actor, false); grant(actor, Permissions.VIEW_TEAMS, false);
+            var team = teams.findDetailed(id).orElseThrow(() -> new ResourceNotFoundException("Team not found"));
+            return adminView(team, actor, metadataManager(actor));
+        });
+    }
+    private static AdminView adminView(Team team, long actor, boolean manager) {
+        boolean owner = team.getOwnerUser().getId() == actor;
+        return new AdminView(TeamResponse.from(team), "ACTIVE".equals(team.getStatus()) && (owner || manager), owner);
+    }
+    /** Mirrors the EXISTING update policy for display only. update() still rechecks under locks. */
+    private boolean metadataManager(long actor) {
+        if (!em.createNativeQuery("SELECT r.id FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=:actor AND BINARY r.name=:role")
+                .setParameter("actor", actor).setParameter("role", Roles.ADMIN).getResultList().isEmpty()) return true;
+        return !em.createNativeQuery("SELECT p.id FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id "
+                + "JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=:actor AND BINARY p.code=:code")
+                .setParameter("actor", actor).setParameter("code", Permissions.MANAGE_TEAMS).getResultList().isEmpty();
+    }
     public Page<TeamResponse> mine(long actor, int page, int size) {
         if (page < 0 || size < 1 || size > 50) throw new IllegalArgumentException("INVALID_TEAM_PAGE");
         return read(() -> {

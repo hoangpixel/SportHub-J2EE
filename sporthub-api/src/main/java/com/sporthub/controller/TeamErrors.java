@@ -12,7 +12,7 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-@RestControllerAdvice(assignableTypes = TeamController.class) @Order(Ordered.HIGHEST_PRECEDENCE)
+@RestControllerAdvice(assignableTypes = {TeamController.class, AdminTeamController.class}) @Order(Ordered.HIGHEST_PRECEDENCE)
 public class TeamErrors {
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErrorResponse> auth() { return error(401, "TEAM_AUTHENTICATION_REQUIRED"); }

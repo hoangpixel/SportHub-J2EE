@@ -17,4 +17,14 @@ class WorkflowTransactionTest {
     @Test void commitFailureNeverReturnsReceiptOrRetries(){doThrow(new TransactionSystemException("uncertain commit")).when(manager).commit(any());assertThrows(TransactionSystemException.class,()->workflow.write(2,scope->"receipt"));verify(manager,times(1)).getTransaction(any());verify(manager,times(1)).commit(any());verify(em,never()).clear();}
     @Test void callbackFailureRollsBackWithoutCommit(){assertThrows(IllegalStateException.class,()->workflow.write(2,scope->{throw new IllegalStateException("capture failure");}));verify(manager).rollback(any());verify(manager,never()).commit(any());}
     @Test void ambientTransactionRejectedBeforeAnyQuery(){TransactionSynchronizationManager.setActualTransactionActive(true);assertThrows(IllegalStateException.class,()->workflow.write(2,scope->"receipt"));verify(manager,never()).getTransaction(any());verify(em,never()).find(any(),any(),any(LockModeType.class));}
+    @Test void installedSchemaRecheckRunsInsideOwnerBeforeSportLock(){
+        Runnable ready=mock(Runnable.class);var guarded=new WorkflowTransaction(em,manager,ready);
+        doAnswer(i->{assertTrue(TransactionSynchronizationManager.isActualTransactionActive());return null;}).when(ready).run();
+        assertEquals("receipt",guarded.write(2,scope->"receipt"));
+        var order=inOrder(manager,ready,em);order.verify(manager).getTransaction(any());order.verify(ready).run();order.verify(em).find(com.sporthub.entity.Sport.class,2L,LockModeType.PESSIMISTIC_WRITE);order.verify(em).flush();order.verify(manager).commit(any());
+    }
+    @Test void schemaDriftRollsBackBeforeBusinessLocksAndNeverReturnsReceipt(){
+        Runnable ready=()->{throw new IllegalStateException("V11_DRIFT");};var guarded=new WorkflowTransaction(em,manager,ready);
+        assertThrows(IllegalStateException.class,()->guarded.write(2,scope->"receipt"));verify(manager).rollback(any());verify(manager,never()).commit(any());verify(em,never()).find(any(),any(),any(LockModeType.class));
+    }
 }

@@ -59,13 +59,19 @@ public final class TournamentResultSchemaVerifier {
         for(var row:triggers)require(target.definer().equals(text(row,"DEFINER")));
         // Only verified additions are hidden. No fictitious retired guard is supplied to old validators.
         Function<String,List<Map<String,Object>>> previous=sql->{var found=query.apply(sql);
-            if(sql.contains("FROM flyway_schema_history"))return found.subList(0,10);
+            if(sql.contains("FROM flyway_schema_history"))return historyForPrefix(sql,found);
             if(sql.contains("information_schema.STATISTICS"))return found.stream().filter(r->!TournamentResultSchemaModel.ADDITIVE_KEYS.contains(text(r,"INDEX_NAME"))).toList();
             if(sql.contains("information_schema.TRIGGERS"))return found.stream().filter(r->!expected.newTriggers.contains(text(r,"TRIGGER_NAME"))).toList();
             if(sql.equals("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()"))return found.stream().filter(r->!TournamentResultSchemaModel.TABLES.contains(text(r,"TABLE_NAME"))).toList();
             return found;};
         var nine=new HashMap<>(ordered(prefix));byte[] ten=nine.remove(TournamentStartSchemaVerifier.SCRIPT);
         TournamentStartSchemaVerifier.verifyResultPrefix(previous,nine,ten,target.schema(),target.user());
+    }
+    static List<Map<String,Object>> historyForPrefix(String sql,List<Map<String,Object>> found){
+        // A point lookup (notably V7's WHERE version='7') is not an eleven-row history.
+        if(!sql.equals("SELECT installed_rank,version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank"))return found;
+        require(found.size()==11);
+        return found.subList(0,10);
     }
     static void verifyObjects(Function<String,List<Map<String,Object>>> query,TournamentResultSchemaModel expected,String schema){
         Function<String,List<Map<String,Object>>> syntax=sql->{var rows=query.apply(sql);if(sql.contains("information_schema.KEY_COLUMN_USAGE"))return rows.stream().map(r->{
@@ -75,9 +81,12 @@ public final class TournamentResultSchemaVerifier {
         }).toList();if(sql.contains("information_schema.TRIGGERS"))return rows.stream().map(r->{if(!expected.simpleTriggers.contains(text(r,"TRIGGER_NAME")))return r;var copy=new HashMap<String,Object>(r);copy.put("ACTION_STATEMENT",TournamentResultSchemaModel.singleStatement(text(r,"ACTION_STATEMENT")));return (Map<String,Object>)copy;}).toList();return rows;};
         WorkflowSchemaVerifier.verifyModel(syntax,expected.model,schema);
     }
-    public record Target(String schema,String user,String uuid,String version,int port,String url,String definer){
+    public record Target(String schema,String user,String uuid,String version,int port,String url,String definer,int serverPort){
+        /** Existing direct-local contract: connection endpoint and server listener have the same port. */
+        public Target(String schema,String user,String uuid,String version,int port,String url,String definer){this(schema,user,uuid,version,port,url,definer,port);}
         public Target{
-            require(schema!=null&&schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")&&user!=null&&user.matches("[A-Za-z][A-Za-z0-9_]{2,31}")&&uuid!=null&&uuid.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")&&version!=null&&version.matches("8[.]0[.][0-9]+")&&Integer.parseInt(version.substring(4))>=16&&port>0&&port<=65535&&definer!=null&&definer.matches("[A-Za-z0-9_.$-]+@[%A-Za-z0-9_.:-]+"));
+            require(schema!=null&&(schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")||RankDemoMode.SCHEMA.equals(schema))&&user!=null&&user.matches("[A-Za-z][A-Za-z0-9_]{2,31}")&&uuid!=null&&uuid.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")&&version!=null&&version.matches("8[.]0[.][0-9]+")&&Integer.parseInt(version.substring(4))>=16&&port>0&&port<=65535&&definer!=null&&definer.matches("[A-Za-z0-9_.$-]+@[%A-Za-z0-9_.:-]+"));
+            require(serverPort>0&&serverPort<=65535);
             try{require(url!=null&&url.startsWith("jdbc:mysql://"));var uri=java.net.URI.create(url.substring(5));int actualPort=uri.getPort()==-1?3306:uri.getPort();require(Set.of("localhost","127.0.0.1").contains(uri.getHost())&&uri.getUserInfo()==null&&uri.getFragment()==null&&uri.getPath().equals("/"+schema)&&actualPort==port);}catch(IllegalArgumentException invalid){throw new IllegalStateException("V11_TARGET_REJECTED");}
         }
         @Override public String toString(){return "Approved V11 target (connection details withheld)";}
@@ -85,11 +94,11 @@ public final class TournamentResultSchemaVerifier {
     static Target approval(Environment env){
         TournamentStartSchemaVerifier.approval(env);var configured=PortableDevelopmentGuard.configured(env);
         require(env.getProperty(PREFIX+"schema-verification-approved",Boolean.class,false)&&SHA.equals(env.getProperty(PREFIX+"approved-v11-sha256"))&&configured.schema().equals(env.getProperty("sporthub.workflow.migrations.approved-schema")));
-        return new Target(configured.schema(),env.getRequiredProperty("spring.datasource.username"),env.getRequiredProperty("sporthub.workflow.migrations.approved-server-uuid"),env.getRequiredProperty("sporthub.workflow.migrations.approved-mysql-version"),configured.port(),configured.url(),env.getRequiredProperty("sporthub.workflow.migrations.migrator-definer"));
+        return new Target(configured.schema(),env.getRequiredProperty("spring.datasource.username"),env.getRequiredProperty("sporthub.workflow.migrations.approved-server-uuid"),env.getRequiredProperty("sporthub.workflow.migrations.approved-mysql-version"),configured.port(),configured.url(),env.getRequiredProperty("sporthub.workflow.migrations.migrator-definer"),env.getProperty("sporthub.workflow.migrations.approved-mysql-port",Integer.class,configured.port()));
     }
     static void identity(List<Map<String,Object>> rows,Target target){
         require(rows.size()==1);var row=rows.getFirst();Set<String> mode=new HashSet<>(Arrays.asList(text(row,"mode").split(",")));
-        require(target.schema().equals(text(row,"db"))&&target.uuid().equals(text(row,"uuid"))&&target.version().equals(text(row,"version"))&&target.port()==number(row,"port")&&text(row,"principal").startsWith(target.user()+"@")&&"NONE".equals(text(row,"roles"))&&WorkflowSchemaVerifier.value(row,"mandatory")!=null&&Set.of("","NONE").contains(text(row,"mandatory"))&&number(row,"partial")==0&&number(row,"fk")==1&&number(row,"uk")==1&&mode.contains("NO_ENGINE_SUBSTITUTION")&&(mode.contains("STRICT_TRANS_TABLES")||mode.contains("STRICT_ALL_TABLES"))&&Set.of("+00:00","UTC").contains(text(row,"tz")));
+        require(target.schema().equals(text(row,"db"))&&target.uuid().equals(text(row,"uuid"))&&target.version().equals(text(row,"version"))&&target.serverPort()==number(row,"port")&&text(row,"principal").startsWith(target.user()+"@")&&"NONE".equals(text(row,"roles"))&&WorkflowSchemaVerifier.value(row,"mandatory")!=null&&Set.of("","NONE").contains(text(row,"mandatory"))&&number(row,"partial")==0&&number(row,"fk")==1&&number(row,"uk")==1&&mode.contains("NO_ENGINE_SUBSTITUTION")&&(mode.contains("STRICT_TRANS_TABLES")||mode.contains("STRICT_ALL_TABLES"))&&Set.of("+00:00","UTC").contains(text(row,"tz")));
     }
     /** Promoted runtime copy is authoritative. Optional reviewed-file input must agree byte-for-byte. */
     static byte[] candidate(Environment env){try{
@@ -109,6 +118,10 @@ public final class TournamentResultSchemaVerifier {
         production(em,manager,ds,target,snapshot,bytes);return new Ready(env,em.getEntityManagerFactory(),manager,ds,target,snapshot);
     }
     private static void production(EntityManager em,JpaTransactionManager manager,DataSource ds,Target target,Map<String,byte[]> prefix,byte[] bytes){
+        production(em,manager,ds,target,query->verify(query,prefix,bytes,target));
+    }
+    /** Same physical connection and owning transaction checks for an authenticated forward contract. */
+    static void production(EntityManager em,JpaTransactionManager manager,DataSource ds,Target target,java.util.function.Consumer<Function<String,List<Map<String,Object>>>> verifySchema){
         WorkflowSchemaVerifier.unit(em,manager,ds);
         Runnable verification=()->{
             require(TransactionSynchronizationManager.isActualTransactionActive()&&TransactionSynchronizationManager.isSynchronizationActive()&&Integer.valueOf(TransactionDefinition.ISOLATION_READ_COMMITTED).equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel())&&em.isJoinedToTransaction());
@@ -123,11 +136,21 @@ public final class TournamentResultSchemaVerifier {
             });
             require(connectionVerified[0]);
             Function<String,List<Map<String,Object>>> query=sql->{@SuppressWarnings("unchecked")List<Tuple> result=em.createNativeQuery(sql,Tuple.class).getResultList();return result.stream().map(t->{Map<String,Object> row=new LinkedHashMap<>();for(var col:t.getElements())row.put(col.getAlias(),t.get(col));return row;}).toList();};
-            verify(query,prefix,bytes,target);
+            verifySchema.accept(query);
             require(TransactionSynchronizationManager.getResource(em.getEntityManagerFactory())==resource&&TransactionSynchronizationManager.getResource(ds)==jdbc&&holder.getConnectionHandle()==handle&&em.isJoinedToTransaction());
         };
         if(TransactionSynchronizationManager.isActualTransactionActive())verification.run();
         else {var tx=new TransactionTemplate(manager);tx.setReadOnly(true);tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);tx.executeWithoutResult(status->{require(status.isNewTransaction());verification.run();});}
+    }
+    /** Full V11 verification for the separate local workflow; never returns Result Store readiness. */
+    static void verifyLocalWorkflowUnit(Environment env,EntityManager em,JpaTransactionManager manager,DataSource ds,Target target){
+        LocalV11WorkflowConfiguration.approval(env);
+        var configured=PortableDevelopmentGuard.configured(env);
+        require(LocalV11WorkflowConfiguration.SERVER_UUID.equals(target.uuid())&&LocalDevelopmentV11Upgrade.SCHEMA.equals(target.schema())
+                &&configured.url().equals(target.url())&&configured.port()==target.port()&&env.getRequiredProperty("spring.datasource.username").equals(target.user()));
+        var sources=RuntimeMigrationSelection.sources();var bytes=candidate(env);
+        source(sources,bytes);unit(em,manager,ds);
+        production(em,manager,ds,target,ordered(sources),bytes);
     }
     public static final class Ready implements com.sporthub.service.JpaTournamentResultStore.InstalledSchema {
         private final Environment env;private final EntityManagerFactory factory;private final JpaTransactionManager manager;private final DataSource ds;private final Target target;private final Map<String,byte[]> prefix;

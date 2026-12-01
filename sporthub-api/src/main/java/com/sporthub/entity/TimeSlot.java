@@ -22,9 +22,11 @@ public class TimeSlot {
     private Long id;
 
     @Column(name = "start_time", nullable = false)
+    @org.hibernate.annotations.Type(CivilTimeType.class)
     private LocalTime startTime;
 
     @Column(name = "end_time", nullable = false)
+    @org.hibernate.annotations.Type(CivilTimeType.class)
     private LocalTime endTime;
 
     @Column(length = 30)

@@ -25,24 +25,20 @@ it('real Team page keeps Rank reads separate and does not show demo membership',
   expect(screen.getByTestId('real-rank-panel')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Mời thành viên' }).disabled).toBe(true);
 });
-it('tournament registration cannot simulate success or navigate to a successful bracket', () => {
+it('empty authoritative tournament inventory has no demo registration or successful bracket', async () => {
   const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
   open(<Tournaments />);
-  fireEvent.click(screen.getAllByRole('button', { name: /Xem chi tiết/ })[0]);
-  const register = screen.getAllByRole('button').find(button => /Đăng ký/i.test(button.textContent));
-  expect(register).toBeTruthy();
-  fireEvent.click(register);
-  const confirm = screen.getAllByRole('button').find(button => /Xác nhận/i.test(button.textContent));
-  expect(confirm).toBeTruthy();
-  fireEvent.click(confirm);
-  expect(screen.getByRole('alert').textContent).toContain('Chưa thể lưu thay đổi');
+  await screen.findByText('Chưa có giải phù hợp.');
+  expect(screen.queryByRole('button',{name:/Đăng ký|Xác nhận/})).toBeNull();
+  expect(screen.queryByText('SportHub Badminton Open 2026')).toBeNull();
   expect(alert).not.toHaveBeenCalled();
 });
 
-it('admin Team demo remains disabled while real Tournament metadata UI never fabricates a write', async () => {
+it('admin Team rejects ungranted reads while real Tournament metadata UI never fabricates a write', async () => {
   const first = open(<AdminTeams />);
-  fireEvent.click(screen.getByRole('button', { name: /Tạo đội/ }));
-  expect(screen.getByRole('button', { name: 'Lưu đội' }).disabled).toBe(true);
+  await screen.findByText('Bạn không có quyền xem danh sách đội.');
+  expect(screen.getByRole('link',{name:'Đội của tôi / Tạo đội'}).getAttribute('href')).toBe('/my-teams');
+  expect(screen.queryByRole('button', { name: 'Lưu đội' })).toBeNull();
   first.unmount();
   open(<AdminTournaments />);
   await screen.findByText('Chưa có giải đấu phù hợp.');

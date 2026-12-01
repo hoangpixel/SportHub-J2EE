@@ -22,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class CourtService {
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private RankDemoCourtGate demoGate;
+    private void arbitrateDemo(){if(demoGate!=null)demoGate.metadata();}
+
 
     private final CourtRepository courtRepository;
     private final VenueRepository venueRepository;
@@ -105,9 +108,10 @@ public class CourtService {
         return toCourtSummaryDto(court);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public CourtResponse createCourt(
             Long ownerId, CourtRequest request) {
+        arbitrateDemo();
 
         Venue venue = venueRepository.findById(request.getVenueId())
                 .orElseThrow(() ->
@@ -146,9 +150,10 @@ public class CourtService {
         return toCourtResponse(court);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public CourtResponse updateCourt(
             Long ownerId, Long courtId, CourtRequest request) {
+        arbitrateDemo();
 
         Court court = courtRepository.findById(courtId)
                 .orElseThrow(() ->

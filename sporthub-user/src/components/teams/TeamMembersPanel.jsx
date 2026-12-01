@@ -3,10 +3,15 @@ import TeamMembershipCard from './TeamMembershipCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import { getMembers, getInvitations, getJoinedTeams, lookupInvitee, newMembershipIntent, executeMembership, membershipError, membershipUnknown } from '@/services/teamMembershipService';
 
 const label = { INVITED:'Đang chờ phản hồi', ACTIVE:'Đang hoạt động', DECLINED:'Đã từ chối', CANCELLED:'Đã hủy', LEFT:'Đã rời đội', REMOVED:'Đã xóa' };
-export default function TeamMembersPanel({ teamId = null }) {
+function MembershipActionDialog({modal,title,busy,onClose,children}) {
+  return modal ? <Dialog open onOpenChange={open=>{if(!open&&!busy)onClose();}}><DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg" showCloseButton={!busy}><DialogTitle>{title}</DialogTitle><DialogDescription>Máy chủ kiểm tra quyền và xác nhận thao tác. Không chấp nhận lời mời thay người nhận.</DialogDescription>{children}</DialogContent></Dialog>
+    : <section role="dialog" aria-label={title} className="space-y-4 rounded-xl border bg-background p-5"><h3 className="font-semibold">{title}</h3>{children}</section>;
+}
+export default function TeamMembersPanel({ teamId = null, adminView = false }) {
   const [page,setPage]=useState(0),[joinedPage,setJoinedPage]=useState(0),[revision,refresh]=useState(0),[state,setState]=useState({}),[busy,setBusy]=useState(false);
   const [dialog,setDialog]=useState(null),[email,setEmail]=useState(''),[candidate,setCandidate]=useState(null),[reason,setReason]=useState('');
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[unknown,setUnknown]=useState(false),[reconciled,setReconciled]=useState(false);
@@ -58,9 +63,11 @@ export default function TeamMembersPanel({ teamId = null }) {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{data.joined.content.map(t=><TeamMembershipCard key={t.id} team={t}/>)}</div>
         {data.joined.totalElements>5&&<nav aria-label="Phân trang đội tham gia" className="flex flex-wrap items-center justify-center gap-3"><Button variant="outline" disabled={busy||joinedPage===0} onClick={()=>setJoinedPage(n=>n-1)}>Trang trước</Button><span>{joinedPage+1}/{Math.max(1,data.joined.totalPages)}</span><Button variant="outline" disabled={busy||joinedPage+1>=data.joined.totalPages} onClick={()=>setJoinedPage(n=>n+1)}>Trang sau</Button></nav>}
       </section>}
-      <ul className={teamId ? "divide-y" : "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"}>{entries.content.map(m=><li key={m.membershipId} className={teamId ? "flex flex-wrap items-center justify-between gap-3 py-3" : "min-w-0"} >
+      {adminView&&<p className="text-xs text-muted-foreground">Thành viên và lời mời được phân nhóm trong trang hiện tại. Tổng {entries.totalElements} bản ghi; chủ đội không được tự tính là người chơi ACTIVE.</p>}
+      <ul className={teamId ? "divide-y" : "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"}>{(adminView?[...entries.content].sort((a,b)=>a.status.localeCompare(b.status)):entries.content).map((m,index,all)=><li key={m.membershipId} className={teamId ? "flex flex-wrap items-center justify-between gap-3 py-3" : "min-w-0"} >
+        {adminView&&(index===0||all[index-1].status!==m.status)&&<h3 className="w-full text-sm font-semibold">{m.status==='ACTIVE'?'Thành viên ACTIVE':'Lời mời đang chờ'} (trang hiện tại)</h3>}
         {!teamId?<TeamMembershipCard pending team={{id:m.teamId,name:m.teamName,sportName:m.sportName,status:m.teamStatus,logoUrl:m.logoUrl}}><Button disabled={!available} onClick={()=>open('accept',m)}>Chấp nhận</Button><Button variant="outline" disabled={!available} onClick={()=>open('decline',m)}>Từ chối</Button></TeamMembershipCard>:<>
-        <div><p className="text-sm font-semibold">{m.displayName} <span className="font-normal text-muted-foreground">@{m.username}</span></p><p className="text-xs text-muted-foreground">{!teamId&&m.teamName+' · '}{label[m.status]}</p></div>
+        <div><p className="text-sm font-semibold">{m.displayName} <span className="font-normal text-muted-foreground">@{m.username}</span></p><p className="text-xs text-muted-foreground">{!teamId&&m.teamName+' · '}{label[m.status]}{adminView&&' · Vai trò: '+(m.teamRole==='MEMBER'?'Thành viên':m.teamRole||'Chưa có dữ liệu')}</p></div>
         <div className="flex flex-wrap gap-2">
           {owner&&m.status==='INVITED'&&<Button variant="outline" disabled={!available} onClick={()=>open('cancel',m)}>Hủy lời mời</Button>}
           {owner&&m.status==='ACTIVE'&&m.userId!==data.ownerUserId&&<Button variant="outline" disabled={!available||!data.teamActive} onClick={()=>open('remove',m)}>Xóa {m.displayName}</Button>}
@@ -76,12 +83,12 @@ export default function TeamMembersPanel({ teamId = null }) {
       <Button variant="outline" disabled>Đăng ký giải</Button>
     </div>
     {!teamId&&<p className="text-xs text-muted-foreground">Mở chi tiết đội để mời hoặc quản lý thành viên của đội đó.</p>}
-    {dialog&&<section role="dialog" aria-label={dialog.operation==='invite'?'Mời thành viên vào đội':'Xác nhận thành viên'} className="space-y-4 rounded-xl border bg-background p-5">
-      <h3 className="font-semibold">{dialog.operation==='invite'?'Mời tài khoản đã đăng ký':'Xác nhận thao tác với '+dialog.row.displayName}</h3>
+    {dialog&&<MembershipActionDialog modal={adminView} busy={busy} onClose={()=>setDialog(null)} title={dialog.operation==='invite'?'Mời thành viên vào đội':'Xác nhận thành viên'}>
+      <p className="font-semibold">{dialog.operation==='invite'?'Mời tài khoản đã đăng ký':'Xác nhận thao tác với '+dialog.row.displayName}</p>
       {dialog.operation==='invite'&&<form onSubmit={search} className="space-y-3"><label className="block text-sm">Email tài khoản<Input type="email" required maxLength={150} value={email} disabled={busy||unknown} onChange={e=>{setEmail(e.target.value);setCandidate(null);}}/></label><Button type="submit" variant="outline" disabled={busy||unknown}>Tìm tài khoản</Button></form>}
       {candidate&&<p>{candidate.displayName} (@{candidate.username}) — chỉ gửi lời mời; người nhận cần chấp nhận.</p>}
       {dialog.operation==='remove'&&<label className="block text-sm">Lý do xóa<Input required maxLength={500} value={reason} disabled={busy||unknown} onChange={e=>setReason(e.target.value)}/></label>}
       <div className="flex gap-2"><Button disabled={busy||unknown||(dialog.operation==='invite'&&!candidate)} onClick={submit}>{busy?'Đang chờ máy chủ…':'Xác nhận'}</Button><Button variant="outline" disabled={busy} onClick={()=>setDialog(null)}>Hủy</Button></div>
-    </section>}
+    </MembershipActionDialog>}
   </CardContent></Card>;
 }

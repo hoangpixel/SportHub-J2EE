@@ -99,11 +99,37 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
                 requireOwner();Prepared p=Objects.requireNonNull(prepared[0],"PREPARED_COMMAND_REQUIRED");
                 progress(p);links(p);finish(p.command.commandId(),p.scope,p.command.expectedVersion(),p.fingerprint);
                 em.flush();var stored=one("SELECT * FROM tournament_match_commands WHERE command_id=:id","id",p.command.commandId());
-                var result=verifyResult(stored,command,frame(tournament));requireOwner();return result;
+                var result=verifyResult(stored,command,frame(tournament));
+                completeDemoTournament(p);requireOwner();return result;
             }
         }); // Only returns after actual owning commit. No catch/retry of a mutation or unknown commit.
     }
     private record Prepared(Scope scope,TournamentMatchResultCommand command,String fingerprint,Projection projection,Instant occurred,TournamentResultWorkflow.Frame before){}
+    static boolean allFixturesComplete(Projection projection){return !projection.fixtures().isEmpty()&&projection.fixtures().stream().allMatch(f->f.score()!=null)&&projection.groups().stream().allMatch(GroupTable::complete);}
+    private void completeDemoTournament(Prepared p){
+        if(!(schema instanceof com.sporthub.config.TournamentUnrankedSchemaVerifier.Ready ready)||!ready.terminalDemo()||!allFixturesComplete(p.projection))return;
+        // Derived terminal state of the committed final RESULT; no independent synthetic command.
+        need(!rows("SELECT p.id FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=:actor AND BINARY p.code='MANAGE_TOURNAMENTS' FOR SHARE","actor",p.scope.actor()).isEmpty(),"TOURNAMENT_COMPLETION_GRANT_REQUIRED");
+        var tournament=em.find(com.sporthub.entity.Tournament.class,p.scope.tournament(),LockModeType.PESSIMISTIC_WRITE);
+        need(tournament!=null&&"ONGOING".equals(tournament.getStatus()),"TOURNAMENT_COMPLETION_STATE_CONFLICT");
+        tournament.setStatus("COMPLETED");em.flush();
+        need("COMPLETED".equals(one("SELECT status FROM tournaments WHERE id=:t","t",p.scope.tournament()).s("status")),"TOURNAMENT_COMPLETION_READBACK_FAILED");
+    }
+    /** Replays committed UNRANKED evidence in the Season caller's existing transaction. */
+    public String verifyUnrankedSeasonEvidence(long match,long sport,long season){
+        requireOwner();
+        var physical=one("SELECT tournament_id,rank_season_id FROM matches WHERE id=:m","m",match);
+        long tournament=physical.n("tournament_id");
+        need(!ranked(tournament)&&physical.n("rank_season_id")==season,"UNRANKED_SEASON_SCOPE_REQUIRED");
+        var frame=frame(tournament);
+        var state=one("SELECT * FROM tournament_match_states WHERE match_id=:m","m",match);
+        need(state.n("tournament_id")==tournament&&state.n("sport_id")==sport&&state.n("season_id")==season,"UNRANKED_SEASON_SCOPE_REQUIRED");
+        var command=one("SELECT * FROM tournament_match_commands WHERE command_id=:c AND operation='RESULT'","c",state.s("last_command_id"));
+        need(command.n("match_id")==match&&command.n("sport_id")==sport&&command.n("season_id")==season,"UNRANKED_SEASON_SCOPE_REQUIRED");
+        var request=new TournamentMatchResultCommand(command.s("command_id"),command.n("expected_version"),(int)command.n("home_score"),(int)command.n("away_score"),selected(command.s("command_id"),"TEAM1"),selected(command.s("command_id"),"TEAM2"));
+        var receipt=verifyResult(command,request,frame);
+        return digest(json(List.of("UNRANKED_SEASON_RECEIPT_V1",receiptHash(receipt),command.s("request_fingerprint"),command.s("evidence_fingerprint"))));
+    }
     private void requireOwner(){new MatchCompletionParticipant(em,manager).run(()->{schema.require(em,manager);return null;});}
     private Object before(WorkflowActualPlayerEvidence.Evidence e){return e.before().entrySet().stream().sorted(Map.Entry.comparingByKey()).map(x->{var b=x.getValue();return List.of(x.getKey().toString(),Long.toString(b.rank()),Integer.toString(b.rating()),b.tier(),Integer.toString(b.matches()),Integer.toString(b.wins()),Integer.toString(b.losses()),Integer.toString(b.draws()));}).toList();}
     private void selections(String command,List<Long> users,String side,long entry,long tournament){
@@ -131,6 +157,7 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
         need(proof instanceof List<?> p&&p.size()==5&&p.get(0).equals("RESULT_EVIDENCE_V2")&&p.get(3).equals(source),"ORIGINAL_FAIR_PLAY_EVIDENCE_MISMATCH");
     }
     private void links(Prepared p){
+        if(!ranked(p.scope.tournament())){need(rows("SELECT id FROM match_participants WHERE match_id=:m","m",p.scope.match()).isEmpty(),"UNRANKED_RATING_HISTORY_FORBIDDEN");return;}
         var history=rows("SELECT id,user_id,tournament_team_id FROM match_participants WHERE match_id=:m ORDER BY user_id","m",p.scope.match());
         need(history.size()==p.command.team1Players().size()+p.command.team2Players().size(),"EXACT_ACTUAL_HISTORY_REQUIRED");
         for(var h:history){long u=h.n("user_id");long entry=p.command.team1Players().contains(u)?p.scope.firstEntry():p.command.team2Players().contains(u)?p.scope.secondEntry():-1;need(entry==h.n("tournament_team_id"),"HISTORY_SELECTION_MISMATCH");
@@ -158,9 +185,27 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
         need(digest(json(parse(c.s("evidence_json")))).equals(c.s("evidence_fingerprint")),"CORRUPT_RESULT_EVIDENCE");
         var recorded=frame.results().stream().filter(r->r.matchId()==scope.match()).toList();need(recorded.size()==1&&recorded.getFirst().home()==scope.firstEntry()&&recorded.getFirst().away()==scope.secondEntry()&&recorded.getFirst().score().home()==request.homeScore()&&recorded.getFirst().score().away()==request.awayScore(),"PERSISTED_RESULT_MISMATCH");
         var h=rows("SELECT p.user_id,p.tournament_team_id,p.id FROM match_participants p JOIN tournament_match_participant_links l ON l.participant_id=p.id AND l.match_id=p.match_id AND l.user_id=p.user_id AND l.entry_id=p.tournament_team_id WHERE l.command_id=:c ORDER BY p.user_id","c",request.commandId());
+        if(!ranked(scope.tournament())){verifyUnrankedHistory(c,request,a,b);need(h.isEmpty(),"UNRANKED_RATING_HISTORY_FORBIDDEN");return receipt(c);}
         need(h.size()==a.size()+b.size()&&new HashSet<>(h.stream().map(x->x.n("user_id")).toList()).equals(new HashSet<>(java.util.stream.Stream.concat(a.stream(),b.stream()).toList())),"CORRUPT_RESULT_HISTORY_LINKS");
         verifyHistory(c,request,a,b);
         return receipt(c);
+    }
+    boolean ranked(long tournament){
+        long value=one("SELECT is_ranked FROM tournaments WHERE id=:t","t",tournament).n("is_ranked");need(value==0||value==1,"EXPLICIT_TOURNAMENT_MODE_REQUIRED");if(value==0)requireUnranked();return value==1;
+    }
+    String policy(long tournament){return JpaMatchSeasonCoordinator.policy(ranked(tournament));}
+    private void requireUnranked(){need(schema instanceof com.sporthub.config.TournamentUnrankedSchemaVerifier.Ready,"V12_VERIFIED_UNRANKED_SCHEMA_REQUIRED");schema.require(em,manager);}
+    private void verifyUnrankedHistory(Row c,TournamentMatchResultCommand request,List<Long> first,List<Long> second){
+        need(rows("SELECT id FROM match_participants WHERE match_id=:m","m",c.n("match_id")).isEmpty()&&rows("SELECT user_id FROM tournament_match_participant_links WHERE command_id=:c","c",c.s("command_id")).isEmpty(),"UNRANKED_RATING_HISTORY_FORBIDDEN");
+        Object document=parse(c.s("evidence_json"));need(document instanceof List<?> p&&p.size()==5&&p.get(0).equals("RESULT_EVIDENCE_V2")&&p.get(1).equals(request.canonical(scope(c),(int)c.n("home_fair_play"),(int)c.n("away_fair_play")))&&p.get(2) instanceof List<?> empty&&empty.isEmpty(),"UNRANKED_ORIGINAL_EVIDENCE_REQUIRED");
+        for(var side:List.of(Map.entry(first,c.n("team1_entry_id")),Map.entry(second,c.n("team2_entry_id")))){
+            var entry=rosters.entry(side.getValue());need(entry.receipt().tournamentId().equals(Long.toString(c.n("tournament_id")))&&entry.receipt().sportId().equals(Long.toString(c.n("sport_id")))&&entry.receipt().seasonId().equals(Long.toString(c.n("season_id")))&&entry.receipt().tournamentTeamId().equals(Long.toString(side.getValue())),"UNRANKED_ORIGINAL_ROSTER_SCOPE_REQUIRED");
+            String label=side.getValue()==c.n("team1_entry_id")?"TEAM1":"TEAM2";
+            var persisted=rows("SELECT user_id,entry_id,request_id FROM tournament_match_actual_players WHERE command_id=:c AND side=:s ORDER BY user_id","c",c.s("command_id"),"s",label);
+            need(persisted.size()==side.getKey().size()&&persisted.stream().map(r->r.n("user_id")).toList().equals(side.getKey())&&persisted.stream().allMatch(r->r.n("entry_id")==side.getValue()&&r.n("request_id")==Long.parseLong(entry.receipt().requestId())),"UNRANKED_ORIGINAL_SELECTION_REQUIRED");
+            for(long user:side.getKey())need(entry.players().stream().anyMatch(p->p.userId()==user&&!p.ranked()&&p.rankId()==null&&p.enrollmentId()==null&&p.rating()==null&&p.tier()==null),"UNRANKED_ORIGINAL_PLAYER_REQUIRED");
+        }
+        if(request.homeScore()==request.awayScore())new GroupMatchEvidence(em).verify(c.n("match_id"),c.n("sport_id"),c.n("season_id"));
     }
     private void verifyHistory(Row command,TournamentMatchResultCommand request,List<Long> first,List<Long> second){
         var histories=rows("SELECT * FROM match_participants WHERE match_id=:m ORDER BY user_id","m",command.n("match_id"));
@@ -222,9 +267,11 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
         need(SeasonRegistrationProtocol.digest(List.of(TournamentStartWriter.PROTOCOL,h.s("command_id"),h.n("actor_user_id"),tournament,h.n("expected_version"))).equals(original.fingerprint())&&h.n("resulting_version")==h.n("expected_version")+1&&original.version().equals(Long.toString(h.n("resulting_version"))),"START_COMMAND_DIGEST_MISMATCH");
         var plan=TournamentStartPlan.create(original.entrants().stream().map(e->new TournamentStartPlan.Entry(Long.parseLong(e.entryId()),e.seed(),e.drawLot(),e.rosterFingerprint(),e.materializationCommandId())).toList(),original.options());
         need(TournamentResultEngine.generationFingerprint(plan).equals(original.generationFingerprint())&&plan.qualifiers().equals(original.qualifiers()),"CORRUPT_START_GENERATION");
-        need(original.startedAt().equals(time(h,"started_at"))&&h.n("structure_version")==1,"ORIGINAL_START_TIME_OR_VERSION_MISMATCH");
+        need(original.startedAt().equals(time(h,"started_at")),"ORIGINAL_START_TIME_MISMATCH:receipt="+original.startedAt()+":jdbc="+time(h,"started_at"));
+        need(h.n("structure_version")==1,"ORIGINAL_STRUCTURE_VERSION_MISMATCH");
         var binding=one("SELECT t.sport_id,t.is_ranked,b.season_id FROM tournaments t JOIN tournament_season_bindings b ON b.tournament_id=t.id AND b.sport_id=t.sport_id WHERE t.id=:t","t",tournament);
-        need(binding.n("sport_id")==h.n("sport_id")&&binding.n("season_id")==h.n("season_id")&&binding.n("is_ranked")==1,"ORIGINAL_TOURNAMENT_BINDING_MISMATCH");
+        need(binding.n("sport_id")==h.n("sport_id")&&binding.n("season_id")==h.n("season_id")&&(binding.n("is_ranked")==1||binding.n("is_ranked")==0),"ORIGINAL_TOURNAMENT_BINDING_MISMATCH");
+        if(binding.n("is_ranked")==0)requireUnranked();
         verifyStructure(tournament,original,plan,h);
         return new StartProof(original,plan,h);
     }
@@ -234,13 +281,23 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
         for(var f:original.fixtures()){
             long match=Long.parseLong(f.id());var m=one("SELECT * FROM matches WHERE id=:m AND tournament_id=:t","m",match,"t",tournament);
             need(m.n("round_id")==Long.parseLong(original.rounds().stream().filter(r->r.number()==f.round()).findFirst().orElseThrow().id())&&m.n("match_number")==f.matchNumber(),"START_MATCH_IDENTITY_MISMATCH");
-            if(m.data.get("actual_start_at")!=null)need(!time(m,"actual_start_at").isBefore(original.startedAt())&&m.n("rank_season_id")==h.n("season_id")&&m.n("start_version")>1&&JpaMatchSeasonCoordinator.POLICY.equals(m.s("policy_id")),"MATCH_START_PROVENANCE_MISMATCH");
-            var state=one("SELECT * FROM tournament_match_states WHERE match_id=:m","m",match);
+            if(m.data.get("actual_start_at")!=null)need(!time(m,"actual_start_at").isBefore(original.startedAt())&&m.n("rank_season_id")==h.n("season_id")&&m.n("start_version")>1&&policy(tournament).equals(m.s("policy_id")),"MATCH_START_PROVENANCE_MISMATCH");
+            var admitted=rows("SELECT * FROM tournament_match_states WHERE match_id=:m","m",match);
+            if(admitted.isEmpty()){
+                requirePristineUnadmitted(m);
+                need(rows("SELECT command_id FROM tournament_match_commands WHERE match_id=:m","m",match).isEmpty()
+                    &&rows("SELECT id FROM match_participants WHERE match_id=:m","m",match).isEmpty()
+                    &&rows("SELECT command_id FROM tournament_fair_play_reports WHERE match_id=:m","m",match).isEmpty(),"UNADMITTED_MATCH_HAS_HISTORY");
+                // START creates fixtures; SCHEDULE admits each fixture independently. No receipt/state is invented here.
+                identities.put(f.number(),match);occupied.put(f.number(),new Pair(m.num("tournament_team1_id"),m.num("tournament_team2_id")));
+                versions.put(f.number(),1L);statuses.put(f.number(),"CREATED");continue;
+            }
+            var state=only(admitted);
             need(state.n("tournament_id")==tournament&&state.n("fixture_number")==f.number()&&state.n("sport_id")==h.n("sport_id")&&state.n("season_id")==h.n("season_id")&&state.s("start_command_id").equals(original.commandId())&&state.s("generation_fingerprint").equals(original.generationFingerprint()),"RESULT_STATE_SCOPE_MISMATCH");
             need(verifyChain(state).equals(m.s("status")),"PHYSICAL_MATCH_LEDGER_STATUS_MISMATCH");identities.put(f.number(),match);occupied.put(f.number(),new Pair(m.num("tournament_team1_id"),m.num("tournament_team2_id")));versions.put(f.number(),state.n("version"));statuses.put(f.number(),m.s("status"));if(state.nullable("last_command_id")!=null)last.put(f.number(),state.s("last_command_id"));
             if(m.s("status").equals("COMPLETED")){
                 var command=one("SELECT * FROM tournament_match_commands WHERE command_id=:c AND operation='RESULT'","c",state.s("last_command_id"));receipt(command);
-                need(command.n("home_score")==m.n("team1_score")&&command.n("away_score")==m.n("team2_score")&&Objects.equals(command.num("winner_entry_id"),m.num("winner_tournament_team_id"))&&m.num("result_sequence")!=null&&m.n("rank_season_id")==h.n("season_id")&&JpaMatchSeasonCoordinator.POLICY.equals(m.s("policy_id")),"MATCH_RESULT_PROVENANCE_MISMATCH");
+                need(command.n("home_score")==m.n("team1_score")&&command.n("away_score")==m.n("team2_score")&&Objects.equals(command.num("winner_entry_id"),m.num("winner_tournament_team_id"))&&(ranked(tournament)?m.num("result_sequence")!=null&&m.nullable("rating_processed_at")!=null:m.num("result_sequence")==null&&m.nullable("rating_processed_at")==null)&&m.n("rank_season_id")==h.n("season_id")&&policy(tournament).equals(m.s("policy_id")),"MATCH_RESULT_PROVENANCE_MISMATCH");
                 verifyStoredFairPlay(command);completed.add(new Completed(f.number(),match,m.n("tournament_team1_id"),m.n("tournament_team2_id"),new TournamentPlanner.Score((int)m.n("team1_score"),(int)m.n("team2_score"),(int)command.n("home_fair_play"),(int)command.n("away_fair_play"))));
             }else if(m.s("status").equals("IN_PROGRESS"))recordable.add(f.number());
         }
@@ -249,6 +306,11 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
         var result=new TournamentResultWorkflow.Frame(tournament,original.commandId(),original.generationFingerprint(),plan,identities,List.copyOf(completed),occupied,versions,statuses,last,recordable);
         for(var c:completed){var cmd=one("SELECT * FROM tournament_match_commands WHERE command_id=:c","c",last.get(c.fixture()));verifyResult(cmd,new TournamentMatchResultCommand(cmd.s("command_id"),cmd.n("expected_version"),(int)cmd.n("home_score"),(int)cmd.n("away_score"),selected(cmd.s("command_id"),"TEAM1"),selected(cmd.s("command_id"),"TEAM2")),result);}
         return result;
+    }
+    static void requirePristineUnadmitted(Row m){
+        need("CREATED".equals(m.s("status")),"UNADMITTED_MATCH_NOT_PRISTINE");
+        for(String key:List.of("court_id","scheduled_start_at","scheduled_end_at","actual_start_at","actual_end_at","rank_season_id","start_version","policy_id","result_sequence","result_recorded_at","result_recorded_by","rating_processed_at","team1_score","team2_score","winner_tournament_team_id"))
+            need(m.nullable(key)==null,"UNADMITTED_MATCH_NOT_PRISTINE");
     }
     private void verifyStructure(long tournament,TournamentStartWriter.Result r,TournamentStartPlan.Plan plan,Row header){
         var entries=rows("SELECT * FROM tournament_start_entrants WHERE tournament_id=:t ORDER BY seed_number,entry_id","t",tournament).stream().map(e->new TournamentStartWriter.EntrantRow(Long.toString(e.n("entry_id")),(int)e.n("seed_number"),(int)e.n("draw_lot"),e.s("roster_fingerprint"),e.s("materialization_command_id"))).toList();need(entries.equals(r.entrants())&&entries.size()==header.n("entrant_count"),"START_ENTRANTS_CHANGED");
@@ -308,8 +370,8 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
         List<String> b=c.s("operation").equals("RESULT")?selected(c.s("command_id"),"TEAM2").stream().map(Object::toString).toList():List.of();
         return digest(json(Arrays.asList(PROTOCOL,c.s("operation"),c.s("command_id"),c.s("actor_user_id"),c.s("tournament_id"),c.s("match_id"),c.s("fixture_number"),c.s("sport_id"),c.s("season_id"),c.s("start_command_id"),c.s("generation_fingerprint"),c.s("expected_version"),c.nullable("previous_command_id"),c.nullable("parent_result_command_id"),c.nullable("team1_entry_id"),c.nullable("team2_entry_id"),c.nullable("home_score"),c.nullable("away_score"),c.nullable("home_fair_play"),c.nullable("away_fair_play"),c.nullable("court_id"),utc(c,"scheduled_start_at"),utc(c,"scheduled_end_at"),a,b)));
     }
-    private Instant time(Row row,String key){Object value=row.data.get(key);if(value instanceof java.sql.Timestamp t)return t.toLocalDateTime().toInstant(ZoneOffset.UTC);if(value instanceof LocalDateTime t)return t.toInstant(ZoneOffset.UTC);if(value instanceof Instant t)return t;if(value instanceof String t)return LocalDateTime.parse(t.replace(' ','T')).toInstant(ZoneOffset.UTC);throw new ConflictException("UTC_MICROSECOND_EVIDENCE_REQUIRED");}
-    private String utc(Row row,String key){Object v=row.data.get(key);if(v==null)return null;LocalDateTime t=v instanceof java.sql.Timestamp ts?ts.toLocalDateTime():v instanceof LocalDateTime dt?dt:LocalDateTime.parse(v.toString().replace(' ','T'));return new java.time.format.DateTimeFormatterBuilder().appendInstant(6).toFormatter().format(t.toInstant(ZoneOffset.UTC));}
+    private Instant time(Row row,String key){Object value=row.data.get(key);if(value instanceof java.sql.Timestamp t)return t.toInstant();if(value instanceof LocalDateTime t)return t.toInstant(ZoneOffset.UTC);if(value instanceof Instant t)return t;if(value instanceof String t)return LocalDateTime.parse(t.replace(' ','T')).toInstant(ZoneOffset.UTC);throw new ConflictException("UTC_MICROSECOND_EVIDENCE_REQUIRED");}
+    private String utc(Row row,String key){Object v=row.data.get(key);if(v==null)return null;return new java.time.format.DateTimeFormatterBuilder().appendInstant(6).toFormatter().format(time(row,key));}
     List<Row> rows(String sql,Object...params){Query q=em.createNativeQuery(sql,Tuple.class);for(int i=0;i<params.length;i+=2)q.setParameter((String)params[i],params[i+1]);@SuppressWarnings("unchecked")List<Tuple> values=q.getResultList();return values.stream().map(t->{var data=new HashMap<String,Object>();for(var e:t.getElements())data.put(e.getAlias().toLowerCase(Locale.ROOT),t.get(e));return new Row(data);}).toList();}
     Row one(String sql,Object...params){return only(rows(sql,params));}
     private static Row only(List<Row> rows){need(rows.size()==1,"EXACT_PERSISTED_EVIDENCE_REQUIRED");return rows.getFirst();}

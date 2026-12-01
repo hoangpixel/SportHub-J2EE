@@ -1,7 +1,7 @@
 package com.sporthubrank.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sporthub.config.TournamentStartSchemaVerifier;
+import com.sporthub.config.TournamentStartReadiness;
 import com.sporthub.domain.tournament.*;
 import com.sporthub.domain.tournament.TournamentPlanner.*;
 import com.sporthub.entity.*;
@@ -26,9 +26,9 @@ public final class TournamentStartWriter {
     public record FixtureRow(String id,int number,int round,int matchNumber,Integer group,boolean thirdPlace){}
     public record SourceRow(int fixture,String slot,String kind,String entryId,Integer sourceFixture,Integer qualifier){}
     public record Result(String protocol,String commandId,String tournamentId,String version,String fingerprint,String generationFingerprint,Instant startedAt,Options options,List<EntrantRow> entrants,List<GroupRow> groups,List<RoundRow> rounds,List<FixtureRow> fixtures,List<TournamentStartPlan.Qualifier> qualifiers,List<SourceRow> sources){public Result{entrants=List.copyOf(entrants);groups=List.copyOf(groups);rounds=List.copyOf(rounds);fixtures=List.copyOf(fixtures);qualifiers=List.copyOf(qualifiers);sources=List.copyOf(sources);}}
-    private final EntityManager em;private final WorkflowTransaction tx;private final RegistrationWorkflowV2 registrations;private final TournamentStartSchemaVerifier.Ready ready;private final JpaTransactionManager manager;private final Clock clock;
-    private final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
-    public TournamentStartWriter(EntityManager em,JpaTransactionManager manager,RegistrationWorkflowV2 registrations,TournamentStartSchemaVerifier.Ready ready,Clock clock){this.em=Objects.requireNonNull(em);this.manager=Objects.requireNonNull(manager);this.registrations=Objects.requireNonNull(registrations);this.ready=Objects.requireNonNull(ready);ready.requireUnit(em,manager);this.tx=new WorkflowTransaction(em,manager);this.clock=Objects.requireNonNull(clock);}
+    private final EntityManager em;private final WorkflowTransaction tx;private final RegistrationWorkflowV2 registrations;private final TournamentStartReadiness ready;private final JpaTransactionManager manager;private final Clock clock;
+    private final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    public TournamentStartWriter(EntityManager em,JpaTransactionManager manager,RegistrationWorkflowV2 registrations,TournamentStartReadiness ready,Clock clock){this.em=Objects.requireNonNull(em);this.manager=Objects.requireNonNull(manager);this.registrations=Objects.requireNonNull(registrations);this.ready=Objects.requireNonNull(ready);ready.requireUnit(em,manager);this.tx=new WorkflowTransaction(em,manager,ready::recheck);this.clock=Objects.requireNonNull(clock);}
     public boolean available(){ready.requireUnit(em,manager);ready.recheck();return true;}
     public Result start(long actor,long tournament,Command command){return execute(actor,tournament,command);}
     public Result read(long actor,long tournament){return execute(actor,tournament,null);}
@@ -47,16 +47,9 @@ public final class TournamentStartWriter {
             }
             if(command==null)throw new ResourceNotFoundException("Tournament structure not found");
             require(rows("SELECT tournament_id FROM tournament_starts WHERE command_id=:c","c",command.commandId()).isEmpty(),"START_COMMAND_CONFLICT");
-            require("UPCOMING".equals(current.getStatus())&&"SINGLE_ELIMINATION".equals(current.getBracketType())&&scope.sport().getStatus()==SportStatus.ACTIVE,"START_NOT_UPCOMING");
-            Row binding=one("SELECT * FROM tournament_season_bindings WHERE tournament_id=:id FOR UPDATE","id",tournament);long season=binding.n("season_id");
-            verifyClosure(binding,tournament);
-            require(number("SELECT COUNT(*) FROM tournament_registration_requests WHERE tournament_id=:id AND status='PENDING'","id",tournament)==0,"PENDING_REGISTRATIONS_REMAIN");
-            var active=SeasonRegistrationPolicy.active(sport,scope.seasons().stream().map(RankSeasonEntity::snapshot).toList());require(active.id()==season&&binding.n("sport_id")==sport,"START_SEASON_BINDING_MISMATCH");SeasonRegistrationPolicy.coverage(sport,active,current.getStartDate(),current.getEndDate());verifyActivation(season,sport,active.version(),active.enrollmentActivatedAt());
-            require(number("SELECT COUNT(*) FROM tournament_rounds WHERE tournament_id=:id","id",tournament)==0&&number("SELECT COUNT(*) FROM matches WHERE tournament_id=:id","id",tournament)==0,"UNRECONCILED_EXISTING_STRUCTURE");
-            var entries=officialInventory(tournament,scope,users);require(current.getMaxTeams()!=null&&entries.size()<=current.getMaxTeams()&&TournamentPlanner.supports(entries.size()),"UNSUPPORTED_OFFICIAL_COUNT");
-            Row state=one("SELECT * FROM tournament_management_state WHERE tournament_id=:id FOR UPDATE","id",tournament);require(state.n("version")==command.expectedVersion(),"STALE_START_VERSION");
-            Options options=new Options(FourTeams.valueOf(state.s("four_team_mode")),TwelveTeams.valueOf(state.s("twelve_team_mode")),state.bool("has_final"),state.bool("has_third_place"),TieBreaker.valueOf(state.s("tie_breaker")));
-            var plan=TournamentStartPlan.create(entries,options);String generation=generation(plan),fingerprint=intent(actor,tournament,command);Instant at=clock.instant().truncatedTo(ChronoUnit.MICROS);require(!at.isBefore(active.startAt())&&at.isBefore(active.endAt())&&!at.isBefore(binding.time("registration_closed_at")),"START_OUTSIDE_AUTHORITATIVE_INTERVAL");require(current.getMatchDurationMinutes()!=null&&current.getMatchDurationMinutes()>0,"MATCH_DURATION_REQUIRED");
+            var prepared=prepare(tournament,scope,current,users,command.expectedVersion());
+            long season=prepared.season();var plan=prepared.plan();var entries=plan.entrants();Instant at=prepared.at();
+            String generation=generation(plan),fingerprint=intent(actor,tournament,command);
             update("INSERT INTO tournament_starts(tournament_id,command_id,actor_user_id,sport_id,season_id,expected_version,resulting_version,structure_version,protocol,algorithm,request_fingerprint,generation_fingerprint,options_json,capture_state,entrant_count,group_count,round_count,fixture_count,qualifier_count,started_at) VALUES(:t,:c,:a,:s,:season,:v,:next,1,:p,:algorithm,:f,:g,:options,'BUILDING',:entrants,:groups,:rounds,:fixtures,:qualifiers,:at)","t",tournament,"c",command.commandId(),"a",actor,"s",sport,"season",season,"v",command.expectedVersion(),"next",Math.addExact(command.expectedVersion(),1),"p",PROTOCOL,"algorithm",TournamentStartPlan.ALGORITHM,"f",fingerprint,"g",generation,"options",encode(plan.options()),"entrants",entries.size(),"groups",plan.groups().size(),"rounds",plan.fixtures().stream().map(TournamentStartPlan.Fixture::round).distinct().count(),"fixtures",plan.fixtures().size(),"qualifiers",plan.qualifiers().size(),"at",Timestamp.from(at));
             var result=persist(current,command,plan,fingerprint,generation,at);
             update("INSERT INTO tournament_start_receipts(tournament_id,command_id,receipt_json) VALUES(:t,:c,:json)","t",tournament,"c",command.commandId(),"json",encode(result));
@@ -64,6 +57,40 @@ public final class TournamentStartWriter {
             require(update("UPDATE tournament_management_state SET version=version+1 WHERE tournament_id=:id AND version=:v","id",tournament,"v",command.expectedVersion())==1,"STALE_START_VERSION");current.setStatus("ONGOING");em.flush();new WorkflowAuthorization(em).review(actor,current.getCreatedBy().getId());
             Result actual=readback(one("SELECT * FROM tournament_starts WHERE tournament_id=:id","id",tournament),current,scope);require(actual.equals(result),"START_READBACK_MISMATCH");return actual;
         }); // Actual JpaTransactionManager commit completes before this method returns.
+    }
+    public record Inspection(boolean available,boolean ready,String tournamentId,String expectedVersion,Integer officialTeams,Integer initialMatches,boolean alreadyStarted,Options options,List<String> blockers){public Inspection{blockers=List.copyOf(blockers);}}
+    private record Prepared(long season,long version,TournamentStartPlan.Plan plan,Instant at){}
+    private static final class NotReady extends ConflictException {final String code;NotReady(String code){super(code);this.code=code;}}
+    private <T>T check(String code,java.util.function.Supplier<T> work){try{return work.get();}catch(ConflictException|ResourceNotFoundException|IllegalArgumentException failure){throw new NotReady(code);}}
+    /** Authoritative observation only; same locked preflight as START, no command intent or mutation. */
+    public Inspection readiness(long actor,long tournament){
+        if(actor<=0||tournament<=0)throw new IllegalArgumentException("INVALID_START_SCOPE");ready.requireUnit(em,manager);ready.recheck();
+        long sport=one("SELECT sport_id FROM tournaments WHERE id=:id","id",tournament).n("sport_id");
+        try{return tx.write(sport,scope->{
+            require(scope.entityManager()==em,"START_CONTEXT_CHANGED");
+            var users=new TreeSet<Long>();users.add(actor);for(var r:rows("SELECT p.user_id FROM tournament_approved_players p WHERE p.tournament_id=:id ORDER BY p.user_id","id",tournament))users.add(r.n("user_id"));scope.lockUsers(users);
+            Tournament current=scope.tournament(tournament);new WorkflowAuthorization(em).review(actor,current.getCreatedBy().getId());
+            for(Row route:rows("SELECT team_id FROM tournament_teams WHERE tournament_id=:id ORDER BY team_id","id",tournament))scope.team(route.n("team_id"));
+            var saved=rows("SELECT * FROM tournament_starts WHERE tournament_id=:id FOR UPDATE","id",tournament);
+            if(!saved.isEmpty()){var result=check("EXISTING_STRUCTURE_CONFLICT",()->readback(saved.getFirst(),current,scope));return new Inspection(true,false,Long.toString(tournament),result.version(),result.entrants().size(),result.fixtures().size(),true,result.options(),List.of("ALREADY_STARTED"));}
+            var prepared=prepare(tournament,scope,current,users,null);
+            return new Inspection(true,true,Long.toString(tournament),Long.toString(prepared.version()),prepared.plan().entrants().size(),prepared.plan().fixtures().size(),false,prepared.plan().options(),List.of());
+        });}catch(NotReady blocked){return new Inspection(true,false,Long.toString(tournament),null,null,null,false,null,List.of(blocked.code));}
+    }
+    private Prepared prepare(long tournament,WorkflowTransaction.Locked scope,Tournament current,Set<Long> users,Long expected){
+        long sport=scope.sport().getId();
+        check("TOURNAMENT_NOT_ELIGIBLE",()->{require("UPCOMING".equals(current.getStatus())&&"SINGLE_ELIMINATION".equals(current.getBracketType())&&scope.sport().getStatus()==SportStatus.ACTIVE,"START_NOT_UPCOMING");return true;});
+        Row binding=check("REGISTRATION_CLOSURE_REQUIRED",()->{var row=one("SELECT * FROM tournament_season_bindings WHERE tournament_id=:id FOR UPDATE","id",tournament);verifyClosure(row,tournament);return row;});long season=binding.n("season_id");
+        check("PENDING_REGISTRATIONS_REMAIN",()->{require(number("SELECT COUNT(*) FROM tournament_registration_requests WHERE tournament_id=:id AND status='PENDING'","id",tournament)==0,"PENDING_REGISTRATIONS_REMAIN");return true;});
+        var active=check("SEASON_PROVENANCE_REQUIRED",()->{var value=SeasonRegistrationPolicy.active(sport,scope.seasons().stream().map(RankSeasonEntity::snapshot).toList());require(value.id()==season&&binding.n("sport_id")==sport,"START_SEASON_BINDING_MISMATCH");SeasonRegistrationPolicy.coverage(sport,value,current.getStartDate(),current.getEndDate());verifyActivation(season,sport,value.version(),value.enrollmentActivatedAt());return value;});
+        check("EXISTING_STRUCTURE_CONFLICT",()->{require(number("SELECT COUNT(*) FROM tournament_rounds WHERE tournament_id=:id","id",tournament)==0&&number("SELECT COUNT(*) FROM matches WHERE tournament_id=:id","id",tournament)==0,"UNRECONCILED_EXISTING_STRUCTURE");return true;});
+        var entries=check("OFFICIAL_ROSTER_EVIDENCE_REQUIRED",()->officialInventory(tournament,scope,users));
+        check("UNSUPPORTED_OFFICIAL_COUNT",()->{require(current.getMaxTeams()!=null&&entries.size()<=current.getMaxTeams()&&TournamentPlanner.supports(entries.size()),"UNSUPPORTED_OFFICIAL_COUNT");return true;});
+        Row state=check("MANAGEMENT_VERSION_CHANGED",()->{var row=one("SELECT * FROM tournament_management_state WHERE tournament_id=:id FOR UPDATE","id",tournament);require(row.n("version")>0&&row.n("version")<Long.MAX_VALUE&&(expected==null||row.n("version")==expected),"STALE_START_VERSION");return row;});
+        var plan=check("FORMAT_OPTIONS_INVALID",()->TournamentStartPlan.create(entries,new Options(FourTeams.valueOf(state.s("four_team_mode")),TwelveTeams.valueOf(state.s("twelve_team_mode")),state.bool("has_final"),state.bool("has_third_place"),TieBreaker.valueOf(state.s("tie_breaker")))));
+        Instant at=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        check("START_CLOCK_OR_DURATION_INVALID",()->{require(!at.isBefore(active.startAt())&&at.isBefore(active.endAt())&&!at.isBefore(binding.time("registration_closed_at")),"START_OUTSIDE_AUTHORITATIVE_INTERVAL");require(current.getMatchDurationMinutes()!=null&&current.getMatchDurationMinutes()>0,"MATCH_DURATION_REQUIRED");return true;});
+        return new Prepared(season,state.n("version"),plan,at);
     }
     private List<TournamentStartPlan.Entry> officialInventory(long tournament,WorkflowTransaction.Locked scope,Set<Long> locked){
         var materializer=new OfficialEntryMaterializer(em);materializer.inventory(tournament,registrations);var roster=new WorkflowRosterReader(em,registrations);var result=new ArrayList<TournamentStartPlan.Entry>();

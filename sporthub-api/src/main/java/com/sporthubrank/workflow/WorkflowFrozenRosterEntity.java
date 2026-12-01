@@ -22,6 +22,7 @@ public class WorkflowFrozenRosterEntity {
     @Column(name="approved_at",nullable=false,columnDefinition="datetime(6)") private Instant approvedAt;
     @Column(name="member_count",nullable=false) private Integer memberCount;
     @Column(name="capture_state",nullable=false,length=12) private String captureState;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.CHAR)
     @Column(name="roster_fingerprint",nullable=false,length=64) private String rosterFingerprint;
     protected WorkflowFrozenRosterEntity() {}
 }

@@ -34,13 +34,17 @@ public class CourtSchedule {
     private Integer dayOfWeek;
 
     @Column(name = "open_time", nullable = false)
+    @org.hibernate.annotations.Type(CivilTimeType.class)
     private LocalTime openTime;
 
     @Column(name = "close_time", nullable = false)
+    @org.hibernate.annotations.Type(CivilTimeType.class)
     private LocalTime closeTime;
 
     @Column(name = "is_active")
     private Boolean isActive = true;
+
+    @Column(name="available") private Boolean available=true;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

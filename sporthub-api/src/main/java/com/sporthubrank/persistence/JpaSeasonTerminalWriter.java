@@ -39,6 +39,9 @@ final class JpaSeasonTerminalWriter {
         });
     }
     JpaSeasonLifecycleWriter.Receipt execute(long sport,long season,int expected,long actor,String fingerprint,String confirmation,String reason) {
+        return execute(sport,season,expected,actor,fingerprint,confirmation,reason,java.util.function.UnaryOperator.identity());
+    }
+    JpaSeasonLifecycleWriter.Receipt execute(long sport,long season,int expected,long actor,String fingerprint,String confirmation,String reason,java.util.function.UnaryOperator<JpaSeasonLifecycleWriter.Receipt> seal) {
         boolean finalize=reason==null;
         if(sport<=0 || season<=0 || actor<=0 || expected<=0 || !validHash(fingerprint)
                 || (finalize && !"FINALIZE_SEASON_V1".equals(confirmation)))
@@ -66,7 +69,7 @@ final class JpaSeasonTerminalWriter {
                 verifySnapshots(c,row,snapshots,audit.getFinalizedAt(),expected);
                 require(snapshotHash(snapshots).equals(audit.getSnapshotFingerprint()),"Original snapshots differ from receipt");
                 authorize(c,actor,true);
-                return new JpaSeasonLifecycleWriter.Receipt(season,sport,row.getStatus(),row.getVersion(),false,audit.getId());
+                return seal.apply(new JpaSeasonLifecycleWriter.Receipt(season,sport,row.getStatus(),row.getVersion(),false,audit.getId()));
             }
             if(!finalize && row.getStatus()==SeasonStatus.VOIDED) {
                 require(voids.size()==1 && finals.isEmpty() && snapshots.isEmpty(),"Missing/conflicting original VOID receipt");
@@ -86,7 +89,7 @@ final class JpaSeasonTerminalWriter {
                 requireUnchangedBaselines(closing);
                 require(Objects.equals(audit.getEmptyClassification(),c.enrollments().isEmpty()?"B":"A"),"Unsupported/corrupt VOID classification");
                 authorize(c,actor,false);
-                return new JpaSeasonLifecycleWriter.Receipt(season,sport,row.getStatus(),row.getVersion(),false,audit.getId());
+                return seal.apply(new JpaSeasonLifecycleWriter.Receipt(season,sport,row.getStatus(),row.getVersion(),false,audit.getId()));
             }
             require(finals.isEmpty() && voids.isEmpty() && snapshots.isEmpty(),"Existing terminal inventory; no repair or overwrite");
             SeasonLifecycleStore locked=new SeasonLifecycleStore() {
@@ -126,7 +129,7 @@ final class JpaSeasonTerminalWriter {
                 em.persist(audit); em.flush(); auditId=audit.getId();
             } else throw new ConflictException("No executable terminal plan");
             require(auditId!=null && auditId>0,"No persisted terminal audit identity"); authorize(c,actor,finalize);
-            return new JpaSeasonLifecycleWriter.Receipt(season,sport,row.getStatus(),row.getVersion(),true,auditId);
+            return seal.apply(new JpaSeasonLifecycleWriter.Receipt(season,sport,row.getStatus(),row.getVersion(),true,auditId));
         }); // Shared runner commits before this receipt can escape.
     }
     private static SeasonLifecycleStore.Context asClosing(SeasonLifecycleStore.Context c,RankSeasonEntity row,int version,List<Rank> ranks) {

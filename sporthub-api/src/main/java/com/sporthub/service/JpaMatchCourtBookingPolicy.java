@@ -9,9 +9,8 @@ import java.time.*;
 import java.util.*;
 import org.springframework.orm.jpa.JpaTransactionManager;
 
-/** Persisted preflight only until booking writers share an approved arbitration protocol.
- * Not a Spring bean. No locks, writes, reservation creation or availability capability.
- * validateAndLock ALWAYS rejects: a successful read cannot prove safe booking arbitration.
+/** Default composition remains diagnostic and fail-closed. The explicitly enabled Rank demo
+ * uses its shared Sport/Court gate and owner-approved calendar contract. No reservation creation.
  */
 public final class JpaMatchCourtBookingPolicy implements MatchSchedulePolicy {
     private final EntityManager em;
@@ -19,10 +18,12 @@ public final class JpaMatchCourtBookingPolicy implements MatchSchedulePolicy {
     public JpaMatchCourtBookingPolicy(EntityManager em, JpaTransactionManager manager) {
         this.em=Objects.requireNonNull(em);this.manager=Objects.requireNonNull(manager);
     }
+    private RankDemoCourtGate demoGate;
+    public JpaMatchCourtBookingPolicy(EntityManager em,JpaTransactionManager manager,RankDemoCourtGate gate){this(em,manager);this.demoGate=Objects.requireNonNull(gate);}
     @Override public void validateAndLock(Match match, MatchScheduleRequest request) {
         new MatchCompletionParticipant(em,manager).run(()->{
-            inspect(match,request);
-            throw new ConflictException("COURT_BOOKING_ARBITRATION_NOT_VERIFIED");
+            if(demoGate==null){inspect(match,request);throw new ConflictException("COURT_BOOKING_ARBITRATION_NOT_VERIFIED");}
+            demoGate.match(match,request.courtId());inspect(match,request);return null;
         });
     }
     /** Diagnostic/reusable checks only. Passing this method NEVER authorizes a lifecycle write.
@@ -39,7 +40,7 @@ public final class JpaMatchCourtBookingPolicy implements MatchSchedulePolicy {
         // Read actual stored values, not client IDs or cached Court/Tournament objects.
         Object[] p=one("SELECT m.tournament_id,t.sport_id,t.venue_id,t.match_duration_minutes,t.break_duration_minutes,t.start_date,t.end_date,t.status,t.is_ranked,c.sport_id,c.venue_id,c.status,v.status,DATE_FORMAT(v.open_time,'%H:%i:%s.%f'),DATE_FORMAT(v.close_time,'%H:%i:%s.%f'),s.status FROM matches m JOIN tournaments t ON t.id=m.tournament_id JOIN sports s ON s.id=t.sport_id JOIN courts c ON c.id=:court JOIN venues v ON v.id=c.venue_id WHERE m.id=:match","court",r.courtId(),"match",match.getId());
         need(match.getTournament()!=null&&Objects.equals(match.getTournament().getId(),number(p[0])),"MATCH_TOURNAMENT_MISMATCH");
-        need(number(p[1]).equals(number(p[9]))&&p[2]!=null&&number(p[2]).equals(number(p[10])),"COURT_SPORT_VENUE_MISMATCH");
+        need(number(p[1]).equals(number(p[9]))&&(p[2]!=null?number(p[2]).equals(number(p[10])):demoGate!=null),"COURT_SPORT_VENUE_MISMATCH");
         need("AVAILABLE".equals(p[11])&&"ACTIVE".equals(p[12])&&"ACTIVE".equals(p[15]),"COURT_VENUE_SPORT_UNAVAILABLE");
         need(Set.of("UPCOMING","ONGOING").contains(String.valueOf(p[7])),"TOURNAMENT_UNAVAILABLE");
         long duration=positive(p[3],"TOURNAMENT_DURATION_REQUIRED"),rest=nonnegative(p[4],"BREAK_CONFIGURATION_REQUIRED");
@@ -47,26 +48,29 @@ public final class JpaMatchCourtBookingPolicy implements MatchSchedulePolicy {
         LocalDate from=date(p[5]),to=date(p[6]);
         need(!r.startAt().toLocalDate().isBefore(from)&&!r.endAt().minusNanos(1).toLocalDate().isAfter(to),"OUTSIDE_TOURNAMENT_DATES");
         LocalDateTime occupiedEnd=r.endAt().plusMinutes(rest);
+        LocalDateTime localStart=demoGate==null?r.startAt():r.startAt().toInstant(ZoneOffset.UTC).atZone(RankDemoCourtGate.ZONE).toLocalDateTime();
+        LocalDateTime localEnd=demoGate==null?occupiedEnd:occupiedEnd.toInstant(ZoneOffset.UTC).atZone(RankDemoCourtGate.ZONE).toLocalDateTime();
         // Existing hours support same-day open<close only. Never assume 24h/overnight opening.
-        need(r.startAt().toLocalDate().equals(occupiedEnd.toLocalDate()),"OVERNIGHT_HOURS_NOT_DEFINED");
-        hours(r.startAt(),occupiedEnd,time(p[13]),time(p[14]),"VENUE_HOURS_CONFLICT");
+        need(localStart.toLocalDate().equals(localEnd.toLocalDate()),"OVERNIGHT_HOURS_NOT_DEFINED");
+        hours(localStart,localEnd,time(p[13]),time(p[14]),"VENUE_HOURS_CONFLICT");
         List<Object[]> schedules=rows("SELECT day_of_week,DATE_FORMAT(open_time,'%H:%i:%s.%f'),DATE_FORMAT(close_time,'%H:%i:%s.%f'),is_active,available FROM court_schedules WHERE court_id=:court","court",r.courtId());
-        List<Object[]> day=schedules.stream().filter(s->number(s[0])==r.startAt().getDayOfWeek().getValue()).toList();
+        List<Object[]> day=schedules.stream().filter(s->number(s[0])==localStart.getDayOfWeek().getValue()).toList();
         need(day.size()==1&&flag(day.getFirst()[3])&&flag(day.getFirst()[4]),"COURT_DAY_UNAVAILABLE");
-        hours(r.startAt(),occupiedEnd,time(day.getFirst()[1]),time(day.getFirst()[2]),"COURT_HOURS_CONFLICT");
-        if(flag(p[8])) {
+        hours(localStart,localEnd,time(day.getFirst()[1]),time(day.getFirst()[2]),"COURT_HOURS_CONFLICT");
+        if(flag(p[8])||demoGate!=null) {
             Object[] season=one("SELECT b.sport_id,s.status,DATE_FORMAT(s.start_at,'%Y-%m-%d %H:%i:%s.%f'),DATE_FORMAT(s.end_at,'%Y-%m-%d %H:%i:%s.%f') FROM tournament_season_bindings b JOIN rank_seasons s ON s.id=b.season_id AND s.sport_id=b.sport_id WHERE b.tournament_id=:t","t",number(p[0]));
             need(number(season[0]).equals(number(p[1]))&&"ACTIVE".equals(season[1])&&!r.startAt().isBefore(datetime(season[2]))&&!r.endAt().isAfter(datetime(season[3])),"SEASON_SCHEDULE_CONFLICT");
         }
         // No authoritative cancellation/expiry policy or booking writer exists in this tree.
         // Keep ALL persisted bookings blocking, including CANCELLED/unknown labels.
-        List<Object[]> bookings=rows("SELECT d.booking_date,DATE_FORMAT(s.start_time,'%H:%i:%s.%f'),DATE_FORMAT(s.end_time,'%H:%i:%s.%f'),b.status FROM booking_details d JOIN bookings b ON b.id=d.booking_id JOIN time_slots s ON s.id=d.time_slot_id WHERE d.court_id=:court AND d.booking_date BETWEEN :first AND :last","court",r.courtId(),"first",r.startAt().toLocalDate().minusDays(1),"last",occupiedEnd.toLocalDate().plusDays(1));
+        List<Object[]> bookings=rows("SELECT d.booking_date,DATE_FORMAT(s.start_time,'%H:%i:%s.%f'),DATE_FORMAT(s.end_time,'%H:%i:%s.%f'),b.status,b.booking_date FROM booking_details d JOIN bookings b ON b.id=d.booking_id JOIN time_slots s ON s.id=d.time_slot_id WHERE d.court_id=:court AND d.booking_date BETWEEN :first AND :last","court",r.courtId(),"first",localStart.toLocalDate().minusDays(1),"last",localEnd.toLocalDate().plusDays(1));
         for(Object[] b:bookings) {
+            need(date(b[0]).equals(date(b[4])),"BOOKING_DATE_AUTHORITY_MISMATCH");
             LocalDate d=date(b[0]);LocalTime start=time(b[1]),end=time(b[2]);
             need(start!=null&&end!=null&&end.isAfter(start),"UNVERIFIED_BOOKING_INTERVAL");
-            need(!overlap(r.startAt(),occupiedEnd,d.atTime(start),d.atTime(end)),"COURT_BOOKING_CONFLICT");
+            need(!overlap(localStart,localEnd,d.atTime(start),d.atTime(end)),"COURT_BOOKING_CONFLICT");
         }
-        // No row/gap locks: querying other Matches FOR UPDATE here could invert Tournament/Match order.
+        // Demo Sport/Court gate serializes writers. Do not lock other Matches in reverse lifecycle order.
         List<Object[]> others=rows("SELECT m.id,DATE_FORMAT(m.scheduled_start_at,'%Y-%m-%d %H:%i:%s.%f'),DATE_FORMAT(m.scheduled_end_at,'%Y-%m-%d %H:%i:%s.%f'),t.break_duration_minutes,m.status FROM matches m JOIN tournaments t ON t.id=m.tournament_id WHERE m.court_id=:court AND m.id<>:match AND (m.scheduled_start_at IS NULL OR m.scheduled_end_at IS NULL OR (m.scheduled_start_at<:last AND m.scheduled_end_at>:first))","court",r.courtId(),"match",match.getId(),"first",r.startAt().minusDays(1),"last",occupiedEnd.plusDays(1));
         for(Object[] other:others) {
             LocalDateTime start=datetime(other[1]),end=datetime(other[2]);long gap=nonnegative(other[3],"OTHER_MATCH_BREAK_UNKNOWN");

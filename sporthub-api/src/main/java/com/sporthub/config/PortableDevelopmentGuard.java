@@ -17,6 +17,13 @@ public final class PortableDevelopmentGuard {
     public record Applied(String version,String script,int checksum,boolean success,String type) {}
     private PortableDevelopmentGuard(){}
     public static boolean active(Environment env){return Arrays.asList(profiles(env)).contains(PROFILE);}
+    /** V11 demo accounts have a narrower write scope than account-owned Rank initialization. */
+    public static boolean demoAccountsOnly(Environment env){return DevelopmentV13Bootstrap.enabled(env)||DevelopmentAutoMigration.enabled(env);}
+    public static void verifyV11DemoAccounts(Environment env,DataSource ds){
+        if(DevelopmentV13Bootstrap.enabled(env)){DevelopmentV13Bootstrap.verifyInstalled(env,ds);return;}
+        require(DevelopmentAutoMigration.enabled(env),"Verified auto V11 development mode required");
+        DevelopmentAutoMigration.verifyInstalled(env,ds);
+    }
     private static String[] profiles(Environment env){return env.getActiveProfiles().length==0?env.getDefaultProfiles():env.getActiveProfiles();}
     public static Target configured(Environment env){
         require(active(env)&&Arrays.stream(profiles(env)).allMatch(PROFILE::equals),"Use dev alone; owner/prod profiles cannot be combined");
@@ -28,13 +35,43 @@ public final class PortableDevelopmentGuard {
             require(url!=null&&url.startsWith("jdbc:mysql://"),"Explicit MySQL URL required");var uri=URI.create(url.substring(5));
             require(Set.of("localhost","127.0.0.1").contains(uri.getHost())&&uri.getUserInfo()==null&&uri.getFragment()==null,"Loopback MySQL only");
             int port=uri.getPort()==-1?3306:uri.getPort();require(port>0&&port<=65535,"Invalid MySQL port");
-            String schema=uri.getPath().substring(1);require(schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}"),"Use developer-owned sporthub_dev_* schema; owner/application schemas forbidden");
-            if(uri.getQuery()!=null)for(String part:uri.getQuery().split("&")){
+            String schema=uri.getPath().substring(1);require(schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")||RankDemoMode.enabled(env)&&RankDemoMode.SCHEMA.equals(schema),"Use developer-owned sporthub_dev_* schema; owner/application schemas forbidden");
+            if(LocalV11WorkflowConfiguration.enabled(env)&&!LocalV12Application.enabled(env))require(DevelopmentAutoMigration.enabled(env)&&LocalDevelopmentV11Upgrade.SCHEMA.equals(schema)&&port==3306,"Local Workflow V11 requires the exact auto-V11 sandbox");
+            var options=new HashMap<String,String>();var names=new HashMap<String,String>();
+            // Decode each raw value once: an encoded '+' is an offset, a literal '+' is form whitespace.
+            if(uri.getRawQuery()!=null)for(String part:uri.getRawQuery().split("&",-1)){
                 String[] pair=part.split("=",2);String key=pair[0].toLowerCase(Locale.ROOT);
-                require(Set.of("usessl","sslmode","allowpublickeyretrieval","servertimezone","connectiontimezone","characterencoding","connectioncollation").contains(key),"Unsafe JDBC option");
+                require(Set.of("usessl","sslmode","allowpublickeyretrieval","servertimezone","connectiontimezone","characterencoding","connectioncollation","forceconnectiontimezonetosession").contains(key),"Unsafe JDBC option");
+                require(!options.containsKey(key),"Duplicate JDBC option");
+                String value=pair.length==2?java.net.URLDecoder.decode(pair[1],java.nio.charset.StandardCharsets.UTF_8):"";
+                options.put(key,value);names.put(key,pair[0]);
                 if(key.equals("servertimezone")||key.equals("connectiontimezone")){
-                    require(pair.length==2&&!pair[1].isBlank(),"Explicit valid JDBC timezone required");
-                    try{java.time.ZoneId.of(pair[1]);}catch(java.time.DateTimeException invalid){throw new IllegalStateException("Invalid JDBC timezone");}
+                    require(!value.isBlank(),"Explicit valid JDBC timezone required");
+                    try{java.time.ZoneId.of(value);}catch(java.time.DateTimeException invalid){throw new IllegalStateException("Invalid JDBC timezone");}
+                }
+            }
+            require(!options.containsKey("servertimezone")||!options.containsKey("connectiontimezone"),"Ambiguous JDBC timezone aliases");
+            if(env.containsProperty("sporthub.v12.manual.utc-consent"))manualV12Utc(env,schema,port,uri.getRawQuery());
+            if(DevelopmentV13Bootstrap.enabled(env)||DevelopmentAutoMigration.enabled(env))require(DevelopmentAutoMigration.allowedSchema(schema)
+                    &&"true".equals(options.get("forceconnectiontimezonetosession")),"Auto V11 requires a dedicated sandbox and explicit UTC JDBC session");
+            if(options.containsKey("forceconnectiontimezonetosession")){
+                require("forceConnectionTimeZoneToSession".equals(names.get("forceconnectiontimezonetosession"))
+                        &&"true".equals(options.get("forceconnectiontimezonetosession"))
+                        &&"connectionTimeZone".equals(names.get("connectiontimezone"))
+                        &&"+00:00".equals(options.get("connectiontimezone"))&&!options.containsKey("servertimezone"),"Explicit encoded UTC offset and force=true required");
+                // This session mutation is authorized only by the separate exact local upgrade setup.
+                String prefix=LocalDevelopmentV11Upgrade.P;
+                if(!DevelopmentV13Bootstrap.enabled(env)&&!DevelopmentAutoMigration.enabled(env)&&!LocalV12StartupTest.enabled(env)&&!LocalV12Application.enabled(env)&&!manualV12Utc(env,schema,port,uri.getRawQuery())){
+                require(LocalDevelopmentV11Upgrade.requested(env)&&LocalDevelopmentV11Upgrade.SCHEMA.equals(schema)&&port==3306
+                        &&uri.getRawPath().equals("/"+schema)&&schema.equals(env.getProperty(prefix+"approved-schema"))
+                        &&"3306".equals(env.getProperty(prefix+"approved-server-port"))
+                        &&LocalDevelopmentV11Upgrade.CONSENT.equals(env.getProperty(prefix+"consent"))
+                        &&env.getProperty(prefix+"local-upgrade-approved",Boolean.class,false)
+                        &&"11".equals(env.getProperty(RuntimeMigrationSelection.LINEAGE)),"UTC session option requires exact approved local V6-V11 operation");
+                var identity=new TournamentResultSchemaVerifier.Target(schema,env.getRequiredProperty("spring.datasource.username"),
+                        env.getRequiredProperty(prefix+"approved-server-uuid"),env.getRequiredProperty(prefix+"approved-mysql-version"),port,url,
+                        env.getRequiredProperty(prefix+"migrator-definer"));
+                require(identity.definer().startsWith(identity.user()+"@"),"Approved UTC connection identity mismatch");
                 }
             }
             String runtime=env.getProperty("spring.datasource.username");
@@ -44,6 +81,19 @@ public final class PortableDevelopmentGuard {
         }catch(IllegalArgumentException|NullPointerException e){throw new IllegalStateException("Invalid explicit dev database configuration");}
     }
     private static boolean nonblank(String s){return s!=null&&!s.isBlank()&&!s.contains(String.valueOf((char)36)+"{");}
+    /** Explicit manual test-unit allowance only; never selects migrations or establishes readiness. */
+    private static boolean manualV12Utc(Environment env,String schema,int port,String query){
+        if(!env.containsProperty("sporthub.v12.manual.utc-consent"))return false;
+        require("ACK_EXACT_SANDBOX_UTC_SESSION".equals(env.getProperty("sporthub.v12.manual.utc-consent"))
+            &&"sporthub_dev_v12_manual_sandbox".equals(schema)&&port==3306
+            &&Set.of("v12_manual_migrator","v12_manual_runtime").contains(env.getProperty("spring.datasource.username",""))
+            &&schema.equals(env.getProperty("sporthub.workflow.migrations.approved-schema"))
+            &&"24841f12-98af-11f1-b17e-047c16aa0506".equals(env.getProperty("sporthub.workflow.migrations.approved-server-uuid"))
+            &&"3306".equals(env.getProperty("sporthub.workflow.migrations.approved-mysql-port"))
+            &&"8.0.46".equals(env.getProperty("sporthub.workflow.migrations.approved-mysql-version"))
+            &&query!=null&&query.contains("connectionTimeZone=%2B00%3A00")&&query.contains("forceConnectionTimeZoneToSession=true"),"Exact manual V12 UTC target consent required");
+        return true;
+    }
     private static boolean validUser(String s){return nonblank(s)&&s.matches("[a-zA-Z][a-zA-Z0-9_]{2,31}");}
     public static void connection(Environment env,DataSource ds,boolean migrator){
         Target target=configured(env);String expected=env.getProperty("spring.datasource.username");

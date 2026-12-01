@@ -116,10 +116,16 @@ class TournamentRegistrationCandidateTest {
         var prefixDrift = new ArrayList<>(original); prefixDrift.set(4, new SeasonCompatibilityCandidate.Applied(5, "5", "V5__team_membership.sql", 0, true, "SQL"));
         assertThrows(IllegalStateException.class, () -> TournamentRegistrationCandidate.history(sources, prefixDrift));
     }
-    @Test void runtimeStillRejectsBothCandidatesAndNoRuntimeResourceWasAdded() throws Exception {
+    @Test void promotedRuntimeKeepsBothHistoricalCandidatesRejectedAndDefaultSubsetGuarded() throws Exception {
+        var approved = RuntimeMigrationSelection.sources();
         try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
-            assertEquals(SeasonCompatibilityCandidate.baseline().keySet(), new TreeSet<>(files.map(p -> p.getFileName().toString()).toList()));
+            var expected = new TreeSet<>(approved.keySet()); expected.add(".gitattributes");
+            assertEquals(expected, new TreeSet<>(files.map(p -> p.getFileName().toString()).toList()));
         }
+        var selected = new org.flywaydb.core.api.configuration.FluentConfiguration();
+        RuntimeMigrationSelection.customize(new org.springframework.mock.env.MockEnvironment(), selected);
+        assertEquals(SeasonCompatibilityCandidate.baseline().keySet(), selected.getResourceProvider().getResources("V", new String[]{".sql"}).stream()
+            .map(org.flywaydb.core.api.resource.LoadableResource::getFilename).collect(java.util.stream.Collectors.toSet()));
         var proposed = new TreeMap<>(TournamentRegistrationCandidate.inventory(inventory()));
         assertThrows(IllegalStateException.class, () -> RuntimeMigrationManifest.requireSources(proposed));
         assertThrows(IllegalStateException.class, () -> RuntimeMigrationManifest.through(new org.springframework.mock.env.MockEnvironment(), 9));

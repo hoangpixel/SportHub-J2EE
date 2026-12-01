@@ -12,7 +12,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 /** A capability created only by full read-only installed-schema verification, never table presence. */
 public final class WorkflowRuntimeReady {
     private final EntityManager em;private final Map<String,byte[]> sources;private final TournamentStartSchemaVerifier.Ready startReady;
-    private WorkflowRuntimeReady(EntityManager em,Map<String,byte[]> sources,TournamentStartSchemaVerifier.Ready startReady){this.em=em;this.sources=sources;this.startReady=startReady;}
+    private final TournamentResultSchemaVerifier.Target localTarget;
+    private final PlatformTransactionManager localManager;
+    private final DataSource localDataSource;
+    private WorkflowRuntimeReady(EntityManager em,Map<String,byte[]> sources,TournamentStartSchemaVerifier.Ready startReady){this(em,sources,startReady,null,null,null);}
+    private WorkflowRuntimeReady(EntityManager em,Map<String,byte[]> sources,TournamentStartSchemaVerifier.Ready startReady,TournamentResultSchemaVerifier.Target localTarget,PlatformTransactionManager localManager,DataSource localDataSource){this.em=em;this.sources=sources;this.startReady=startReady;this.localTarget=localTarget;this.localManager=localManager;this.localDataSource=localDataSource;}
     public static void approval(Environment env){
         if(!env.getProperty("sporthub.workflow.v2.enabled",Boolean.class,false)||!env.getProperty("sporthub.workflow.v2.rollout-approved",Boolean.class,false)
             ||!SeasonRegistrationCandidate.V8_SHA.equals(env.getProperty("sporthub.workflow.v2.approved-v8-sha256"))||!SeasonRegistrationCandidate.V9_SHA.equals(env.getProperty("sporthub.workflow.v2.approved-v9-sha256")))throw new IllegalStateException("EXPLICIT_V2_ROLLOUT_APPROVAL_REQUIRED");
@@ -34,6 +38,41 @@ public final class WorkflowRuntimeReady {
         return new WorkflowRuntimeReady(em,sources,extension);
     }
     public TournamentStartSchemaVerifier.Ready startReady(){return startReady;}
+    /** Local Season/Registration only. This does not mint a START/Result capability. */
+    public static WorkflowRuntimeReady verifyLocalV11(Environment env,EntityManager em,PlatformTransactionManager manager,DataSource ds){
+        LocalV11WorkflowConfiguration.approval(env);
+        WorkflowSchemaVerifier.unit(em,manager,ds);
+        var target=LocalV12Application.enabled(env)?LocalV12Application.target(env):DevelopmentAutoMigration.identity(env,ds,new JdbcTemplate(ds));
+        if(!LocalV11WorkflowConfiguration.SERVER_UUID.equals(target.uuid()))throw new IllegalStateException("LOCAL_V11_WORKFLOW_SERVER_MISMATCH");
+        verifyLocalUnit(env,em,(org.springframework.orm.jpa.JpaTransactionManager)manager,ds,target);
+        return new WorkflowRuntimeReady(em,RuntimeMigrationSelection.sources(),null,target,manager,ds);
+    }
+    public void recheckLocalV11Unit(Environment env,EntityManager candidate,PlatformTransactionManager manager,DataSource ds){
+        requireUnit(candidate);LocalV11WorkflowConfiguration.approval(env);
+        if(localTarget==null||manager!=localManager||ds!=localDataSource)throw new IllegalStateException("LOCAL_V11_WORKFLOW_CAPABILITY_UNIT_CHANGED");
+        WorkflowSchemaVerifier.unit(candidate,manager,ds);
+        verifyLocalUnit(env,candidate,(org.springframework.orm.jpa.JpaTransactionManager)manager,ds,localTarget);
+    }
+    private static void verifyLocalUnit(Environment env,EntityManager em,org.springframework.orm.jpa.JpaTransactionManager manager,DataSource ds,TournamentResultSchemaVerifier.Target target){
+        if(LocalV12Application.enabled(env))TournamentResultSchemaVerifier.production(em,manager,ds,target,q->RankTerminalSchemaVerifier.verifySelected(env,q,RuntimeMigrationSelection.sources(),RuntimeMigrationSelection.repositorySources().get(TournamentUnrankedSchemaVerifier.SCRIPT),target));
+        else TournamentResultSchemaVerifier.verifyLocalWorkflowUnit(env,em,manager,ds,target);
+    }
     public void requireUnit(EntityManager candidate){if(candidate!=em)throw new IllegalStateException("V2_PERSISTENCE_PROXY_CHANGED");}
+    /** No metadata seam: mint only after actual full V11 verification on this exact local unit. */
+    public TournamentStartReadiness localStartReady(Environment env,EntityManager candidate,PlatformTransactionManager manager,DataSource ds){
+        LocalV11TournamentStartConfiguration.approval(env);
+        recheckLocalV11Unit(env,candidate,manager,ds);
+        return new LocalStartReady(this,env,candidate,(org.springframework.orm.jpa.JpaTransactionManager)manager,ds);
+    }
+    static final class LocalStartReady implements TournamentStartReadiness {
+        private final WorkflowRuntimeReady owner;private final Environment env;private final EntityManager em;
+        private final org.springframework.orm.jpa.JpaTransactionManager manager;private final DataSource ds;
+        private LocalStartReady(WorkflowRuntimeReady owner,Environment env,EntityManager em,org.springframework.orm.jpa.JpaTransactionManager manager,DataSource ds){this.owner=owner;this.env=env;this.em=em;this.manager=manager;this.ds=ds;}
+        public void requireUnit(EntityManager actual,org.springframework.orm.jpa.JpaTransactionManager tx){
+            if(actual!=em||tx!=manager||tx.getDataSource()!=ds)throw new IllegalStateException("LOCAL_V11_START_UNIT_CHANGED");
+            owner.requireUnit(actual);WorkflowSchemaVerifier.unit(actual,tx,ds);
+        }
+        public void recheck(){LocalV11TournamentStartConfiguration.approval(env);requireUnit(em,manager);owner.recheckLocalV11Unit(env,em,manager,ds);}
+    }
     public Map<String,byte[]> sources(){var copy=new TreeMap<String,byte[]>();sources.forEach((k,v)->copy.put(k,v.clone()));return Collections.unmodifiableMap(copy);}
 }

@@ -14,11 +14,27 @@ import java.util.function.Supplier;
  */
 public final class JpaMatchSeasonCoordinator {
     public static final String POLICY = "RANK_SEASON_MATCH_V1";
+    public static final String UNRANKED_POLICY = "UNRANKED_SEASON_MATCH_V1";
+    private com.sporthub.config.TournamentUnrankedSchemaVerifier.Ready unrankedSchema;
+    /** Explicit composition only; a boolean or V11 capability cannot authorize this protocol. */
+    public JpaMatchSeasonCoordinator(JpaSportTransactionRunner runner,EntityManager em,Clock clock,WorkflowRosterReader rosters,com.sporthub.config.TournamentUnrankedSchemaVerifier.Ready readiness){
+        this(runner,em,clock,rosters);this.unrankedSchema=Objects.requireNonNull(readiness);
+    }
+    private void requireUnranked(){
+        if(unrankedSchema==null||installedWriter==null)throw new ConflictException("V12_VERIFIED_UNRANKED_SCHEMA_REQUIRED");
+        unrankedSchema.require(em,(org.springframework.orm.jpa.JpaTransactionManager)installedWriter.seasonTransactionManager());
+    }
+    public static String policy(boolean ranked){return ranked?POLICY:UNRANKED_POLICY;}
     private final JpaSportTransactionRunner runner;
     private final EntityManager em;
     private final Clock clock;
     private final WorkflowRosterReader workflowRosters;
     private com.sporthub.service.MatchLifecycleService installedWriter;
+    private boolean evidenceOnly;
+    /** Real inventory/provenance checks remain available, but no Match command can execute. */
+    public static JpaMatchSeasonCoordinator forSeasonEvidenceOnly(JpaSportTransactionRunner runner,EntityManager em,Clock clock,WorkflowRosterReader rosters){
+        var coordinator=new JpaMatchSeasonCoordinator(runner,em,clock,rosters);coordinator.evidenceOnly=true;return coordinator;
+    }
 
     public JpaMatchSeasonCoordinator(JpaSportTransactionRunner runner, EntityManager em, Clock clock) {
         this(runner,em,clock,null);
@@ -88,7 +104,7 @@ public final class JpaMatchSeasonCoordinator {
         // completion validates original START provenance; scheduleOnly suppresses ALL lifecycle writes.
         return executeInternal(id,List.of(),true,actor,action,Objects.requireNonNull(reconcile),true);
     }
-    public void requireCompletionContext(){if(!covers(em)||!ownsWorkflowTransaction())throw new IllegalStateException("ACTUAL_MATCH_TRANSACTION_REQUIRED");}
+    public void requireCompletionContext(){if(evidenceOnly)throw new ConflictException("LOCAL_SEASON_REGISTRATION_ONLY_MATCH_WRITES_DISABLED");if(!covers(em)||!ownsWorkflowTransaction())throw new IllegalStateException("ACTUAL_MATCH_TRANSACTION_REQUIRED");}
     public WorkflowActualPlayerEvidence actualPlayerEvidence(){requireCompletionContext();return new WorkflowActualPlayerEvidence(em,workflowRosters,new MatchCompletionParticipant(em,(org.springframework.orm.jpa.JpaTransactionManager)installedWriter.seasonTransactionManager()));}
     private <T>T executeInternal(long id,Collection<Long> actualPlayers,boolean completion,Long actor,
             BiFunction<Map<Long,UserSportRank>,Instant,Supplier<T>> action){
@@ -102,6 +118,7 @@ public final class JpaMatchSeasonCoordinator {
     private <T>T executeInternal(long id,Collection<Long> actualPlayers,boolean completion,Long actor,
             BiFunction<Map<Long,UserSportRank>,Instant,Supplier<T>> action,
             java.util.function.Function<Runnable,Optional<T>> reconcile,boolean scheduleOnly){
+        if(evidenceOnly)throw new ConflictException("LOCAL_SEASON_REGISTRATION_ONLY_MATCH_WRITES_DISABLED");
         Provenance preliminary = read(id); // Routing only; reread after canonical locks.
         return runner.execute(preliminary.sport(), (completion||reconcile!=null) ? preliminary.season() : null, scope -> {
             Provenance current = read(id);
@@ -117,7 +134,10 @@ public final class JpaMatchSeasonCoordinator {
                 if(original.isPresent()){if(!locked[0])throw new SecurityException("RETRY_ACTOR_LOCK_REQUIRED");return original.get();}
                 if(locked[0])throw new IllegalStateException("ABSENT_RETRY_MUST_NOT_ACQUIRE_USER_LOCKS");
             }
+            WorkflowProof proof=workflowRosters==null?null:workflowProof(id,current);
+            if(proof!=null&&!current.ranked())requireUnranked();
             RankSeasonEntity season = null;
+            if(proof!=null&&!current.ranked())season=scope.seasons().stream().filter(s->s.getId()==proof.season()).findFirst().orElseThrow(()->new ConflictException("BOUND_ACTIVE_SEASON_REQUIRED"));
             if (current.ranked()) {
                 if (completion && current.season() != null)
                     season = scope.seasons().stream().filter(s -> s.getId().equals(current.season())).findFirst().orElseThrow();
@@ -141,7 +161,7 @@ public final class JpaMatchSeasonCoordinator {
                     .setParameter("proof", java.sql.Timestamp.from(season.getEnrollmentActivatedAt())).getSingleResult();
                 if (audit.longValue() != 1) throw new ConflictException("Genuine activation audit required");
             }
-            if (completion && season != null && (!POLICY.equals(current.policy()) || current.sequence() != null
+            if (completion && season != null && (!policy(current.ranked()).equals(current.policy()) || current.sequence() != null
                     || current.version() == null || current.version() != season.getVersion()))
                 throw new ConflictException("Invalid or stale Match provenance");
             if (completion && season != null && (current.startedAt() == null
@@ -152,10 +172,9 @@ public final class JpaMatchSeasonCoordinator {
             if ((!completion || season == null) && (current.season() != null || current.sequence() != null
                     || current.version() != null || current.policy() != null))
                 throw new ConflictException("Unexpected existing Match provenance");
-            WorkflowProof proof=workflowRosters==null?null:workflowProof(id,current);
             if(proof!=null){
                 if(!runner.ownsMatchTransaction()||!covers(em))throw new IllegalStateException("ACTUAL_MATCH_TRANSACTION_REQUIRED");
-                if(current.ranked()&&proof.season()!=season.getId())throw new ConflictException("Tournament bound Season differs from Match Season");
+                if(season==null||proof.season()!=season.getId())throw new ConflictException("Tournament bound Season differs from Match Season");
                 if((!completion&&current.startedAt()!=null)||(completion&&current.startedAt()==null))throw new ConflictException("Workflow Match start evidence missing or unexpected");
                 Instant start=completion?current.startedAt().toInstant(ZoneOffset.UTC):occurred;
                 if(start.isBefore(proof.approvedAt()))throw new ConflictException("Match cannot precede approved frozen roster");
@@ -183,8 +202,9 @@ public final class JpaMatchSeasonCoordinator {
                 }
                 ranks.put(user, rank);
             }
-            if(actor!=null&&scheduleOnly&&!completion)scope.lockUser(actor);
-            if(actor!=null){if(!current.ranked())throw new ConflictException("Workflow result participant requires ranked provenance");if(scope.lockedUser(actor).getStatus()!=com.sporthub.enums.UserStatus.ACTIVE)throw new SecurityException("ACTIVE_MATCH_ACTOR_REQUIRED");}
+            if(proof!=null&&!current.ranked())for(long user:orderedPlayers){scope.lockUser(user);if(scope.lockedUser(user).getStatus()!=com.sporthub.enums.UserStatus.ACTIVE)throw new ConflictException("ACTIVE_FROZEN_ROSTER_REQUIRED");}
+            if(actor!=null&&scheduleOnly&&!completion&&current.ranked())scope.lockUser(actor);
+            if(actor!=null){if(!current.ranked()&&proof==null)throw new ConflictException("UNRANKED_WORKFLOW_PROOF_REQUIRED");if(scope.lockedUser(actor).getStatus()!=com.sporthub.enums.UserStatus.ACTIVE)throw new SecurityException("ACTIVE_MATCH_ACTOR_REQUIRED");}
             if(proof!=null)lockWorkflowTeams(proof);
             Match match = em.find(Match.class, id, LockModeType.PESSIMISTIC_WRITE);
             if (match == null) throw new ResourceNotFoundException("Match not found");
@@ -201,12 +221,12 @@ public final class JpaMatchSeasonCoordinator {
             if (season != null && !scheduleOnly) {
                 if (!completion) match.setActualStartAt(utc);
                 else {
-                    if (!"COMPLETED".equals(match.getStatus()) || match.getResultEnteredAt() == null || match.getRatingProcessedAt() == null)
+                    if (!"COMPLETED".equals(match.getStatus()) || match.getResultEnteredAt() == null || (current.ranked()?match.getRatingProcessedAt()==null:match.getRatingProcessedAt()!=null))
                         throw new ConflictException("Incomplete ranked result");
                     // The existing service refreshes Match again while acquiring its lock.
                     // Normalize after that refresh, using the raw persisted UTC start value.
                     match.setActualStartAt(current.startedAt());
-                    match.setActualEndAt(utc); match.setResultEnteredAt(utc); match.setRatingProcessedAt(utc);
+                    match.setActualEndAt(utc); match.setResultEnteredAt(utc); if(current.ranked())match.setRatingProcessedAt(utc);
                 }
             }
             em.flush();
@@ -216,11 +236,11 @@ public final class JpaMatchSeasonCoordinator {
                     if (!"IN_PROGRESS".equals(match.getStatus())) throw new ConflictException("START did not persist IN_PROGRESS");
                     int changed = em.createNativeQuery("UPDATE matches SET rank_season_id=:season,start_version=:version,policy_id=:policy,actual_start_at=:occurred WHERE id=:id")
                         .setParameter("season", season.getId()).setParameter("version", season.getVersion())
-                        .setParameter("policy", POLICY).setParameter("id", id)
+                        .setParameter("policy", policy(current.ranked())).setParameter("id", id)
                         .setParameter("occurred", java.sql.Timestamp.from(occurred)).executeUpdate();
                     if (changed != 1) throw new ConflictException("Match provenance write did not affect one row");
-                } else {
-                    if (!"COMPLETED".equals(match.getStatus()) || match.getResultEnteredAt() == null || match.getRatingProcessedAt() == null)
+                } else if(current.ranked()) {
+                    if (!"COMPLETED".equals(match.getStatus()) || match.getResultEnteredAt() == null || (current.ranked()?match.getRatingProcessedAt()==null:match.getRatingProcessedAt()!=null))
                         throw new ConflictException("Incomplete ranked result");
                     long sequence = season.recordMatchResult(current.version());
                     int changed = em.createNativeQuery("UPDATE matches SET result_sequence=:sequence,actual_start_at=:started,actual_end_at=:occurred,"
@@ -261,7 +281,8 @@ public final class JpaMatchSeasonCoordinator {
     void verifyWorkflowMatchEvidence(long match,long sport,long season){
         if(!requiresWorkflowRosters()||!covers(em)||!ownsWorkflowTransaction())throw new IllegalStateException("ACTUAL_WORKFLOW_EVIDENCE_CONTEXT_REQUIRED");
         Provenance current=read(match);WorkflowProof proof=workflowProof(match,current);
-        if(!current.ranked()||current.sport()!=sport||current.season()==null||current.season()!=season||proof.season()!=season||current.startedAt()==null||current.startedAt().toInstant(ZoneOffset.UTC).isBefore(proof.approvedAt()))throw new ConflictException("Match/roster Season provenance mismatch");
+        if(current.sport()!=sport||current.season()==null||current.season()!=season||proof.season()!=season||current.startedAt()==null||current.startedAt().toInstant(ZoneOffset.UTC).isBefore(proof.approvedAt()))throw new ConflictException("Match/roster Season provenance mismatch");
+        if(!current.ranked()){verifiedUnrankedFingerprint(match,sport,season);return;}
         var rows=em.createNativeQuery("SELECT user_id,tournament_team_id FROM match_participants WHERE match_id=:id ORDER BY user_id").setParameter("id",match).getResultList();
         Set<Long> unique=new HashSet<>();int left=0,right=0;
         for(Object value:rows){Object[] row=(Object[])value;if(row.length!=2||!(row[0] instanceof Number u)||!(row[1] instanceof Number entry)||!unique.add(u.longValue()))throw new ConflictException("Invalid actual participant identity");
@@ -269,6 +290,12 @@ public final class JpaMatchSeasonCoordinator {
             else if(entry.longValue()==proof.second()&&proof.secondPlayers().contains(u.longValue()))right++;
             else throw new ConflictException("Actual participant is outside original frozen roster");}
         if(left==0||right==0)throw new ConflictException("Complete actual participant evidence required");
+    }
+    String verifiedUnrankedFingerprint(long match,long sport,long season){
+        if(!requiresWorkflowRosters()||!covers(em)||!ownsWorkflowTransaction())throw new IllegalStateException("ACTUAL_WORKFLOW_EVIDENCE_CONTEXT_REQUIRED");
+        requireUnranked();
+        var fair=new com.sporthub.service.JpaTournamentFairPlaySource(em,installedWriter,workflowRosters,unrankedSchema);
+        return new com.sporthub.service.JpaTournamentResultStore(em,installedWriter,workflowRosters,unrankedSchema,fair).verifyUnrankedSeasonEvidence(match,sport,season);
     }
     static void requireActive(RankSeasonEntity season, Instant now, boolean completion) {
         if (season.getStatus() != SeasonStatus.ACTIVE || season.getEnrollmentActivatedAt() == null

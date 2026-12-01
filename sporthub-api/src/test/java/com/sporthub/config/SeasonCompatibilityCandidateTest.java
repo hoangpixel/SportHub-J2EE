@@ -82,11 +82,17 @@ class SeasonCompatibilityCandidateTest {
         Collections.swap(original, 0, 1);
         assertThrows(IllegalStateException.class, () -> SeasonCompatibilityCandidate.history(sources, original));
     }
-    @Test void runtimeStillContainsOnlyV1ThroughV7AndExistingGuardsRejectV8() throws Exception {
+    @Test void promotedRuntimeInventoryKeepsHistoricalCandidateRejectedAndDefaultSubsetGuarded() throws Exception {
         var baseline = SeasonCompatibilityCandidate.baseline();
+        var approved = RuntimeMigrationSelection.sources();
         try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
-            assertEquals(baseline.keySet(), new TreeSet<>(files.map(p -> p.getFileName().toString()).toList()));
+            var expected = new TreeSet<>(approved.keySet()); expected.add(".gitattributes");
+            assertEquals(expected, new TreeSet<>(files.map(p -> p.getFileName().toString()).toList()));
         }
+        var selected = new org.flywaydb.core.api.configuration.FluentConfiguration();
+        RuntimeMigrationSelection.customize(new org.springframework.mock.env.MockEnvironment(), selected);
+        assertEquals(baseline.keySet(), selected.getResourceProvider().getResources("V", new String[]{".sql"}).stream()
+            .map(org.flywaydb.core.api.resource.LoadableResource::getFilename).collect(java.util.stream.Collectors.toSet()));
         var proposed = new TreeMap<>(SeasonCompatibilityCandidate.inventory(inventory()));
         assertThrows(IllegalStateException.class, () -> RuntimeMigrationManifest.requireSources(proposed));
         assertThrows(IllegalStateException.class, () -> RuntimeMigrationManifest.through(new org.springframework.mock.env.MockEnvironment(), 8));

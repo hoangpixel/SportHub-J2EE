@@ -257,16 +257,22 @@ public class MatchLifecycleService {
         boolean aWins = request.team1Score() > request.team2Score();
         TournamentTeam winner = draw?null:aWins ? m.getTeam1TournamentTeam() : m.getTeam2TournamentTeam();
         if(!draw&&!deferredProgression)advance(m, winner);
+        // Resolve query-backed facts before dirtying the guarded Match row (AUTO flush).
+        boolean rankedResult=Boolean.TRUE.equals(m.getTournament().getRanked());
+        boolean seasonBound=rankedResult&&seasonCoordinator!=null&&seasonCoordinator.isSeasonBound(id);
+        User recorder=users.findByUsername(username).orElseThrow(() -> new ResourceNotFoundException("Recorder not found"));
         LocalDateTime now = matchTime(occurred);
         m.setTeam1Score(request.team1Score()); m.setTeam2Score(request.team2Score()); m.setWinnerTournamentTeam(winner);
         m.setStatus("COMPLETED"); m.setActualEndAt(now); m.setResultEnteredAt(now);
-        m.setResultEnteredBy(users.findByUsername(username).orElseThrow(() -> new ResourceNotFoundException("Recorder not found")));
-        if (Boolean.TRUE.equals(m.getTournament().getRanked())) {
+        m.setResultEnteredBy(recorder);
+        if (rankedResult) {
             if (!current.keySet().equals(all)) throw new ConflictException("Locked actual-player inventory changed");
-            boolean seasonBound = seasonCoordinator != null && seasonCoordinator.isSeasonBound(id);
             double avgA = a.stream().mapToInt(p -> current.get(p).getRatingPoints()).average().orElseThrow();
             double avgB = b.stream().mapToInt(p -> current.get(p).getRatingPoints()).average().orElseThrow();
             int deltaA = draw?EloPolicy.calculate(avgA,avgB,EloPolicy.Outcome.DRAW).deltaA():elo.delta(avgA, avgB, aWins), deltaB = draw?EloPolicy.calculate(avgB,avgA,EloPolicy.Outcome.DRAW).deltaA():elo.delta(avgB, avgA, !aWins);
+            // Participant existence queries/IDENTITY inserts may flush the Match first.
+            // Prepare its complete guarded row image before those writes, in this same owner.
+            m.setRatingProcessedAt(now);
             for (Long player : all) {
                 boolean sideA = a.contains(player), won = sideA == aWins;
                 UserSportRank rank = current.get(player);
@@ -280,7 +286,6 @@ public class MatchLifecycleService {
                     (sideA ? m.getTeam1TournamentTeam() : m.getTeam2TournamentTeam()).getId(), draw?MatchResult.DRAW:won ? MatchResult.WIN : MatchResult.LOSS,
                     before, after - before, after, tierBefore, tierAfter));
             }
-            m.setRatingProcessedAt(now);
         }
         return () -> dto(m);
     }

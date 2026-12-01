@@ -20,6 +20,9 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class CourtScheduleService {
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private RankDemoCourtGate demoGate;
+    private void arbitrateDemo(){if(demoGate!=null)demoGate.metadata();}
+
 
     private final CourtScheduleRepository scheduleRepository;
     private final CourtRepository courtRepository;
@@ -40,10 +43,11 @@ public class CourtScheduleService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public List<CourtScheduleResponse> updateSchedules(
             Long ownerId, Long courtId,
             List<CourtScheduleRequest> requests) {
+        arbitrateDemo();
 
         Court court = courtRepository.findById(courtId)
                 .orElseThrow(() ->
@@ -89,6 +93,7 @@ public class CourtScheduleService {
                     schedule.setIsActive(
                             req.getIsActive() != null
                                     ? req.getIsActive() : true);
+                    schedule.setAvailable(schedule.getIsActive());
                     return schedule;
                 })
                 .toList();

@@ -24,7 +24,7 @@ import static com.sporthub.domain.tournament.SeasonRegistrationPolicy.require;
 public final class RegistrationWorkflowV2 {
     private final EntityManager em;private final WorkflowTransaction transactions;private final Clock clock;
     private final OfficialEntryMaterializer official;
-    private final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
+    private final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     public RegistrationWorkflowV2(EntityManager em,WorkflowTransaction transactions,Clock clock){this.em=em;this.transactions=transactions;this.clock=clock;this.official=new OfficialEntryMaterializer(em);}
     public Receipt execute(long actor,long tournamentId,Command command){
         if(actor<=0||tournamentId<=0)throw new IllegalArgumentException("INVALID_SCOPE");
@@ -69,7 +69,7 @@ public final class RegistrationWorkflowV2 {
             }
             long approved=number("SELECT COUNT(*) FROM tournament_registration_requests WHERE tournament_id=:id AND status='APPROVED'","id",tournamentId);
             var decision=SeasonRegistrationPolicy.transition(Operation.valueOf(command.operation()),status,version,nomination,command.expectedVersion(),approved,tournament.getMaxTeams()==null?0:tournament.getMaxTeams(),command.reason());
-            List<Long> selected=ownerCommand?SeasonRegistrationPolicy.nominees(command.memberUserIds(),tournament.getMinPlayersPerTeam()==null?1:tournament.getMinPlayersPerTeam(),tournament.getMaxPlayersPerTeam()==null?100:tournament.getMaxPlayersPerTeam()):hint;
+            List<Long> selected=ownerCommand||command.operation().equals("APPROVE")?SeasonRegistrationPolicy.nominees(ownerCommand?command.memberUserIds():hint,tournament.getMinPlayersPerTeam()==null?1:tournament.getMinPlayersPerTeam(),tournament.getMaxPlayersPerTeam()==null?100:tournament.getMaxPlayersPerTeam()):hint;
             List<FrozenPlayer> frozen=List.of();String rosterDigest=null;
             if(ownerCommand||decision.capturesRoster()){
                 var members=loadMembers(scope,team,selected,now,Boolean.TRUE.equals(tournament.getRanked())&&decision.capturesRoster(),active);
@@ -120,6 +120,66 @@ public final class RegistrationWorkflowV2 {
     }
     public record Entry(String id,String teamId,String status,String version,String nominationVersion,List<String> nominatedUserIds,String rejectionReason,List<FrozenPlayer> frozenPlayers) {}
     public record OwnRegistration(String tournamentId,String teamId,String seasonId,List<Entry> content) {}
+    public record NominationRecovery(Receipt receipt,List<String> memberUserIds) {}
+    /** GET-only historical recovery. Reuses the owning unit/locks, never executes a command or recaptures a roster. */
+    public NominationRecovery recoverNomination(long actor,long tournamentId,long teamId,String commandId){
+        if(actor<=0||tournamentId<=0||teamId<=0||commandId==null||!commandId.matches("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"))throw new IllegalArgumentException("INVALID_RECOVERY_SCOPE");
+        long sport=one("SELECT sport_id FROM tournaments WHERE id=:id","id",tournamentId).n("sport_id");
+        return transactions.write(sport,scope->{
+            require(scope.entityManager()==em,"WORKFLOW_UNIT_CHANGED");scope.lockUsers(List.of(actor));var tournament=scope.tournament(tournamentId);var team=scope.team(teamId);
+            authorize(scope,actor,team.getOwnerUser().getId(),Permissions.REGISTER_TOURNAMENT);
+            Row request=one("SELECT * FROM tournament_registration_requests WHERE tournament_id=:t AND team_id=:team","t",tournamentId,"team",teamId);
+            long id=request.n("id"),season=request.n("season_id");
+            Row binding=one("SELECT season_id FROM tournament_season_bindings WHERE tournament_id=:id","id",tournamentId);
+            require(request.n("tournament_id")==tournamentId&&request.n("team_id")==teamId&&request.n("sport_id")==scope.sport().getId()&&binding.n("season_id")==season
+                &&scope.seasons().stream().anyMatch(s->s.getId()==season)&&request.bool("is_ranked")==Boolean.TRUE.equals(tournament.getRanked()),"RECOVERY_SCOPE_CHANGED");
+            Row audit=one("SELECT command_id,operation,command_fingerprint,actor_user_id,request_id,expected_version,resulting_version,CAST(receipt_json AS CHAR CHARACTER SET utf8mb4) AS receipt_json,occurred_at FROM registration_workflow_commands WHERE command_id=:command AND request_id=:id AND actor_user_id=:actor","command",commandId,"id",id,"actor",actor);
+            require(audit.s("command_id").equals(commandId)&&audit.n("request_id")==id&&audit.n("actor_user_id")==actor&&Set.of("SUBMIT","AMEND").contains(audit.s("operation")),"RECOVERY_COMMAND_SCOPE_CHANGED");
+            Receipt stored;try{stored=json.readValue(audit.s("receipt_json"),Receipt.class);if(stored==null)throw new IllegalArgumentException();}catch(Exception corrupt){throw new ConflictException("CORRUPT_COMMAND_RECEIPT");}
+            // Verify the full chain before using receipt revision to select immutable historical nominations.
+            verifyHistory(id);
+            var selected=nominees(id,stored.nominationVersion());boolean submit=audit.s("operation").equals("SUBMIT");
+            var original=new Command(commandId,audit.s("operation"),submit?tournamentId:id,submit?teamId:0,audit.n("expected_version"),selected,null);
+            Receipt accepted=retry(audit,original,actor,tournamentId,teamId,season,original.fingerprint(actor,tournamentId,sport,season));
+            authorize(scope,actor,team.getOwnerUser().getId(),Permissions.REGISTER_TOURNAMENT);
+            return new NominationRecovery(accepted,selected.stream().map(Object::toString).toList());
+        });
+    }
+    public record EligiblePlayer(String userId,String membershipId,String generation) {}
+    public record Preparation(String tournamentId,String teamId,String seasonId,int minimum,int maximum,List<EligiblePlayer> players,Instant observedAt) {}
+    /** Read-only business preparation using the same locks, persisted authority and consent proof as submission.
+     * No request/Rank/enrollment is created. This observation never authorizes a later command by itself. */
+    public Preparation prepare(long actor,long tournamentId,long teamId){
+        if(actor<=0||tournamentId<=0||teamId<=0)throw new IllegalArgumentException("INVALID_PREPARATION_SCOPE");
+        long sport=one("SELECT sport_id FROM tournaments WHERE id=:id","id",tournamentId).n("sport_id");
+        var hint=em.createQuery("select m.userId from TeamMembershipEntity m where m.teamId=:team and m.status=:status order by m.userId",Long.class)
+            .setParameter("team",teamId).setParameter("status",com.sporthub.domain.team.TeamMembershipPolicy.Status.ACTIVE).getResultList();
+        if(hint.size()>100)throw new ConflictException("PREPARATION_ROSTER_LIMIT");
+        var users=new TreeSet<Long>(hint);users.add(actor);
+        return transactions.write(sport,scope->{
+            scope.lockUsers(users);var tournament=scope.tournament(tournamentId);var team=scope.team(teamId);
+            authorize(scope,actor,team.getOwnerUser().getId(),Permissions.REGISTER_TOURNAMENT);
+            require("ACTIVE".equals(team.getStatus())&&scope.sport().getStatus()==com.sporthub.enums.SportStatus.ACTIVE,"TEAM_SPORT_INACTIVE");
+            var binding=one("SELECT season_id,registration_closed_at FROM tournament_season_bindings WHERE tournament_id=:id FOR UPDATE","id",tournamentId);
+            var season=SeasonRegistrationPolicy.active(sport,scope.seasons().stream().map(RankSeasonEntity::snapshot).toList());
+            require(season.id()==binding.n("season_id"),"BOUND_SEASON_NOT_ACTIVE");
+            SeasonRegistrationPolicy.coverage(sport,season,tournament.getStartDate(),tournament.getEndDate());
+            Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+            SeasonRegistrationPolicy.registrationOpen(tournament.getStatus(),tournament.getRegistrationStart(),tournament.getRegistrationEnd(),now,binding.has("registration_closed_at"));
+            require(tournament.getEntryFee()!=null&&tournament.getEntryFee().signum()==0,"PAYMENT_UNSUPPORTED");
+            trustedInventory(tournamentId);
+            var current=em.createQuery("select m.userId from TeamMembershipEntity m where m.teamId=:team and m.status=:status order by m.userId",Long.class)
+                .setParameter("team",teamId).setParameter("status",com.sporthub.domain.team.TeamMembershipPolicy.Status.ACTIVE).getResultList();
+            require(current.equals(hint),"MEMBERSHIP_INVENTORY_CHANGED");
+            // For preparation, certify consent and generation only. Ranked Rank/enrollment remain authoritative at APPROVE.
+            var members=hint.isEmpty()?List.<Member>of():loadMembers(scope,teamId,hint,now,false,season);
+            var players=members.stream().map(m->new EligiblePlayer(Long.toString(m.userId()),Long.toString(m.membershipId()),Long.toString(m.generation()))).toList();
+            int minimum=tournament.getMinPlayersPerTeam()==null?1:tournament.getMinPlayersPerTeam();
+            int maximum=tournament.getMaxPlayersPerTeam()==null?100:tournament.getMaxPlayersPerTeam();
+            require(minimum>=1&&maximum>=minimum&&maximum<=100,"INVALID_ROSTER_BOUNDS");
+            return new Preparation(Long.toString(tournamentId),Long.toString(teamId),Long.toString(season.id()),minimum,maximum,players,now);
+        });
+    }
     public OwnRegistration own(long actor,long tournamentId,long teamId){
         if(actor<=0||tournamentId<=0||teamId<=0)throw new IllegalArgumentException("INVALID_OWN_REGISTRATION_SCOPE");
         long sport=one("SELECT sport_id FROM tournaments WHERE id=:id","id",tournamentId).n("sport_id");
@@ -230,8 +290,9 @@ public final class RegistrationWorkflowV2 {
             Decision decision=SeasonRegistrationPolicy.transition(Operation.valueOf(operation),status,version,revision,expected,0,Long.MAX_VALUE,value.reason());
             require(digest.equals(a.s("command_fingerprint"))&&digest.equals(value.fingerprint())&&value.commandId().equals(a.s("command_id"))&&value.auditId().equals(a.s("command_id"))&&value.operation().equals(operation)
                 &&value.registrationId().equals(Long.toString(id))&&value.tournamentId().equals(Long.toString(r.n("tournament_id")))&&value.teamId().equals(Long.toString(r.n("team_id")))&&value.seasonId().equals(Long.toString(r.n("season_id")))
-                &&value.expectedVersion()==expected&&value.version()==decision.newVersion()&&value.nominationVersion()==decision.nominationVersion()&&value.status().equals(decision.newStatus())&&value.occurredAt().equals(a.time("occurred_at"))
+                &&value.expectedVersion()==expected&&value.version()==decision.newVersion()&&value.nominationVersion()==decision.nominationVersion()&&value.status().equals(decision.newStatus())
                 &&(previous==null||!value.occurredAt().isBefore(previous)),"CORRUPT_REGISTRATION_HISTORY");
+            require(value.occurredAt().equals(a.time("occurred_at")),"REGISTRATION_AUDIT_TIME_MISMATCH:receipt="+value.occurredAt()+":stored="+a.time("occurred_at"));
             if(nomination){var evidence=rows("SELECT nominated_by,nominated_at FROM tournament_registration_nominations WHERE request_id=:id AND nomination_version=:version","id",id,"version",value.nominationVersion());require(!evidence.isEmpty()&&evidence.stream().allMatch(n->n.n("nominated_by")==a.n("actor_user_id")&&n.time("nominated_at").equals(value.occurredAt())),"CORRUPT_NOMINATION_PROVENANCE");}
             if(operation.equals("SUBMIT"))require(a.n("actor_user_id")==r.n("submitted_by")&&value.occurredAt().equals(r.time("submitted_at")),"CORRUPT_SUBMIT_IDENTITY");
             if(!operation.equals("APPROVE"))require(value.rosterFingerprint()==null&&value.frozenPlayers().isEmpty(),"SUBMISSION_IS_NOT_FROZEN");

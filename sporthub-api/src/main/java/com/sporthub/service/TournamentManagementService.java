@@ -47,7 +47,9 @@ public class TournamentManagementService {
 
     public record Input(String name, String description, long sportId, LocalDate registrationStart,
             LocalDate registrationEnd, LocalDate startDate, LocalDate endDate, int maxTeams, String bracketType,
-            Options options, boolean ranked, Integer minPlayersPerTeam, Integer maxPlayersPerTeam,
+            Options options, boolean ranked,
+            @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=RosterSize.class) Integer minPlayersPerTeam,
+            @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=RosterSize.class) Integer maxPlayersPerTeam,
             int breakDurationMinutes, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) TournamentLocationService.Selection location) {
         public Input(String name,String description,long sportId,LocalDate registrationStart,LocalDate registrationEnd,LocalDate startDate,LocalDate endDate,int maxTeams,String bracketType,Options options,boolean ranked,Integer minPlayersPerTeam,Integer maxPlayersPerTeam,int breakDurationMinutes){this(name,description,sportId,registrationStart,registrationEnd,startDate,endDate,maxTeams,bracketType,options,ranked,minPlayersPerTeam,maxPlayersPerTeam,breakDurationMinutes,null);}
         public Input {
@@ -57,9 +59,9 @@ public class TournamentManagementService {
                     || registrationStart.isAfter(registrationEnd) || registrationEnd.isAfter(startDate)
                     || startDate.isAfter(endDate) || !TournamentPlanner.supports(maxTeams)
                     || !"SINGLE_ELIMINATION".equals(bracketType) || options == null
-                    || minPlayersPerTeam != null && minPlayersPerTeam <= 0
-                    || maxPlayersPerTeam != null && maxPlayersPerTeam <= 0
-                    || minPlayersPerTeam != null && maxPlayersPerTeam != null && minPlayersPerTeam > maxPlayersPerTeam
+                    || minPlayersPerTeam != null && (minPlayersPerTeam < 1 || minPlayersPerTeam > 100)
+                    || maxPlayersPerTeam != null && (maxPlayersPerTeam < 1 || maxPlayersPerTeam > 100)
+                    || (minPlayersPerTeam == null ? 1 : minPlayersPerTeam) > (maxPlayersPerTeam == null ? 100 : maxPlayersPerTeam)
                     || breakDurationMinutes < 0 || breakDurationMinutes > 1440)
                 throw new IllegalArgumentException("INVALID_TOURNAMENT_FIELDS");
         }
@@ -70,6 +72,15 @@ public class TournamentManagementService {
             command(commandId);
             if (tournament == null || expectedVersion != null && expectedVersion <= 0)
                 throw new IllegalArgumentException("INVALID_TOURNAMENT_REQUEST");
+        }
+    }
+    /** Reject fractional/string coercion for roster limits; canonical JSON remains integer or null. */
+    public static final class RosterSize extends com.fasterxml.jackson.databind.JsonDeserializer<Integer> {
+        @Override public Integer deserialize(com.fasterxml.jackson.core.JsonParser parser,
+                com.fasterxml.jackson.databind.DeserializationContext context) throws java.io.IOException {
+            if (!parser.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_NUMBER_INT))
+                throw com.fasterxml.jackson.databind.JsonMappingException.from(parser,"INTEGER_ROSTER_SIZE_REQUIRED");
+            return parser.getIntValue();
         }
     }
 
@@ -299,6 +310,14 @@ public class TournamentManagementService {
         if (!"UPCOMING".equals(t.getStatus()) || count("tournament_teams", t.getId()) != 0
                 || count("tournament_rounds", t.getId()) != 0 || count("matches", t.getId()) != 0)
             throw new ConflictException("TOURNAMENT_HAS_ACTIVITY_OR_LIFECYCLE_LOCK");
+        if (hasWorkflowRequests(t.getId())) throw new ConflictException("EXISTING_NOMINATION_REQUIRES_LIFECYCLE_REVIEW");
+    }
+    /** Inspect the installed schema, not the composition flag: disabling V2 cannot unlock existing nominations.
+     * Writes already passed the full installed-schema guard, so absence is legitimate only on the base lineage. */
+    private boolean hasWorkflowRequests(long id) {
+        long tables = ((Number) em.createNativeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='tournament_registration_requests'").getSingleResult()).longValue();
+        if (tables < 0 || tables > 1) throw unavailable();
+        return tables == 1 && count("tournament_registration_requests", id) != 0;
     }
 
     private long count(String table, long id) {
@@ -386,6 +405,8 @@ public class TournamentManagementService {
                 .setParameter("id", t.getId()).getSingleResult()).longValue();
         boolean editable = s != null && "UPCOMING".equals(t.getStatus()) && registered == 0 && matches == 0
                 && count("tournament_rounds", t.getId()) == 0;
+        // The local Workflow contract rejects metadata edits after any nomination, including PENDING/REJECTED.
+        if (editable) editable = !hasWorkflowRequests(t.getId());
         return new View(t.getId(), t.getName(), t.getDescription(), t.getSport().getId(), t.getSport().getName(),
                 t.getStatus(), t.getRegistrationStart(), t.getRegistrationEnd(), t.getStartDate(), t.getEndDate(),
                 t.getMaxTeams(), t.getBracketType(), s == null ? null : s.options(), Boolean.TRUE.equals(t.getRanked()),

@@ -35,12 +35,19 @@ public final class DevelopmentDemoAccountSeeder {
         this.validator=Objects.requireNonNull(validator);this.env=Objects.requireNonNull(env);
     }
     public Result execute() {
+        return execute(true,()->{});
+    }
+    /** Only the guarded normal-dev runner selects this path; schema verification is mandatory. */
+    Result executeAccountsOnly(Runnable verifyInstalledSchema) {
+        return execute(false,Objects.requireNonNull(verifyInstalledSchema));
+    }
+    private Result execute(boolean initializeRanks,Runnable verifyInstalledSchema) {
         // Default is a no-op; no DB/dependency resolution or shared-password retrieval for disabled/dry-run.
         if(!env.getProperty(PREFIX+"enabled",Boolean.class,false)||env.getProperty(PREFIX+"dry-run",Boolean.class,true))
             return new Result("DISABLED_NO_DATABASE_ACCESS",List.of(),List.of());
         if(!env.acceptsProfiles(Profiles.of("dev & !prod & !production"))||!CONSENT.equals(env.getProperty(PREFIX+"consent")))throw blocked();
         String schema=env.getProperty(PREFIX+"approved-schema"),server=env.getProperty(PREFIX+"approved-server-uuid");
-        if(schema==null||!schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")||server==null
+        if(schema==null||!(schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")||com.sporthub.config.RankDemoMode.enabled(env)&&com.sporthub.config.RankDemoMode.SCHEMA.equals(schema))||server==null
                 ||!server.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))throw blocked();
         if(!schema.equals(com.sporthub.config.PortableDevelopmentGuard.configured(env).schema()))throw blocked();
         if(TransactionSynchronizationManager.isActualTransactionActive())throw blocked();
@@ -49,7 +56,8 @@ public final class DevelopmentDemoAccountSeeder {
             if(!status.isNewTransaction()||em.unwrap(Session.class).isDirty())throw blocked();
             var identity=em.createNativeQuery("SELECT DATABASE(),@@server_uuid").getResultList();
             if(identity.size()!=1||!(identity.getFirst() instanceof Object[] row)||row.length!=2||!schema.equals(row[0])||!server.equals(row[1]))throw blocked();
-            var rankScope=rankInitialization.prepare(); // Sport locks before any existing demo User locks.
+            verifyInstalledSchema.run(); // Before role/user locks, encoding or any persist; failure rolls back.
+            var rankScope=initializeRanks?rankInitialization.prepare():null; // Legacy Sport locks before User locks.
             var specs=DevelopmentDemoAccounts.accounts();
             var roles=em.createQuery("select r from Role r where lower(r.name) in :roles order by r.id",Role.class)
                 .setParameter("roles",List.of("user","admin","owner","staff")).setLockMode(LockModeType.PESSIMISTIC_READ).getResultList();
@@ -65,7 +73,7 @@ public final class DevelopmentDemoAccountSeeder {
                 var link=new UserRole();link.setId(new UserRoleId(u.getId(),plan.role().getId()));link.setUser(u);link.setRole(plan.role());
                 em.persist(link);u.getUserRoles().add(link);created.add(u.getUsername());initialized.add(u);
             }
-            initialized.stream().sorted(Comparator.comparing(User::getId)).forEach(rankScope::initialize);
+            if(initializeRanks)initialized.stream().sorted(Comparator.comparing(User::getId)).forEach(rankScope::initialize);
             em.flush();return new Result("COMMITTED",created,specs.stream().map(DevelopmentDemoAccounts.Specification::username).filter(n->!created.contains(n)).toList());
         }); // Receipt is returned only after the transaction manager confirms commit.
     }

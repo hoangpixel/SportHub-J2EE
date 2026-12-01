@@ -43,6 +43,7 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
                     .setParameter("start", java.sql.Timestamp.from(season.season().startAt()))
                     .setParameter("end", java.sql.Timestamp.from(season.season().endAt())).getResultList();
                 try{var groups=verifiedGroupDraws(rows,context.sportId(),season.season().id(),false);status=inventory(context,season,rows,groups);}catch(RuntimeException missingGroup){status=Status.BLOCKED;}
+                if(rows.stream().anyMatch(r->JpaMatchSeasonCoordinator.UNRANKED_POLICY.equals(r[5]))&&!coordinator.requiresWorkflowRosters())status=Status.BLOCKED;
                 if(status==Status.VERIFIED&&coordinator.requiresWorkflowRosters()){
                     try{for(Object[] row:rows)coordinator.verifyWorkflowMatchEvidence(n(row[0]),context.sportId(),season.season().id());}
                     catch(com.sporthub.exception.ConflictException|com.sporthub.exception.ResourceNotFoundException invalid){status=Status.BLOCKED;}
@@ -88,13 +89,14 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
         for (Object[] r : rows) {
             if (n(r[1]) != context.sportId() || !ids.add(n(r[0]))) return Status.BLOCKED;
             if (r[2] == null) return "IN_PROGRESS".equals(r[6]) ? Status.BLOCKED : Status.UNKNOWN;
-            if (upcoming || n(r[2]) != season.id() || r[3] == null || n(r[3]) != activation
-                    || !JpaMatchSeasonCoordinator.POLICY.equals(r[5])) return Status.BLOCKED;
+            if (upcoming || n(r[2]) != season.id() || r[3] == null || n(r[3]) != activation) return Status.BLOCKED;
+            boolean unranked=JpaMatchSeasonCoordinator.UNRANKED_POLICY.equals(r[5]);
+            if(!unranked&&!JpaMatchSeasonCoordinator.POLICY.equals(r[5]))return Status.BLOCKED;
             if ("IN_PROGRESS".equals(r[6])) return Status.BLOCKED;
-            if (!"COMPLETED".equals(r[6]) || r[4] == null || n(r[4]) <= 0 || !sequences.add(n(r[4]))
-                    || r[7] == null || r[8] == null || r[9] == null || r[10] == null || r[11] == null
+            if (!"COMPLETED".equals(r[6]) || (unranked ? r[4]!=null||r[8]!=null : r[4] == null || n(r[4]) <= 0 || !sequences.add(n(r[4]))||r[8]==null)
+                    || r[7] == null || r[9] == null || r[10] == null || r[11] == null
                     || n(r[10]) < 0 || n(r[11]) < 0 || (n(r[10])==n(r[11])?(r[12]!=null||!draws.containsKey(n(r[0]))||!draws.get(n(r[0])).matchesScope(n(r[0]),context.sportId(),season.id())):r[12]==null)
-                    || n(r[13]) < 2 || n(r[14]) != 0 || n(r[15]) < 1 || n(r[16]) < 1) return Status.BLOCKED;
+                    || (unranked ? n(r[13])!=0||n(r[14])!=0||n(r[15])!=0||n(r[16])!=0 : n(r[13]) < 2 || n(r[14]) != 0 || n(r[15]) < 1 || n(r[16]) < 1)) return Status.BLOCKED;
             java.time.Instant started = instant(r[9]), recorded = instant(r[7]);
             if (started == null || recorded == null) return Status.UNKNOWN;
             if (started.isBefore(season.enrollmentActivatedAt()) || !started.isBefore(season.endAt())
@@ -110,6 +112,7 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
         if (value instanceof java.time.Instant i) return i;
         if (value instanceof java.sql.Timestamp t) return t.toInstant();
         if (value instanceof java.time.LocalDateTime d) return d.toInstant(java.time.ZoneOffset.UTC);
+        if(value instanceof String text)try{return canonicalTime(text);}catch(java.time.DateTimeException malformed){return null;}
         return null;
     }
     @Override public TerminalEvidence completion(SeasonLifecycleStore.Context c, SeasonLifecyclePolicy.State s) {
@@ -209,13 +212,14 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
             if(row.length!=17) return false;
             if(row[2]==null) continue; // Legacy/unbound scope is independently checked by inventory().
             if(n(row[2])!=season.id() || n(row[1])!=season.sportId() || n(row[0])<=0 || !ids.add(n(row[0]))
-                || !"COMPLETED".equals(row[6]) || n(row[3])!=season.version()-1 || !JpaMatchSeasonCoordinator.POLICY.equals(row[5])
-                || n(row[4])<=0 || n(row[4])>state.resultSequence() || !sequences.add(n(row[4])) || n(row[11])<=0) return false;
+                || !"COMPLETED".equals(row[6]) || n(row[3])!=season.version()-1 || n(row[11])<=0) return false;
+            boolean unranked=JpaMatchSeasonCoordinator.UNRANKED_POLICY.equals(row[5]);
+            if(unranked ? row[4]!=null||row[10]!=null : !JpaMatchSeasonCoordinator.POLICY.equals(row[5])||n(row[4])<=0||n(row[4])>state.resultSequence()||!sequences.add(n(row[4])))return false;
             try {
                 var start=canonicalTime(row[7]); var end=canonicalTime(row[8]);
                 var recorded=canonicalTime(row[9]); var processed=canonicalTime(row[10]);
-                if(start==null || end==null || recorded==null || processed==null || end.isBefore(start)
-                    || !end.equals(recorded) || !recorded.equals(processed)
+                if(start==null || end==null || recorded==null || (!unranked&&processed==null) || end.isBefore(start)
+                    || !end.equals(recorded) || (!unranked&&!recorded.equals(processed))
                     || start.isBefore(season.enrollmentActivatedAt()) || !start.isBefore(season.endAt())) return false;
             } catch(java.time.DateTimeException invalid) { return false; }
         }
@@ -258,6 +262,7 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
                 long match=exact(p[1]); var m=byMatch.get(match);
                 if(m==null) return false;
                 if(m[2]==null) continue; // Unbound legacy scope remains subject to the existing inventory gate.
+                if(!JpaMatchSeasonCoordinator.POLICY.equals(m[5]))return false; // UNRANKED must never carry rating receipts.
                 long user=exact(p[2]), team=exact(p[3]);
                 if(user<=0 || team<=0 || !ratings.containsKey(user)) return false;
                 var r=new PolicyReceipt(user,team,Math.toIntExact(exact(p[5])),Math.toIntExact(exact(p[6])),
@@ -265,7 +270,8 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
                     p[8] instanceof String v?v:null,p[9] instanceof String v?v:null);
                 receipts.computeIfAbsent(match,k -> new ArrayList<>()).add(r);
             }
-            var ordered=matches.stream().filter(m -> m[2]!=null)
+            for(var m:matches)if(m[2]!=null&&!JpaMatchSeasonCoordinator.POLICY.equals(m[5])&&!JpaMatchSeasonCoordinator.UNRANKED_POLICY.equals(m[5]))return false;
+            var ordered=matches.stream().filter(m -> m[2]!=null&&JpaMatchSeasonCoordinator.POLICY.equals(m[5]))
                 .sorted(Comparator.comparingLong(m -> exact(m[4]))).toList();
             if(ordered.isEmpty()) return false;
             for(var m:ordered) {
@@ -328,6 +334,10 @@ public final class JpaSeasonMatchEvidence implements SeasonEvidencePort {
         c.enrollments().stream().sorted(Comparator.comparingLong(com.sporthub.domain.ranking.RankCreationPolicy.Enrollment::userId)).forEach(fields::add);
         for(Object[] row:matches) fields.addAll(Arrays.asList(row));
         for(Object[] row:participants) fields.addAll(Arrays.asList(row));
+        for(Object[] row:matches)if(JpaMatchSeasonCoordinator.UNRANKED_POLICY.equals(row[5])){
+            if(coordinator==null||!coordinator.requiresWorkflowRosters())throw new IllegalStateException("ACTUAL_UNRANKED_LEDGER_REQUIRED");
+            fields.add("IMMUTABLE_UNRANKED_RESULT_V1");fields.add(coordinator.verifiedUnrankedFingerprint(n(row[0]),c.sportId(),s.season().id()));
+        }
         if(!groups.isEmpty()){fields.add("IMMUTABLE_GROUP_DRAW_V1");groups.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->fields.add(e.getValue().fingerprint()));}
         return SeasonFingerprint.hash(fields);
     }

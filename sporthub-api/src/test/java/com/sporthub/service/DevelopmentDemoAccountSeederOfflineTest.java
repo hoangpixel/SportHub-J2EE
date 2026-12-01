@@ -12,6 +12,7 @@ import java.util.*;
 import org.hibernate.Session;
 import org.junit.jupiter.api.*;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.*;
 import org.springframework.transaction.support.*;
@@ -155,6 +156,48 @@ class DevelopmentDemoAccountSeederOfflineTest {
         env.setActiveProfiles("dev","qa");assertThrows(IllegalStateException.class,()->runner.run());
         for(String profile:List.of("production","local-e2e","qa")){env.setActiveProfiles(profile);assertDoesNotThrow(()->runner.run());}
         verifyNoInteractions(ds,tx,encoder);
+    }
+    @Test void autoV11CreatesOnlyAccountsAndPreservesRanksAndUsersOnRepeat(){
+        var f=new Fixture();f.approve();f.env.withProperty("DB_AUTO_MIGRATE_V11","true").withProperty("app.demo-accounts.enabled","true").withProperty(f.key("enabled"),"false");
+        var ds=mock(javax.sql.DataSource.class);var target=new com.sporthub.config.PortableDevelopmentGuard.Target("jdbc:mysql://localhost:3306/"+f.liveSchema,f.liveSchema,3306);
+        var runner=new com.sporthub.seeder.LocalDemoAccountStartup(f.env,ds,f.tx,f.encoder,VALIDATOR,f.rankInitialization);org.springframework.test.util.ReflectionTestUtils.setField(runner,"em",f.em);
+        var nonzero=new com.sporthub.domain.ranking.RankCreationPolicy.Rank(99,1,1,-351,"IRON",9,2,6,1);f.ranks.put("1:1",nonzero);
+        try(var portable=mockStatic(com.sporthub.config.PortableDevelopmentGuard.class,i->Set.of("configured","connection","verifyV11DemoAccounts").contains(i.getMethod().getName())?null:i.callRealMethod());
+                var queries=mockConstruction(JdbcTemplate.class,(q,c)->when(q.queryForObject("SELECT @@server_uuid",String.class)).thenReturn("00000000-0000-0000-0000-000000000001"))){
+            portable.when(()->com.sporthub.config.PortableDevelopmentGuard.configured(any())).thenReturn(target);
+            portable.when(()->com.sporthub.config.PortableDevelopmentGuard.connection(any(),eq(ds),eq(false))).thenAnswer(i->null);
+            portable.when(()->com.sporthub.config.PortableDevelopmentGuard.verifyV11DemoAccounts(f.env,ds)).thenAnswer(i->{assertTrue(f.users.isEmpty()||f.users.size()==23);return null;});
+            portable.clearInvocations();
+            runner.run();assertEquals(23,f.users.size());assertEquals(23,f.links.size());assertEquals(23,f.encoder.count);
+            var hashes=f.users.stream().map(User::getPasswordHash).toList();var profiles=f.users.stream().map(User::getProfile).toList();var links=List.copyOf(f.links);
+            runner.run();assertEquals(23,f.users.size());assertEquals(23,f.links.size());assertEquals(23,f.encoder.count);
+            assertEquals(hashes,f.users.stream().map(User::getPasswordHash).toList());assertEquals(profiles,f.users.stream().map(User::getProfile).toList());assertEquals(links,f.links);
+            assertEquals(Map.of("1:1",nonzero),f.ranks);verifyNoInteractions(f.rankInitialization,f.rankScope);
+            portable.verify(()->com.sporthub.config.PortableDevelopmentGuard.verifyV11DemoAccounts(f.env,ds),times(2));
+            var order=inOrder(f.em);order.verify(f.em).createNativeQuery("SELECT DATABASE(),@@server_uuid");order.verify(f.em).createQuery(startsWith("select r from Role"),eq(Role.class));
+            verify(f.tx,times(2)).commit(any());verifyNoInteractions(ds);
+        }
+    }
+    @Test void autoV11SchemaFailureRollsBackBeforeAccountsRolesOrEncoding(){
+        var f=new Fixture();f.approve();f.env.withProperty("DB_AUTO_MIGRATE_V11","true").withProperty("app.demo-accounts.enabled","true").withProperty(f.key("enabled"),"false");
+        var ds=mock(javax.sql.DataSource.class);var target=new com.sporthub.config.PortableDevelopmentGuard.Target("jdbc:mysql://localhost:3306/"+f.liveSchema,f.liveSchema,3306);
+        var runner=new com.sporthub.seeder.LocalDemoAccountStartup(f.env,ds,f.tx,f.encoder,VALIDATOR,f.rankInitialization);org.springframework.test.util.ReflectionTestUtils.setField(runner,"em",f.em);
+        try(var portable=mockStatic(com.sporthub.config.PortableDevelopmentGuard.class,i->Set.of("configured","connection","verifyV11DemoAccounts").contains(i.getMethod().getName())?null:i.callRealMethod());
+                var queries=mockConstruction(JdbcTemplate.class,(q,c)->when(q.queryForObject("SELECT @@server_uuid",String.class)).thenReturn("00000000-0000-0000-0000-000000000001"))){
+            portable.when(()->com.sporthub.config.PortableDevelopmentGuard.configured(any())).thenReturn(target);
+            portable.when(()->com.sporthub.config.PortableDevelopmentGuard.connection(any(),eq(ds),eq(false))).thenAnswer(i->null);
+            portable.when(()->com.sporthub.config.PortableDevelopmentGuard.verifyV11DemoAccounts(f.env,ds)).thenThrow(new IllegalStateException("missing V11 evidence"));
+            assertThrows(IllegalStateException.class,runner::run);assertTrue(f.users.isEmpty());assertTrue(f.links.isEmpty());assertEquals(0,f.encoder.count);
+            verify(f.em,never()).createQuery(anyString(),eq(Role.class));verify(f.em,never()).createQuery(anyString(),eq(User.class));verify(f.em,never()).persist(any());
+            verifyNoInteractions(f.rankInitialization,f.rankScope,ds);verify(f.tx).rollback(any());verify(f.tx,never()).commit(any());
+        }
+    }
+    @Test void autoV11DemoOffDoesNotReadIdentityPasswordOrStartTransaction(){
+        var f=new Fixture();f.env.withProperty("DB_AUTO_MIGRATE_V11","true").withProperty("app.demo-accounts.enabled","false");
+        var ds=mock(javax.sql.DataSource.class);
+        var runner=new com.sporthub.seeder.LocalDemoAccountStartup(f.env,ds,f.tx,f.encoder,VALIDATOR,f.rankInitialization);
+        org.springframework.test.util.ReflectionTestUtils.setField(runner,"em",f.em);runner.run();
+        verifyNoInteractions(ds,f.em,f.tx,f.rankInitialization,f.rankScope);assertEquals(0,f.encoder.count);
     }
     static javax.sql.DataSource portableDataSource(String schema)throws Exception{
         var ds=mock(javax.sql.DataSource.class);var c=mock(java.sql.Connection.class);var meta=mock(java.sql.DatabaseMetaData.class);var st=mock(java.sql.Statement.class);

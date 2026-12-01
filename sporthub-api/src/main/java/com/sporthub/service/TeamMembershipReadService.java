@@ -22,7 +22,7 @@ public class TeamMembershipReadService {
         this.runtime=runtime; this.manager=manager;
     }
     public record Member(long membershipId, long teamId, long userId, String username, String displayName,
-            String teamName, Status status, long invitationGeneration, long version, String sportName, String teamStatus, String logoUrl) {}
+            String teamName, Status status, long invitationGeneration, long version, String sportName, String teamStatus, String logoUrl, String teamRole) {}
     public record Directory(Page<Member> members, long actorUserId, long ownerUserId, boolean teamActive) {}
     public record JoinedTeam(long id,String name,String sportName,String status,String logoUrl) {}
     public record Invitee(long userId, String username, String displayName, Status status,
@@ -30,7 +30,7 @@ public class TeamMembershipReadService {
     private static final String FROM = " FROM team_members m JOIN teams t ON t.id=m.team_id "
         + "JOIN sports s ON s.id=t.sport_id JOIN users u ON u.id=m.user_id LEFT JOIN user_profiles p ON p.user_id=u.id ";
     private static final String SELECT = "SELECT m.id,m.team_id,m.user_id,u.username,"
-        + "COALESCE(NULLIF(TRIM(p.full_name),''),u.username),t.name,m.status,m.invitation_generation,m.version,s.name,t.status,t.logo_url";
+        + "COALESCE(NULLIF(TRIM(p.full_name),''),u.username),t.name,m.status,m.invitation_generation,m.version,s.name,t.status,t.logo_url,m.team_role";
 
     public Directory members(long actor, long team, int page, int size) {
         return read(actor, page, size, () -> {
@@ -115,7 +115,7 @@ public class TeamMembershipReadService {
         List<Member> result=new ArrayList<>();
         for(Object value:query.getResultList()) {
             Object[] r=(Object[])value;long generation=number(r[7]),version=number(r[8]);validVersion(generation,version);
-            result.add(new Member(number(r[0]),number(r[1]),number(r[2]),(String)r[3],(String)r[4],(String)r[5],status(r[6]),generation,version,(String)r[9],(String)r[10],(String)r[11]));
+            result.add(new Member(number(r[0]),number(r[1]),number(r[2]),(String)r[3],(String)r[4],(String)r[5],status(r[6]),generation,version,(String)r[9],(String)r[10],(String)r[11],(String)r[12]));
         }
         return List.copyOf(result);
     }

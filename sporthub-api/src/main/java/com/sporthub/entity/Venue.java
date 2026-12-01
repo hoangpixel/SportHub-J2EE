@@ -57,9 +57,11 @@ public class Venue {
     private String phone;
 
     @Column(name = "open_time")
+    @org.hibernate.annotations.Type(CivilTimeType.class)
     private LocalTime openTime;
 
     @Column(name = "close_time")
+    @org.hibernate.annotations.Type(CivilTimeType.class)
     private LocalTime closeTime;
 
     @Column(length = 30)

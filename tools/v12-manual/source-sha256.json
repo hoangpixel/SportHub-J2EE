@@ -1,0 +1,14 @@
+﻿{
+    "sporthub-api/src/main/resources/db/migration/V1__core_schema.sql":  "4fab3c5795909fde576d00e75f5d48a3807cf56daa69ae91b5c3d75714eb63b0",
+    "sporthub-api/src/main/resources/db/migration/V2__password_reset.sql":  "055d560069d87927fd0b9be650e6f4d5d1fa7b33a131aa01007443361a6353a5",
+    "sporthub-api/src/main/resources/db/migration/V3__venue_court_schedule.sql":  "5ff33244dc2799703dd01dff44e4f676b06f90fabba6bd7b8d606e81d69f4d4e",
+    "sporthub-api/src/main/resources/db/migration/V4__court_reservations.sql":  "502754de8c7fa45eb5bac3af539dc799ed3a293bd478681f31a1aa8bb62ee6fc",
+    "sporthub-api/src/main/resources/db/migration/V5__team_membership.sql":  "03f858bf51add8f645370f9442f5e60150b4df230fa80191d7fa08734813b1e4",
+    "sporthub-api/src/main/resources/db/migration/V6__tournament_management.sql":  "61ea3711ac93b795bf5f0531fd2491ff5257d69ad11b8e24bd1a9e1f8b32adfa",
+    "sporthub-api/src/main/resources/db/migration/V7__tournament_default_courts.sql":  "1c1705bd02979025b95999de9a93a978d6e2acbfbbbd7b629c8c738c9f2dc2de",
+    "sporthub-api/src/main/resources/db/migration/V8__season_enrollment_workflow.sql":  "b2121ac10b673d9b01f411c08c1d02b5a07673df78d12edd5f7c80752fc402d2",
+    "sporthub-api/src/main/resources/db/migration/V9__registration_approval_workflow.sql":  "aa08a7e790ea90dd7f734f33d5aa27491dde16674ea7961733e765929700a051",
+    "sporthub-api/src/main/resources/db/migration/V10__tournament_start.sql":  "96ef6e4d811974c5de0a58ea20447f32b737b4a529ef1d4a4b9fbb1cf13f1503",
+    "sporthub-api/src/main/resources/db/migration/V11__tournament_match_results.sql":  "9650cc6acc06f60ad80a86f6f6069b2b77775b87160fff63552167eade3bfbf5",
+    "docs/database/drafts/unranked-match/V12__unranked_match_workflow.READY-FOR-REVIEW.sql":  "dbec84379c95e16639522e35dd4f6529e74a795d404c9440d0ecbd604f8a91da"
+}
