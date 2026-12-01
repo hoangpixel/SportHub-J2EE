@@ -4,6 +4,7 @@
 /sporthub-api/src/main/resources/db/migration/V3__venue_court_schedule.sql text eol=crlf
 /sporthub-api/src/main/resources/db/migration/V4__court_reservations.sql text eol=crlf
 /sporthub-api/src/main/resources/db/migration/V5__team_membership.sql text eol=lf
+/sporthub-api/src/main/resources/db/migration/V6__tournament_management.sql text eol=crlf
 /docs/database/drafts/team-membership-only/V5__team_membership.READY-FOR-REVIEW.sql text eol=lf
 
 # Historical acceptance V10/V11 retain their existing exact raw-byte pins on Linux CI.
