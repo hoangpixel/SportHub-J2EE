@@ -52,7 +52,9 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
     public MatchRead readActualMatch(String authenticatedUsername,long tournament,long match){
         if(tournament<=0||match<=0)throw new IllegalArgumentException("INVALID_MATCH_SCOPE");requireVerifiedStorage();
         return lifecycle.readResultEvidence(match,authenticatedUsername,()->{
-            requireOwner();var proof=startProof(tournament);var state=one("SELECT * FROM tournament_match_states WHERE match_id=:m","m",match);var physical=one("SELECT * FROM matches WHERE id=:m AND tournament_id=:t","m",match,"t",tournament);
+            requireOwner();var proof=startProof(tournament);var states=rows("SELECT * FROM tournament_match_states WHERE match_id=:m","m",match);var physical=one("SELECT * FROM matches WHERE id=:m AND tournament_id=:t","m",match,"t",tournament);
+            if(states.isEmpty())return readUnadmitted(tournament,match,proof,physical);
+            var state=only(states);
             need(state.n("tournament_id")==tournament&&state.n("sport_id")==proof.header().n("sport_id")&&state.n("season_id")==proof.header().n("season_id")&&state.s("start_command_id").equals(proof.receipt().commandId())&&state.s("generation_fingerprint").equals(proof.receipt().generationFingerprint()),"ORIGINAL_READ_SCOPE_REQUIRED");
             var fixture=proof.receipt().fixtures().stream().filter(f->f.id().equals(Long.toString(match))).findFirst().orElseThrow(()->new ConflictException("ORIGINAL_FIXTURE_REQUIRED"));
             need(state.n("fixture_number")==fixture.number()&&physical.n("match_number")==fixture.matchNumber()&&physical.n("round_id")==Long.parseLong(proof.receipt().rounds().stream().filter(r->r.number()==fixture.round()).findFirst().orElseThrow().id())&&verifyChain(state).equals(physical.s("status")),"READ_LEDGER_MISMATCH");
@@ -61,6 +63,22 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
             if(!reports.isEmpty()){var r=reports.getFirst();var fact=fairPlay.historical(tournament,match,r.s("command_id"),r.n("expected_match_version"));need(fact!=null&&r.s("command_id").equals(fact.sourceCommandId()),"READ_ATTESTATION_MISMATCH");report=r.s("command_id");}
             return new MatchRead(Long.toString(tournament),Long.toString(match),Long.toString(state.n("version")),physical.s("status"),fixture.group()==null?"KNOCKOUT":"GROUP",physical.nullable("tournament_team1_id"),physical.nullable("tournament_team2_id"),state.nullable("last_command_id"),report);
         });
+    }
+    /** Read-only initial admission version, not a persisted state/command or receipt. */
+    MatchRead readUnadmitted(long tournament,long match,StartProof proof,Row physical){
+        requirePristineUnadmitted(physical);
+        var fixture=proof.receipt().fixtures().stream().filter(f->f.id().equals(Long.toString(match))).findFirst().orElseThrow(()->new ConflictException("ORIGINAL_FIXTURE_REQUIRED"));
+        need(physical.n("tournament_id")==tournament&&physical.n("round_id")==Long.parseLong(proof.receipt().rounds().stream().filter(r->r.number()==fixture.round()).findFirst().orElseThrow().id())&&physical.n("match_number")==fixture.matchNumber(),"START_MATCH_IDENTITY_MISMATCH");
+        var planned=proof.plan().fixtures().stream().filter(f->f.number()==fixture.number()).findFirst().orElseThrow();
+        need(Objects.equals(physical.num("tournament_team1_id"),planned.home().kind().equals("Entrant")?planned.home().reference():null)
+            &&Objects.equals(physical.num("tournament_team2_id"),planned.away().kind().equals("Entrant")?planned.away().reference():null),"INITIAL_SLOT_IDENTITY_MISMATCH");
+        for(String sql:List.of("SELECT command_id FROM tournament_match_commands WHERE match_id=:m","SELECT id FROM match_participants WHERE match_id=:m","SELECT command_id FROM tournament_fair_play_reports WHERE match_id=:m"))
+            need(rows(sql,"m",match).isEmpty(),"UNADMITTED_MATCH_HAS_HISTORY");
+        return new MatchRead(Long.toString(tournament),Long.toString(match),"1","CREATED",fixture.group()==null?"KNOCKOUT":"GROUP",physical.nullable("tournament_team1_id"),physical.nullable("tournament_team2_id"),null,null);
+    }
+    public TournamentResultWorkflow.View readCompetition(String username,long tournament,long match){
+        if(tournament<=0||match<=0)throw new IllegalArgumentException("INVALID_MATCH_SCOPE");requireVerifiedStorage();
+        return lifecycle.readResultEvidence(match,username,()->{requireOwner();var f=frame(tournament);need(f.matchIds().containsValue(match),"ORIGINAL_FIXTURE_REQUIRED");return TournamentResultWorkflow.view(f);});
     }
     @Override public TournamentResultWorkflow.Receipt record(long actor,long tournament,long match,TournamentMatchResultCommand command){
         if(actor<=0||tournament<=0||match<=0||command==null)throw new IllegalArgumentException("INVALID_RESULT_SCOPE");

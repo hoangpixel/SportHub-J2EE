@@ -27,6 +27,49 @@ public final class JpaTournamentMatchLifecycle {
     public JpaTournamentMatchLifecycle(EntityManager em,MatchLifecycleService lifecycle,WorkflowRosterReader rosters,JpaTournamentResultStore.InstalledSchema schema){
         this.em=Objects.requireNonNull(em);this.lifecycle=Objects.requireNonNull(lifecycle);ledger=new JpaTournamentResultStore(em,lifecycle,rosters,schema,null);
     }
+    public void requireAvailable(){ledger.requireSchema();}
+    public record Context(String identity,String tournamentId,String matchId,String version,String status,String lastCommandId){}
+    public record Inspection(Context context,String commandId,String operation,String expectedVersion,String outcome,TournamentResultWorkflow.Receipt receipt){}
+    public Context context(long actor,long tournament,long match){return inspect(actor,tournament,match,(proof,context)->context);}
+    /** Locked, authenticated read only. Absence is a snapshot, never a promise to replay a POST. */
+    public Inspection inspectCommand(long actor,long tournament,long match,String commandId,String operation,long expectedVersion,String contextIdentity){
+        Command.start(commandId,expectedVersion);need(Set.of("schedule","start").contains(operation),"INVALID_LIFECYCLE_OPERATION");
+        return inspect(actor,tournament,match,(proof,context)->{
+            need(context.identity().equals(contextIdentity),"LIFECYCLE_CONTEXT_CHANGED");
+            return reconcileRead(actor,tournament,match,proof,context,commandId,operation,expectedVersion);
+        });
+    }
+    Inspection reconcileRead(long actor,long tournament,long match,JpaTournamentResultStore.StartProof proof,Context context,String commandId,String operation,long expectedVersion){
+        var found=ledger.rows("SELECT * FROM tournament_match_commands WHERE command_id=:c","c",commandId);
+        if(found.isEmpty()){
+            boolean unchanged=context.version().equals(Long.toString(expectedVersion))&&context.status().equals(operation.equals("schedule")?"CREATED":"SCHEDULED");
+            // A command absent from the verified chain at an obsolete expected version cannot apply later.
+            boolean obsolete=Long.parseLong(context.version())>expectedVersion;
+            return new Inspection(context,commandId,operation,Long.toString(expectedVersion),unchanged||obsolete?"NOT_APPLIED":"UNRESOLVED",null);
+        }
+        need(found.size()==1,"DUPLICATE_COMMAND_IDENTITY");var c=found.getFirst();requireScope(c,actor,tournament,match,proof);
+        need(c.s("operation").equals(operation.toUpperCase(Locale.ROOT))&&c.n("expected_version")==expectedVersion,"COMMAND_OPERATION_CONFLICT");
+        need(ledger.commandFingerprint(c).equals(c.s("request_fingerprint")),"CORRUPT_ORIGINAL_COMMAND");
+        return new Inspection(context,commandId,operation,Long.toString(expectedVersion),"APPLIED",ledger.receipt(c));
+    }
+    private <T>T inspect(long actor,long tournament,long match,java.util.function.BiFunction<JpaTournamentResultStore.StartProof,Context,T> read){
+        if(actor<=0||tournament<=0||match<=0)throw new IllegalArgumentException("INVALID_MATCH_SCOPE");ledger.requireSchema();
+        String username=ledger.one("SELECT username FROM users WHERE id=:actor AND BINARY status='ACTIVE'","actor",actor).s("username");
+        return lifecycle.readResultEvidence(match,username,()->{
+            ledger.requireSchema();var proof=ledger.startProof(tournament);String version,status,last=null;
+            var admitted=ledger.rows("SELECT * FROM tournament_match_states WHERE match_id=:m","m",match);
+            if(admitted.isEmpty()){
+                var physical=ledger.one("SELECT * FROM matches WHERE id=:m AND tournament_id=:t","m",match,"t",tournament);
+                var initial=ledger.readUnadmitted(tournament,match,proof,physical);version=initial.version();status=initial.status();
+            }else{
+                need(admitted.size()==1,"DUPLICATE_MATCH_STATE");var state=admitted.getFirst();validateCurrent(state,match,proof);
+                version=Long.toString(state.n("version"));last=state.nullable("last_command_id");status=ledger.one("SELECT * FROM matches WHERE id=:m","m",match).s("status");
+            }
+            var server=ledger.one("SELECT DATABASE() AS schema_name,@@server_uuid AS server_uuid");
+            String identity=digest(json(List.of("MATCH_LIFECYCLE_CONTEXT_V1",server.s("server_uuid"),server.s("schema_name"),proof.receipt().commandId(),proof.receipt().generationFingerprint(),Long.toString(tournament),Long.toString(match))));
+            return read.apply(proof,new Context(identity,Long.toString(tournament),Long.toString(match),version,status,last));
+        });
+    }
     public TournamentResultWorkflow.Receipt execute(long actor,long tournament,long match,Command command){
         if(actor<=0||tournament<=0||match<=0||command==null)throw new IllegalArgumentException("INVALID_MATCH_SCOPE");ledger.requireSchema();
         var user=ledger.one("SELECT username FROM users WHERE id=:actor AND BINARY status='ACTIVE'","actor",actor);String username=user.s("username");
@@ -83,7 +126,8 @@ public final class JpaTournamentMatchLifecycle {
     private void window(Match m,Command c,Instant occurred,long season){
         var t=m.getTournament();need(t.getStartDate()!=null&&t.getEndDate()!=null,"TOURNAMENT_DATES_REQUIRED");Instant start=c.schedule()?c.start():occurred,end=c.schedule()?c.end():occurred;
         need(!start.atOffset(ZoneOffset.UTC).toLocalDate().isBefore(t.getStartDate())&&!end.minusNanos(c.schedule()?1:0).atOffset(ZoneOffset.UTC).toLocalDate().isAfter(t.getEndDate()),"OUTSIDE_TOURNAMENT_DATES");
-        var s=em.find(RankSeasonEntity.class,season);need(s!=null&&!start.isBefore(s.getStartAt())&&(c.schedule()?!end.isAfter(s.getEndAt()):start.isBefore(s.getEndAt())),"OUTSIDE_SEASON_WINDOW");
+        var s=em.find(RankSeasonEntity.class,season);need(s!=null,"OUTSIDE_SEASON_WINDOW");
+        com.sporthub.domain.tournament.SeasonRegistrationPolicy.matchWindow(s.getStartAt(),s.getEndAt(),start,end);
     }
     private static Instant time(JpaTournamentResultStore.Row row,String key){if(row.nullable(key)==null)return null;Object v=row.data().get(key);return v instanceof java.sql.Timestamp t?t.toInstant():v instanceof LocalDateTime t?t.toInstant(ZoneOffset.UTC):LocalDateTime.parse(v.toString().replace(' ','T')).toInstant(ZoneOffset.UTC);}
     static String utc(Instant i){return i==null?null:new DateTimeFormatterBuilder().appendInstant(6).toFormatter().format(i);}

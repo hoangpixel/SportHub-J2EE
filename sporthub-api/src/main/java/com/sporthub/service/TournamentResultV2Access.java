@@ -19,4 +19,5 @@ public final class TournamentResultV2Access {
     public JpaTournamentFairPlayRecorder.Receipt attest(long tournament,long match,JpaTournamentFairPlayRecorder.Command command){principal();requireAvailable();return recorder.recordForTournament(tournament,match,command);}
     public TournamentResultWorkflow.Receipt result(long tournament,long match,TournamentMatchResultCommand command){var actor=principal();requireAvailable();return workflow.recordActual(actor.getId(),tournament,match,command);}
     public JpaTournamentResultStore.MatchRead read(long tournament,long match){var actor=principal();requireAvailable();return store.readActualMatch(actor.getUsername(),tournament,match);}
+    public TournamentResultWorkflow.View competition(long tournament,long match){var actor=principal();requireAvailable();return store.readCompetition(actor.getUsername(),tournament,match);}
 }
