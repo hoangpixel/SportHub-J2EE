@@ -1,6 +1,7 @@
 package com.sporthub.controller;
 
 import com.sporthub.dto.request.CreateVoucherRequest;
+import com.sporthub.dto.request.UpdateVoucherRequest;
 import com.sporthub.dto.response.VoucherQuoteResponse;
 import com.sporthub.dto.response.VoucherResponse;
 import com.sporthub.dto.response.VoucherUsageReportResponse;
@@ -36,8 +37,20 @@ public class VoucherController {
     @GetMapping("/admin/vouchers")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_VOUCHERS)")
     public Page<VoucherResponse> list(@RequestParam(defaultValue = "0") int page,
-                                       @RequestParam(defaultValue = "10") int size) {
-        return voucherService.list(page, size);
+                                       @RequestParam(defaultValue = "10") int size,
+                                       @RequestParam(required = false) String keyword,
+                                       @RequestParam(required = false) String status) {
+        return voucherService.search(page, size, keyword, status);
+    }
+
+    @GetMapping("/admin/vouchers/{id}")
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_VOUCHERS)")
+    public VoucherResponse detail(@PathVariable Long id) { return voucherService.detail(id); }
+
+    @PutMapping("/admin/vouchers/{id}")
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_VOUCHERS)")
+    public VoucherResponse update(@PathVariable Long id, @Valid @RequestBody UpdateVoucherRequest request) {
+        return voucherService.update(id, request);
     }
 
     @PutMapping("/admin/vouchers/{id}/status")
