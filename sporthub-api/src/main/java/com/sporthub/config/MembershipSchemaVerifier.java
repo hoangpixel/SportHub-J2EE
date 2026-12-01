@@ -27,7 +27,7 @@ public final class MembershipSchemaVerifier {
     static void verifyWorkflowPrefix(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String runtimeUser,String approvedDefiner){verify(query,sources,schema,runtimeUser,approvedDefiner);}
     private static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String developmentUser){verify(query,sources,schema,developmentUser,null);}
     private static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String developmentUser,String approvedDefiner){
-        require(schema!=null&&schema.matches("[a-zA-Z0-9_]+"),"Invalid schema scope");
+        require(schema!=null&&DevelopmentV13Bootstrap.validSchema(schema),"Invalid schema scope");
         var history=query.apply("SELECT version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank");
         require((sources.size()==5||sources.size()==6||sources.size()==7)&&history.size()==sources.size(),"Exact approved migration history required");
         if(sources.size()>=6)RuntimeMigrationManifest.requireSources(sources);int version=0;

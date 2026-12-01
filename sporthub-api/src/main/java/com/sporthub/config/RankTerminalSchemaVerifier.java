@@ -14,7 +14,7 @@ public final class RankTerminalSchemaVerifier {
     private RankTerminalSchemaVerifier(){}
     public static boolean enabled(Environment env){
         boolean value=env.getProperty(ENABLED,Boolean.class,false);
-        if(value)require(RankDemoMode.enabled(env));return value;
+        if(value)require(DevelopmentV13Bootstrap.runtime(env)||RankDemoMode.enabled(env));return value;
     }
     public static byte[] source(){try(var in=RankTerminalSchemaVerifier.class.getResourceAsStream("/db/rank-terminal/"+SCRIPT)){
         require(in!=null);byte[] bytes=in.readAllBytes();require(SHA.equals(MembershipMigrationManifest.sha(bytes)));

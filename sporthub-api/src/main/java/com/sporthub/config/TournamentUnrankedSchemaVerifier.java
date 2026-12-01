@@ -88,10 +88,10 @@ public final class TournamentUnrankedSchemaVerifier {
             if(env.containsProperty(PREFIX+"candidate-file")){Path file=Path.of(env.getRequiredProperty(PREFIX+"candidate-file")).toRealPath();require(file.getFileName().toString().equals("V12__unranked_match_workflow.READY-FOR-REVIEW.sql")) ;require(Arrays.equals(runtime,Files.readAllBytes(file)));}
             return runtime.clone();}catch(Exception invalid){throw new IllegalStateException("V12_APPROVED_SOURCE_REQUIRED");}
     }
-    private static boolean demoApproved(Environment env){return RankDemoMode.enabled(env)&&env.getProperty("sporthub.development.rank-demo-matches",Boolean.class,false);}
-    private static TournamentResultSchemaVerifier.Target target(Environment env){if(demoApproved(env)){LocalV12Application.configured(env);return LocalV12Application.target(env);}return TournamentResultSchemaVerifier.approval(env);}
+    private static boolean demoApproved(Environment env){return DevelopmentV13Bootstrap.runtime(env)||RankDemoMode.enabled(env)&&env.getProperty("sporthub.development.rank-demo-matches",Boolean.class,false);}
+    private static TournamentResultSchemaVerifier.Target target(Environment env,DataSource ds){if(DevelopmentV13Bootstrap.runtime(env)){DevelopmentV13Bootstrap.configured(env);return DevelopmentV13Bootstrap.runtimeTarget(env,ds);}if(demoApproved(env)){LocalV12Application.configured(env);return LocalV12Application.target(env);}return TournamentResultSchemaVerifier.approval(env);}
     public static Ready verifyUnit(Environment env,EntityManager em,JpaTransactionManager manager,DataSource ds){
-        var target=target(env);var bytes=approved(env);var sources=RuntimeMigrationSelection.sources();source(sources,bytes);TournamentResultSchemaVerifier.unit(em,manager,ds);
+        var target=target(env,ds);var bytes=approved(env);var sources=RuntimeMigrationSelection.sources();source(sources,bytes);TournamentResultSchemaVerifier.unit(em,manager,ds);
         TournamentResultSchemaVerifier.production(em,manager,ds,target,q->RankTerminalSchemaVerifier.verifySelected(env,q,sources,bytes,target));return new Ready(env,em,manager,ds,target);
     }
     public static final class Ready implements com.sporthub.service.JpaTournamentResultStore.InstalledSchema, TournamentStartReadiness {
@@ -101,7 +101,7 @@ public final class TournamentUnrankedSchemaVerifier {
         @Override public void require(EntityManager em,JpaTransactionManager tx){
             requireUnit(em,tx);byte[] bytes=approved(env);var sources=RuntimeMigrationSelection.sources();TournamentResultSchemaVerifier.production(em,manager,ds,target,q->RankTerminalSchemaVerifier.verifySelected(env,q,sources,bytes,target));
         }
-        @Override public void requireUnit(EntityManager em,JpaTransactionManager tx){WorkflowSchemaModel.require(em!=null&&em.getEntityManagerFactory()==factory&&tx==manager&&tx.getDataSource()==ds&&target.equals(target(env)));}
+        @Override public void requireUnit(EntityManager em,JpaTransactionManager tx){WorkflowSchemaModel.require(em!=null&&em.getEntityManagerFactory()==factory&&tx==manager&&tx.getDataSource()==ds&&target.equals(target(env,ds)));}
         @Override public void recheck(){require(entityManager,manager);}
         public boolean terminalDemo(){return RankTerminalSchemaVerifier.enabled(env);}
     }

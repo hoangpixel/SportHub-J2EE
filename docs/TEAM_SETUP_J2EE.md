@@ -1,19 +1,19 @@
-﻿# Chạy SportHub J2EE trên MySQL riêng của thành viên
+# Chạy SportHub J2EE trên MySQL riêng của thành viên
 
 ## Chuẩn bị một lần
 
 - Java **21**, Maven **3.9+**, MySQL **8.0.46** (phiên bản đã kiểm chứng), Node.js phù hợp Vite8 (20.19+ hoặc22.12+).
 - Dùng **local development**, profile `dev` duy nhất. Không dùng database chung/production hoặc database đang có migration dở dang.
-- Trong Workbench với tài khoản quản trị của bạn, kiểm tra tên chưa tồn tại rồi tạo schema riêng. Ví dụ dưới đây dùng `sporthub_dev_yourname`; thay bằng tên riêng có tiền tố `sporthub_dev_`.
+- Trong Workbench với tài khoản quản trị của bạn, kiểm tra tên chưa tồn tại rồi tạo schema riêng. Ví dụ dưới đây dùng `my_database`; tên schema do thành viên tự chọn, không bắt buộc tiền tố.
 
 ```sql
 SELECT COUNT(*) FROM information_schema.SCHEMATA
- WHERE SCHEMA_NAME='sporthub_dev_yourname';
+ WHERE SCHEMA_NAME='my_database';
 -- Chỉ chạy tiếp khi kết quả bằng0. Không IF NOT EXISTS để tránh dùng nhầm dữ liệu cũ.
-CREATE DATABASE sporthub_dev_yourname
+CREATE DATABASE my_database
  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 CREATE USER 'sporthub_team_dev'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
-GRANT ALL PRIVILEGES ON `sporthub\_dev\_yourname`.*
+GRANT ALL PRIVILEGES ON `my\_database`.*
  TO 'sporthub_team_dev'@'localhost';
 SHOW GRANTS FOR 'sporthub_team_dev'@'localhost';
 ```
@@ -27,12 +27,13 @@ Kiểm tra `SELECT @@log_bin,@@log_bin_trust_function_creators;`. Nếu binary l
 Từ `sporthub-api`, copy `.env.example` thành `.env` rồi điền đúng các biến hiện có:
 
 ```dotenv
-DB_URL=jdbc:mysql://localhost:3306/sporthub_dev_yourname?connectionTimeZone=%2B00%3A00&forceConnectionTimeZoneToSession=true&useSSL=false&allowPublicKeyRetrieval=true
+DB_URL=jdbc:mysql://localhost:3306/my_database?connectionTimeZone=%2B00%3A00&forceConnectionTimeZoneToSession=true&useSSL=false&allowPublicKeyRetrieval=true
 DB_USERNAME=sporthub_team_dev
 DB_PASSWORD=<mật khẩu MySQL riêng>
 DB_AUTO_MIGRATE_V11=false
 DB_AUTO_MIGRATE_V13=true
 LOCAL_V11_WORKFLOW_ENABLED=false
+TEAM_RANK_RUNTIME_ENABLED=true
 DEMO_ACCOUNTS_ENABLED=true
 DEVELOPMENT_DEMO_SHARED_PASSWORD=<mật khẩu demo riêng, ít nhất 8 ký tự>
 JWT_SECRET=<chuỗi ngẫu nhiên riêng ít nhất 64 ký tự>
@@ -59,7 +60,7 @@ Seeder nền roles/permissions/sports và demo accounts chạy sau Flyway/JPA re
 Chọn **đúng schema riêng** trong Workbench:
 ```sql
 SELECT installed_rank,version,script,checksum,success
- FROM sporthub_dev_yourname.flyway_schema_history ORDER BY installed_rank;
+ FROM my_database.flyway_schema_history ORDER BY installed_rank;
 ```
 Phải có13 dòng version1–13, success=1. Chờ log ứng dụng STARTED/HTTP trước khi đăng nhập; compile PASS chưa đủ. Nếu DDL lỗi, giữ nguyên log/history, **không chạy lại bootstrap** trên schema partial và không tự xóa/sửa lịch sử.
 
@@ -79,3 +80,11 @@ Nếu backend8082, thay URL thành `http://localhost:8082/api`; mở URL Vite th
 - Production/V11/V12 giữ nguyên contract riêng; đây không phải rollout production hoặc tự bật Match/Result/Court writers.
 
 Result/Elo/History đã có minh chứng thật trên Rank demo. Reset API/UI đã triển khai; Reset thật chưa nghiệm thu vì Season2 chưa kết thúc. Mode bootstrap không thay đổi các điều kiện nghiệp vụ đó.
+
+## Runtime Rank trên database tự chọn
+
+Đặt `TEAM_RANK_RUNTIME_ENABLED=true` cùng `DB_AUTO_MIGRATE_V13=true`. Cờ runtime bật composition Season, enrollment, Registration, Tournament START, Match SCHEDULE/START, fair-play, Result, History và Reset trên shared persistence unit sau full V13 verification. Không cấu hình tên database hoặc UUID của owner, không bật các cờ rank-demo cũ. Ví dụ tên database: `sporthub`, `nhom14`, `hoang_test`, `my_database`; không yêu cầu prefix.
+
+Đăng ký account qua API/UI sẽ khởi tạo Rank cho ACTIVE Sports. Demo seeder chỉ tạo account; tài khoản demo chưa có Rank không được tự gán Rank bằng SQL. Season ACTIVE, enrollment, membership/roster proofs, persisted permissions và version vẫn bắt buộc. Court phải có đúng Sport, venue, giờ mở cửa và lịch không xung đột. Calendar local dùng Asia/Ho_Chi_Minh, thứ Hai=1 đến Chủ nhật=7; mọi booking hiện có vẫn chiếm sân. Không bypass arbitration để nhập kết quả.
+
+Reset chỉ khi Season đã hết hạn, ở CLOSING và đủ replay evidence với quyền FINALIZE_RANK_SEASONS. Startup không tự tạo Season, Match, kết quả hoặc reset. Tắt cờ runtime thì các writer trên vẫn OFF. Schema hệ thống, tên quá64 ký tự, ký tự đường dẫn/control hoặc backtick bị từ chối; URL encode tên chứa ký tự đặc biệt. Cấp quyền đúng schema, escape underscore trong GRANT để không thành wildcard.

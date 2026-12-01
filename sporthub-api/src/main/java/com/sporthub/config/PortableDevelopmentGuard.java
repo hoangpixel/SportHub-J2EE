@@ -35,8 +35,8 @@ public final class PortableDevelopmentGuard {
             require(url!=null&&url.startsWith("jdbc:mysql://"),"Explicit MySQL URL required");var uri=URI.create(url.substring(5));
             require(Set.of("localhost","127.0.0.1").contains(uri.getHost())&&uri.getUserInfo()==null&&uri.getFragment()==null,"Loopback MySQL only");
             int port=uri.getPort()==-1?3306:uri.getPort();require(port>0&&port<=65535,"Invalid MySQL port");
-            String schema=uri.getPath().substring(1);require(schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")||RankDemoMode.enabled(env)&&RankDemoMode.SCHEMA.equals(schema),"Use developer-owned sporthub_dev_* schema; owner/application schemas forbidden");
-            if(LocalV11WorkflowConfiguration.enabled(env)&&!LocalV12Application.enabled(env))require(DevelopmentAutoMigration.enabled(env)&&LocalDevelopmentV11Upgrade.SCHEMA.equals(schema)&&port==3306,"Local Workflow V11 requires the exact auto-V11 sandbox");
+            String schema=uri.getPath().substring(1);require(DevelopmentV13Bootstrap.enabled(env)&&DevelopmentV13Bootstrap.validSchema(schema)||schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")||RankDemoMode.enabled(env)&&RankDemoMode.SCHEMA.equals(schema),"Use developer-owned sporthub_dev_* schema; owner/application schemas forbidden");
+            if(LocalV11WorkflowConfiguration.enabled(env)&&!DevelopmentV13Bootstrap.runtime(env)&&!LocalV12Application.enabled(env))require(DevelopmentAutoMigration.enabled(env)&&LocalDevelopmentV11Upgrade.SCHEMA.equals(schema)&&port==3306,"Local Workflow V11 requires the exact auto-V11 sandbox");
             var options=new HashMap<String,String>();var names=new HashMap<String,String>();
             // Decode each raw value once: an encoded '+' is an offset, a literal '+' is form whitespace.
             if(uri.getRawQuery()!=null)for(String part:uri.getRawQuery().split("&",-1)){
@@ -52,7 +52,7 @@ public final class PortableDevelopmentGuard {
             }
             require(!options.containsKey("servertimezone")||!options.containsKey("connectiontimezone"),"Ambiguous JDBC timezone aliases");
             if(env.containsProperty("sporthub.v12.manual.utc-consent"))manualV12Utc(env,schema,port,uri.getRawQuery());
-            if(DevelopmentV13Bootstrap.enabled(env)||DevelopmentAutoMigration.enabled(env))require(DevelopmentAutoMigration.allowedSchema(schema)
+            if(DevelopmentV13Bootstrap.enabled(env)||DevelopmentAutoMigration.enabled(env))require((DevelopmentV13Bootstrap.enabled(env)?DevelopmentV13Bootstrap.validSchema(schema):DevelopmentAutoMigration.allowedSchema(schema))
                     &&"true".equals(options.get("forceconnectiontimezonetosession")),"Auto V11 requires a dedicated sandbox and explicit UTC JDBC session");
             if(options.containsKey("forceconnectiontimezonetosession")){
                 require("forceConnectionTimeZoneToSession".equals(names.get("forceconnectiontimezonetosession"))

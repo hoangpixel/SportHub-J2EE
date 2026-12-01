@@ -7,6 +7,18 @@ import static org.mockito.Mockito.*;
 
 /** Only new mode/source boundaries; no database or application starts in these tests. */
 class DevelopmentV13BootstrapTest {
+    @Test void customNamesKeepExactEscapedGrantsAndSystemSchemasBlocked(){
+        for(String name:List.of("sporthub","nhom14","hoang_test","my_database"))assertTrue(DevelopmentV13Bootstrap.validSchema(name));
+        for(String name:List.of("mysql","sys","information_schema","performance_schema","bad/name","bad.name","bad`name","bad "))assertFalse(DevelopmentV13Bootstrap.validSchema(name));
+        assertDoesNotThrow(()->DevelopmentV13Bootstrap.requireExactSchemaGrants(List.of("GRANT USAGE ON *.* TO `dev`@`localhost`","GRANT ALL PRIVILEGES ON `my\\_database`.* TO `dev`@`localhost`"),"my_database"));
+        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.requireExactSchemaGrants(List.of("GRANT ALL PRIVILEGES ON `my_database`.* TO `dev`@`localhost`"),"my_database"));
+        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.requireExactSchemaGrants(List.of("GRANT ALL PRIVILEGES ON `other`.* TO `dev`@`localhost`"),"my_database"));
+    }
+    @Test void teamRuntimeRequiresMigrationOptInAndSelectsRealForwardComposition(){
+        var e=env().withProperty("TEAM_RANK_RUNTIME_ENABLED","true").withProperty(LocalV11WorkflowConfiguration.ENABLED,"true").withProperty("sporthub.team.membership.enabled","true").withProperty(RankTerminalSchemaVerifier.ENABLED,"true");
+        assertTrue(DevelopmentV13Bootstrap.runtime(e));assertDoesNotThrow(()->LocalV11WorkflowConfiguration.approval(e));assertTrue(RankTerminalSchemaVerifier.enabled(e));
+        e.setProperty("DB_AUTO_MIGRATE_V13","false");assertFalse(DevelopmentV13Bootstrap.runtime(e));assertThrows(IllegalStateException.class,()->LocalV11WorkflowConfiguration.approval(e));
+    }
     org.springframework.mock.env.MockEnvironment env(){return DevelopmentAutoMigrationTest.env().withProperty("spring.datasource.username","team_dev").withProperty("DB_AUTO_MIGRATE_V11","false").withProperty("DB_AUTO_MIGRATE_V13","true");}
     @Test void explicitModeSelectsExactlyThirteenAndExistingModesStayBounded(){
         var ds=mock(javax.sql.DataSource.class);var e=env();var c=FreshLineageInstallationGateTest.config(e,ds);
@@ -26,7 +38,7 @@ class DevelopmentV13BootstrapTest {
         var prod=env();prod.setActiveProfiles("prod");assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(prod));
         assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env().withProperty("DB_AUTO_MIGRATE_V11","true")));
         assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env().withProperty("spring.datasource.url",DevelopmentAutoMigrationTest.URL.replace("localhost","remote.example"))));
-        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env().withProperty("spring.datasource.url",DevelopmentAutoMigrationTest.URL.replace(DevelopmentAutoMigrationTest.SCHEMA,"sporthub_rank_demo"))));
+        for(String schema:List.of("sporthub","nhom14","hoang_test","my_database"))assertEquals(schema,DevelopmentV13Bootstrap.configured(env().withProperty("spring.datasource.url",DevelopmentAutoMigrationTest.URL.replace(DevelopmentAutoMigrationTest.SCHEMA,schema))).schema());
         assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env().withProperty("spring.flyway.target","12")));
     }
     @Test void defaultsOffAndDemoUsesOnlyVerifiedAccountsPath() throws Exception {

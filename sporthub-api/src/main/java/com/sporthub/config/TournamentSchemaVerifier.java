@@ -30,7 +30,7 @@ public class TournamentSchemaVerifier {
     }
     static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema){
         RuntimeMigrationManifest.requireSources(sources);
-        require((schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")||RankDemoMode.SCHEMA.equals(schema)),"Tournament V6 is local-dev only");
+        require((DevelopmentV13Bootstrap.validSchema(schema)),"Tournament V6 is local-dev only");
         var identity=query.apply("SELECT DATABASE() AS db,@@foreign_key_checks AS fk,@@unique_checks AS uk,@@sql_mode AS mode");
         require(identity.size()==1&&schema.equals(text(identity.getFirst(),"db"))&&number(identity.getFirst(),"fk")==1&&number(identity.getFirst(),"uk")==1
             &&text(identity.getFirst(),"mode").contains("NO_ENGINE_SUBSTITUTION")&&(text(identity.getFirst(),"mode").contains("STRICT_TRANS_TABLES")||text(identity.getFirst(),"mode").contains("STRICT_ALL_TABLES")),"V6 database/session scope rejected");

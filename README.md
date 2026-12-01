@@ -294,4 +294,6 @@ Hướng dẫn hiện hành: [local-flyway.md](docs/local-flyway.md). Báo cáo 
 
 ## Thiết lập MySQL mới cho thành viên nhóm (V1–V13)
 
+Tên database local do thành viên tự chọn, không cần prefix. Bật thêm `TEAM_RANK_RUNTIME_ENABLED=true` để dùng runtime Rank sau khi schema V13 được xác minh; xem điều kiện nghiệp vụ trong hướng dẫn bên dưới.
+
 Xem [hướng dẫn setup J2EE](docs/TEAM_SETUP_J2EE.md). Cấu hình `sporthub-api/.env` riêng từ `.env.example`: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_AUTO_MIGRATE_V11=false`, `DB_AUTO_MIGRATE_V13=true`, JWT riêng; tùy chọn `DEMO_ACCOUNTS_ENABLED=true` và `DEVELOPMENT_DEMO_SHARED_PASSWORD` riêng. Sau đó từ `sporthub-api` chạy `mvn spring-boot:run`. Chỉ dành cho schema dev local riêng, non-root; schema partial/checksum sai bị từ chối, không repair/clean/baseline. Không commit `.env` hoặc credentials.

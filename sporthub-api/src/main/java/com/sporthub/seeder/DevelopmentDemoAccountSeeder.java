@@ -47,7 +47,7 @@ public final class DevelopmentDemoAccountSeeder {
             return new Result("DISABLED_NO_DATABASE_ACCESS",List.of(),List.of());
         if(!env.acceptsProfiles(Profiles.of("dev & !prod & !production"))||!CONSENT.equals(env.getProperty(PREFIX+"consent")))throw blocked();
         String schema=env.getProperty(PREFIX+"approved-schema"),server=env.getProperty(PREFIX+"approved-server-uuid");
-        if(schema==null||!(schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")||com.sporthub.config.RankDemoMode.enabled(env)&&com.sporthub.config.RankDemoMode.SCHEMA.equals(schema))||server==null
+        if(schema==null||!(com.sporthub.config.DevelopmentV13Bootstrap.enabled(env)&&com.sporthub.config.DevelopmentV13Bootstrap.validSchema(schema)||schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}")||com.sporthub.config.RankDemoMode.enabled(env)&&com.sporthub.config.RankDemoMode.SCHEMA.equals(schema))||server==null
                 ||!server.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))throw blocked();
         if(!schema.equals(com.sporthub.config.PortableDevelopmentGuard.configured(env).schema()))throw blocked();
         if(TransactionSynchronizationManager.isActualTransactionActive())throw blocked();

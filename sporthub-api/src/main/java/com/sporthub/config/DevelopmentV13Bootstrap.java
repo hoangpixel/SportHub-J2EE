@@ -11,24 +11,27 @@ import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Team-owned local development only: empty -> thirteen, complete thirteen -> validate.
- * Never resumes a partial installation and never enables the Match/Result writers. */
+ * Never resumes a partial installation. Business composition requires a separate explicit runtime opt-in. */
 public final class DevelopmentV13Bootstrap {
     public static final String ENABLED="sporthub.development.auto-migrate-v13";
     public static final String VALIDATE_ONLY="sporthub.development.v13-validate-only";
     private DevelopmentV13Bootstrap(){}
+    public static boolean validSchema(String s){return s!=null&&s.length()<=64&&!s.isBlank()&&!s.endsWith(" ")&&s.chars().allMatch(c->c>31&&c<65536&&c!=127&&c!='/'&&c!='\\'&&c!='.'&&c!='`')&&!Set.of("mysql","information_schema","performance_schema","sys").contains(s.toLowerCase(Locale.ROOT));}
+    public static boolean runtime(Environment env){return enabled(env)&&env.getProperty("sporthub.development.team-rank-runtime",Boolean.class,env.getProperty("TEAM_RANK_RUNTIME_ENABLED",Boolean.class,false));}
+    static TournamentResultSchemaVerifier.Target runtimeTarget(Environment env,DataSource ds){return identity(env,ds,new JdbcTemplate(ds));}
     public static boolean enabled(Environment env){return env.getProperty(ENABLED,Boolean.class,env.getProperty("DB_AUTO_MIGRATE_V13",Boolean.class,false));}
     static PortableDevelopmentGuard.Target configured(Environment env){
         require(enabled(env)&&!DevelopmentAutoMigration.enabled(env)&&!LocalV12StartupTest.enabled(env)
             &&!LocalV12Application.enabled(env)&&!FreshLineageInstallationGate.requested(env)
             &&!env.containsProperty(RuntimeMigrationSelection.LINEAGE)&&!env.containsProperty(V12RolloutPreparation.OPERATION),"MODE_CONFLICT");
         var target=PortableDevelopmentGuard.configured(env);
-        require(DevelopmentAutoMigration.allowedSchema(target.schema()),"DEDICATED_DEVELOPMENT_SCHEMA_REQUIRED");
+        require(validSchema(target.schema()),"DEDICATED_DEVELOPMENT_SCHEMA_REQUIRED");
         require(!"root".equalsIgnoreCase(env.getProperty("spring.datasource.username")),"NON_ROOT_ACCOUNT_REQUIRED");
         require(!env.containsProperty("spring.flyway.target")||"13".equals(env.getProperty("spring.flyway.target")),"TARGET_MUST_BE_THIRTEEN");
         require("never".equals(env.getProperty("spring.sql.init.mode")),"SQL_INIT_FORBIDDEN");
-        for(String flag:List.of("sporthub.workflow.v2.enabled","sporthub.workflow.v2.rollout-approved","sporthub.workflow.v2.local-v11-enabled",
-            "sporthub.tournament.start.rollout-approved","sporthub.tournament.start.local-v11-enabled","sporthub.tournament.results.enabled",
-            "sporthub.tournament.results.rollout-approved","sporthub.development-demo.enabled",RankTerminalSchemaVerifier.ENABLED))
+        for(String flag:List.of("sporthub.workflow.v2.enabled","sporthub.workflow.v2.rollout-approved",
+            "sporthub.tournament.start.rollout-approved","sporthub.tournament.results.enabled",
+            "sporthub.tournament.results.rollout-approved","sporthub.development-demo.enabled"))
             require(!env.getProperty(flag,Boolean.class,false),"BUSINESS_WRITER_REQUIRES_SEPARATE_READINESS");
         return target;
     }
@@ -54,8 +57,17 @@ public final class DevelopmentV13Bootstrap {
         FreshLineageInstallationGate.identity(query,target);
         var grants=query.query("SHOW GRANTS FOR CURRENT_USER()",(r,n)->r.getString(1));
         require(grants.stream().noneMatch(g->g.contains("WITH GRANT OPTION")),"GRANT_OPTION_FORBIDDEN");
+        requireExactSchemaGrants(grants,target.schema());
         // Exact schema rights only; no global, cross-schema or role-derived privileges.
         FreshLineageInstallationGate.privileges(query,target);return target;
+    }
+    static void requireExactSchemaGrants(List<String> grants,String schema){
+        String exact="`"+schema.replace("%","\\%").replace("_","\\_")+"`.*";
+        for(String grant:grants){
+            if(grant.startsWith("GRANT USAGE ON *.* TO ")&&!grant.contains("WITH GRANT OPTION"))continue;
+            int on=grant.indexOf(" ON "),to=grant.indexOf(" TO ");
+            require(on>0&&to>on&&exact.equals(grant.substring(on+4,to))&&!grant.contains("WITH GRANT OPTION"),"EXACT_ESCAPED_SCHEMA_GRANT_REQUIRED");
+        }
     }
     public static void verifyInstalled(Environment env,DataSource ds){
         var query=new JdbcTemplate(ds);var target=identity(env,ds,query);var sources=sources();

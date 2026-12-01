@@ -14,8 +14,8 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 @ConditionalOnProperty(name="sporthub.development.rank-demo-matches",havingValue="true")
 public class RankDemoMatchConfiguration {
     @Bean RankDemoCourtGate demoCourtGate(Environment env){
-        if(!RankDemoMode.enabled(env)||RankDemoMode.install(env))throw new IllegalStateException("EXACT_RANK_DEMO_RUNTIME_REQUIRED");
-        LocalV12Application.configured(env);return new RankDemoCourtGate();
+        if(!DevelopmentV13Bootstrap.runtime(env)&&(!RankDemoMode.enabled(env)||RankDemoMode.install(env)))throw new IllegalStateException("EXACT_RANK_DEMO_RUNTIME_REQUIRED");
+        if(DevelopmentV13Bootstrap.runtime(env))DevelopmentV13Bootstrap.configured(env);else LocalV12Application.configured(env);return new RankDemoCourtGate();
     }
     @Bean TournamentUnrankedSchemaVerifier.Ready demoResultReady(Environment env,MatchLifecycleService matches,JpaTransactionManager manager,DataSource ds){
         return TournamentUnrankedSchemaVerifier.verifyUnit(env,matches.seasonPersistenceContext(),manager,ds);
