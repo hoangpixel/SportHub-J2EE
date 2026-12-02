@@ -10,6 +10,16 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class MatchHistoryReadContractTest {
+    @Test void seasonFilterIsAppliedToRowsAndCountAndRemainsAuthenticated()throws Exception{
+        var repo=mock(MatchParticipantRepository.class);var users=mock(UserRepository.class);var user=new User();user.setId(9L);when(users.findByUsername("actor")).thenReturn(Optional.of(user));
+        var service=new MatchHistoryService(repo,users);ReflectionTestUtils.setField(service,"forwardHistory",true);
+        when(repo.findV12SeasonHistory(eq(9L),eq(2L),eq("WIN"),eq(8L),any())).thenReturn(Page.empty());
+        service.getMyMatchHistory("actor",1,10,2L,com.sporthub.enums.MatchResult.WIN,8L);
+        verify(repo).findV12SeasonHistory(eq(9L),eq(2L),eq("WIN"),eq(8L),eq(PageRequest.of(1,10)));
+        var query=MatchParticipantRepository.class.getMethod("findV12SeasonHistory",Long.class,Long.class,String.class,Long.class,Pageable.class).getAnnotation(org.springframework.data.jpa.repository.Query.class);
+        for(var sql:List.of(query.value(),query.countQuery())){assertTrue(sql.contains("seasonId=:seasonId"));assertTrue(sql.contains("userId=:userId"));assertTrue(sql.contains("sportId=:sportId"));}
+    }
+    @Test void seasonFilterCannotSilentlyUseLegacyOrIgnoreInvalidScope(){var repo=mock(MatchParticipantRepository.class);var service=new MatchHistoryService(repo,mock(UserRepository.class));assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.getMyMatchHistory("actor",0,10,null,null,8L));assertThrows(IllegalArgumentException.class,()->service.getMyMatchHistory("actor",0,10,-1L,null,8L));verifyNoInteractions(repo);}
     @Test void defaultRepositoryQueryRequiresOnlyOriginalSchemaColumns()throws Exception{
         var method=MatchParticipantRepository.class.getMethod("findMatchHistoryByUserId",Long.class,Long.class,String.class,Pageable.class);
         var query=method.getAnnotation(org.springframework.data.jpa.repository.Query.class);

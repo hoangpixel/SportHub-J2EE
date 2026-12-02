@@ -31,6 +31,14 @@ public class TeamService {
         this.teams = teams; this.sports = sports; this.manager = manager;
     }
     public record AdminView(TeamResponse team, boolean canEditMetadata, boolean canManageMembership) {}
+    public String uploadLogo(long actor,Long teamId,org.springframework.web.multipart.MultipartFile file,AzureBlobStorageService storage){
+        read(()->{active(actor,false);if(teamId==null)grant(actor,Permissions.CREATE_TEAM,false);else{
+            positive(teamId);var team=teams.findDetailed(teamId).orElseThrow(()->new ResourceNotFoundException("Team not found"));
+            if(team.getOwnerUser().getId()!=actor)manage(actor);if(!"ACTIVE".equals(team.getStatus()))throw new ConflictException("Team inactive");
+        }return true;});
+        TeamLogoImage.validate(file);
+        try{if(storage==null)throw new IllegalStateException();return storage.uploadImage(file,"team-logos/"+actor);}catch(IllegalStateException|com.azure.storage.blob.models.BlobStorageException unavailable){throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"TEAM_LOGO_UPLOAD_UNAVAILABLE");}
+    }
     public Page<AdminView> inventory(long actor, String keyword, Long sport, String status, int page, int size) {
         if (page < 0 || size < 1 || size > 50 || page > Integer.MAX_VALUE / size || sport != null && sport <= 0
                 || keyword != null && keyword.length() > 150
@@ -40,8 +48,9 @@ public class TeamService {
         return read(() -> {
             active(actor, false); grant(actor, Permissions.VIEW_TEAMS, false);
             boolean manager = metadataManager(actor);
+            boolean membershipManager=membershipManager(actor);
             return teams.findInventory(sport, status, pattern, PageRequest.of(page, size, Sort.by("id").ascending()))
-                .map(team -> adminView(team, actor, manager));
+                .map(team -> adminView(team, actor, manager,membershipManager));
         });
     }
     public AdminView adminDetail(long actor, long id) {
@@ -49,13 +58,14 @@ public class TeamService {
         return read(() -> {
             active(actor, false); grant(actor, Permissions.VIEW_TEAMS, false);
             var team = teams.findDetailed(id).orElseThrow(() -> new ResourceNotFoundException("Team not found"));
-            return adminView(team, actor, metadataManager(actor));
+            return adminView(team, actor, metadataManager(actor),membershipManager(actor));
         });
     }
-    private static AdminView adminView(Team team, long actor, boolean manager) {
+    private static AdminView adminView(Team team, long actor, boolean manager,boolean membershipManager) {
         boolean owner = team.getOwnerUser().getId() == actor;
-        return new AdminView(TeamResponse.from(team), "ACTIVE".equals(team.getStatus()) && (owner || manager), owner);
+        return new AdminView(TeamResponse.from(team), "ACTIVE".equals(team.getStatus()) && (owner || manager), owner||membershipManager);
     }
+    private boolean membershipManager(long actor){return !em.createNativeQuery("SELECT p.id FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=:actor AND BINARY p.code=:code").setParameter("actor",actor).setParameter("code",Permissions.MANAGE_TEAMS).getResultList().isEmpty();}
     /** Mirrors the EXISTING update policy for display only. update() still rechecks under locks. */
     private boolean metadataManager(long actor) {
         if (!em.createNativeQuery("SELECT r.id FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=:actor AND BINARY r.name=:role")
@@ -81,16 +91,29 @@ public class TeamService {
         });
     }
     public TeamResponse create(long actor, Create request) {
+        return createOwned(actor,actor,request,false);
+    }
+    public TeamResponse createForOwner(long actor,long owner,Create request){positive(owner);return createOwned(actor,owner,request,true);}
+    private TeamResponse createOwned(long actor,long owner,Create request,boolean administrative){
         return write(() -> {
             var sport = sports.findLockedById(request.sportId()).orElseThrow(() -> new ResourceNotFoundException("Sport not found"));
             em.refresh(sport, LockModeType.PESSIMISTIC_WRITE);
-            active(actor, true); grant(actor, Permissions.CREATE_TEAM, true);
+            for(long id:new java.util.TreeSet<>(java.util.List.of(actor,owner)))active(id,true);
+            grant(actor, Permissions.CREATE_TEAM, true);if(administrative)grant(actor,Permissions.MANAGE_TEAMS,true);
             if (sport.getStatus() != SportStatus.ACTIVE) throw new ConflictException("Sport inactive");
-            var team = new Team(); team.setSport(sport); team.setOwnerUser(em.getReference(User.class, actor));
+            var team = new Team(); team.setSport(sport); team.setOwnerUser(em.getReference(User.class, owner));
             team.setName(request.name().strip()); team.setDescription(request.description() == null ? null : request.description().strip()); team.setLogoUrl(request.logoUrl());
             em.persist(team); em.flush();
             return TeamResponse.from(team);
         });
+    }
+    public record OwnerOption(long userId,String username,String fullName,String avatarUrl){}
+    public java.util.List<OwnerOption> ownerOptions(long actor,String keyword){
+        if(keyword==null||keyword.strip().length()<2||keyword.length()>100)throw new IllegalArgumentException("OWNER_SEARCH_REQUIRED");
+        return read(()->{active(actor,false);grant(actor,Permissions.CREATE_TEAM,false);grant(actor,Permissions.MANAGE_TEAMS,false);
+            String pattern="%"+keyword.strip().replace("!","!!").replace("%","!%").replace("_","!_")+"%";
+            java.util.List<?> rows=em.createNativeQuery("SELECT u.id,u.username,p.full_name,p.avatar_url FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.status='ACTIVE' AND (u.username LIKE :q ESCAPE '!' OR p.full_name LIKE :q ESCAPE '!') ORDER BY u.id").setParameter("q",pattern).setMaxResults(20).getResultList();
+            return rows.stream().map(value->{var row=(Object[])value;return new OwnerOption(((Number)row[0]).longValue(),(String)row[1],(String)row[2],(String)row[3]);}).toList();});
     }
     public TeamResponse update(long actor, long id, Update request) {
         positive(id);

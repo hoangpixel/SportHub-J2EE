@@ -107,4 +107,7 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
     @Query(value="SELECT * FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER+" ORDER BY playedAtText DESC,matchId DESC",
         countQuery="SELECT COUNT(*) FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER,nativeQuery=true)
     Page<MatchHistoryProjection> findV12MatchHistoryByUserId(@Param("userId") Long userId,@Param("sportId") Long sportId,@Param("result") String result,Pageable pageable);
+    @Query(value="SELECT * FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER+" AND seasonId=:seasonId ORDER BY playedAtText DESC,matchId DESC",
+        countQuery="SELECT COUNT(*) FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER+" AND seasonId=:seasonId",nativeQuery=true)
+    Page<MatchHistoryProjection> findV12SeasonHistory(@Param("userId") Long userId,@Param("sportId") Long sportId,@Param("result") String result,@Param("seasonId") Long seasonId,Pageable pageable);
 }

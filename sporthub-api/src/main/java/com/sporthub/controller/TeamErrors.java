@@ -14,6 +14,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 @RestControllerAdvice(assignableTypes = {TeamController.class, AdminTeamController.class}) @Order(Ordered.HIGHEST_PRECEDENCE)
 public class TeamErrors {
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> unavailable(org.springframework.web.server.ResponseStatusException error){return error(error.getStatusCode().value(),"TEAM_LOGO_UPLOAD_UNAVAILABLE");}
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErrorResponse> auth() { return error(401, "TEAM_AUTHENTICATION_REQUIRED"); }
     @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
