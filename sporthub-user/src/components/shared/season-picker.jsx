@@ -29,7 +29,7 @@ export function SeasonPicker({ sportId, value, onChange, resetLabel='Về mùa h
   const changeOpen=next=>{setOpen(next);if(next){setQuery('');setRequest({search:'',page:1});}};
 
   return <div className="space-y-2 min-w-0">
-    <span id={labelId} className="text-sm font-semibold">Chọn mùa giải</span>
+    <span id={labelId} className="block text-sm font-semibold">Chọn mùa giải</span>
     <Combobox.Root items={options} value={value} onValueChange={choose} open={open} onOpenChange={changeOpen}
       filter={null} inputValue={query} onInputValueChange={(text,event)=>{if(['input-change','input-clear'].includes(event.reason))setQuery(text);}}
       itemToStringLabel={seasonOptionLabel} isItemEqualToValue={(a,b)=>a.id===b.id}>

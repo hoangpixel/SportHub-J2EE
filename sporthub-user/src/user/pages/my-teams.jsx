@@ -132,10 +132,10 @@ export default function UserMyTeamsPage() {
       </div>}
       <section className="space-y-6" aria-label="Danh sách đội sở hữu">
         {!listing ? <p role="status">Đang tải danh sách đội…</p> : listing.error ? <p role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{teamApiError(listing.error)}</p> : <>
-          <div className="flex flex-wrap gap-3">
-            <Input aria-label="Tìm tên đội trên trang" className="max-w-xs" placeholder="Tìm theo tên đội…" maxLength={150} value={query} onChange={event => setQuery(event.target.value)} />
-            <SearchableSelect label="Lọc môn trên trang" value={sportFilter} onChange={setSportFilter} options={[{value:'',label:'Tất cả môn thể thao'},...[...new Map(listing.data.content.map(item=>[item.sportId,item])).values()].map(item=>({value:item.sportId,label:item.sportName}))]}/>
-            <SearchableSelect label="Lọc trạng thái trên trang" value={statusFilter} onChange={setStatusFilter} options={[{value:'',label:'Tất cả trạng thái'},...[...new Set(listing.data.content.map(item=>item.status))].map(status=>({value:status,label:statusText(status)}))]}/>
+          <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3" role="group" aria-label="Bộ lọc đội">
+            <div className="min-w-0 space-y-2"><label htmlFor="my-team-search" className="block text-sm font-semibold">Tìm kiếm đội</label><Input id="my-team-search" aria-label="Tìm tên đội trên trang" className="h-11 w-full px-3" placeholder="Tìm theo tên đội…" maxLength={150} value={query} onChange={event => setQuery(event.target.value)} /></div>
+            <SearchableSelect compact label="Lọc môn trên trang" value={sportFilter} onChange={setSportFilter} options={[{value:'',label:'Tất cả môn thể thao'},...[...new Map(listing.data.content.map(item=>[item.sportId,item])).values()].map(item=>({value:item.sportId,label:item.sportName}))]}/>
+            <SearchableSelect compact label="Lọc trạng thái trên trang" value={statusFilter} onChange={setStatusFilter} options={[{value:'',label:'Tất cả trạng thái'},...[...new Set(listing.data.content.map(item=>item.status))].map(status=>({value:status,label:statusText(status)}))]}/>
           </div>
           <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><p>Bộ lọc áp dụng cho trang đang xem.</p><p>{listing.data.totalElements} đội sở hữu</p></div>
           <TeamMembersPanel unified teamQuery={query} ownedTotal={listing.data.totalElements} ownedCards={visibleTeams.map(item => <Card key={item.id} className="h-full rounded-2xl transition-shadow hover:shadow-md"><CardContent className="flex h-full flex-col gap-4 p-6 text-center">
@@ -186,7 +186,7 @@ export default function UserMyTeamsPage() {
       {(view==='detail'||uncertain)&&<Button variant="outline" disabled={busy||memberLocked} onClick={()=>{setView('list');setSelectedId(null);setParams({});setFormError('');}}>Danh sách đội</Button>}
       </DialogContent></Dialog>}
     </section>
-    <section aria-label="Hạng cá nhân từ máy chủ" className="space-y-3"><h2 className="font-semibold">Hạng cá nhân — độc lập với đội</h2><RankPanel /></section>
+    <section aria-label="Hạng cá nhân từ máy chủ" className="space-y-3"><h2 className="font-semibold">Hạng cá nhân — độc lập với đội</h2><RankPanel variant="team"/></section>
   </div></div>;
 
 }

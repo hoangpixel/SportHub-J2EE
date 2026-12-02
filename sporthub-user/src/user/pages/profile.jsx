@@ -190,7 +190,7 @@ export default function UserProfilePage() {
             </div>
 
             <Card className="rounded-2xl border-border shadow-sm">
-              <CardContent className="p-6 sm:p-8">
+              <CardContent className="p-5 sm:p-6">
                 {isLoading ? (
                   <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
                     <Loader2 className="size-8 animate-spin text-primary" />
@@ -199,9 +199,9 @@ export default function UserProfilePage() {
                 ) : (
                   <>
                     {/* User Avatar Header */}
-                    <div className="mb-8 grid min-w-0 items-center gap-6 border-b border-border pb-6 xl:grid-cols-[minmax(0,1fr)_auto]"><div className="flex min-w-0 items-center gap-4">
+                    <div className="mb-8 grid min-w-0 items-center gap-6 border-b border-border pb-6 xl:px-12 xl:grid-cols-[minmax(0,1fr)_auto]"><div className="flex min-w-0 items-center gap-4">
                       <div className="relative shrink-0 aspect-square">
-                        <AvatarPreview src={displayAvatar} name={displayName} className={cn('size-20 sm:size-24 shrink-0 aspect-square border-2 text-2xl',
+                        <AvatarPreview src={displayAvatar} name={displayName} className={cn('size-20 shrink-0 aspect-square border-2 text-2xl',
                           selectedAvatarFile ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-primary/30')} />
                         <input
                           type="file"
@@ -222,7 +222,7 @@ export default function UserProfilePage() {
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
                         <h3 title={displayName} className="truncate text-lg font-bold">
-                          {displayName}
+                          <PrivateTextPreview label="Họ tên" value={displayName}/>
                           {selectedAvatarFile && (
                             <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                               Ảnh mới chờ lưu
@@ -238,7 +238,7 @@ export default function UserProfilePage() {
 
                     <ProfileRankSummary/></div>
 
-                    <form onSubmit={handleSave} className="space-y-4">
+                    <form onSubmit={handleSave} className="space-y-4 [&_input]:h-11 [&_select]:h-11 [&_[data-slot=select-trigger]]:h-11">
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                           <Label className="text-xs font-semibold">Tên đăng nhập</Label>

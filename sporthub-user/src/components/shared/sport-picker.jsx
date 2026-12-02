@@ -15,7 +15,7 @@ export function SportPicker({ sports = [], value, onChange, loading = false, err
   const options = loading || error ? [] : (includeAll?[allSports,...sports]:sports).filter(s => sportSearchText(s.name).includes(sportSearchText(query)));
   const selected=value??(includeAll?allSports:null);
   return <div className={cn('min-w-0',!hideLabel&&'space-y-2')}>
-    <span id={labelId} className={hideLabel?'sr-only':'text-sm font-semibold'}>{label}</span>
+    <span id={labelId} className={hideLabel?'sr-only':'block text-sm font-semibold'}>{label}</span>
     <Combobox.Root items={options} value={selected} filter={null} inputValue={query}
       onInputValueChange={(text, event) => { if (['input-change', 'input-clear'].includes(event.reason)) setQuery(text); }}
       open={open} onOpenChange={next => { setOpen(next); if (next) setQuery(''); }}
