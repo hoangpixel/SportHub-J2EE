@@ -20,6 +20,7 @@
         <testcontainers.version>1.20.6</testcontainers.version>
 	</properties>
 	<dependencies>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-batch</artifactId></dependency>
         <!-- Test-only; Docker lifecycle requires the explicit Rank acceptance opt-in. -->
         <dependency>
             <groupId>org.testcontainers</groupId>
@@ -148,6 +149,7 @@
                     <!-- Tests declare synthetic targets/profiles themselves. Never inherit a developer's
                          live datasource, credentials, migration opt-in or Spring JSON from the shell. -->
                     <excludedEnvironmentVariables>
+                        <excludedEnvironmentVariable>SPORTHUB_BATCH_ENABLED</excludedEnvironmentVariable>
                         <excludedEnvironmentVariable>DB_URL</excludedEnvironmentVariable>
                         <excludedEnvironmentVariable>DB_USERNAME</excludedEnvironmentVariable>
                         <excludedEnvironmentVariable>DB_PASSWORD</excludedEnvironmentVariable>

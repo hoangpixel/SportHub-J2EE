@@ -6,6 +6,23 @@ import java.util.*;
 import org.junit.jupiter.api.*;
 /** MOCK transaction participation contract; not real SQL rollback or deployed lineage proof. */
 class AccountSeasonEnrollmentIntegrationTest {
+    @Test @SuppressWarnings({"unchecked","rawtypes"}) void actualAccountPreparationUsesExplicitV15HistoryCallback() throws Exception {
+        var env=new org.springframework.mock.env.MockEnvironment().withProperty("DB_AUTO_MIGRATE_V13","true").withProperty("TEAM_RANK_RUNTIME_ENABLED","true").withProperty("sporthub.batch.enabled","true");
+        var sourcesMethod=com.sporthub.config.DevelopmentV13Bootstrap.class.getDeclaredMethod("sources",org.springframework.core.env.Environment.class);sourcesMethod.setAccessible(true);
+        var sources=(Map<String,byte[]>)sourcesMethod.invoke(null,env);
+        var rows=new ArrayList<Object[]>();int index=0;for(var entry:sources.entrySet())rows.add(new Object[]{++index,Integer.toString(index),entry.getKey(),com.sporthub.config.MembershipMigrationManifest.checksum(entry.getKey(),new String(entry.getValue(),java.nio.charset.StandardCharsets.UTF_8)),true,"SQL"});
+        var history=fixture.em.createNativeQuery("SELECT installed_rank,version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank");when(history.getResultList()).thenReturn((List)rows);
+        var eleven=com.sporthub.config.RuntimeMigrationSelection.sources();var twelve=sources.get("V12__unranked_match_workflow.sql");var nine=new LinkedHashMap<>(eleven);nine.remove("V10__tournament_start.sql");nine.remove("V11__tournament_match_results.sql");
+        var dispatch=com.sporthub.config.LocalV11WorkflowConfiguration.class.getDeclaredMethod("verifyAccountHistory",org.springframework.core.env.Environment.class,Map.class,byte[].class,List.class);dispatch.setAccessible(true);
+        var participant=AccountSeasonEnrollment.verifiedForward(fixture.em,nine,java.time.Clock.systemUTC(),facts->{try{dispatch.invoke(null,env,eleven,twelve,facts);}catch(java.lang.reflect.InvocationTargetException e){throw (RuntimeException)e.getCause();}catch(ReflectiveOperationException e){throw new AssertionError(e);}});
+        when(fixture.em.isOpen()).thenReturn(true);
+        var seasons=mock(jakarta.persistence.TypedQuery.class,RETURNS_SELF);when(fixture.em.createQuery(startsWith("select s from RankSeasonEntity"),eq(com.sporthubrank.persistence.RankSeasonEntity.class))).thenReturn(seasons);when(seasons.getResultList()).thenReturn(List.of());
+        fixture.initializer.seasonEnrollment(participant);
+        assertDoesNotThrow(fixture.initializer::prepare);
+        rows.getLast()[3]=((Number)rows.getLast()[3]).intValue()+1;
+        assertThrows(IllegalStateException.class,fixture.initializer::prepare);
+        verify(fixture.em,never()).persist(any());
+    }
     AccountRankInitializationTest fixture;
     @BeforeEach void setup(){fixture=new AccountRankInitializationTest();fixture.setup();}
     @AfterEach void cleanup(){fixture.cleanup();}
