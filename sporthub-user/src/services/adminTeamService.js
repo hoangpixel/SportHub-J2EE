@@ -18,3 +18,5 @@ export async function getAdminTeam(id){
   const {data}=await api.get('/admin/teams/'+id,options);const result=view(data);
   if(result.team.id!==id)throw invalid();return result;
 }
+export async function findTeamOwners(keyword){const {data}=await api.get('/admin/teams/owner-options',{...options,params:{keyword}});if(!Array.isArray(data)||data.some(u=>!Number.isSafeInteger(u.userId)||u.userId<=0||typeof u.username!=='string'))throw invalid();return data;}
+export async function createAdminTeam(payload){const {data}=await api.post('/admin/teams',payload,options);const team=teamDto(data);if(team.ownerUserId!==payload.ownerUserId||team.sportId!==payload.sportId)throw invalid();return team;}

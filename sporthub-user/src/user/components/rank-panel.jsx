@@ -3,6 +3,10 @@ import {ProfileRankView} from './profile-rank-view';
 import {SeasonPicker} from '@/components/shared/season-picker';
 import {SportPicker} from '@/components/shared/sport-picker';
 import {RankEmblem} from '@/components/shared/rank-emblem';
+import PlayerPreview from '@/components/shared/player-preview';
+import {useSportSeason} from '@/components/shared/use-sport-season';
+import {seasonService} from '@/services/seasonService';
+import {useSeasonRead,ReadState,DataNotice} from '@/components/shared/season-ui';
 ﻿import { useEffect, useState, useId } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, CircleAlert, Medal, RefreshCw, Shield, Trophy, Users } from 'lucide-react';
@@ -13,7 +17,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import UserAvatar from '@/components/auth/UserAvatar';
 import { cn } from '@/services/utils';
 
 const tierStyles = {
@@ -50,11 +53,11 @@ function RankSummary({ rank, full }) {
       <div className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 id={titleId} className="text-sm font-semibold">Thành tích của bạn</h3>
-          <TierBadge tier={rank.rankTier} />
+          {!full&&<TierBadge tier={rank.rankTier}/>}
         </div>
         <div className="flex items-center gap-4">
           <RankEmblem tier={rank.rankTier} size="hero"/>
-          <div className="min-w-0"><p className={cn('break-all font-bold tracking-tight tabular-nums', full ? 'text-4xl' : 'text-3xl')}>{formatNumber(rank.ratingPoints)}</p><p className="mt-1 text-xs text-muted-foreground">Rating Points</p></div>
+          <div className="min-w-0">{full&&<p className="mb-1 text-sm font-semibold">{rank.rankTier||'Chưa có hạng'}</p>}<p className={cn('break-all font-bold tracking-tight tabular-nums', full ? 'text-4xl' : 'text-3xl')}>{formatNumber(rank.ratingPoints)}</p><p className="mt-1 text-xs text-muted-foreground">{full?'Rating Points · Rank hiện tại, thống kê tích lũy':'Rating Points'}</p></div>
         </div>
       </div>
       <dl className={cn('grid gap-3', stats.length === 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2')}>
@@ -88,24 +91,23 @@ function StateCard({ error = false, title, children, onRetry }) {
   </div>;
 }
 
-function Leaderboard({ rows, rank, page, pages, pageSize, total, sportName, onPageChange }) {
+function Leaderboard({ rows, rank, page, pages, pageSize, total, sportName, onPageChange, historical=false, seasonal=false }) {
   return <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-sm">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-5 sm:px-6">
-      <div><h2 className="font-semibold">Bảng xếp hạng</h2><p className="mt-1 text-xs text-muted-foreground">Xếp theo Rating Points của môn đang chọn.</p></div>
+      <div><h2 className="font-semibold">Bảng xếp hạng</h2><p className="mt-1 text-xs text-muted-foreground">{historical?'Thứ hạng và Elo cuối mùa đã chốt.':seasonal?'Elo hiện tại của người tham gia; số trận, thắng, thua và hòa chỉ tính trong mùa đã chọn.':'Rank hiện tại và thống kê tích lũy của môn đang chọn.'}</p></div>
       {typeof total === 'number' && <Badge variant="secondary" className="h-7 gap-1.5"><Users aria-hidden="true" />{formatNumber(total)} người chơi</Badge>}
     </div>
-    {!rows.length ? <StateCard title="Chưa có người chơi được xếp hạng">Bảng xếp hạng của môn này sẽ hiển thị khi có dữ liệu rank.</StateCard> : <table className="w-full min-w-[950px] table-fixed text-left text-sm">
+    {!rows.length ? <StateCard title="Chưa có người chơi được xếp hạng">Bảng xếp hạng của môn này sẽ hiển thị khi có dữ liệu rank.</StateCard> : <table className="w-full min-w-[950px] table-fixed text-center text-sm [&_th]:text-center [&_th]:align-middle [&_td]:text-center [&_td]:align-middle">
       <caption className="sr-only">Xếp hạng người chơi môn {sportName}</caption>
-      <thead className="border-b bg-muted/30 text-sm text-muted-foreground"><tr>{['Hạng','Người chơi','Elo hiện tại','Bậc','Trận','Thắng','Thua','Hòa'].map(label=><th scope="col" className="p-3 whitespace-nowrap" key={label}>{label}</th>)}</tr></thead>
+      <colgroup>{['6%','30%','13%','19%','8%','8%','8%','8%'].map((width,i)=><col key={i} style={{width}}/>)}</colgroup>
+      <thead className="border-b bg-muted/30 text-sm text-muted-foreground"><tr>{['Hạng','Người chơi',historical?'Elo cuối mùa':'Elo hiện tại','Bậc','Trận','Thắng','Thua','Hòa'].map(label=><th scope="col" className="p-3 whitespace-nowrap" key={label}>{label}</th>)}</tr></thead>
       <tbody className="divide-y divide-border/70">{rows.map((row, i) => {
-        const position = page * pageSize + i + 1;
+        const position = seasonal?row.position:page * pageSize + i + 1;
         const current = rank?.userId != null && row.userId != null && String(rank.userId) === String(row.userId);
-        const name = row.fullName || row.username || 'Chưa có tên';
         return <tr key={row.userId} aria-current={current ? 'true' : undefined} className={cn('transition-colors hover:bg-muted/40', current && 'bg-muted/70')}>
           <td className="py-4 text-center"><span className="inline-flex flex-col items-center gap-0.5 font-semibold tabular-nums">{position <= 3 && <Medal aria-hidden="true" className={cn('size-4', medalStyles[position - 1])} />}{position}</span></td>
-          <td className="min-w-0 py-4 pr-2"><div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <UserAvatar src={row.avatarUrl} name={name} className="size-8 shrink-0 text-xs sm:size-10" />
-            <div className="min-w-0"><div className="flex items-center gap-1.5"><span className="truncate font-medium" title={name}>{name}</span>{current && <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-[10px]">Bạn</Badge>}</div><div className="mt-1 sm:hidden"><TierBadge tier={row.rankTier} /></div></div>
+          <td className="min-w-0 px-3 py-4"><div className="flex min-w-0 items-center justify-center gap-2.5 sm:gap-3">
+            <div className="w-full max-w-full min-w-0"><PlayerPreview player={row} current={current}/><div className="mt-1 sm:hidden"><TierBadge tier={row.rankTier}/></div></div>
           </div></td>
           <td className="p-3"><EloValue value={row.ratingPoints} tier={row.rankTier}/></td><td className="hidden p-3 sm:table-cell"><TierBadge tier={row.rankTier}/></td>{['rankedMatches','wins','losses','draws'].map(key=><td key={key} className="p-3 tabular-nums">{formatNumber(row[key])}</td>)}
 
@@ -127,6 +129,9 @@ export default function RankPanel({ variant = 'compact' }) {
   const [sportsError, setSportsError] = useState(''), [error, setError] = useState('');
   const [sportsLoading, setSportsLoading] = useState(true), [loading, setLoading] = useState(false);
   const [sportsRetry, setSportsRetry] = useState(0), [rankRetry, setRankRetry] = useState(0);
+  const seasons=useSportSeason(full?sportId:null);
+  const selected=seasons.selected;
+  const seasonal=useSeasonRead(()=>full&&selected?seasonService.leaderboard(sportId,selected.id,{page:page+1,size:20}):null,[full,sportId,selected?.id,page,rankRetry]);
   useEffect(() => {
     let active = true;
     setSportsLoading(true); setSportsError('');
@@ -142,7 +147,7 @@ export default function RankPanel({ variant = 'compact' }) {
   useEffect(() => {
     if (!sportId) return;
     let active = true; setLoading(true); setError('');
-    Promise.all([getMyRank(sportId), full ? getLeaderboard(sportId, page) : Promise.resolve(null)])
+    Promise.all([getMyRank(sportId).catch(e=>{if(e?.response?.status===404)return {data:null};throw e;}), full&&!selected ? getLeaderboard(sportId, page) : Promise.resolve(null)])
       .then(([mine, board]) => {
         if (!active) return;
         setResult({ sportId, page, rank: mine.data, rows: board?.data.content || [], pages: board?.data.totalPages || 0,
@@ -150,17 +155,17 @@ export default function RankPanel({ variant = 'compact' }) {
       }).catch(e => { if (active) setError(e.response?.data?.message || 'Không thể tải xếp hạng.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [sportId, page, full, rankRetry]);
+  }, [sportId, page, full, rankRetry,selected?.id]);
   const sportName = sports.find(s => String(s.id) === sportId)?.name;
   const ready = result?.sportId === sportId && result?.page === page;
   const busy = sportsLoading || Boolean(sportId && !error && (loading || !ready));
   if(variant==='profile')return <div className="min-w-0"><ProfileRankView ranks={ready&&result.rank?[result.rank]:[]} sports={sports} loading={busy} error={sportsError||error?{response:{status:503}}:null} retry={()=>sportsError?setSportsRetry(n=>n+1):setRankRetry(n=>n+1)} selectedSportId={sportId} onSportChange={value=>{setSportId(value);setPage(0);}}/><Link className="mt-3 inline-block text-xs font-medium text-primary underline" to="/ranks">Xem bảng xếp hạng</Link></div>;
   return <section aria-label="Xếp hạng theo môn" className={cn('min-w-0 space-y-5', !full && 'rounded-xl border border-border bg-card p-4 sm:p-5')}>
     <div className={cn('flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between', full && 'rounded-xl border border-border bg-card p-4 sm:p-5')}>
-      {full&&<div className="min-w-0 w-full md:max-w-sm"><SeasonPicker value={null} onChange={()=>{}} hint="Java chưa có danh sách mùa; bảng dưới là Rank hiện tại, không phải snapshot cuối mùa."/></div>}<div className="min-w-0"><h2 className="font-semibold">Xếp hạng theo môn</h2><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{full ? 'Chọn môn thể thao để xem thành tích và thứ hạng.' : 'Theo dõi thành tích của bạn ở từng môn.'}</p></div>
-      <div className={cn('min-w-0 w-full space-y-1.5 sm:shrink-0', full ? 'sm:w-72' : 'sm:w-64')}>
-        <label id={sportLabelId} className="text-xs font-medium text-muted-foreground">Môn thể thao</label>
-        {full?<SportPicker label="Môn thể thao" sports={sports} value={sports.find(s=>String(s.id)===sportId)} loading={sportsLoading} onChange={sport=>{setSportId(String(sport.id));setPage(0);}}/>:<>        <Select value={sportId} onValueChange={value => { setSportId(value); setPage(0); }} disabled={sportsLoading || !sports.length}>
+      {!full&&<div className="min-w-0"><h2 className="font-semibold">Xếp hạng theo môn</h2><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Theo dõi thành tích của bạn ở từng môn.</p></div>}
+      <div className={cn('min-w-0 w-full space-y-1.5', full ? 'sm:w-1/2' : 'sm:w-64')}>
+        {!full&&<label id={sportLabelId} className="text-xs font-medium text-muted-foreground">Môn thể thao</label>}
+        {full?<SportPicker label="Môn thể thao" showHint={false} sports={sports} value={sports.find(s=>String(s.id)===sportId)} loading={sportsLoading} onChange={sport=>{setSportId(String(sport.id));setPage(0);}}/>:<>        <Select value={sportId} onValueChange={value => { setSportId(value); setPage(0); }} disabled={sportsLoading || !sports.length}>
           <SelectTrigger aria-labelledby={sportLabelId} aria-busy={sportsLoading} className="h-9 bg-background hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-primary/20">
             <Trophy aria-hidden="true" className="size-4 text-muted-foreground" /><SelectValue placeholder={sportsLoading ? 'Đang tải môn thể thao...' : 'Chọn môn thể thao'}>{sportName}</SelectValue>
           </SelectTrigger>
@@ -169,10 +174,11 @@ export default function RankPanel({ variant = 'compact' }) {
           </SelectContent>
         </Select></>}
       </div>
+      {full&&<div className="min-w-0 w-full sm:w-1/2"><SeasonPicker sportId={sportId} value={selected??null} onChange={s=>{seasons.choose(s);setPage(0);}} hint={false} placeholder={seasons.loading?'Đang tải mùa…':'Chọn mùa giải'}/></div>}
     </div>
     {sportsError || error ? <StateCard error title={sportsError || error} onRetry={() => sportsError ? setSportsRetry(n => n + 1) : setRankRetry(n => n + 1)}>Vui lòng thử lại để tải dữ liệu mới nhất.</StateCard> : busy ? <LoadingRank full={full} /> : !sports.length ? <StateCard title="Chưa có môn thể thao">Danh sách xếp hạng sẽ xuất hiện khi có môn thể thao.</StateCard> : ready && <>
       {result.rank ? <RankSummary rank={result.rank} full={full} /> : <StateCard title="Chưa có thông tin xếp hạng cá nhân">Hãy thử lại sau để cập nhật thành tích của bạn.</StateCard>}
-      {full && <Leaderboard {...result} sportName={sportName} onPageChange={setPage} />}
+      {full&&<><ReadState loading={seasons.loading} error={seasons.error} retry={seasons.retry}/>{!seasons.loading&&!seasons.error&&(selected?<><ReadState loading={seasonal.loading} error={seasonal.error} retry={seasonal.retry}/>{seasonal.data&&<><DataNotice status={seasonal.data.dataStatus}/><Leaderboard rows={seasonal.data.items} rank={result.rank} page={page} pages={Math.ceil(seasonal.data.total/20)} pageSize={20} total={seasonal.data.total} sportName={sportName} historical={selected.status==='CLOSED'} seasonal onPageChange={setPage}/></>}</>:<><p role="status" className="text-sm text-muted-foreground">Chưa có mùa giải cho môn thể thao này.</p><Leaderboard {...result} sportName={sportName} onPageChange={setPage}/></>)}</>}
     </>}
     {!full && <Link to="/ranks" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'w-full gap-2')}>Xem bảng xếp hạng<ArrowRight aria-hidden="true" /></Link>}
   </section>;

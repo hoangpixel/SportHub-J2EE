@@ -13,7 +13,7 @@ export default function RanksPage() {
     <header className="space-y-3">
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground"><Trophy aria-hidden="true" className="size-4" />Xếp hạng SportHub</div>
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Bảng xếp hạng theo mùa</h1>
-      <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">Theo dõi phong độ hiện tại và thành tích các mùa đã chốt. Dữ liệu mùa chưa khả dụng trên Java; bảng dưới đây là Rank hiện tại.</p>
+      <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">Theo dõi phong độ hiện tại và thành tích các mùa đã chốt theo từng môn thể thao.</p>
     </header>
     {getAuthClaims().isAuthenticated&&<div className="space-y-2"><button className="rounded-lg border px-4 py-2 font-semibold" disabled={busy} onClick={initialize}>{busy?'Đang kiểm tra…':'Bổ sung Rank còn thiếu'}</button><p className="text-sm text-muted-foreground">Tài khoản vẫn sử dụng được khi một môn chưa có mùa hợp lệ. Bổ sung Rank không tự cấp quyền thi đấu xếp hạng hoặc reset Elo.</p>{notice&&<p role="status">{notice}</p>}</div>}
     <RankPanel key={revision} variant="full" />

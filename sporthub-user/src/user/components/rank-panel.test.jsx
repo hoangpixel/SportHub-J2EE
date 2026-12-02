@@ -11,12 +11,14 @@ import { userService } from '@/services/userService';
 vi.mock('@/services/sportService', () => ({ getSports: vi.fn() }));
 vi.mock('@/services/rankService', () => ({ getMyRank: vi.fn(), getLeaderboard: vi.fn() }));
 vi.mock('@/services/userService', () => ({ userService: { getProfile: vi.fn() } }));
+vi.mock('@/services/seasonService',()=>({seasonService:{current:async()=>({season:null,dataStatus:'NO_CURRENT_SEASON'}),seasons:async()=>({items:[],total:0})}}));
 vi.mock('@/services/toast', () => ({ showToast: vi.fn(), showErrorAlert: vi.fn() }));
 const mine = { userId: 7, username: 'alice', fullName: 'Alice Sport', ratingPoints: 225, rankTier: 'SILVER', wins: 2, losses: 1, rankedMatches: 3 };
 const players = [{ ...mine, avatarUrl: 'https://fixture.blob.core.windows.net/alice.png' }, { userId: 8, fullName: 'Bob Player', ratingPoints: 200, rankTier: 'SILVER' }, { userId: 9, username: 'charlie', ratingPoints: 180, rankTier: 'BRONZE' }];
 const sports = [{ id: 1, name: 'Tennis' }, { id: 2, name: 'SHFIXRH1 Badminton' }];
 const mount = (element = <RankPanel variant="full" />) => render(<MemoryRouter>{element}</MemoryRouter>);
 const summary = () => screen.getByRole('region', { name: 'Thành tích của bạn' });
+it('centers all header and cell axes with a wider player column',async()=>{mount();const table=await screen.findByRole('table');expect(table.className).toContain('[&_th]:text-center');expect(table.className).toContain('[&_td]:align-middle');const cols=table.querySelectorAll('col');expect(cols).toHaveLength(8);expect(cols[1].style.width).toBe('30%');expect(cols[0].style.width).toBe('6%');const trigger=within(table).getByRole('button',{name:'Xem người chơi Alice Sport'});expect(trigger.className).toContain('justify-center');expect(within(trigger).getByText('Alice Sport').className).toContain('truncate');expect(within(trigger).getByText('Bạn').className).toContain('shrink-0');});
 const selectSport = async user => { await user.click(screen.getByRole('combobox', { name: 'Môn thể thao' })); await user.click(await screen.findByRole('option', { name: 'SHFIXRH1 Badminton' })); };
 beforeEach(() => {
   vi.resetAllMocks(); localStorage.clear();

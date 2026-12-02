@@ -27,15 +27,15 @@ it('reads paginated server teams, selects only their IDs and shows no mock membe
   fireEvent.click(screen.getByRole('button', { name: 'Xem đội Trang hai' })); await screen.findByRole('button', { name: 'Sửa thông tin đội' });
   expect(api.getTeam).toHaveBeenCalledWith(99); expect(screen.queryByText(/Saigon Smash/)).toBeNull();
   expect(screen.queryByText(/thành viên khác|Tỷ lệ thắng/)).toBeNull(); expect(screen.getByTestId('rank-panel')).toBeTruthy();
-  for (const name of ['Mời thành viên', 'Xóa thành viên', 'Đăng ký giải']) expect(screen.getByRole('button', { name }).disabled).toBe(true);
+  for (const name of ['Mời thành viên', 'Xóa thành viên', 'Đăng ký giải']) expect(screen.queryByRole('button', { name })).toBeNull();
 });
 
 it('creates only after real sport selection and uses the server ID then refreshes list/detail', async () => {
   let resolve; api.createTeam.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
   const { container } = mount(); await screen.findByRole('button', { name: 'Xem đội Đội từ server' });
-  fireEvent.click(screen.getByRole('button', { name: 'Tạo đội mới' })); await screen.findByRole('option', { name: 'Tennis' });
-  fireEvent.change(screen.getByLabelText('Môn thể thao của đội'), { target: { value: '3' } });
-  fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'New Team' } }); fireEvent.submit(container.querySelector('form'));
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo đội mới' })); await pickOption('Môn thể thao của đội','Tennis');
+
+  fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'New Team' } }); fireEvent.submit(document.querySelector('form'));
   expect(api.createTeam).toHaveBeenCalledWith({ sportId: 3, name: 'New Team', description: '', logoUrl: '' });
   expect(screen.queryByText(/Máy chủ đã xác nhận/)).toBeNull(); expect(screen.getByRole('button', { name: 'Đang chờ máy chủ…' }).disabled).toBe(true);
   await act(async () => resolve({ ...team, id: 1234, name: 'New Team' }));
@@ -46,7 +46,7 @@ it('creates only after real sport selection and uses the server ID then refreshe
 it('updates metadata only and presents a sanitized persisted 403 without fake success', async () => {
   api.updateTeam.mockRejectedValueOnce({ response: { status: 403 } });
   const { container } = mount(); await detail(); fireEvent.click(screen.getByRole('button', { name: 'Sửa thông tin đội' }));
-  fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'Changed' } }); fireEvent.submit(container.querySelector('form'));
+  fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'Changed' } }); fireEvent.submit(document.querySelector('form'));
   const alert = await screen.findByText(api.teamApiError({ response: { status: 403 } })); expect(alert.getAttribute('role')).toBe('alert'); expect(alert.textContent).toContain('Bạn không có quyền'); expect(alert.textContent).not.toContain('MANAGE_TEAMS');
   expect(api.updateTeam).toHaveBeenCalledWith(78, { name: 'Changed', description: '', logoUrl: '' });
   expect(api.updateTeam).toHaveBeenCalledTimes(1); expect(screen.queryByText(/Máy chủ đã xác nhận/)).toBeNull();
@@ -55,7 +55,7 @@ it('updates metadata only and presents a sanitized persisted 403 without fake su
 it('successful update waits for response and reloads authoritative reads', async () => {
   api.updateTeam.mockResolvedValueOnce({ ...team, name: 'Saved server name' });
   const { container } = mount(); await detail(); fireEvent.click(screen.getByRole('button', { name: 'Sửa thông tin đội' }));
-  fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'Changed' } }); fireEvent.submit(container.querySelector('form'));
+  fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'Changed' } }); fireEvent.submit(document.querySelector('form'));
   await screen.findByText(/Máy chủ đã xác nhận lưu/);
   await waitFor(() => expect(api.getTeam).toHaveBeenCalledTimes(2)); expect(api.getOwnTeams).toHaveBeenCalledTimes(2);
 });
@@ -63,11 +63,11 @@ it('successful update waits for response and reloads authoritative reads', async
 it('timeout/unknown create outcome locks repeat submission and offers manual reconciliation', async () => {
   api.createTeam.mockRejectedValueOnce({ code: 'ECONNABORTED' });
   const { container } = mount(); await screen.findByRole('button', { name: 'Xem đội Đội từ server' });
-  fireEvent.click(screen.getByRole('button', { name: 'Tạo đội mới' })); await screen.findByRole('option', { name: 'Tennis' });
-  fireEvent.change(screen.getByLabelText('Môn thể thao của đội'), { target: { value: '3' } });
-  fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'Maybe saved' } }); fireEvent.submit(container.querySelector('form'));
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo đội mới' })); await pickOption('Môn thể thao của đội','Tennis');
+
+  fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'Maybe saved' } }); fireEvent.submit(document.querySelector('form'));
   await screen.findByText(/Kết quả chưa xác định; biểu mẫu đang khóa/);
-  fireEvent.submit(container.querySelector('form')); expect(api.createTeam).toHaveBeenCalledTimes(1);
+  fireEvent.submit(document.querySelector('form')); expect(api.createTeam).toHaveBeenCalledTimes(1);
   expect(screen.queryByText(/Máy chủ đã xác nhận/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Tải lại để đối soát' }));
   await waitFor(() => expect(api.getOwnTeams).toHaveBeenCalledTimes(2));
@@ -94,10 +94,10 @@ function deferred() {
 async function uncertainCreate(container) {
   api.createTeam.mockRejectedValueOnce({ code: 'ECONNABORTED' });
   fireEvent.click(screen.getByRole('button', { name: 'Tạo đội mới' }));
-  await screen.findByRole('option', { name: 'Tennis' });
-  fireEvent.change(screen.getByLabelText('Môn thể thao của đội'), { target: { value: '3' } });
+  await pickOption('Môn thể thao của đội','Tennis');
+
   fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'Maybe saved' } });
-  fireEvent.submit(container.querySelector('form'));
+  fireEvent.submit(document.querySelector('form'));
   await screen.findByText(/Kết quả chưa xác định; biểu mẫu đang khóa/);
 }
 
@@ -115,7 +115,7 @@ it('timeout then Back cannot acknowledge a cached list or reopen either mutation
   expect(acknowledgement().disabled).toBe(true);
   expect(screen.getByText(/Một trang không chứng minh không có đội trùng/)).toBeTruthy();
   expect(screen.getByTestId('rank-panel')).toBeTruthy();
-  for (const name of ['Mời thành viên', 'Xóa thành viên', 'Đăng ký giải']) expect(screen.getByRole('button', { name }).disabled).toBe(true);
+  for (const name of ['Mời thành viên', 'Xóa thành viên', 'Đăng ký giải']) expect(screen.queryByRole('button', { name })).toBeNull();
   expect(api.createTeam).toHaveBeenCalledTimes(1); expect(api.updateTeam).not.toHaveBeenCalled();
 });
 
@@ -123,7 +123,7 @@ it('GET initiated before the unknown outcome cannot reconcile even when it resol
   const oldRead = deferred();
   const { container } = mount(); await screen.findByText('1 đội sở hữu');
   api.getOwnTeams.mockReturnValueOnce(oldRead.promise);
-  fireEvent.click(screen.getByRole('button', { name: 'Tải lại để đối soát' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Làm mới' }));
   expect(api.getOwnTeams).toHaveBeenCalledTimes(2);
   await uncertainCreate(container);
   fireEvent.click(screen.getByRole('button', { name: 'Danh sách đội' }));
@@ -168,7 +168,7 @@ it('fresh post-timeout paginated GET requires explicit acknowledgement and never
   expect(screen.getByRole('button', { name: 'Tạo đội mới' }).disabled).toBe(true);
   fireEvent.click(acknowledgement());
   fireEvent.click(screen.getByRole('button', { name: 'Tạo đội mới' }));
-  await screen.findByRole('option', { name: 'Tennis' });
+  await pickOption('Môn thể thao của đội','Tennis');
   expect(screen.getByLabelText('Tên đội').value).toBe('');
   expect(api.createTeam).toHaveBeenCalledTimes(1); expect(api.updateTeam).not.toHaveBeenCalled();
 });
@@ -205,7 +205,7 @@ it('unknown UPDATE stays locked through cached Back and unlocks only after fresh
   api.updateTeam.mockRejectedValueOnce({ code: 'ETIMEDOUT' });
   const { container } = mount(); await detail();
   fireEvent.click(screen.getByRole('button', { name: 'Sửa thông tin đội' }));
-  fireEvent.submit(container.querySelector('form'));
+  fireEvent.submit(document.querySelector('form'));
   await screen.findByText(/Kết quả chưa xác định; biểu mẫu đang khóa/);
   fireEvent.click(screen.getByRole('button', { name: 'Danh sách đội' }));
   expect(acknowledgement().disabled).toBe(true);
@@ -230,15 +230,15 @@ it('matches source detail composition and displays only genuine owner metadata w
   expect(screen.getByText('Thông tin thực từ API')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Thành viên của đội' })).toBeTruthy();
   expect(screen.queryByText(/API inventory|Máy chủ yêu cầu chủ sở hữu|Sửa metadata/)).toBeNull();
-  for (const name of ['Mời thành viên', 'Xóa thành viên', 'Đăng ký giải']) expect(screen.getByRole('button', { name }).disabled).toBe(true);
+  for (const name of ['Mời thành viên', 'Xóa thành viên', 'Đăng ký giải']) expect(screen.queryByRole('button', { name })).toBeNull();
 });
 it('does not replay a double submit while a real create response is still pending', async () => {
   const pending = deferred(); api.createTeam.mockReturnValueOnce(pending.promise);
   const { container } = mount(); await screen.findByRole('button', { name: 'Xem đội Đội từ server' });
-  fireEvent.click(screen.getByRole('button', { name: 'Tạo đội mới' })); await screen.findByRole('option', { name: 'Tennis' });
-  fireEvent.change(screen.getByLabelText('Môn thể thao của đội'), { target: { value: '3' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo đội mới' })); await pickOption('Môn thể thao của đội','Tennis');
+
   fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'One request' } });
-  fireEvent.submit(container.querySelector('form')); fireEvent.submit(container.querySelector('form'));
+  fireEvent.submit(document.querySelector('form')); fireEvent.submit(document.querySelector('form'));
   expect(api.createTeam).toHaveBeenCalledTimes(1); expect(api.updateTeam).not.toHaveBeenCalled();
   await act(async () => pending.resolve({ ...team, id: 122, name: 'One request' }));
   await waitFor(() => expect(api.getTeam).toHaveBeenCalledWith(122));
@@ -266,3 +266,5 @@ it.each([0,1,5,6])('own team pagination is shown only above five server items: %
   expect(!!screen.queryByRole('navigation',{name:'Phân trang đội'})).toBe(total>5);
   if(total)expect(screen.getByText('Bạn là chủ đội')).toBeTruthy();
 });
+
+async function pickOption(label,name){await waitFor(()=>expect(screen.getByRole('combobox',{name:label}).disabled).toBe(false));fireEvent.click(screen.getByRole('combobox',{name:label}));fireEvent.click(await screen.findByRole('option',{name,exact:true}));await waitFor(()=>expect(screen.queryByRole('option',{name,exact:true})).toBeNull());}

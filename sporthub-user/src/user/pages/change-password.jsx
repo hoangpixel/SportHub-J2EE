@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ProfileSidebar } from './profile';
+import AccountLayout from '../components/account-layout';
 import { userService } from '@/services/userService';
 import { showToast, showSuccessAlert, showErrorAlert } from '@/services/toast';
 import { cn } from '@/services/utils';
@@ -86,10 +86,7 @@ export default function UserChangePasswordPage() {
   };
 
   return (
-    <div className="py-8">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row gap-8">
-          <ProfileSidebar activeTab="password" />
+    <AccountLayout>
 
           <div className="flex-1">
             <div className="mb-6">
@@ -234,8 +231,6 @@ export default function UserChangePasswordPage() {
               </div>
             </div>
           </div>
-        </div>
-      </div>
-    </div>
+    </AccountLayout>
   );
 }
