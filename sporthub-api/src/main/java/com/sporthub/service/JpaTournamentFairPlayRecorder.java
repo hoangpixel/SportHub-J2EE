@@ -26,8 +26,11 @@ public final class JpaTournamentFairPlayRecorder {
     private final EntityManager em;private final MatchLifecycleService lifecycle;private final JpaTransactionManager manager;
     private final JpaTournamentResultStore ledger;private final ObjectMapper json=new ObjectMapper();
     public JpaTournamentFairPlayRecorder(EntityManager em,MatchLifecycleService lifecycle,WorkflowRosterReader rosters,JpaTournamentResultStore.InstalledSchema schema){
+        this(em,lifecycle,rosters,schema,false);
+    }
+    JpaTournamentFairPlayRecorder(EntityManager em,MatchLifecycleService lifecycle,WorkflowRosterReader rosters,JpaTournamentResultStore.InstalledSchema schema,boolean snapshot){
         this.em=Objects.requireNonNull(em);this.lifecycle=Objects.requireNonNull(lifecycle);
-        ledger=new JpaTournamentResultStore(em,lifecycle,rosters,schema,null);
+        ledger=new JpaTournamentResultStore(em,lifecycle,rosters,schema,null,snapshot);
         manager=(JpaTransactionManager)lifecycle.seasonTransactionManager();
     }
     public Receipt record(long match,Command input){return recordScoped(null,match,input);}
@@ -61,7 +64,14 @@ public final class JpaTournamentFairPlayRecorder {
     }
     /** Original immutable source verification; later grant revocation cannot rewrite sporting history. */
     JpaTournamentResultStore.FairPlay verifiedFact(long tournament,long match,String commandId,long expectedVersion,boolean fresh){
-        return participant(()->{
+        return participant(()->verifyFact(tournament,match,commandId,expectedVersion,fresh));
+    }
+    /** Same immutable verifier, only inside a separately verified read-only repeatable snapshot. */
+    JpaTournamentResultStore.FairPlay verifiedFactSnapshot(long tournament,long match,String commandId,long expectedVersion){
+        CompetitionReadSnapshot.require(em,manager);ledger.requireSchema();
+        return verifyFact(tournament,match,commandId,expectedVersion,false);
+    }
+    private JpaTournamentResultStore.FairPlay verifyFact(long tournament,long match,String commandId,long expectedVersion,boolean fresh){
             var r=report(commandId,false);
             need(r.n("tournament_id")==tournament&&r.n("match_id")==match&&r.n("expected_match_version")==expectedVersion,"FAIR_PLAY_SOURCE_SCOPE_MISMATCH");
             var input=new Command(r.s("command_id"),r.n("expected_match_version"),Math.toIntExact(r.n("home_fair_play")),Math.toIntExact(r.n("away_fair_play")));
@@ -75,7 +85,6 @@ public final class JpaTournamentFairPlayRecorder {
             var receipt=receipt(r);
             var proof=List.of("FAIR_PLAY_SOURCE_V1",r.s("command_id"),Long.toString(tournament),Long.toString(match),Long.toString(r.n("fixture_number")),Long.toString(r.n("sport_id")),Long.toString(r.n("season_id")),r.s("start_command_id"),r.s("generation_fingerprint"),Long.toString(expectedVersion),Long.toString(r.n("team1_entry_id")),Long.toString(r.n("team2_entry_id")),r.s("policy_version"),Integer.toString(input.home()),Integer.toString(input.away()),Long.toString(r.n("actor_user_id")),Long.toString(r.n("attesting_permission_id")),r.s("finalized_utc"),r.s("request_fingerprint"),r.s("audit_fingerprint"),receiptHash(receipt));
             return new JpaTournamentResultStore.FairPlay(input.home(),input.away(),encode(proof),commandId);
-        });
     }
     private <T>T participant(java.util.function.Supplier<T> action){return new MatchCompletionParticipant(em,manager).run(()->{ledger.requireSchema();return action.get();});}
     private static String principal(){var auth=SecurityContextHolder.getContext().getAuthentication();if(auth==null||!auth.isAuthenticated()||auth instanceof AnonymousAuthenticationToken||auth.getName()==null||auth.getName().isBlank())throw new SecurityException("AUTHENTICATED_MATCH_MANAGER_REQUIRED");return auth.getName();}

@@ -30,6 +30,15 @@ class SeasonRankReadServiceTest {
   data.put(UserSeasonEnrollmentEntity.class,List.of());data.put(UserSportRank.class,List.of());
   when(em.createQuery(anyString(),any(Class.class))).thenAnswer(call->{Class<?> type=call.getArgument(1);TypedQuery<?> q=mock(TypedQuery.class);when(q.setParameter(anyString(),any())).thenReturn((TypedQuery)q);when(q.getResultList()).thenAnswer(x->data.getOrDefault(type,List.of()));return q;});
  }
+ @Test void aggregateHistoryUsesAuthenticatedActorAndServerPagination(){
+  var count=mock(TypedQuery.class);when(em.createQuery(startsWith("select count(s)"),eq(Long.class))).thenReturn(count);
+  when(count.setParameter(anyString(),any())).thenReturn(count);when(count.getSingleResult()).thenReturn(0L);
+  var rows=mock(TypedQuery.class);when(em.createQuery(startsWith("select s from RankSeasonEntity s where (:sport"),eq(RankSeasonEntity.class))).thenReturn(rows);
+  when(rows.setParameter(anyString(),any())).thenReturn(rows);when(rows.setFirstResult(anyInt())).thenReturn(rows);when(rows.setMaxResults(anyInt())).thenReturn(rows);when(rows.getResultList()).thenReturn(List.of());
+  var result=service.history("player",null,null,2,10);assertEquals(0,result.total());assertTrue(result.items().isEmpty());assertEquals(2,result.page());
+  verify(rows).setParameter("user",7L);verify(count).setParameter("user",7L);verify(rows).setFirstResult(20);verify(rows).setMaxResults(10);verify(em,never()).persist(any());verify(em,never()).flush();
+ }
+ @Test void aggregateHistoryRejectsBadPagingAndInactiveActor(){assertThrows(ResponseStatusException.class,()->service.history("player",null,null,-1,10));user.setStatus(UserStatus.INACTIVE);assertThrows(ResponseStatusException.class,()->service.history("player",null,null,0,10));}
  private RankSeasonEntity mockSeason(){try{var c=RankSeasonEntity.class.getDeclaredConstructor();c.setAccessible(true);return c.newInstance();}catch(Exception e){throw new AssertionError(e);}}
  void enroll(){var rank=new UserSportRank();rank.setId(11L);rank.setUser(user);rank.setSport(sport);rank.setRatingPoints(16);rank.setRankTier(EloPolicy.tier(16));rank.setRankedMatches(1);rank.setWins(1);
   data.put(UserSportRank.class,List.of(rank));data.put(UserSeasonEnrollmentEntity.class,List.of(UserSeasonEnrollmentEntity.from(new Enrollment(3,2,7,11,2,0,"IRON",0,0,0,0,EnrollmentSource.NEW_RANK,start,start))));}

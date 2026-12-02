@@ -22,10 +22,12 @@ public class TeamMembershipReadService {
         this.runtime=runtime; this.manager=manager;
     }
     public record Member(long membershipId, long teamId, long userId, String username, String displayName,
-            String teamName, Status status, long invitationGeneration, long version, String sportName, String teamStatus, String logoUrl, String teamRole,String avatarUrl) {
+            String teamName, Status status, long invitationGeneration, long version, String sportName, String teamStatus, String logoUrl, String teamRole,String avatarUrl,String invitedByName,String invitedAt) {
+ public Member(long membershipId,long teamId,long userId,String username,String displayName,String teamName,Status status,long invitationGeneration,long version,String sportName,String teamStatus,String logoUrl,String teamRole,String avatarUrl){this(membershipId,teamId,userId,username,displayName,teamName,status,invitationGeneration,version,sportName,teamStatus,logoUrl,teamRole,avatarUrl,null,null);}
         public Member(long membershipId,long teamId,long userId,String username,String displayName,String teamName,Status status,long invitationGeneration,long version,String sportName,String teamStatus,String logoUrl,String teamRole){this(membershipId,teamId,userId,username,displayName,teamName,status,invitationGeneration,version,sportName,teamStatus,logoUrl,teamRole,null);}
     }
-    public record Directory(Page<Member> members, long actorUserId, long ownerUserId, boolean teamActive,boolean canManageMembership) {
+    public record Directory(Page<Member> members, long actorUserId, long ownerUserId, boolean teamActive,boolean canManageMembership,Long activeTotal,Long invitedTotal) {
+ public Directory(Page<Member> members,long actor,long owner,boolean active,boolean manage){this(members,actor,owner,active,manage,null,null);}
         public Directory(Page<Member> members,long actor,long owner,boolean active){this(members,actor,owner,active,actor==owner);}
     }
     public record JoinedTeam(long id,String name,String sportName,String status,String logoUrl) {}
@@ -34,9 +36,9 @@ public class TeamMembershipReadService {
         public Invitee(long userId,String username,String displayName,Status status,long generation,long version){this(userId,username,displayName,status,generation,version,null);}
     }
     private static final String FROM = " FROM team_members m JOIN teams t ON t.id=m.team_id "
-        + "JOIN sports s ON s.id=t.sport_id JOIN users u ON u.id=m.user_id LEFT JOIN user_profiles p ON p.user_id=u.id ";
+        + "JOIN sports s ON s.id=t.sport_id JOIN users u ON u.id=m.user_id LEFT JOIN user_profiles p ON p.user_id=u.id JOIN users sender ON sender.id=m.invited_by_user_id LEFT JOIN user_profiles sp ON sp.user_id=sender.id ";
     private static final String SELECT = "SELECT m.id,m.team_id,m.user_id,u.username,"
-        + "COALESCE(NULLIF(TRIM(p.full_name),''),u.username),t.name,m.status,m.invitation_generation,m.version,s.name,t.status,t.logo_url,m.team_role,p.avatar_url";
+        + "COALESCE(NULLIF(TRIM(p.full_name),''),u.username),t.name,m.status,m.invitation_generation,m.version,s.name,t.status,t.logo_url,m.team_role,p.avatar_url,COALESCE(NULLIF(TRIM(sp.full_name),''),sender.username),DATE_FORMAT(m.invited_at,'%Y-%m-%dT%H:%i:%s.%f')";
 
     public Directory members(long actor, long team, int page, int size) {
         return read(actor, page, size, () -> {
@@ -50,7 +52,7 @@ public class TeamMembershipReadService {
                 .setParameter("team",team).setFirstResult(page*size).setMaxResults(size);
             long total=number(em.createNativeQuery("SELECT COUNT(*) FROM team_members WHERE team_id=:team AND BINARY status IN ('ACTIVE','INVITED')")
                 .setParameter("team",team).getSingleResult());
-            return new Directory(new PageImpl<>(rows(query),PageRequest.of(page,size),total),actor,owner,"ACTIVE".equals(t[1]),owner==actor||manager(actor));
+            return new Directory(new PageImpl<>(rows(query),PageRequest.of(page,size),total),actor,owner,"ACTIVE".equals(t[1]),owner==actor||manager(actor),count(team,"ACTIVE"),count(team,"INVITED"));
         });
     }
     public Page<Member> invitations(long actor, int page, int size) {
@@ -102,6 +104,7 @@ public class TeamMembershipReadService {
             return new Invitee(user,(String)u[1],(String)u[2],status,generation,version,u.length>4?(String)u[4]:null);
         });
     }
+    private long count(long team,String status){return number(em.createNativeQuery("SELECT COUNT(*) FROM team_members WHERE team_id=:team AND BINARY status=:status").setParameter("team",team).setParameter("status",status).getSingleResult());}
     private Object[] team(long team) {
         if(team<=0)throw new IllegalArgumentException("Invalid Team");
         var rows=em.createNativeQuery("SELECT owner_user_id,status FROM teams WHERE id=:team").setParameter("team",team).getResultList();
@@ -122,7 +125,7 @@ public class TeamMembershipReadService {
         List<Member> result=new ArrayList<>();
         for(Object value:query.getResultList()) {
             Object[] r=(Object[])value;long generation=number(r[7]),version=number(r[8]);validVersion(generation,version);
-            result.add(new Member(number(r[0]),number(r[1]),number(r[2]),(String)r[3],(String)r[4],(String)r[5],status(r[6]),generation,version,(String)r[9],(String)r[10],(String)r[11],(String)r[12],(String)r[13]));
+            result.add(new Member(number(r[0]),number(r[1]),number(r[2]),(String)r[3],(String)r[4],(String)r[5],status(r[6]),generation,version,(String)r[9],(String)r[10],(String)r[11],(String)r[12],(String)r[13],r.length>14?(String)r[14]:null,r.length>15?(String)r[15]:null));
         }
         return List.copyOf(result);
     }
