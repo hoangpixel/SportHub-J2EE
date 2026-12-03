@@ -12,7 +12,7 @@ import {getOwnTeams} from '@/services/teamService';
 import {getMembers} from '@/services/teamMembershipService';
 import {getAuthClaims,hasPermission} from '@/services/authz';
 import * as workflow from '@/services/seasonRegistrationV2';
-import {registrationPreparation,userTournamentError,reconcileNomination,recoverNominationReceipt} from '@/services/userTournamentRegistration';
+import {registrationPreparation,registrationTimeLabel,userTournamentError,reconcileNomination,recoverNominationReceipt} from '@/services/userTournamentRegistration';
 import TeamLogo from '@/components/teams/TeamLogo';
 import {tournamentFormatCopy} from '@/services/tournamentFormatCopy';
 
@@ -22,7 +22,7 @@ const fieldClass='h-10 w-full rounded-full border border-border bg-card px-4 tex
 const displayDate=value=>value?value.slice(0,10).split('-').reverse().join('/'):'Chưa cấu hình';
 const dates=(a,b)=>a&&b?`${displayDate(a)} – ${displayDate(b)}`:'Chưa có lịch';
 function Cover({large=false,tournament:t}){const fallback='/images/venue-badminton.png';const candidates=[t?.bannerUrl,t?.venueImageUrl,t?.imageUrl,fallback].filter((value,index,list)=>value&&list.indexOf(value)===index);const [failed,setFailed]=useState([]);const src=candidates.find(value=>!failed.includes(value))||fallback;return <div className={`${large?'aspect-video rounded-3xl':'aspect-[16/10]'} relative overflow-hidden bg-muted`} aria-label={src===fallback?'Ảnh minh họa thay thế':'Ảnh giải đấu '+(t?.name||'')}><img src={src} onError={()=>setFailed(old=>old.includes(src)?old:[...old,src])} alt={src===fallback?'':'Ảnh '+(t?.name||'giải đấu')} loading={large?'eager':'lazy'} className="size-full object-cover"/>{large?<div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-5 pb-5 pt-14 text-white sm:px-7 sm:pb-7"><p className="font-serif text-xl italic sm:text-3xl">Play Move Belong</p><p className="mt-1 font-bold sm:text-xl">Chinh phục đỉnh cao phong trào</p></div>:src===fallback?<span className="absolute bottom-3 left-4 rounded-full bg-black/60 px-3 py-1 text-xs text-white">Ảnh minh họa</span>:null}</div>;}
-function Facts({t}){return <div className="space-y-3 text-sm text-muted-foreground"><p className="flex gap-2"><Calendar className="size-4 shrink-0"/><span>Thời gian diễn ra: <strong className="text-foreground">{dates(t.startDate,t.endDate)}</strong></span></p><p className="flex gap-2"><Clock className="size-4 shrink-0"/><span>Hạn đăng ký: <strong className="text-foreground">{displayDate(t.registrationEnd)}</strong></span></p><p className="flex gap-2"><MapPin className="size-4 shrink-0"/><span>Địa điểm: <strong className="text-foreground">{t.venueName||'Chưa có địa điểm'}</strong></span></p><p className="flex gap-2"><Users className="size-4 shrink-0"/>{t.registeredTeams}/{t.maxTeams??'—'} đội chính thức</p>{t.ranked&&(t.minRatingPoints!=null||t.maxRatingPoints!=null)&&<p>Điểm Rank từng cầu thủ: {t.minRatingPoints??'Không giới hạn dưới'} – {t.maxRatingPoints??'Không giới hạn trên'}</p>}{t.entryFee!=null&&<p>Phí tham gia: {Number(t.entryFee)===0?'Miễn phí':Number(t.entryFee).toLocaleString('vi-VN')+' đ'}</p>}</div>;}
+function Facts({t}){return <div className="space-y-3 text-sm text-muted-foreground"><p className="flex gap-2"><Calendar className="size-4 shrink-0"/><span>Thời gian diễn ra: <strong className="text-foreground">{dates(t.startDate,t.endDate)}</strong></span></p><p className="flex gap-2"><Clock className="size-4 shrink-0"/><span>Mở đăng ký: <strong className="text-foreground">{registrationTimeLabel(t.registrationStart)||'Chưa cấu hình'}</strong><br/>Hạn đăng ký: <strong className="text-foreground">{registrationTimeLabel(t.registrationEnd,true)||'Chưa cấu hình'}</strong></span></p><p className="flex gap-2"><MapPin className="size-4 shrink-0"/><span>Địa điểm: <strong className="text-foreground">{t.venueName||'Chưa có địa điểm'}</strong></span></p><p className="flex gap-2"><Users className="size-4 shrink-0"/>{t.registeredTeams}/{t.maxTeams??'—'} đội chính thức</p>{t.ranked&&(t.minRatingPoints!=null||t.maxRatingPoints!=null)&&<p>Điểm Rank từng cầu thủ: {t.minRatingPoints??'Không giới hạn dưới'} – {t.maxRatingPoints??'Không giới hạn trên'}</p>}{t.entryFee!=null&&<p>Phí tham gia: {Number(t.entryFee)===0?'Miễn phí':Number(t.entryFee).toLocaleString('vi-VN')+' đ'}</p>}</div>;}
 export default function UserTournamentsPage(){const {id}=useParams();return id?<TournamentDetail key={id} id={id}/>:<TournamentList/>;}
 function Frame({children}){return <div className="user-tournaments bg-background py-8"><div className="mx-auto max-w-[1440px] space-y-7 px-4 sm:px-6 lg:px-8">{children}</div></div>;}
 function TournamentList(){
@@ -66,11 +66,11 @@ function RegistrationForm({tournament:t,available,onChanged}){
      const all=[];let actor;
      for(let p=0;p<100;p++){const data=await getMembers(Number(value),p);if(String(data.actorUserId)!==owner||data.actorUserId!==data.ownerUserId||!data.teamActive)throw {response:{status:403}};actor=data.actorUserId;all.push(...data.members.content);if(p+1>=data.members.totalPages)break;if(p===99)throw Error('MEMBER_LIMIT');}
      let prep=null,blocked='';
-     try{prep=await registrationPreparation(t.id,value);}catch(e){blocked=userTournamentError(e);}
+     try{prep=await registrationPreparation(t.id,value);}catch(e){blocked=userTournamentError(e,t);}
      if(current!==ticket.current)return;
      if(prep&&prep.players.some(p=>!all.some(m=>String(m.userId)===p.userId&&String(m.membershipId)===p.membershipId&&String(m.invitationGeneration)===p.generation&&m.status==='ACTIVE')))throw Error('MEMBERSHIP_CHANGED');
      setSelection({registration,members:all,prep,blocked,actor});
-   }catch(e){if(current===ticket.current){setSelection({blocked:userTournamentError(e)});setError(userTournamentError(e));}}
+   }catch(e){if(current===ticket.current){setSelection({blocked:userTournamentError(e,t)});}}
  }
  // Restore only the original owned team for a pending command; this performs GETs, never replay.
  useEffect(()=>{if(uncertain?.teamId&&!teamId&&teams?.some(team=>String(team.id)===uncertain.teamId))readTeam(uncertain.teamId);},[teams,uncertain?.teamId]);
@@ -91,7 +91,7 @@ function RegistrationForm({tournament:t,available,onChanged}){
      const receipt=editing?await workflow.amendNomination(t.id,entry,{commandId,memberUserIds:chosen}):await workflow.submitNomination(t.id,{commandId,teamId,memberUserIds:chosen});accepted=true;
      const acceptedIntent={...intent,receipt:workflow.nominationReceipt(receipt,t.id,intent)};remember(acceptedIntent);
      const readback=await workflow.ownRegistration(t.id,teamId);setSelection(previous=>({...previous,registration:readback}));confirmed(readback,acceptedIntent);
-   }catch(e){if(!accepted&&(!sent||!workflow.workflowUnknown(e)))remember(null);setError(userTournamentError(e));}
+   }catch(e){if(!accepted&&(!sent||!workflow.workflowUnknown(e)))remember(null);setError(userTournamentError(e,t));}
    finally{lock.current=false;setBusy(false);}
  }
  async function reconcile(){

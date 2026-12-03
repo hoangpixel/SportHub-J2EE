@@ -1,8 +1,52 @@
 import client from '@/config/axiosClient';
 import {workflowId,workflowError,nominationReceipt} from './seasonRegistrationV2';
-export function userTournamentError(e){
-  if(e?.response?.data?.message==='PLAYER_OUTSIDE_RATING_BOUNDS')return 'Điểm Rank của một hoặc nhiều cầu thủ nằm ngoài giới hạn của giải.';
-  return ({409:'Điều kiện giải, quyền sở hữu hoặc thành viên đã thay đổi. Hãy tải lại để kiểm tra.',422:'Đội hoặc danh sách người chơi không đáp ứng điều kiện giải.',503:'Đăng ký hiện chưa khả dụng trên máy chủ.'})[e?.response?.status]||workflowError(e);
+const registrationTimes = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+export function registrationTimeLabel(date, end = false) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+  const utc = Date.parse(date + 'T00:00:00Z');
+  if (!Number.isFinite(utc)) return '';
+  return registrationTimes.format(utc + (end ? 86_400_000 : 0)) + ' (giờ Việt Nam)';
+}
+
+const registrationConflicts = {
+  REGISTRATION_CLOSED: 'Giải đã đóng đăng ký hoặc không còn ở trạng thái nhận đăng ký.',
+  INVALID_REGISTRATION_WINDOW: 'Lịch đăng ký của giải chưa hợp lệ. Hãy liên hệ ban tổ chức.',
+  ACTIVE_SEASON_REQUIRED: 'Môn này chưa có mùa giải đang hoạt động để nhận đăng ký.',
+  BOUND_SEASON_NOT_ACTIVE: 'Mùa gắn với giải hiện không còn hoạt động.',
+  TOURNAMENT_OUTSIDE_SEASON: 'Thời gian thi đấu nằm ngoài mùa của giải. Hãy liên hệ ban tổ chức.',
+  TEAM_SPORT_INACTIVE: 'Đội hoặc môn thể thao hiện không hoạt động.',
+  TEAM_SPORT_MISMATCH: 'Môn thể thao của đội không khớp với giải.',
+  TEAM_OWNER_INACTIVE: 'Đội hoặc tài khoản chủ đội hiện không hoạt động.',
+  PAYMENT_UNSUPPORTED: 'Đăng ký qua trang này chưa hỗ trợ giải có phí.',
+  MEMBERSHIP_INVENTORY_CHANGED: 'Danh sách thành viên vừa thay đổi. Hãy tải lại đội.',
+  NOMINEE_INACTIVE: 'Một hoặc nhiều cầu thủ đã chọn có tài khoản ngừng hoạt động.',
+  NOMINEE_MEMBERSHIP_NOT_ACTIVE: 'Một hoặc nhiều cầu thủ chưa có tư cách thành viên đang hoạt động. Người được mời cần tự chấp nhận lời mời trước khi được chọn.',
+  INCOMPLETE_MEMBERSHIP: 'Một hoặc nhiều cầu thủ đã chọn không còn là thành viên hợp lệ. Hãy tải lại đội.',
+  EXISTING_RANK_REQUIRED: 'Một hoặc nhiều cầu thủ chưa có Rank của môn này.',
+  EXACT_SEASON_ENROLLMENT_REQUIRED: 'Một hoặc nhiều cầu thủ chưa có ghi danh hợp lệ trong mùa này.',
+  EXISTING_RANK_ENROLLMENT_REQUIRED: 'Một hoặc nhiều cầu thủ chưa có Rank và ghi danh hợp lệ trong mùa này.',
+  PLAYER_OUTSIDE_RATING_BOUNDS: 'Điểm Rank của một hoặc nhiều cầu thủ nằm ngoài giới hạn của giải.',
+  DUPLICATE_REGISTRATION: 'Đội đã có đăng ký cho giải này. Hãy tải lại trạng thái.',
+};
+
+export function userTournamentError(e,tournament){
+  const status=e?.response?.status,code=e?.response?.data?.message;
+  if (status===409) {
+    if (code==='REGISTRATION_NOT_OPEN_YET') {
+      const opens=registrationTimeLabel(tournament?.registrationStart);
+      return opens ? 'Giải chưa mở đăng ký. Giờ mở: '+opens+'.' : 'Giải chưa đến giờ mở đăng ký.';
+    }
+    if (code==='REGISTRATION_WINDOW_ENDED') {
+      const closes=registrationTimeLabel(tournament?.registrationEnd,true);
+      return closes ? 'Giải đã hết hạn đăng ký lúc '+closes+'.' : 'Giải đã hết hạn đăng ký.';
+    }
+    if (Object.hasOwn(registrationConflicts,code)) return registrationConflicts[code];
+  }
+  return ({409:'Điều kiện đăng ký chưa được xác nhận. Hãy tải lại dữ liệu hoặc liên hệ ban tổ chức.',422:'Đội hoặc danh sách người chơi không đáp ứng điều kiện giải.',503:'Đăng ký hiện chưa khả dụng trên máy chủ.'})[status]||workflowError(e);
 }
 export async function registrationPreparation(tournamentId,teamId){
   const tournament=workflowId(tournamentId),team=workflowId(teamId);

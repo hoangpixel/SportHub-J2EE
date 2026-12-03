@@ -39,6 +39,16 @@ class SeasonRegistrationV2ControllerTest {
         doThrow(new com.sporthub.exception.ConflictException("corrupt")).when(writer).recoverNomination(7,2,7,ID);
         mvc.perform(get(route).principal(principal(true))).andExpect(status().isConflict());
     }
+    @Test void preparationPublishesSafeReasonsAndSanitizesUnexpectedConflicts()throws Exception {
+        var writer=mock(RegistrationWorkflowV2.class);when(registrations.getIfAvailable()).thenReturn(writer);
+        String route=ROOT+"/tournaments/2/registration-preparation?teamId=7";
+        for(String code:List.of("REGISTRATION_NOT_OPEN_YET","REGISTRATION_WINDOW_ENDED","TEAM_SPORT_MISMATCH")){
+            doThrow(new com.sporthub.exception.ConflictException(code)).when(writer).prepare(7,2,7);
+            mvc.perform(get(route).principal(principal(true))).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(code));
+        }
+        doThrow(new com.sporthub.exception.ConflictException("audit internals")).when(writer).prepare(7,2,7);
+        mvc.perform(get(route).principal(principal(true))).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("WORKFLOW_CONFLICT"));
+    }
     @BeforeEach @SuppressWarnings("unchecked")void setup(){seasons=mock(ObjectProvider.class);registrations=mock(ObjectProvider.class);mvc=MockMvcBuilders.standaloneSetup(new SeasonRegistrationV2Controller(seasons,registrations)).setControllerAdvice(new SeasonRegistrationV2Errors()).build();}
     java.security.Principal principal(boolean enabled){return new UsernamePasswordAuthenticationToken(new CustomUserDetails(7L,"user","user@example.invalid","",enabled,List.of()),null,List.of());}
     @Test void disabledSubmissionIs503NeverSuccess()throws Exception {mvc.perform(post(ROOT+"/tournaments/3/registrations").principal(principal(true)).contentType(MediaType.APPLICATION_JSON).content("{\"commandId\":\""+ID+"\",\"teamId\":\"4\",\"memberUserIds\":[\"7\"]}")).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.message").value("WORKFLOW_RUNTIME_NOT_READY"));verify(registrations).getIfAvailable();verifyNoInteractions(seasons);}

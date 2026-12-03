@@ -180,8 +180,10 @@ public final class RegistrationWorkflowV2 {
             var current=em.createQuery("select m.userId from TeamMembershipEntity m where m.teamId=:team and m.status=:status order by m.userId",Long.class)
                 .setParameter("team",teamId).setParameter("status",com.sporthub.domain.team.TeamMembershipPolicy.Status.ACTIVE).getResultList();
             require(current.equals(hint),"MEMBERSHIP_INVENTORY_CHANGED");
-            // For preparation, certify consent and generation only. Ranked Rank/enrollment remain authoritative at APPROVE.
-            var members=hint.isEmpty()?List.<Member>of():loadMembers(scope,teamId,hint,now,false,season);
+            // Exclude inactive accounts, but still fail closed on invalid consent/generation for candidates.
+            // Ranked Rank/enrollment remain authoritative at APPROVE (and within bounds at SUBMIT).
+            var candidates=hint.stream().filter(id->scope.user(id).getStatus()==UserStatus.ACTIVE).toList();
+            var members=candidates.isEmpty()?List.<Member>of():loadMembers(scope,teamId,candidates,now,false,season);
             var players=members.stream().map(m->new EligiblePlayer(Long.toString(m.userId()),Long.toString(m.membershipId()),Long.toString(m.generation()))).toList();
             int minimum=tournament.getMinPlayersPerTeam()==null?1:tournament.getMinPlayersPerTeam();
             int maximum=tournament.getMaxPlayersPerTeam()==null?100:tournament.getMaxPlayersPerTeam();
@@ -242,7 +244,9 @@ public final class RegistrationWorkflowV2 {
         var rows=em.createQuery("select m from TeamMembershipEntity m where m.teamId=:team and m.userId in :users order by m.id",TeamMembershipEntity.class)
             .setParameter("team",team).setParameter("users",ids).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
         require(rows.size()==ids.size(),"INCOMPLETE_MEMBERSHIP");var result=new ArrayList<Member>();
-        for(var m:rows){em.refresh(m,LockModeType.PESSIMISTIC_WRITE);require(scope.user(m.getUserId()).getStatus()==UserStatus.ACTIVE,"NOMINEE_INACTIVE");WorkflowMembershipProof.verify(em,m,now);
+        for(var m:rows){em.refresh(m,LockModeType.PESSIMISTIC_WRITE);require(scope.user(m.getUserId()).getStatus()==UserStatus.ACTIVE,"NOMINEE_INACTIVE");
+            require(m.getStatus()==com.sporthub.domain.team.TeamMembershipPolicy.Status.ACTIVE,"NOMINEE_MEMBERSHIP_NOT_ACTIVE");
+            WorkflowMembershipProof.verify(em,m,now);
             Rank rank=null;Enrollment enrollment=null;Long enrollmentId=null;
             if(ranked){var actual=scope.rank(m.getUserId()).orElseThrow(()->new ConflictException("EXISTING_RANK_REQUIRED"));rank=new Rank(actual.getId(),m.getUserId(),scope.sport().getId(),actual.getRatingPoints(),actual.getRankTier(),actual.getRankedMatches(),actual.getWins(),actual.getLosses(),actual.getDraws());
                 var en=em.createQuery("select e from UserSeasonEnrollmentEntity e where e.seasonId=:season and e.userId=:user",UserSeasonEnrollmentEntity.class).setParameter("season",season.id()).setParameter("user",m.getUserId()).getResultList();

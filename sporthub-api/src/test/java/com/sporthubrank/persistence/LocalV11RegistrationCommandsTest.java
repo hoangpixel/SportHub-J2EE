@@ -83,15 +83,35 @@ class LocalV11RegistrationCommandsTest {
         missingBinding=false;var other=new Sport();other.setId(8L);tournament.setSport(other);
         assertThrows(ConflictException.class,()->writer.prepare(22,2,3));assertTrue(writes.isEmpty());
     }
+    @Test void rankedPreparationOnVietnameseOpeningDayStillRequiresTheUtcOpeningInstant(){
+        Instant requestTime=Instant.parse("2026-12-03T21:37:48Z");
+        LocalDate registrationDate=LocalDate.of(2026,12,4);
+        tournament.setRanked(true);
+        tournament.setRegistrationStart(registrationDate);
+        tournament.setRegistrationEnd(registrationDate);
+        tournament.setStartDate(registrationDate);
+        tournament.setEndDate(registrationDate);
+        var transaction=new WorkflowTransaction(em,manager);
+        var before=new RegistrationWorkflowV2(em,transaction,Clock.fixed(requestTime,ZoneOffset.UTC));
+        assertEquals("REGISTRATION_NOT_OPEN_YET",
+                assertThrows(ConflictException.class,()->before.prepare(22,2,3)).getMessage());
+        var opens=new RegistrationWorkflowV2(em,transaction,Clock.fixed(Instant.parse("2026-12-04T00:00:00Z"),ZoneOffset.UTC));
+        assertEquals("9",opens.prepare(22,2,3).seasonId());
+        assertTrue(writes.isEmpty());
+    }
     @Test @SuppressWarnings("unchecked") void preparationRejectsActiveLabelWithoutTrustedMembershipAudits(){
         TypedQuery<Long> ids=mock(TypedQuery.class,RETURNS_SELF);when(ids.getResultList()).thenReturn(List.of(21L));
         when(em.createQuery(startsWith("select m.userId"),eq(Long.class))).thenReturn(ids);
         var m=mock(TeamMembershipEntity.class);when(m.getUserId()).thenReturn(21L);when(m.getId()).thenReturn(5L);when(m.getInvitationGeneration()).thenReturn(1L);
+        when(m.getStatus()).thenReturn(com.sporthub.domain.team.TeamMembershipPolicy.Status.ACTIVE);
         TypedQuery<TeamMembershipEntity> members=mock(TypedQuery.class,RETURNS_SELF);when(members.getResultList()).thenReturn(List.of(m));
         when(em.createQuery(startsWith("select m from TeamMembershipEntity"),eq(TeamMembershipEntity.class))).thenReturn(members);
         assertEquals("TRUSTED_MEMBERSHIP_AUDITS_REQUIRED",assertThrows(ConflictException.class,()->writer.prepare(22,2,3)).getMessage());assertTrue(writes.isEmpty());verify(manager).rollback(any());
     }
-    @Test @SuppressWarnings("unchecked") void preparationVerifiesRealConsentDigestAndGenerationWithoutCreatingRank(){
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans={false,true})
+    @SuppressWarnings("unchecked") void preparationVerifiesRealConsentDigestAndGenerationWithoutCreatingRank(boolean ranked){
+        tournament.setRanked(ranked);
         var team=new com.sporthub.domain.team.TeamMembershipPolicy.Team(3,22,true);
         var owner=new com.sporthub.domain.team.TeamMembershipPolicy.Account(22,true);
         var user=new com.sporthub.domain.team.TeamMembershipPolicy.Account(21,true);
@@ -110,6 +130,9 @@ class LocalV11RegistrationCommandsTest {
         TypedQuery<TeamMembershipEntity> members=mock(TypedQuery.class,RETURNS_SELF);when(members.getResultList()).thenReturn(List.of(m));when(em.createQuery(startsWith("select m from TeamMembershipEntity"),eq(TeamMembershipEntity.class))).thenReturn(members);
         TypedQuery<TeamMembershipAuditEntity> audits=mock(TypedQuery.class,RETURNS_SELF);when(audits.getResultList()).thenReturn(List.of(ia,aa));when(em.createQuery(anyString(),eq(TeamMembershipAuditEntity.class))).thenReturn(audits);
         var result=writer.prepare(22,2,3);assertEquals(List.of(new RegistrationWorkflowV2.EligiblePlayer("21","121","1")),result.players());assertTrue(writes.isEmpty());verify(em,never()).persist(any());
+        em.find(User.class,21L,LockModeType.PESSIMISTIC_WRITE).setStatus(UserStatus.INACTIVE);
+        assertTrue(writer.prepare(22,2,3).players().isEmpty());
+        em.find(User.class,21L,LockModeType.PESSIMISTIC_WRITE).setStatus(UserStatus.ACTIVE);
         org.springframework.test.util.ReflectionTestUtils.setField(aa,"commandFingerprint","F".repeat(64));
         assertEquals("INVALID_MEMBERSHIP_DIGEST",assertThrows(ConflictException.class,()->writer.prepare(22,2,3)).getMessage());
     }

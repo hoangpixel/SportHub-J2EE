@@ -41,8 +41,8 @@ public final class SeasonRegistrationPolicy {
     public static void registrationOpen(String status, LocalDate opening, LocalDate closing, Instant now, boolean manuallyClosed) {
         require(!manuallyClosed && "UPCOMING".equals(status), "REGISTRATION_CLOSED");
         require(opening != null && closing != null && !opening.isAfter(closing) && !closing.equals(LocalDate.MAX), "INVALID_REGISTRATION_WINDOW");
-        require(!now.isBefore(opening.atStartOfDay(ZoneOffset.UTC).toInstant())
-                && now.isBefore(closing.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()), "REGISTRATION_CLOSED");
+        require(!now.isBefore(opening.atStartOfDay(ZoneOffset.UTC).toInstant()), "REGISTRATION_NOT_OPEN_YET");
+        require(now.isBefore(closing.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()), "REGISTRATION_WINDOW_ENDED");
     }
     public static List<Long> nominees(List<Long> ids, int minimum, int maximum) {
         if (ids == null || ids.isEmpty() || ids.size() > 100 || minimum < 1 || maximum < minimum

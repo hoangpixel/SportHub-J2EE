@@ -58,6 +58,25 @@ it('only owned ACTIVE same-sport team is selectable, pending member never eligib
  expect(screen.getAllByRole('checkbox')).toHaveLength(2);expect(screen.queryByRole('checkbox',{name:/Người 3/})).toBeNull();
  expect(screen.getByText(/Lời mời đang chờ phản hồi/)).toBeTruthy();expect(screen.queryByRole('checkbox',{name:/owner/})).toBeNull();
 });
+it('shows the opening time for a ranked registration conflict and loads only prepared players on retry',async()=>{
+ t.ranked=true;t.registrationStart='2026-12-04';
+ let beforeOpening=true;
+ const request=api.get.getMockImplementation();
+ api.get.mockImplementation((url,options)=>beforeOpening&&url.endsWith('/registration-preparation')
+   ?Promise.reject({response:{status:409,data:{message:'REGISTRATION_NOT_OPEN_YET'}}})
+   :request(url,options));
+ mount();
+ fireEvent.click(await screen.findByRole('button',{name:/^(Đăng ký đội|Xem đăng ký của đội)$/}));
+ fireEvent.click(await screen.findByRole('radio'));
+ expect((await screen.findByRole('alert')).textContent).toMatch(/chưa mở đăng ký.*07:00.*04\/12\/2026.*giờ Việt Nam/i);
+ expect(screen.queryByRole('checkbox',{name:/Người 1/})).toBeNull();
+ expect(screen.getByRole('button',{name:'Xác nhận đăng ký đội'}).disabled).toBe(true);
+ beforeOpening=false;
+ fireEvent.click(screen.getByRole('button',{name:'Tải lại trạng thái và người chơi'}));
+ expect((await screen.findByRole('checkbox',{name:/Người 1/})).checked).toBe(false);
+ expect(screen.queryByRole('checkbox',{name:/Người 3|owner/})).toBeNull();
+ expect(screen.queryByRole('alert')).toBeNull();expect(api.post).not.toHaveBeenCalled();
+});
 it('minimum roster from server disables one-player submission and explains missing player',async()=>{
  minimum=2;mount();await register();await choose();expect(screen.getByRole('button',{name:'Xác nhận đăng ký đội'}).disabled).toBe(true);
  expect(screen.getByText(/cần ít nhất 2/)).toBeTruthy();expect(api.post).not.toHaveBeenCalled();

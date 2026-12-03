@@ -18,6 +18,13 @@ import org.springframework.web.server.ResponseStatusException;
 @RestControllerAdvice(assignableTypes = SeasonRegistrationV2Controller.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class SeasonRegistrationV2Errors {
+    private static final java.util.Set<String> PUBLIC_REGISTRATION_CONFLICTS = java.util.Set.of(
+            "REGISTRATION_NOT_OPEN_YET", "REGISTRATION_WINDOW_ENDED", "REGISTRATION_CLOSED",
+            "INVALID_REGISTRATION_WINDOW", "TEAM_SPORT_INACTIVE", "TEAM_SPORT_MISMATCH", "TEAM_OWNER_INACTIVE",
+            "ACTIVE_SEASON_REQUIRED", "BOUND_SEASON_NOT_ACTIVE", "TOURNAMENT_OUTSIDE_SEASON", "PAYMENT_UNSUPPORTED",
+            "MEMBERSHIP_INVENTORY_CHANGED", "NOMINEE_INACTIVE", "NOMINEE_MEMBERSHIP_NOT_ACTIVE", "INCOMPLETE_MEMBERSHIP",
+            "EXISTING_RANK_REQUIRED", "EXACT_SEASON_ENROLLMENT_REQUIRED", "EXISTING_RANK_ENROLLMENT_REQUIRED",
+            "PLAYER_OUTSIDE_RATING_BOUNDS", "DUPLICATE_REGISTRATION");
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErrorResponse> authentication() { return error(401, "WORKFLOW_AUTHENTICATION_REQUIRED"); }
     @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
@@ -28,9 +35,8 @@ public class SeasonRegistrationV2Errors {
     public ResponseEntity<ErrorResponse> missing() { return error(404, "WORKFLOW_NOT_FOUND"); }
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ErrorResponse> conflict(ConflictException failure) {
-        if ("PLAYER_OUTSIDE_RATING_BOUNDS".equals(failure.getMessage()))
-            return error(409, "PLAYER_OUTSIDE_RATING_BOUNDS");
-        return error(409, "WORKFLOW_CONFLICT");
+        String code = failure.getMessage();
+        return error(409, code != null && PUBLIC_REGISTRATION_CONFLICTS.contains(code) ? code : "WORKFLOW_CONFLICT");
     }
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> unavailable(ResponseStatusException failure) {
