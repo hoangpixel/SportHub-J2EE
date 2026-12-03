@@ -43,7 +43,8 @@ class MailDotenvBootstrapTest {
             assertEquals(1,applications.constructed().size());var application=applications.constructed().getFirst();
             @SuppressWarnings("unchecked") org.mockito.ArgumentCaptor<java.util.Map<String,Object>> defaults=org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
             var order=inOrder(builder,application);order.verify(builder).load();order.verify(application).setDefaultProperties(defaults.capture());order.verify(application).run(args);
-            assertEquals(java.util.Map.of(added,"synthetic-added",overridden,"456"),defaults.getValue());
+            assertEquals(java.util.Map.of(added,"synthetic-added",overridden,"456",
+                "DB_AUTO_MIGRATE_V13",true,"TEAM_RANK_RUNTIME_ENABLED",true,"sporthub.batch.enabled",true),defaults.getValue());
             assertNull(System.getProperty(added));assertEquals("123",System.getProperty(overridden));
             var environment=new org.springframework.core.env.StandardEnvironment();
             environment.getPropertySources().addLast(new org.springframework.core.env.MapPropertySource("defaultProperties",defaults.getValue()));

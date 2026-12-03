@@ -1,5 +1,7 @@
 # Chạy SportHub J2EE trên MySQL riêng của thành viên
 
+> Startup hiện hành V15 (02/12/2026): xem [README](../README.md#startup-development-v15-hiện-hành--02122026) và [Batch integration guide](BATCH_INTEGRATION_GUIDE.md). `SporthubApiApplication.main` mặc định chọn V1–V15, Team runtime và Batch trong dev; không cần các cờ chọn migration/runtime trong ví dụ lịch sử bên dưới. `.env.example` hiện là mẫu tối thiểu. Schema V14 được verify rồi nâng V15; V15 chỉ validate; schema partial/drift bị từ chối. Những chỉ dẫn V13/V14 bên dưới mô tả mode explicit cũ, không phải mặc định hiện tại.
+
 ## Chuẩn bị một lần
 
 - Java **21**, Maven **3.9+**, MySQL **8.0.46** (phiên bản đã kiểm chứng), Node.js phù hợp Vite8 (20.19+ hoặc22.12+).

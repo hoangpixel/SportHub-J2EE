@@ -121,7 +121,8 @@ public final class RuntimeMigrationSelection {
 
     /** Accepted-ten cannot see V11; only explicit fresh-install or exact local-upgrade gates select all eleven. */
     private static Map<String,byte[]> selectedSources(Environment env){
-        if(DevelopmentV13Bootstrap.enabled(env)){DevelopmentV13Bootstrap.configured(env);return DevelopmentV13Bootstrap.sources();}
+        if(BatchSchemaVerifier.enabled(env)&&!DevelopmentV13Bootstrap.runtime(env))throw new IllegalStateException("BATCH_REQUIRES_VERIFIED_TEAM_RUNTIME");
+        if(DevelopmentV13Bootstrap.enabled(env)){DevelopmentV13Bootstrap.configured(env);return DevelopmentV13Bootstrap.sources(env);}
         boolean ten=acceptedTen(env);if(LocalV12StartupTest.enabled(env)||LocalV12Application.enabled(env)){var selectedForward=new LinkedHashMap<>(repositorySources());if(RankTerminalSchemaVerifier.enabled(env))selectedForward.put(RankTerminalSchemaVerifier.SCRIPT,RankTerminalSchemaVerifier.source());return selectedForward;}var selected=new LinkedHashMap<>(sources());
         if(FreshLineageInstallationGate.requested(env)||DevelopmentAutoMigration.enabled(env))return selected;
         selected.remove(TournamentResultSchemaVerifier.SCRIPT);

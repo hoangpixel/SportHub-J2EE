@@ -104,8 +104,8 @@ function Leaderboard({ rows, rank, page, pages, pageSize, total, sportName, onPa
       <tbody className="divide-y divide-border/70">{rows.map((row, i) => {
         const position = seasonal?row.position:page * pageSize + i + 1;
         const current = rank?.userId != null && row.userId != null && String(rank.userId) === String(row.userId);
-        return <tr key={row.userId} aria-current={current ? 'true' : undefined} className={cn('transition-colors hover:bg-muted/40', current && 'bg-primary/5')}>
-          <td className="py-4 text-center"><span className="inline-flex flex-col items-center gap-0.5 font-semibold tabular-nums">{position <= 3 && <Medal aria-hidden="true" className={cn('size-4', medalStyles[position - 1])} />}{position}</span></td>
+        return <tr key={row.userId} aria-current={current ? 'true' : undefined} className={cn('transition-colors', current ? 'bg-primary/10 hover:bg-primary/15 dark:bg-primary/15 dark:hover:bg-primary/20' : 'hover:bg-muted/40')}>
+          <td className={cn('py-4 text-center',current&&'[box-shadow:inset_4px_0_0_var(--primary)]')}><span className="inline-flex flex-col items-center gap-0.5 font-semibold tabular-nums">{position <= 3 && <Medal aria-hidden="true" className={cn('size-4', medalStyles[position - 1])} />}{position}</span></td>
           <td className="min-w-0 px-3 py-4"><div className="flex min-w-0 items-center justify-center gap-2.5 sm:gap-3">
             <div className="w-full max-w-full min-w-0"><PlayerPreview player={row} current={current}/><div className="mt-1 sm:hidden"><TierBadge tier={row.rankTier}/></div></div>
           </div></td>
