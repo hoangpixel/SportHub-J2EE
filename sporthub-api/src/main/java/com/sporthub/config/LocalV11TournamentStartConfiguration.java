@@ -13,7 +13,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 /** Additional local START opt-in; never imports the legacy exclusive V2 composition or any Match/Result writer. */
 @Configuration(proxyBeanMethods=false)
-@Profile("dev")
+@Profile({"dev","runtime"})
 @ConditionalOnProperty(name=LocalV11TournamentStartConfiguration.ENABLED,havingValue="true")
 public class LocalV11TournamentStartConfiguration {
     public static final String ENABLED="sporthub.tournament.start.local-v11-enabled";

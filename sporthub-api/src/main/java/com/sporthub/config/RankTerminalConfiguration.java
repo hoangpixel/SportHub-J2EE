@@ -9,11 +9,11 @@ import org.springframework.orm.jpa.*;
 import jakarta.persistence.*;
 import java.time.Clock;
 
-@Configuration(proxyBeanMethods=false) @Profile("dev")
+@Configuration(proxyBeanMethods=false) @Profile({"dev","runtime"})
 @ConditionalOnProperty(name=RankTerminalSchemaVerifier.ENABLED,havingValue="true")
 @Conditional(RankTerminalConfiguration.RuntimeOnly.class)
 public class RankTerminalConfiguration {
-    static final class RuntimeOnly implements Condition {public boolean matches(ConditionContext context,org.springframework.core.type.AnnotatedTypeMetadata metadata){return DevelopmentV13Bootstrap.runtime(context.getEnvironment())||RankDemoMode.enabled(context.getEnvironment())&&!RankDemoMode.install(context.getEnvironment());}}
+    static final class RuntimeOnly implements Condition {public boolean matches(ConditionContext context,org.springframework.core.type.AnnotatedTypeMetadata metadata){return RuntimeV24.team(context.getEnvironment())||RankDemoMode.enabled(context.getEnvironment())&&!RankDemoMode.install(context.getEnvironment());}}
     @Bean JpaRepositoryFactoryBean<RankSeasonLifecycleAuditJpaRepository,RankSeasonLifecycleAuditEntity,Long> terminalAuditRepository(EntityManagerFactory emf){
         var bean=new JpaRepositoryFactoryBean<RankSeasonLifecycleAuditJpaRepository,RankSeasonLifecycleAuditEntity,Long>(RankSeasonLifecycleAuditJpaRepository.class);
         bean.setEntityManager(SharedEntityManagerCreator.createSharedEntityManager(emf));bean.setTransactionManager("transactionManager");return bean;

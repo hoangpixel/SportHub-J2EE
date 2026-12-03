@@ -81,13 +81,14 @@ public final class TournamentResultSchemaVerifier {
         }).toList();if(sql.contains("information_schema.TRIGGERS"))return rows.stream().map(r->{if(!expected.simpleTriggers.contains(text(r,"TRIGGER_NAME")))return r;var copy=new HashMap<String,Object>(r);copy.put("ACTION_STATEMENT",TournamentResultSchemaModel.singleStatement(text(r,"ACTION_STATEMENT")));return (Map<String,Object>)copy;}).toList();return rows;};
         WorkflowSchemaVerifier.verifyModel(syntax,expected.model,schema);
     }
-    public record Target(String schema,String user,String uuid,String version,int port,String url,String definer,int serverPort){
+    public record Target(String schema,String user,String uuid,String version,int port,String url,String definer,int serverPort,boolean installedRuntime){
+        public Target(String schema,String user,String uuid,String version,int port,String url,String definer,int serverPort){this(schema,user,uuid,version,port,url,definer,serverPort,false);}
         /** Existing direct-local contract: connection endpoint and server listener have the same port. */
         public Target(String schema,String user,String uuid,String version,int port,String url,String definer){this(schema,user,uuid,version,port,url,definer,port);}
         public Target{
             require(schema!=null&&(DevelopmentV13Bootstrap.validSchema(schema))&&user!=null&&user.matches("[A-Za-z][A-Za-z0-9_]{2,31}")&&uuid!=null&&uuid.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")&&version!=null&&version.matches("8[.]0[.][0-9]+")&&Integer.parseInt(version.substring(4))>=16&&port>0&&port<=65535&&definer!=null&&definer.matches("[A-Za-z0-9_.$-]+@[%A-Za-z0-9_.:-]+"));
             require(serverPort>0&&serverPort<=65535);
-            try{require(url!=null&&url.startsWith("jdbc:mysql://"));var uri=java.net.URI.create(url.substring(5));int actualPort=uri.getPort()==-1?3306:uri.getPort();require(Set.of("localhost","127.0.0.1").contains(uri.getHost())&&uri.getUserInfo()==null&&uri.getFragment()==null&&uri.getPath().equals("/"+schema)&&actualPort==port);}catch(IllegalArgumentException invalid){throw new IllegalStateException("V11_TARGET_REJECTED");}
+            try{require(url!=null&&url.startsWith("jdbc:mysql://"));var uri=java.net.URI.create(url.substring(5));int actualPort=uri.getPort()==-1?3306:uri.getPort();require((installedRuntime?"mysql".equals(uri.getHost())&&port==3306:Set.of("localhost","127.0.0.1").contains(uri.getHost()))&&uri.getUserInfo()==null&&uri.getFragment()==null&&uri.getPath().equals("/"+schema)&&actualPort==port);}catch(IllegalArgumentException invalid){throw new IllegalStateException("V11_TARGET_REJECTED");}
         }
         @Override public String toString(){return "Approved V11 target (connection details withheld)";}
     }

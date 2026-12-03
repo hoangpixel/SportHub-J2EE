@@ -15,6 +15,8 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
   private final WebSocketAuthInterceptor webSocketAuthInterceptor;
+  @org.springframework.beans.factory.annotation.Value("${FRONTEND_ORIGIN:http://localhost:5173}")
+  private String frontendOrigin = "http://localhost:5173";
 
   @Override
   public void configureMessageBroker(MessageBrokerRegistry registry) {
@@ -24,7 +26,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
   @Override
   public void registerStompEndpoints(StompEndpointRegistry registry) {
-    registry.addEndpoint("/ws-support").setAllowedOrigins("http://localhost:5173");
+    registry.addEndpoint("/ws-support").setAllowedOrigins(frontendOrigin);
   }
 
   @Override

@@ -38,6 +38,10 @@ public final class WorkflowSchemaVerifier {
         MembershipSchemaVerifier.verifyWorkflowPrefix(query,base,schema,runtimeUser);
     }
     static void verifyBase(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> base,String schema,String runtimeUser,String approvedDefiner){MembershipSchemaVerifier.verifyWorkflowPrefix(query,base,schema,runtimeUser,approvedDefiner);}
+    static void verifyBase(Function<String,List<Map<String,Object>>> query, SortedMap<String,String> base, String schema,
+                           String runtimeUser, String approvedDefiner, boolean installedRuntime) {
+        MembershipSchemaVerifier.verifyWorkflowPrefix(query,base,schema,runtimeUser,approvedDefiner,installedRuntime);
+    }
     static void verifyObjects(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema){
         verifyModel(query,new WorkflowSchemaModel(sources),schema);
     }

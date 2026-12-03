@@ -30,6 +30,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+  @org.springframework.beans.factory.annotation.Value("#{environment.acceptsProfiles(T(org.springframework.core.env.Profiles).of('runtime'))}")
+  private boolean installedRuntime;
   @org.springframework.beans.factory.annotation.Value("${FRONTEND_ORIGIN:http://localhost:5173}")
   private String frontendOrigin;
 
@@ -157,7 +159,8 @@ public class SecurityConfig {
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
 
-    configuration.setAllowedOrigins(java.util.stream.Stream.of(frontendOrigin, "http://127.0.0.1:5173").distinct().toList());
+    configuration.setAllowedOrigins(installedRuntime ? List.of(frontendOrigin)
+        : java.util.stream.Stream.of(frontendOrigin, "http://127.0.0.1:5173").distinct().toList());
 
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 

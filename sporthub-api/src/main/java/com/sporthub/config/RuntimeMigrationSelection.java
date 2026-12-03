@@ -170,6 +170,14 @@ public final class RuntimeMigrationSelection {
         flyway.validate();
     }
 
+    static Flyway runtimeV24Validator(DataSource ds) {
+        return Flyway.configure().dataSource(ds).locations("classpath:db/migration")
+                .resourceProvider(new SelectedResources(DevelopmentV13Bootstrap.integratedSources(true)))
+                .javaMigrationClassProvider(NO_JAVA).skipDefaultCallbacks(true).ignoreMigrationPatterns(new String[0])
+                .target("24").cleanDisabled(true).createSchemas(false).baselineOnMigrate(false)
+                .outOfOrder(false).connectRetries(0).lockRetryCount(0).load();
+    }
+
     private static final class SelectedResources implements ResourceProvider {
         private final Map<String,byte[]> bytes = new LinkedHashMap<>();
         private final Map<String,LoadableResource> resources = new LinkedHashMap<>();

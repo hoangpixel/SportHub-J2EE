@@ -101,9 +101,10 @@ public final class TournamentUnrankedSchemaVerifier {
         if(venue&&facts.size()>=21)tables.add(SalaryReceiptMigration.TABLE);
         if(venue&&facts.size()>=22)tables.add(TournamentImageMigration.TABLE);
         if(batch){tables.addAll(BatchSchemaVerifier.installedModel(query).tables.keySet());BatchSchemaVerifier.storage(query);}
+        if(target.installedRuntime())tables.add(RuntimeV24.TRIGGER_VIEW);
         var actual=query.apply("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()");require(actual.size()==tables.size()&&actual.stream().map(r->WorkflowSchemaVerifier.text(r,"TABLE_NAME")).collect(java.util.stream.Collectors.toSet()).equals(tables));
         var base=new TreeMap<String,String>();eleven.forEach((k,v)->{if(Integer.parseInt(k.substring(1,k.indexOf("__")))<=7)base.put(k,new String(v,StandardCharsets.UTF_8));});
-        WorkflowSchemaVerifier.verifyBase(q->q.equals("SELECT version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank")?rows.subList(0,7):query.apply(q),base,target.schema(),target.user(),target.definer());
+        WorkflowSchemaVerifier.verifyBase(q->q.equals("SELECT version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank")?rows.subList(0,7):query.apply(q),base,target.schema(),target.user(),target.definer(),target.installedRuntime());
     }
     private static byte[] approved(Environment env){
         require(demoApproved(env)||env.getProperty(PREFIX+"schema-verification-approved",Boolean.class,false)&&SHA.equals(env.getProperty(PREFIX+"approved-v12-sha256")));
@@ -111,8 +112,8 @@ public final class TournamentUnrankedSchemaVerifier {
             if(env.containsProperty(PREFIX+"candidate-file")){Path file=Path.of(env.getRequiredProperty(PREFIX+"candidate-file")).toRealPath();require(file.getFileName().toString().equals("V12__unranked_match_workflow.READY-FOR-REVIEW.sql")) ;require(Arrays.equals(runtime,Files.readAllBytes(file)));}
             return runtime.clone();}catch(Exception invalid){throw new IllegalStateException("V12_APPROVED_SOURCE_REQUIRED");}
     }
-    private static boolean demoApproved(Environment env){return DevelopmentV13Bootstrap.runtime(env)||RankDemoMode.enabled(env)&&env.getProperty("sporthub.development.rank-demo-matches",Boolean.class,false);}
-    private static TournamentResultSchemaVerifier.Target target(Environment env,DataSource ds){if(DevelopmentV13Bootstrap.runtime(env)){DevelopmentV13Bootstrap.configured(env);return DevelopmentV13Bootstrap.runtimeTarget(env,ds);}if(demoApproved(env)){LocalV12Application.configured(env);return LocalV12Application.target(env);}return TournamentResultSchemaVerifier.approval(env);}
+    private static boolean demoApproved(Environment env){return RuntimeV24.team(env)||RankDemoMode.enabled(env)&&env.getProperty("sporthub.development.rank-demo-matches",Boolean.class,false);}
+    private static TournamentResultSchemaVerifier.Target target(Environment env,DataSource ds){if(RuntimeV24.active(env))return RuntimeV24.configured(env);if(DevelopmentV13Bootstrap.runtime(env)){DevelopmentV13Bootstrap.configured(env);return DevelopmentV13Bootstrap.runtimeTarget(env,ds);}if(demoApproved(env)){LocalV12Application.configured(env);return LocalV12Application.target(env);}return TournamentResultSchemaVerifier.approval(env);}
     public static Ready verifyUnit(Environment env,EntityManager em,JpaTransactionManager manager,DataSource ds){
         var target=target(env,ds);var bytes=approved(env);var sources=RuntimeMigrationSelection.sources();source(sources,bytes);TournamentResultSchemaVerifier.unit(em,manager,ds);
         TournamentResultSchemaVerifier.production(em,manager,ds,target,q->RankTerminalSchemaVerifier.verifySelected(env,q,sources,bytes,target));return new Ready(env,em,manager,ds,target);

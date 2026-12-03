@@ -1,0 +1,73 @@
+services:
+  mysql:
+    image: mysql:8.0.46
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql-root-password
+    secrets: [mysql-root-password]
+    command:
+      - --lower-case-table-names=1
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --innodb-buffer-pool-size=512M
+      - --max-connections=50
+      - --event-scheduler=OFF
+      - --binlog-expire-logs-seconds=259200
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks: [database]
+    healthcheck:
+      test: [CMD, mysqladmin, --protocol=TCP, --host=127.0.0.1, ping, --silent]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: 1536m
+    cpus: 1.25
+    logging: &rotation
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+
+  backend:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: ${SPORTHUB_RUNTIME_ENV_FILE:?Set private runtime env file}
+        format: raw
+    environment:
+      SPRING_PROFILES_ACTIVE: runtime
+      JAVA_TOOL_OPTIONS: '-Xms256m -Xmx768m -XX:+ExitOnOutOfMemoryError'
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${SPORTHUB_BACKEND_PORT:-8080}:8080'
+    networks: [database, egress]
+    mem_limit: 1536m
+    cpus: 1.25
+    read_only: true
+    tmpfs: [/tmp]
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /api/sports HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3; read -r status <&3; [[ \"$$status\" == 'HTTP/1.1 200 '* ]]"
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      retries: 3
+    security_opt: [no-new-privileges:true]
+    logging: *rotation
+
+networks:
+  database:
+    internal: true
+  egress: {}
+volumes:
+  mysql_data: {}
+secrets:
+  mysql-root-password:
+    file: ${SPORTHUB_MYSQL_ROOT_PASSWORD_FILE:?Set private MySQL root password file}

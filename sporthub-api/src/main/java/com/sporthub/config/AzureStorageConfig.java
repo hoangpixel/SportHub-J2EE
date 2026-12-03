@@ -26,15 +26,18 @@ public class AzureStorageConfig {
     @ConditionalOnExpression("!'${azure.storage.connection-string:}'.isBlank()")
     public BlobContainerClient blobContainerClient(
             BlobServiceClient blobServiceClient,
+            org.springframework.core.env.Environment environment,
             @Value("${azure.storage.container-name:sporthub-images}")
             String containerName) {
 
         BlobContainerClient containerClient =
                 blobServiceClient.getBlobContainerClient(containerName);
 
-        try {
-            containerClient.createIfNotExists();
-        } catch (Exception ignored) {
+        if (!environment.matchesProfiles("runtime", "prod", "production")) {
+            try {
+                containerClient.createIfNotExists();
+            } catch (Exception ignored) {
+            }
         }
 
         return containerClient;

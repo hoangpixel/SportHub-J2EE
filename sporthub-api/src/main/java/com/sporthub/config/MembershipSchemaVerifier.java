@@ -26,7 +26,14 @@ public final class MembershipSchemaVerifier {
     static void verifyWorkflowPrefix(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String runtimeUser){verify(query,sources,schema,runtimeUser);}
     static void verifyWorkflowPrefix(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String runtimeUser,String approvedDefiner){verify(query,sources,schema,runtimeUser,approvedDefiner);}
     private static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String developmentUser){verify(query,sources,schema,developmentUser,null);}
+    static void verifyWorkflowPrefix(Function<String,List<Map<String,Object>>> query, SortedMap<String,String> sources, String schema,
+                                     String user, String definer, boolean installedRuntime) {
+        verify(query,sources,schema,user,definer,installedRuntime);
+    }
     private static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String developmentUser,String approvedDefiner){
+        verify(query,sources,schema,developmentUser,approvedDefiner,false);
+    }
+    private static void verify(Function<String,List<Map<String,Object>>> query,SortedMap<String,String> sources,String schema,String developmentUser,String approvedDefiner,boolean installedRuntime){
         require(schema!=null&&DevelopmentV13Bootstrap.validSchema(schema),"Invalid schema scope");
         var history=query.apply("SELECT version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank");
         require((sources.size()==5||sources.size()==6||sources.size()==7)&&history.size()==sources.size(),"Exact approved migration history required");
@@ -43,7 +50,9 @@ public final class MembershipSchemaVerifier {
         // Fresh dev databases can pre-grant schema DML without runtime CREATE.
         // Immutable/no-delete triggers below MUST validate before readiness; DDL remains forbidden.
         boolean developerDml=schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}");
-        if(developmentUser!=null){
+        if(installedRuntime){
+            RuntimeV24.requireGrants(query.apply("SHOW GRANTS FOR CURRENT_USER"),schema);
+        }else if(developmentUser!=null){
             var grants=query.apply("SHOW GRANTS FOR CURRENT_USER").stream().map(row->String.valueOf(row.values().iterator().next())).toList();
             PortableDevelopmentGuard.developmentPrivileges(grants,schema,"root".equals(developmentUser),false);
         }else {

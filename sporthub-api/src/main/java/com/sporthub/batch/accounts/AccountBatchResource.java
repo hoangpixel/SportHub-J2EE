@@ -18,7 +18,7 @@ public final class AccountBatchResource implements BatchResource {
     public Set<String> exportColumns(){return Set.of("username","email","fullName","roles","status");}
     public String importPermission(){return "CREATE_USER";}
     public String exportPermission(){return "VIEW_USERS";}
-    // Account permissions are global inventory grants; the shared layer independently verifies them.
+    // BatchAccess also requires the persisted ADMIN role for the global account read inventory.
     public List<String> validateForActor(Actor actor,List<String> row){return validate(row);}
     public void writeForActor(Actor actor,List<String> row){write(row);}
     public List<Map<String,Object>> exportForActor(Actor actor,Map<String,String> filters,int page,int size){return exportPage(filters,page,size);}

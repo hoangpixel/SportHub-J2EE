@@ -36,7 +36,7 @@ class DemoAccountProfileTest {
         verifyNoInteractions(c.getBean(javax.sql.DataSource.class));
       });
   }
-  @Test void dockerDevelopmentIsExplicitAndStandaloneImageDefaultsToProduction() throws Exception {
+  @Test void dockerDevelopmentIsExplicitAndProductionUsesTheGuardedRuntimeProfile() throws Exception {
     var yaml=new org.yaml.snakeyaml.Yaml();
     java.util.Map<?,?> compose=yaml.load(java.nio.file.Files.readString(java.nio.file.Path.of("docker-compose.yml")));
     var services=(java.util.Map<?,?>)compose.get("services");
@@ -47,8 +47,16 @@ class DemoAccountProfileTest {
     var backend=(java.util.Map<?,?>)services.get("backend");
     var environment=(java.util.Map<?,?>)backend.get("environment");
     assertEquals("dev",environment.get("SPRING_PROFILES_ACTIVE"));
-    assertTrue(java.nio.file.Files.readString(java.nio.file.Path.of("Dockerfile"))
-        .contains("ENV SPRING_PROFILES_ACTIVE=production"));
+    var dockerfile=java.nio.file.Files.readString(java.nio.file.Path.of("Dockerfile"));
+    assertTrue(dockerfile.contains("ENV SPRING_PROFILES_ACTIVE=runtime"));
+    assertTrue(dockerfile.contains("USER 10001:10001"));
+    var production=(java.util.Map<?,?>)yaml.load(java.nio.file.Files.readString(java.nio.file.Path.of("compose.production.yaml")));
+    var productionServices=(java.util.Map<?,?>)production.get("services");
+    var mysql=(java.util.Map<?,?>)productionServices.get("mysql");
+    var runtime=(java.util.Map<?,?>)productionServices.get("backend");
+    assertFalse(mysql.containsKey("ports"));
+    assertEquals("runtime",((java.util.Map<?,?>)runtime.get("environment")).get("SPRING_PROFILES_ACTIVE"));
+    assertTrue(((java.util.List<?>)runtime.get("ports")).stream().allMatch(port -> port.toString().startsWith("127.0.0.1:")));
   }
   @Test void componentScanSelectsOnlyTheTwentyThreeAccountRunner(){
     var env=new org.springframework.mock.env.MockEnvironment().withProperty("app.demo-accounts.enabled","true");env.setActiveProfiles("dev");

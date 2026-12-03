@@ -121,7 +121,7 @@ All routes are under `/api/admin/batch`. Batch OFF has no registered Batch endpo
 | GET `/jobs/{id}/download` | Completed, unexpired actor-owned export |
 | GET `/jobs/{id}/errors` | Sanitized execution error codes |
 
-Import permission is CREATE_USER. Export permission is VIEW_USERS. History detail/download also check the recorded operation's permission and actor. No CSV role is accepted. All export filters go through existing UserService semantics (keyword/status/role/sortBy/direction). Dataset reads are paged, not restricted to the UI's currently visible page; concurrent dataset modification is not yet given snapshot-export guarantees.
+Import requires CREATE_USER. Reading the ACCOUNT configuration and history, and requesting an export, require the persisted ADMIN role and VIEW_USERS, matching the account inventory API. Job detail and download also verify the recorded actor and the authorization for the recorded operation. No CSV role is accepted. Exports use the existing UserService filters and page through the authorized inventory. Concurrent updates are visible during an export.
 
 ### Example contracts (illustrative, not runtime evidence)
 

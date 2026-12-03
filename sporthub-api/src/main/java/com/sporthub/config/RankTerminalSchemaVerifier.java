@@ -14,7 +14,7 @@ public final class RankTerminalSchemaVerifier {
     private RankTerminalSchemaVerifier(){}
     public static boolean enabled(Environment env){
         boolean value=env.getProperty(ENABLED,Boolean.class,false);
-        if(value)require(DevelopmentV13Bootstrap.runtime(env)||RankDemoMode.enabled(env));return value;
+        if(value)require(RuntimeV24.team(env)||RankDemoMode.enabled(env));return value;
     }
     public static byte[] source(){try(var in=RankTerminalSchemaVerifier.class.getResourceAsStream("/db/rank-terminal/"+SCRIPT)){
         require(in!=null);byte[] bytes=in.readAllBytes();require(SHA.equals(MembershipMigrationManifest.sha(bytes)));
@@ -37,6 +37,7 @@ public final class RankTerminalSchemaVerifier {
         require(last.rank()==13&&"13".equals(last.version())&&SCRIPT.equals(last.script())&&last.success()&&"SQL".equals(last.type())&&last.checksum()==MembershipMigrationManifest.checksum(SCRIPT,sql));
     }
     public static void verifySelected(Environment env,Function<String,List<Map<String,Object>>> query,Map<String,byte[]> eleven,byte[] twelve,TournamentResultSchemaVerifier.Target target){
+        if(RuntimeV24.active(env)){RuntimeV24.verifySchema(env,query,target);return;}
         TournamentUnrankedSchemaVerifier.verifyForward(query,eleven,twelve,target,enabled(env)?new String(source(),StandardCharsets.UTF_8):null,DevelopmentV13Bootstrap.enabled(env),DevelopmentV13Bootstrap.venue(env),BatchSchemaVerifier.enabled(env));
     }
 }
