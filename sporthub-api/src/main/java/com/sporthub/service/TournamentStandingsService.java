@@ -44,24 +44,31 @@ public class TournamentStandingsService {
 
     java.util.Map<String, List<Fixture>> groups(long tournamentId, String bracketType) {
         var fixtures = jdbc.query("""
-            SELECT COALESCE(r.group_name, 'Group A') AS group_name,
-                   h.id AS home_id, ht.name AS home_name, h.draw_lot AS home_lot,
-                   a.id AS away_id, away_team.name AS away_name, a.draw_lot AS away_lot,
-                   m.team1_score, m.team2_score, m.winner_tournament_team_id, m.status, m.competitive_score
+            SELECT COALESCE(g.name,r.group_name,'Group A') AS group_name,
+                   h.id AS home_id, ht.name AS home_name, COALESCE(he.draw_lot,h.draw_lot) AS home_lot,
+                   a.id AS away_id, away_team.name AS away_name, COALESCE(ae.draw_lot,a.draw_lot) AS away_lot,
+                   m.team1_score, m.team2_score, m.winner_tournament_team_id, m.status, m.competitive_score, fp.home_fair_play, fp.away_fair_play
             FROM tournament_rounds r
             JOIN matches m ON m.round_id = r.id
             JOIN tournament_teams h ON h.id = m.tournament_team1_id
             JOIN teams ht ON ht.id = h.team_id
             JOIN tournament_teams a ON a.id = m.tournament_team2_id
             JOIN teams away_team ON away_team.id = a.team_id
-            WHERE r.tournament_id = ? AND (r.group_name IS NOT NULL OR ? = 'ROUND_ROBIN')
+            LEFT JOIN tournament_start_fixtures f ON f.match_id=m.id
+            LEFT JOIN tournament_start_groups g ON g.tournament_id=f.tournament_id AND g.group_number=f.group_number
+            LEFT JOIN tournament_start_entrants he ON he.tournament_id=f.tournament_id AND he.entry_id=h.id
+            LEFT JOIN tournament_start_entrants ae ON ae.tournament_id=f.tournament_id AND ae.entry_id=a.id
+            LEFT JOIN tournament_fair_play_reports fp ON fp.match_id=f.match_id
+            WHERE r.tournament_id = ? AND (f.stage='GROUP' OR
+                (f.match_id IS NULL AND (r.group_name IS NOT NULL OR ? = 'ROUND_ROBIN')))
             ORDER BY r.round_number, m.match_number
             """, (row, index) -> new Fixture(row.getString("group_name"),
                 new Entrant(row.getLong("home_id"), row.getString("home_name"), row.getObject("home_lot", Integer.class)),
                 new Entrant(row.getLong("away_id"), row.getString("away_name"), row.getObject("away_lot", Integer.class)),
                 row.getObject("team1_score", Integer.class), row.getObject("team2_score", Integer.class),
                 row.getObject("winner_tournament_team_id", Long.class), "COMPLETED".equals(row.getString("status")),
-                competitiveScores.read(row.getString("competitive_score"))),
+                competitiveScores.read(row.getString("competitive_score")),
+                row.getObject("home_fair_play", Integer.class), row.getObject("away_fair_play", Integer.class)),
             tournamentId, bracketType);
         return fixtures.stream().collect(Collectors.groupingBy(Fixture::group, LinkedHashMap::new, Collectors.toList()));
     }
@@ -116,7 +123,10 @@ public class TournamentStandingsService {
             }
             goalsFor += scored;
             goalsAgainst += conceded;
-            if (match.competitiveScore() != null) {
+            Integer finalFairPlay = home ? match.homeFairPlay() : match.awayFairPlay();
+            if (finalFairPlay != null) {
+                fairPlay += finalFairPlay;
+            } else if (match.competitiveScore() != null) {
                 var cards = home ? match.competitiveScore().homeCards() : match.competitiveScore().awayCards();
                 if (cards != null) {
                     fairPlay += cards.fairPlay();
@@ -129,7 +139,11 @@ public class TournamentStandingsService {
     record Entrant(long id, String name, Integer drawLot) {}
 
     record Fixture(String group, Entrant home, Entrant away, Integer homeScore, Integer awayScore,
-                   Long winnerId, boolean completed, CompetitiveMatchScore competitiveScore) {
+                   Long winnerId, boolean completed, CompetitiveMatchScore competitiveScore, Integer homeFairPlay, Integer awayFairPlay) {
+        Fixture(String group, Entrant home, Entrant away, Integer homeScore, Integer awayScore,
+                Long winnerId, boolean completed, CompetitiveMatchScore competitiveScore) {
+            this(group, home, away, homeScore, awayScore, winnerId, completed, competitiveScore, null, null);
+        }
         int defaultScore(Entrant team) {
             return winnerId != null && winnerId == team.id() ? 1 : 0;
         }

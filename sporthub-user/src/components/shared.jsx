@@ -7,13 +7,13 @@ export { FormModal } from './shared/FormModal';
 export { ConfirmDeleteModal } from './shared/ConfirmDeleteModal';
 export { CrudHeader } from './shared/CrudHeader';
 
-export function PageHeader({ title, description, children, }) {
+export function PageHeader({ title, description, children, headingAs: Heading = 'h2' }) {
     return (<div className="subpage-heading motion-reveal">
       <div className="flex items-start gap-3">
         <span className="subpage-heading-mark" aria-hidden="true"/>
         <div className="flex flex-col gap-1">
           <p className="subpage-kicker">SPORTHUB ADMIN</p>
-          <h2 className="text-2xl font-bold tracking-tight text-balance">{title}</h2>
+          <Heading className="text-2xl font-bold tracking-tight text-balance">{title}</Heading>
           {description && <p className="text-sm text-muted-foreground text-pretty">{description}</p>}
         </div>
       </div>

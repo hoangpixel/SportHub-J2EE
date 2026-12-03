@@ -1,250 +1,38 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Search, Calendar, MapPin, Clock, ChevronRight, X, AlertCircle } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { bookings } from '@/services/mock-data';
-import { showSuccessAlert, showToast, showConfirmAlert } from '@/services/toast';
-import { cn } from '@/services/utils';
-
-export default function UserMyBookingsPage() {
-  const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'upcoming' | 'unpaid' | 'completed' | 'cancelled'
-  const [searchCode, setSearchCode] = useState('');
-  const [selectedBooking, setSelectedBooking] = useState(null);
-
-
-  const filteredBookings = bookings.filter((b) => {
-    if (searchCode && !b.id.toLowerCase().includes(searchCode.toLowerCase())) return false;
-    if (activeTab === 'upcoming') return b.status === 'confirmed';
-    if (activeTab === 'unpaid') return b.status === 'pending';
-    if (activeTab === 'completed') return b.status === 'completed';
-    if (activeTab === 'cancelled') return b.status === 'cancelled';
-    return true;
-  });
-
-  const handleCancelBooking = () => {
-    showSuccessAlert('Đã hủy lịch đặt', `Đã hủy thành công lịch đặt ${selectedBooking.id}`);
-
-    setSelectedBooking(null);
-  };
-
-  return (
-    <div className="py-8 bg-background">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 space-y-6">
-        
-        {/* Title Header */}
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-            LỊCH ĐẶT CỦA TÔI
-          </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">Quản lý lịch đặt sân</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Quản lý các đơn đặt sân, theo dõi lịch trình và trải nghiệm của bạn.
-          </p>
-        </div>
-
-        {/* Filter Bar & Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4">
-          <div className="flex flex-wrap gap-2">
-            {[
-              ['all', 'Tất cả (3)'],
-              ['upcoming', 'Sắp tới (1)'],
-              ['unpaid', 'Chờ thanh toán (1)'],
-              ['completed', 'Hoàn tất (1)'],
-              ['cancelled', 'Đã hủy (0)'],
-            ].map(([tabKey, tabLabel]) => (
-              <button
-                key={tabKey}
-                onClick={() => setActiveTab(tabKey)}
-                className={cn(
-                  'px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer',
-                  activeTab === tabKey
-                    ? 'bg-foreground text-background shadow-xs'
-                    : 'bg-muted/80 text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {tabLabel}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="relative w-48">
-              <Input
-                placeholder="Tìm mã đặt sân..."
-                value={searchCode}
-                onChange={(e) => setSearchCode(e.target.value)}
-                className="bg-card text-xs pr-8 rounded-full border-border"
-              />
-              <Search className="absolute right-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-            </div>
-            <Button size="sm" variant="outline" className="text-xs font-bold rounded-full border-border hover:bg-muted">
-              <Calendar className="size-3.5 mr-1" /> Chọn ngày
-            </Button>
-          </div>
-        </div>
-
-        {/* List of Bookings */}
-        <div className="space-y-4">
-          {filteredBookings.map((booking) => (
-            <Card key={booking.id} className="rounded-2xl border-border bg-card shadow-xs hover:shadow-md transition-all overflow-hidden">
-              <CardContent className="p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div className="flex items-start gap-4 w-full sm:w-auto">
-                  <img src={booking.image} alt={booking.courtName} className="size-20 rounded-xl object-cover shrink-0 border border-border" />
-                  <div className="space-y-1">
-                    <h3 className="font-bold text-base text-foreground">{booking.courtName}</h3>
-                    <p className="text-xs text-muted-foreground font-semibold">{booking.venueName}</p>
-                    <p className="text-xs text-muted-foreground flex items-center gap-1">
-                      <MapPin className="size-3.5 text-muted-foreground shrink-0" /> {booking.address}
-                    </p>
-                    <div className="flex items-center gap-4 text-xs font-mono pt-1">
-                      <span className="flex items-center gap-1 text-muted-foreground">
-                        📅 {booking.date} ({booking.dateDayName})
-                      </span>
-                      <span className="flex items-center gap-1 text-muted-foreground">
-                        🕒 {booking.timeSlotText}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-3 border-t sm:border-t-0 pt-3 sm:pt-0 border-border">
-                  <div className="text-right">
-                    <span className="text-lg font-black text-foreground font-mono block">{booking.total.toLocaleString('vi-VN')}đ</span>
-                    <span className="text-[10px] text-muted-foreground block">Tổng thanh toán</span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {booking.status === 'confirmed' && (
-                      <span className="rounded-full bg-muted border border-border px-3 py-1 text-xs font-semibold text-foreground">
-                        ✓ Đã xác nhận
-                      </span>
-                    )}
-                    {booking.status === 'pending' && (
-                      <span className="rounded-full bg-warning/10 px-3 py-1 text-xs font-semibold text-warning-ink border border-warning/35">
-                        ⏱ Chờ thanh toán
-                      </span>
-                    )}
-                    {booking.status === 'completed' && (
-                      <span className="rounded-full bg-muted border border-border px-3 py-1 text-xs font-semibold text-muted-foreground">
-                        ✓ Hoàn tất
-                      </span>
-                    )}
-
-                    {booking.status === 'pending' && (
-                      <Button size="sm" onClick={() => navigate('/payment')} className="font-bold text-xs px-4 rounded-full bg-foreground text-background hover:bg-foreground/90">
-                        Thanh toán
-                      </Button>
-                    )}
-                    {booking.status === 'completed' && (
-                      <Button asChild size="sm" variant="outline" className="font-bold text-xs px-4 rounded-full border-border hover:bg-muted">
-                        <Link to="/review-court">Viết đánh giá</Link>
-                      </Button>
-                    )}
-
-                    <button
-                      onClick={() => setSelectedBooking(booking)}
-                      className="text-xs font-bold text-foreground hover:underline flex items-center gap-0.5 ml-2 cursor-pointer"
-                    >
-                      Chi tiết <ChevronRight className="size-4" />
-                    </button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-
-        {/* MODAL: CHI TIẾT ĐƠN ĐẶT SÂN */}
-        {selectedBooking && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <div className="w-full max-w-2xl bg-card rounded-2xl border border-border shadow-xl p-6 sm:p-8 space-y-6 max-h-[90vh] overflow-y-auto relative">
-              <button
-                onClick={() => setSelectedBooking(null)}
-                className="absolute right-4 top-4 text-muted-foreground hover:text-foreground p-1 cursor-pointer"
-              >
-                <X className="size-5" />
-              </button>
-
-              <div className="flex items-center justify-between border-b border-border pb-4">
-                <div>
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                    CHI TIẾT ĐƠN ĐẶT SÂN
-                  </span>
-                  <h2 className="text-xl font-bold text-foreground">Đơn đặt sân {selectedBooking.id}</h2>
-                  <p className="text-[11px] text-muted-foreground font-mono">Đặt ngày {selectedBooking.createdAt}</p>
-                </div>
-                <span className="rounded-full bg-muted border border-border px-3 py-1 text-xs font-bold text-foreground">
-                  ✓ {selectedBooking.status === 'confirmed' ? 'Đã xác nhận' : 'Đã hoàn tất'}
-                </span>
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-6">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <img src={selectedBooking.image} alt={selectedBooking.courtName} className="size-14 rounded-xl object-cover border border-border" />
-                    <div>
-                      <h4 className="font-bold text-sm text-foreground">{selectedBooking.courtName}</h4>
-                      <p className="text-xs text-muted-foreground">{selectedBooking.venueName}</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 text-xs border-t border-border pt-3">
-                    <span className="font-bold text-muted-foreground block uppercase text-[10px]">Thông tin lịch đặt</span>
-                    <div className="space-y-1 font-mono">
-                      <p className="font-semibold text-foreground">Thứ 7, 20/09/2026</p>
-                      <p className="text-muted-foreground">🕒 18:00 - 19:00: 80.000đ</p>
-                      <p className="text-muted-foreground">🕒 19:00 - 20:00: 80.000đ</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 border-t border-border pt-3 text-xs">
-                    <span className="font-bold text-muted-foreground block uppercase text-[10px]">Thông tin liên hệ</span>
-                    <p className="font-semibold text-foreground">{selectedBooking.userName}</p>
-                    <p className="text-muted-foreground font-mono">{selectedBooking.userPhone}</p>
-                    <p className="text-muted-foreground">{selectedBooking.userEmail}</p>
-                  </div>
-                </div>
-
-                <div className="space-y-4 bg-muted/60 border border-border p-4 rounded-xl flex flex-col justify-between">
-                  <div className="space-y-2 text-xs">
-                    <span className="font-bold text-foreground block uppercase mb-2 text-[10px]">Thanh toán</span>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Tạm tính</span>
-                      <span className="font-bold text-foreground font-mono">160.000đ</span>
-                    </div>
-                    <div className="flex justify-between text-success-ink font-bold">
-                      <span>Mã giảm giá SPORT20</span>
-                      <span className="font-mono">-32.000đ</span>
-                    </div>
-                    <div className="flex justify-between text-sm font-black pt-2 border-t border-border">
-                      <span className="text-foreground">Tổng thanh toán</span>
-                      <span className="text-foreground font-mono">{selectedBooking.total.toLocaleString('vi-VN')}đ</span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground font-medium pt-2">
-                      ✓ Trạng thái: Đã thanh toán qua {selectedBooking.paymentMethod}
-                    </p>
-                  </div>
-
-                  <div className="space-y-2 pt-4 border-t border-border">
-                    <Button variant="outline" className="w-full text-xs font-bold rounded-full border-border hover:bg-muted" onClick={() => showToast('Đang kết nối tổng đài 1900 1234', 'info')}>
-                      Liên hệ hỗ trợ
-                    </Button>
-                    <Button variant="destructive" className="w-full text-xs font-bold rounded-full" onClick={async () => { if (await showConfirmAlert("Hủy lịch đặt này? Kiểm tra điều kiện hủy trước khi xác nhận.")) handleCancelBooking(); }}>
-                      Hủy đặt sân
-                    </Button>
-                  </div>
-                </div>
-              </div>
-
-
-            </div>
-          </div>
-        )}
-
+import {useEffect,useState} from 'react';
+import {Link,useNavigate} from 'react-router-dom';
+import {CalendarDays,Clock3,MapPin,Search,Users,Ticket,CheckCircle2,Plus,ArrowUpRight} from 'lucide-react';
+import {Button} from '@/components/ui/button';
+import {openPlayApi,displayOpenPlayTime} from '@/services/open-play';
+import OpenPlayPublishDialog from '@/user/components/open-play-publish-dialog';
+import './my-bookings.css';
+const statuses={PENDING:'Chờ thanh toán',CONFIRMED:'Đã xác nhận',PAID:'Đã thanh toán',COMPLETED:'Hoàn tất',CANCELLED:'Đã hủy'};
+const statusKey=value=>value==='CANCELED'?'CANCELLED':value;
+export default function UserMyBookingsPage(){
+  const navigate=useNavigate();const [bookings,setBookings]=useState(null),[error,setError]=useState(''),[selected,setSelected]=useState(null),[tab,setTab]=useState(''),[search,setSearch]=useState(''),[revision,setRevision]=useState(0);
+  useEffect(()=>{const request=new AbortController();setError('');openPlayApi.myBookings(request.signal).then(rows=>{if(!request.signal.aborted)setBookings(rows);}).catch(()=>{if(!request.signal.aborted)setError('Không tải được lịch đặt sân.');});return()=>request.abort();},[revision]);
+  const visible=(bookings??[]).filter(b=>(!tab||statusKey(b.status)===tab)&&[b.bookingCode,b.courtName,b.venueName,b.sportName].join(' ').toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi')));
+  const confirmed=(bookings??[]).filter(b=>['CONFIRMED','PAID'].includes(b.status)).length;
+  const eligible=(bookings??[]).filter(b=>b.openPlayEligible&&!b.openPlayId).length;
+  return <main className="mb-page">
+    <header className="mb-heading"><div><span className="mb-eyebrow">SPORTHUB / LỊCH CỦA BẠN</span><h1>Lịch đặt của tôi<span>.</span></h1><p>Giữ lịch chơi trong tầm tay. Sẵn sàng cho buổi hẹn trên sân.</p></div><Link className="mb-book-link" to="/venues"><Plus size={16}/>Đặt sân mới</Link></header>
+    <div className="mb-stats"><div><span className="mb-stat-icon"><Ticket size={20}/></span><span>Tổng lượt đặt<strong>{bookings?.length??'—'}</strong></span></div><div><span className="mb-stat-icon"><CheckCircle2 size={20}/></span><span>Đã xác nhận / thanh toán<strong>{bookings?confirmed:'—'}</strong></span></div><div><span className="mb-stat-icon mb-stat-lime"><Users size={20}/></span><span>Có thể mở kèo<strong>{bookings?eligible:'—'}</strong></span></div></div>
+    <section className="mb-filter" aria-label="Bộ lọc lịch đặt"><label className="mb-search"><span>Tìm lịch đặt</span><div><Search size={17} aria-hidden="true"/><input aria-label="Tìm mã đặt sân" placeholder="Mã đặt sân, tên sân hoặc cơ sở…" value={search} onChange={e=>setSearch(e.target.value)}/></div></label><label className="mb-status-filter"><span>Trạng thái</span><select value={tab} onChange={e=>setTab(e.target.value)}><option value="">Tất cả trạng thái</option>{Object.entries(statuses).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label></section>
+    <div className="mb-results"><h2>Lịch đã đặt</h2><span>{bookings?`${visible.length} lượt đặt phù hợp`:'Đang tải dữ liệu…'}</span></div>
+    {error&&<div className="mb-empty"><p role="alert">{error}</p><Button variant="outline" onClick={()=>setRevision(n=>n+1)}>Thử lại</Button></div>}
+    {bookings===null&&!error&&<p className="mb-empty" role="status">Đang tải lịch đặt…</p>}
+    {bookings&&visible.length===0&&<div className="mb-empty"><CalendarDays size={32}/><h3>Chưa có lịch đặt phù hợp</h3><p>Thử thay đổi bộ lọc hoặc chọn một sân cho buổi chơi tiếp theo.</p>{(search||tab)&&<Button variant="outline" onClick={()=>{setSearch('');setTab('');}}>Xóa bộ lọc</Button>}</div>}
+    <ul className="mb-list">{visible.map(booking=><li key={booking.id} className="mb-booking-card">
+      <div className="mb-date" aria-hidden="true"><span>THÁNG {booking.startAt?.slice(5,7)||'—'}</span><strong>{booking.startAt?.slice(8,10)||'—'}</strong><small>{booking.startAt?.slice(0,4)||''}</small></div>
+      <div className="mb-booking-content"><div className="mb-card-top"><span className="mb-sport">{booking.sportName||'Thể thao'}</span><span className={'mb-status mb-status-'+statusKey(booking.status)}><span/>{statuses[statusKey(booking.status)]||booking.status}</span></div>
+        <h3>{booking.courtName||'Lượt đặt sân'}</h3><p className="mb-venue"><MapPin size={14}/>{booking.venueName}</p>
+        {booking.startAt&&<p className="mb-time"><Clock3 size={14}/>{displayOpenPlayTime(booking)} <small>(giờ Việt Nam)</small></p>}
+        <p className="mb-code"><Ticket size={12}/><span>Mã đặt sân: <span>{booking.bookingCode}</span></span></p>
       </div>
-    </div>
-  );
+      <div className="mb-booking-action"><div className="mb-price"><span>Tổng tiền đặt sân</span><strong>{Number(booking.totalAmount).toLocaleString('vi-VN')} <small>VND</small></strong></div>
+        {booking.openPlayId?<Link className="mb-view-play" to={'/open-play/'+booking.openPlayId}><Users size={15}/>Xem kèo<ArrowUpRight size={14}/></Link>:booking.openPlayEligible?<Button className="mb-create-play" onClick={()=>setSelected(booking)}><Users size={15}/>Tìm thêm người</Button>:<p className="mb-reason">{booking.openPlayReason}</p>}
+        {(booking.openPlayEligible||booking.openPlayId)&&<span className="mb-action-hint">Kết nối đồng đội qua Open Play</span>}
+      </div>
+    </li>)}</ul>
+    {selected&&<OpenPlayPublishDialog key={selected.id} booking={selected} onDismiss={()=>setSelected(null)} onPublished={session=>{setSelected(null);navigate('/open-play/'+session.id);}}/>}
+  </main>;
 }

@@ -23,7 +23,7 @@ public class StaffContractScheduler {
             var now=java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
             var ids=jdbc.queryForList("""
                 SELECT id FROM owner_staff_contracts WHERE id>? AND ((status='SCHEDULED' AND start_at<=?)
-                  OR (status IN ('ACTIVE','OFFERED') AND end_at<=?)) ORDER BY id LIMIT 200
+                  OR (status IN ('ACTIVE','ACCEPTED','OFFERED') AND end_at<=?)) ORDER BY id LIMIT 200
                 """,Long.class,afterId,now,now);
             if (ids.isEmpty()) afterId=0;
             for (long id:ids) {

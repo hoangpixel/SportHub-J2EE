@@ -28,6 +28,9 @@ public class OpenPlayController {
         return service.list(actor == null ? null : active(actor));
     }
 
+    @GetMapping("/my-bookings")
+    public List<OpenPlayService.BookingOption> myBookings(Authentication actor) { return service.myBookings(active(actor)); }
+
     @GetMapping("/{id}")
     public Session get(@PathVariable long id, Authentication actor) {
         return service.get(id, actor == null ? null : active(actor));
@@ -38,7 +41,7 @@ public class OpenPlayController {
     @PreAuthorize("hasAuthority('CREATE_BOOKING')")
     public Session publish(@Valid @RequestBody PublishRequest request, Authentication actor) {
         return service.publish(active(actor), new OpenPlayService.Publish(request.bookingCode(), request.title(),
-            request.description(), request.level(), request.capacity(), request.joinDeadline()));
+            request.description(), request.level(), request.capacity(), request.joinDeadline(), request.bookingId(), request.existingGroupSize(), request.feePerPersonVnd()));
     }
 
     @PostMapping("/{id}/participants")
@@ -52,11 +55,14 @@ public class OpenPlayController {
     }
 
     private long active(Authentication actor) {
+        if(actor==null)throw new ForbiddenException("Vui lòng đăng nhập.");
         return users.findByUsername(actor.getName()).filter(user -> user.getStatus() == UserStatus.ACTIVE)
             .orElseThrow(() -> new ForbiddenException("Tài khoản không hoạt động.")).getId();
     }
 
-    public record PublishRequest(@NotBlank @Size(max = 40) String bookingCode, @NotBlank @Size(max = 150) String title,
+    public record PublishRequest(@Size(max = 40) String bookingCode, @NotBlank @Size(max = 150) String title,
         @Size(max = 500) String description, @NotNull @Pattern(regexp = "BEGINNER|INTERMEDIATE|ADVANCED|ANY") String level,
-        @NotNull @Min(2) @Max(100) Integer capacity, LocalDateTime joinDeadline) {}
+        @NotNull @Min(2) @Max(100) Integer capacity, LocalDateTime joinDeadline,
+        @Positive Long bookingId, @Min(1) @Max(100) Integer existingGroupSize,
+        @Min(0) @Max(9999999999L) Long feePerPersonVnd) {}
 }

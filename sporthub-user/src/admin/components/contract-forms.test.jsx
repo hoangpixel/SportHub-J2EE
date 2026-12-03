@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { PlatformSubscription, useContractList } from './contract-forms';
+import { PlanEditor, PlatformSubscription, useContractList } from './contract-forms';
 const plan={id:1,name:'Gói A',fee_amount:100,currency:'VND',billing_cycle:'MONTHLY',terms:'Điều khoản phiên bản A',terms_version:'1',terms_hash:'hash1',selection_hash:'quote1',max_venues:2,max_staff:3};
 
 it('shows terms and quotas, requires explicit consent and clears it when the quote changes',async()=>{
@@ -28,4 +28,11 @@ it('filters and paginates contracts without dropping search matches on later pag
   expect(screen.getAllByRole('listitem')).toHaveLength(1);
   await user.selectOptions(screen.getByLabelText('Lọc trạng thái danh sách'),'ACTIVE');
   expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+});
+
+it('shows server-managed terms version and submits without an editable version',async()=>{
+ const user=userEvent.setup();const save=vi.fn();render(<PlanEditor plan={{...plan,terms:'Terms A',code:'PLAN1'}} onSave={save}/>);
+ await user.click(screen.getByRole('button',{name:'Sửa gói'}));const version=screen.getByLabelText('Phiên bản điều khoản (tự động)');expect(version.readOnly).toBe(true);expect(version.value).toBe('1');
+ await user.clear(screen.getByLabelText('Điều khoản gói'));await user.type(screen.getByLabelText('Điều khoản gói'),'Terms B');await user.click(screen.getByRole('button',{name:'Lưu gói'}));
+ expect(save).toHaveBeenCalledWith(expect.objectContaining({terms:'Terms B'}));expect(save.mock.calls[0][0]).not.toHaveProperty('termsVersion');
 });

@@ -12,7 +12,7 @@ export function payrollLocalTime(time) {
 
 export function payrollDraft(contract, periods, now = Date.now(), mode = 'monthly') {
   if (!contract.staff_signed_at) return null;
-  let start = Math.max(timestamp(contract.start_at), timestamp(contract.staff_signed_at));
+  let start = Math.max(timestamp(contract.start_at), timestamp(contract.staff_signed_at), contract.owner_activated_at ? timestamp(contract.owner_activated_at) : -Infinity);
   const contractEnd = Math.min(timestamp(contract.end_at), contract.terminated_at ? timestamp(contract.terminated_at) : Infinity);
   const monthlyRate = Number(contract.agreed_rate);
   if (!Number.isFinite(start) || !Number.isFinite(contractEnd) || !Number.isFinite(monthlyRate)) return null;

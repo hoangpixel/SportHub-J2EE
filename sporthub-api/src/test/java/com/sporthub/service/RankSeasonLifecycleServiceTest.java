@@ -38,10 +38,10 @@ class RankSeasonLifecycleServiceTest {
                 rank_tier VARCHAR(30),ranked_matches INT,wins INT,losses INT,draws INT,updated_at TIMESTAMP)
                 """);
             new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
-                new org.springframework.core.io.ClassPathResource("db/migration/V10__rank_seasons.sql"),
-                new org.springframework.core.io.ClassPathResource("db/migration/V11__rank_season_legacy_baselines.sql"),
-                new org.springframework.core.io.ClassPathResource("db/migration/V14__rank_season_voids.sql"),
-                new org.springframework.core.io.ClassPathResource("db/migration/V16__rank_result_provenance.sql")).execute(database);
+                new org.springframework.core.io.ClassPathResource("db/legacy-rank-season/rank_seasons.sql"),
+                new org.springframework.core.io.ClassPathResource("db/legacy-rank-season/rank_season_legacy_baselines.sql"),
+                new org.springframework.core.io.ClassPathResource("db/legacy-rank-season/rank_season_voids.sql"),
+                new org.springframework.core.io.ClassPathResource("db/legacy-rank-season/rank_result_provenance.sql")).execute(database);
             jdbc.update("INSERT INTO sports VALUES (1,'Tennis')");
             jdbc.update("INSERT INTO users VALUES (1,'player','ACTIVE'),(2,'other','ACTIVE')");
             jdbc.update("INSERT INTO tournaments VALUES (1,1,true)");

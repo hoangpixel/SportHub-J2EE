@@ -34,30 +34,27 @@ public class CourtSchedule {
     private Integer dayOfWeek;
 
     @Column(name = "open_time", nullable = false)
+    @org.hibernate.annotations.Type(CivilTimeType.class)
     private LocalTime openTime;
 
     @Column(name = "close_time", nullable = false)
+    @org.hibernate.annotations.Type(CivilTimeType.class)
     private LocalTime closeTime;
 
     @Column(name = "is_active")
     private Boolean isActive = true;
 
-    @Getter(lombok.AccessLevel.NONE)
-    @Setter(lombok.AccessLevel.NONE)
-    @Column(name = "available", nullable = false)
-    private Boolean legacyAvailable = true;
+    @Column(name="available") private Boolean available=true;
+
+    @PostLoad
+    private void restoreLegacyAvailability() {
+        if (isActive == null) isActive = available;
+    }
 
     @PrePersist
     @PreUpdate
     private void synchronizeAvailability() {
-        legacyAvailable = !Boolean.FALSE.equals(isActive);
-    }
-
-    @PostLoad
-    private void restoreLegacyAvailability() {
-        if (isActive == null) {
-            isActive = legacyAvailable;
-        }
+        available = !Boolean.FALSE.equals(isActive);
     }
 
     @CreationTimestamp

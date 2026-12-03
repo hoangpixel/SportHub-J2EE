@@ -57,6 +57,8 @@ class AdminVenueManagementTest {
         owner.setUsername("owner");
         venue = new Venue();
         venue.setId(10L);
+        venue.setOpenTime(LocalTime.of(8, 0));
+        venue.setCloseTime(LocalTime.of(20, 0));
         venue.setOwner(owner);
         sport = new Sport();
         sport.setId(3L);

@@ -7,7 +7,6 @@ import { hasPermission, isAuthenticated } from '@/services/authz';
 import { tournamentsApi } from '@/services/tournamentService';
 import TournamentRegistration from '@/components/shared/tournament-registration';
 import TournamentEditor from '@/admin/components/tournaments/tournament-editor';
-import TournamentMatchControls from '@/admin/components/tournaments/tournament-match-controls';
 
 const statuses = {
   DRAFT: 'Bản nháp',
@@ -101,7 +100,6 @@ function TournamentDetails({ id, base, admin }) {
   const [reason, setReason] = useState('');
   const [deleting, setDeleting] = useState(false);
   const manager = admin && hasPermission('MANAGE_TOURNAMENTS');
-  const matchManager = admin && hasPermission('MANAGE_MATCHES');
   useEffect(() => {
     let active = true;
     Promise.all([tournamentsApi.get(id), tournamentsApi.bracket(id), tournamentsApi.standings(id)])
@@ -200,7 +198,6 @@ function TournamentDetails({ id, base, admin }) {
               {game.scheduledStartAt && <p className="text-sm text-muted-foreground">
                 {game.courtName} · {formatDate(game.scheduledStartAt)} {game.scheduledStartAt.slice(11, 16)}
               </p>}
-              {matchManager && <TournamentMatchControls game={game} round={round} tournament={data.tournament} onChange={reload} />}
             </li>)}
           </ul>
         </article>)}

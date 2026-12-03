@@ -26,12 +26,19 @@ public class TournamentQueryService {
                COALESCE(t.bracket_type, 'SINGLE_ELIMINATION') AS bracket_type,
                COALESCE(t.match_duration_minutes, 90) AS duration,
                COALESCE(t.entry_fee, 0) AS entry_fee, COALESCE(t.max_teams, 8) AS max_teams,
-               (SELECT COUNT(*) FROM tournament_teams tt WHERE tt.tournament_id = t.id) AS registered,
-               (SELECT COUNT(*) FROM tournament_teams tt WHERE tt.tournament_id = t.id
-                   AND tt.registration_status = 'APPROVED') AS approved,
+               CASE WHEN b.tournament_id IS NULL THEN (SELECT COUNT(*) FROM tournament_teams tt WHERE tt.tournament_id=t.id)
+                    ELSE (SELECT COUNT(*) FROM tournament_registration_requests q WHERE q.tournament_id=t.id) END AS registered,
+               CASE WHEN b.tournament_id IS NULL THEN (SELECT COUNT(*) FROM tournament_teams tt WHERE tt.tournament_id=t.id AND tt.registration_status='APPROVED')
+                    ELSE (SELECT COUNT(*) FROM tournament_registration_requests q WHERE q.tournament_id=t.id AND q.status='APPROVED') END AS approved,
                (SELECT COUNT(*) FROM matches m WHERE m.tournament_id = t.id) AS matches,
-               t.registration_start, t.registration_end, t.is_ranked, t.format_options, t.cancellation_reason
+               t.registration_start, t.registration_end, t.is_ranked, t.format_options,
+               CASE WHEN ms.tournament_id IS NULL THEN t.cancellation_reason ELSE ms.cancellation_reason END AS cancellation_reason,
+               ms.four_team_mode, ms.twelve_team_mode, ms.has_final, ms.has_third_place, ms.tie_breaker,
+               t.created_by, b.registration_closed_at, t.min_rating_points, t.max_rating_points,
+               t.rank_eligibility_rule, t.break_duration_minutes, t.auto_generate_bracket
         FROM tournaments t
+        LEFT JOIN tournament_management_state ms ON ms.tournament_id=t.id
+        LEFT JOIN tournament_season_bindings b ON b.tournament_id=t.id
         LEFT JOIN sports s ON s.id = t.sport_id
         LEFT JOIN venues v ON v.id = t.venue_id
         """;
@@ -51,7 +58,14 @@ public class TournamentQueryService {
         atMidnight(row.getObject("registration_start", LocalDate.class)),
         atMidnight(row.getObject("registration_end", LocalDate.class)), row.getLong("approved"),
         row.getBoolean("is_ranked"), row.getString("cancellation_reason"),
-        readOptions(row.getString("format_options")), 0, false, false, null, null, "ALL_MEMBERS", 0, false);
+        row.getString("four_team_mode") == null ? readOptions(row.getString("format_options"))
+            : new Options("Knockout".equals(row.getString("four_team_mode")) ? 1 : 0,
+                "FourGroups".equals(row.getString("twelve_team_mode")) ? 1 : 0,
+                row.getBoolean("has_final"), row.getBoolean("has_third_place"),
+                "GdFirst".equals(row.getString("tie_breaker")) ? 1 : 0),
+        row.getLong("created_by"), false, row.getTimestamp("registration_closed_at") != null,
+        row.getObject("min_rating_points", Integer.class), row.getObject("max_rating_points", Integer.class),
+        row.getString("rank_eligibility_rule"), row.getInt("break_duration_minutes"), row.getBoolean("auto_generate_bracket"));
     }
 
     public List<TournamentView> list() {
@@ -82,8 +96,9 @@ public class TournamentQueryService {
                    m.tournament_team2_id AS team2Id, team2.name AS team2Name,
                    m.team1_score AS team1Score, m.team2_score AS team2Score,
                    m.winner_tournament_team_id AS winnerTeamId, winner.name AS winnerTeamName,
-                   m.next_match_id AS nextMatchId, m.next_match_slot AS nextMatchSlot,
-                   m.is_third_place AS isThirdPlace, m.competitive_score AS competitiveScore,
+                   CASE WHEN f.match_id IS NULL THEN m.next_match_id ELSE next_fixture.match_id END AS nextMatchId,
+                   CASE WHEN f.match_id IS NULL THEN m.next_match_slot ELSE src.slot END AS nextMatchSlot,
+                   COALESCE(f.third_place,m.is_third_place) AS isThirdPlace, g.name AS groupName, m.competitive_score AS competitiveScore,
                    m.rank_season_id AS rankSeasonId,
                    m.result_sequence AS resultSequence,
                    m.result_kind AS resultKind, m.result_reason AS reason,
@@ -93,6 +108,12 @@ public class TournamentQueryService {
                    m.actual_start_at AS actualStartAt, m.actual_end_at AS actualEndAt
             FROM matches m
             JOIN tournament_rounds r ON r.id = m.round_id
+            LEFT JOIN tournament_start_fixtures f ON f.match_id=m.id
+            LEFT JOIN tournament_start_groups g ON g.tournament_id=f.tournament_id AND g.group_number=f.group_number
+            LEFT JOIN tournament_start_sources src ON src.tournament_id=f.tournament_id
+                AND src.source_fixture=f.fixture_number AND src.kind='Winner'
+            LEFT JOIN tournament_start_fixtures next_fixture ON next_fixture.tournament_id=src.tournament_id
+                AND next_fixture.fixture_number=src.fixture_number
             LEFT JOIN courts c ON c.id = m.court_id
             LEFT JOIN tournament_teams tt1 ON tt1.id = m.tournament_team1_id
             LEFT JOIN teams team1 ON team1.id = tt1.team_id

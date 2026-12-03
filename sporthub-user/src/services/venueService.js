@@ -24,9 +24,9 @@ export const getManagedVenueMapData = async (roles, signal) => {
 };
 export const getVenue = (id, signal) => axiosClient.get(`/venues/${id}`, { signal });
 export const getManagementVenue = (id, signal) => axiosClient.get(`${managementVenuesPath()}/${id}`, { signal });
-export const getManagementVenueCourts = (venueId, page, signal) => axiosClient.get(
+export const getManagementVenueCourts = (venueId, page, signal, filters = {}) => axiosClient.get(
   hasRole(['ROLE_OWNER']) && !hasRole(['ROLE_ADMIN']) ? '/owner/courts' : '/courts',
-  { params: { venueId, page, size: 10 }, signal });
+  { params: { ...filters, venueId, page, size: 10 }, signal });
 export const getVenueCourts = (venueId, page, signal) =>
   axiosClient.get('/courts', { params: { venueId, page, size: 10 }, signal });
 export const createVenue = (data) => axiosClient.post('/owner/venues', data);

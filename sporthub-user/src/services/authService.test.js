@@ -3,6 +3,17 @@ import { authService } from './authService';
 import axiosClient from '@/config/axiosClient';
 vi.mock('@/config/axiosClient', () => ({ default: { post: vi.fn() } }));
 beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); });
+it('registers explicit test01 independently of email local part and full name',async()=>{
+ axiosClient.post.mockResolvedValue({data:{id:7,username:'test01',email:'123@example.invalid',fullName:'Tên đầy đủ'}});
+ expect((await authService.register({username:'test01',email:'123@example.invalid',fullName:'Tên đầy đủ',password:'Synthetic-password',confirmPassword:'Synthetic-password'})).username).toBe('test01');
+ expect(axiosClient.post).toHaveBeenLastCalledWith('/auth/register',{username:'test01',email:'123@example.invalid',fullName:'Tên đầy đủ',password:'Synthetic-password'});
+ expect(localStorage.getItem('accessToken')).toBeNull();
+});
+it('malformed or mismatched successful HTTP responses do not confirm registration',async()=>{
+ for(const data of [{},{id:1,username:'1230',email:'123@example.invalid',fullName:'Test'}]){
+  axiosClient.post.mockResolvedValueOnce({data});await expect(authService.register({username:'test01',email:'123@example.invalid',fullName:'Test',password:'Synthetic-password'})).rejects.toThrow('INVALID_REGISTRATION_RESPONSE');
+ }
+});
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 it('stores the server login session and passes the entered identifier', async () => {
   axiosClient.post.mockResolvedValue({ data: { accessToken: 'session', username: 'alice' } });

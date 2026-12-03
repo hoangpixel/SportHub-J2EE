@@ -130,7 +130,7 @@ function StaffAssignments({ venueId, venueActive }) {
     revoke ? 'Đã thu hồi phân công nhân viên.' : 'Đã phân công nhân viên.');
 
   return <div className="venue-detail-panel venue-operations-panel">
-    <div className="venue-section-heading"><div><h2><UserCheck size={17} />Phân công nhân viên vận hành cơ sở (Staff)</h2><p>Chủ sân phân công nhân viên phụ trách đổi trạng thái sân và tiếp đón khách tại cơ sở.</p></div><Button type="button" variant="outline" size="sm" disabled={mutation.busy || staff.loading} onClick={staff.reload}><RefreshCw size={14} />Làm mới</Button></div>
+    <div className="venue-section-heading"><div><h2><UserCheck size={17} />Phân công nhân viên vận hành cơ sở (Staff)</h2><p>Chủ sân phân công nhân viên phụ trách đổi trạng thái sân và tiếp đón khách tại cơ sở.</p></div></div>
     <CrudFormDialog title="Phân công nhân viên" disabled={!allowed} busy={mutation.busy} error={mutation.error} onSubmit={(event) => { event.preventDefault(); if (allowed && selected && venueActive) update(selected.id); }}>
       <fieldset disabled={!allowed || mutation.busy || !venueActive} className="venue-staff-assignment-form">
         <PeoplePicker venueId={venueId} selected={selected} onSelect={setSelected} disabled={!allowed || mutation.busy || !venueActive} />
@@ -179,7 +179,7 @@ function OperationalCourts({ venueId, venueName, onChanged }) {
     onChanged?.(courtId, nextStatus);
   };
   return <div className="venue-detail-panel venue-operations-panel">
-    <div className="venue-section-heading"><div><h2>Vận hành sân</h2><p>Quản lý trạng thái cấu hình sân tại {venueName}.</p></div><Button type="button" variant="outline" size="sm" disabled={courts.loading} onClick={courts.reload}><RefreshCw size={14} />Làm mới dữ liệu</Button></div>
+    <div className="venue-section-heading"><div><h2>Vận hành sân</h2><p>Quản lý trạng thái cấu hình sân tại {venueName}.</p></div></div>
     <p className="venue-operations-notice">Trạng thái cấu hình không xác nhận sân trống và chưa tính xung đột booking. Check-in và phiên sử dụng chưa được API J2EE hỗ trợ.</p>
     {message && <SweetNotice icon="success">{message}</SweetNotice>}
     <div className="venue-operations-filters"><label>Tìm sân<input placeholder="Tên sân..." value={keyword} onChange={(event) => setKeyword(event.target.value)} /></label><label>Trạng thái sân<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Tất cả</option>{operationalStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="INACTIVE">Ngừng hoạt động</option></select></label></div>

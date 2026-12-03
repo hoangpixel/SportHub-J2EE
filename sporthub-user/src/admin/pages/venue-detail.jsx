@@ -1,3 +1,7 @@
+import {getSports} from '@/services/sportService';
+import SearchableSelect from '@/components/shared/searchable-select';
+import {Input} from '@/components/ui/input';
+import {Search,SlidersHorizontal} from 'lucide-react';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
 import CrudFormDialog from '@/components/shared/crud-form-dialog';
@@ -27,6 +31,14 @@ export default function VenueDetailPage() {
   const [courts, setCourts] = useState({ content: [], totalElements: 0, totalPages: 0 });
   const [pricesByCourt, setPricesByCourt] = useState({});
   const [page, setPage] = useState(0);
+  const [courtFilters,setCourtFilters]=useState({keyword:'',sportId:'',status:''});
+  const [filterSports,setFilterSports]=useState([]);
+  const [sportsError,setSportsError]=useState('');
+  const updateCourtFilter=(key,value)=>{setPage(0);setCourtFilters(current=>({...current,[key]:value}));};
+  useEffect(()=>{const controller=new AbortController();
+    (async()=>{let all=[],index=0;while(true){const {data}=await getSports('',index,100,controller.signal);all.push(...(data.content??data));if(!data.totalPages||++index>=data.totalPages)break;}if(!controller.signal.aborted)setFilterSports(all);})().catch(()=>{if(!controller.signal.aborted)setSportsError('Không tải được danh sách môn thể thao.');});
+    return()=>controller.abort();
+  },[]);
   const [tab, setTab] = useState('courts');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -42,7 +54,7 @@ export default function VenueDetailPage() {
   const [facilityError, setFacilityError] = useState('');
   const { username } = getAuthClaims();
 
-  useEffect(() => { setPage(0); setTab('courts'); setEditing(false); setCourtEditor(null); setConfiguration(null); }, [id]);
+  useEffect(() => { setPage(0); setCourtFilters({keyword:'',sportId:'',status:''}); setTab('courts'); setEditing(false); setCourtEditor(null); setConfiguration(null); }, [id]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,7 +72,7 @@ export default function VenueDetailPage() {
     setCourtsLoading(true);
     setCourtError('');
     setPricesByCourt({});
-    getVenueCourts(id, page, controller.signal)
+    getVenueCourts(id, page, controller.signal, tab==='courts'?{keyword:courtFilters.keyword.trim()||undefined,sportId:courtFilters.sportId||undefined,status:courtFilters.status||undefined}:{})
       .then(async ({ data }) => {
         if (controller.signal.aborted) return;
         setCourts(data);
@@ -83,7 +95,7 @@ export default function VenueDetailPage() {
         }
       });
     return () => controller.abort();
-  }, [id, page, revision, courtRevision]);
+  }, [id, page, revision, courtRevision, courtFilters, tab]);
 
   const refresh = () => setRevision((value) => value + 1);
   const saveFacilities = async (nextFacilities) => {
@@ -143,7 +155,7 @@ export default function VenueDetailPage() {
       <div className="venue-detail-image"><VenueImage src={venue.imageUrl} name={venue.name} /></div>
       <div className="venue-detail-gutter" aria-hidden="true" />
       <div className="venue-detail-info">
-        <div className="venue-detail-summary-heading"><div className="venue-detail-title"><h1>{venue.name}</h1><VenueStatus status={venue.status} /></div><p className="venue-card-location mt-2"><MapPin />{venueAddress(venue)}</p></div>
+        <div className="venue-detail-summary-heading"><div className="venue-detail-title admin-accent-title"><span className="subpage-heading-mark" aria-hidden="true"/><h1>{venue.name}</h1><VenueStatus status={venue.status} /></div><p className="venue-card-location mt-2"><MapPin />{venueAddress(venue)}</p></div>
         <dl>
           <div><dt>Giờ hoạt động</dt><dd><Clock size={14} className="mr-1 inline" />{venue.openTime?.slice(0, 5) || '—'} – {venue.closeTime?.slice(0, 5) || '—'}</dd></div>
           <div><dt>Đánh giá</dt><dd>Chưa có dữ liệu</dd></div>
@@ -158,12 +170,22 @@ export default function VenueDetailPage() {
       </div>
     </section>
     <div className="venue-tabs venue-detail-tab-list" role="tablist" aria-label="Thông tin sân thuộc cơ sở">
-      {tabs.map(([value, label]) => <button key={value} id={`venue-tab-${value}`} role="tab" aria-controls={`venue-panel-${value}`} aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+      {tabs.map(([value, label]) => <button key={value} id={`venue-tab-${value}`} role="tab" aria-controls={`venue-panel-${value}`} aria-selected={tab === value} onClick={() => { setPage(0); setTab(value); }}>{label}</button>)}
     </div>
     <section id={`venue-panel-${tab}`} role="tabpanel" aria-labelledby={`venue-tab-${tab}`}>
       {tab === 'courts' && <>
         <div className="venue-section-heading"><div><h2>Danh sách sân thuộc cơ sở</h2><p>Quản lý sân, bấm biểu tượng Lịch để cài đặt giờ mở/đóng cửa và bảng giá từng thứ trong tuần.</p></div>{allowed && canManage && <Button onClick={() => setCourtEditor({ court: null })}><Plus size={16} />Thêm sân mới</Button>}</div>
-        {courtsLoading ? <p className="venue-empty" role="status">Đang tải sân...</p> : courtError ? <SweetNotice>{courtError} <button onClick={refresh} className="underline">Thử lại</button></SweetNotice> : !courts.content.length ? <p className="venue-empty">Cơ sở chưa có sân.</p> : <div className="venue-table-wrap"><table className="venue-table">
+        <div className="venue-court-filters" aria-label="Bộ lọc sân thuộc cơ sở">
+          <div className="venue-court-filter-title"><SlidersHorizontal size={15} aria-hidden="true"/>Tìm sân trong cơ sở</div>
+          <div className="venue-court-filter-grid">
+            <div className="min-w-0 space-y-2"><label htmlFor="venue-court-search" className="block text-xs font-semibold text-muted-foreground">Tên sân</label><div className="venue-court-search-field"><Search className="venue-court-search-icon" aria-hidden="true"/><Input id="venue-court-search" className="h-11 w-full pl-10" placeholder="Nhập tên sân…" maxLength={150} value={courtFilters.keyword} onChange={event=>updateCourtFilter('keyword',event.target.value)}/></div></div>
+            <div className="min-w-0 space-y-2"><span className="block text-xs font-semibold text-muted-foreground" aria-hidden="true">Môn thể thao</span><SearchableSelect compact hideLabel label="Lọc môn thể thao của sân" value={courtFilters.sportId} onChange={value=>updateCourtFilter('sportId',value)} options={[{value:'',label:'Tất cả môn thể thao'},...filterSports.map(sport=>({value:sport.id,label:sport.name}))]}/></div>
+            <div className="min-w-0 space-y-2"><span className="block text-xs font-semibold text-muted-foreground" aria-hidden="true">Trạng thái</span><SearchableSelect compact hideLabel label="Lọc trạng thái sân" value={courtFilters.status} onChange={value=>updateCourtFilter('status',value)} options={[{value:'',label:'Tất cả trạng thái'},{value:'AVAILABLE',label:'Hoạt động'},{value:'MAINTENANCE',label:'Bảo trì'},{value:'INACTIVE',label:'Tạm ngưng'}]}/></div>
+          </div>
+          <div className="venue-court-filter-summary"><span>{courtsLoading?'Đang tìm sân…':`${courts.totalElements} sân phù hợp`}</span>{Object.values(courtFilters).some(Boolean)&&<button type="button" onClick={()=>{setPage(0);setCourtFilters({keyword:'',sportId:'',status:''});}}>Xóa bộ lọc</button>}</div>
+          {sportsError&&<p className="text-xs text-destructive" role="alert">{sportsError}</p>}
+        </div>
+        {courtsLoading ? <p className="venue-empty" role="status">Đang tải sân...</p> : courtError ? <SweetNotice>{courtError} <button onClick={refresh} className="underline">Thử lại</button></SweetNotice> : !courts.content.length ? <p className="venue-empty">{Object.values(courtFilters).some(Boolean)?'Không có sân phù hợp. Hãy thay đổi hoặc xóa bộ lọc.':'Cơ sở chưa có sân.'}</p> : <div className="venue-table-wrap"><table className="venue-table">
           <thead><tr><th>Tên sân</th><th>Môn</th><th className="text-right">Giá thường / 30 phút</th><th className="text-right">Giá cao điểm / 30 phút</th><th>Trạng thái</th><th className="text-right">Thao tác</th></tr></thead>
           <tbody>{courts.content.map((court) => <tr key={court.id}>
             <td><div className="venue-court-name"><div className="venue-court-thumb"><VenueImage src={court.imageUrl || venue.imageUrl} name={court.name} /></div><div>{court.name}<p className="text-[10px] text-muted-foreground">{[court.courtType, court.capacity ? `${court.capacity} người` : null].filter(Boolean).join(' · ')}</p></div></div></td>

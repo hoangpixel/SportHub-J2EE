@@ -74,6 +74,14 @@ public class SecurityConfig {
                     // Public GET endpoints
                     .requestMatchers(
                         HttpMethod.GET,
+                        "/api/ranks/leaderboard",
+                        "/api/ranks/users/{userId:[0-9]+}",
+                        "/api/ranks/users/{userId:[0-9]+}/sports/{sportId:[0-9]+}",
+                        "/api/ranks/sports/{sportId:[0-9]+}/leaderboard",
+                        "/api/user-sport-ranks/leaderboard",
+                        "/api/user-sport-ranks/users/{userId:[0-9]+}",
+                        "/api/user-sport-ranks/users/{userId:[0-9]+}/sports/{sportId:[0-9]+}",
+                        "/api/user-sport-ranks/sports/{sportId:[0-9]+}/leaderboard",
                         "/api/sports",
                         "/api/sports/**",
                         "/api/venues",
@@ -131,7 +139,12 @@ public class SecurityConfig {
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
 
-    configuration.setAllowedOrigins(List.of("http://localhost:5173"));
+    configuration.setAllowedOrigins(
+        List.of(System.getenv().getOrDefault(
+            "FRONTEND_ORIGIN",
+            "http://localhost:5173"
+        ))
+    );
 
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 

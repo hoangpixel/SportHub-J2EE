@@ -46,10 +46,14 @@ class ContractLifecycleFixTest {
         jdbc.execute("ALTER TABLE platform_payments ADD COLUMN IF NOT EXISTS verified_at TIMESTAMP");
         jdbc.execute("ALTER TABLE platform_payments ADD COLUMN IF NOT EXISTS verified_by BIGINT");
         jdbc.execute("ALTER TABLE owner_staff_contracts ADD COLUMN IF NOT EXISTS owner_signed_at TIMESTAMP");
+        jdbc.execute("ALTER TABLE owner_staff_contracts ADD COLUMN IF NOT EXISTS owner_activated_at TIMESTAMP");
+        jdbc.execute("ALTER TABLE owner_platform_contracts ADD COLUMN IF NOT EXISTS plan_name_snapshot VARCHAR(150)");
+        jdbc.execute("ALTER TABLE platform_invoices ADD COLUMN IF NOT EXISTS due_at TIMESTAMP");
+        jdbc.execute("ALTER TABLE platform_invoices ADD COLUMN IF NOT EXISTS transfer_reference VARCHAR(40)");
         jdbc.update("INSERT INTO users VALUES(1,'owner','ACTIVE'),(2,'staff','ACTIVE')");
         jdbc.update("INSERT INTO platform_plans VALUES(1,'Test')");
         jdbc.update("INSERT INTO owner_platform_contracts(id,owner_user_id,plan_id,status,term_start_at,term_end_at) VALUES(1,1,1,'ACTIVE',?,?)",now.minusDays(10),now.plusDays(10));
-        jdbc.update("INSERT INTO platform_invoices VALUES(1,1,'PAID',?,?,100)",now.minusDays(10),now.plusDays(2));
+        jdbc.update("INSERT INTO platform_invoices(id,contract_id,status,period_start_at,period_end_at,amount_due) VALUES(1,1,'PAID',?,?,100)",now.minusDays(10),now.plusDays(2));
         jdbc.update("INSERT INTO platform_payments(invoice_id) VALUES(1)");
         jdbc.update("INSERT INTO owner_staff_contracts(id,owner_user_id,staff_user_id,start_at,end_at,agreed_rate,currency,terms,status,staff_signed_at,terminated_at) VALUES(1,1,2,?,?,100,'VND','Test','ACTIVE',?,NULL)",now.minusDays(10),now.plusDays(10),now.minusDays(10));
         jdbc.update("INSERT INTO venue_staff_assignments VALUES(1,1,true,NULL)");
@@ -96,7 +100,7 @@ class ContractLifecycleFixTest {
     @Test void reconciliationRestoresOwnerOperationsAfterPreviousPeriodExpires() {
         var liveScope = new ContractScope(jdbc);
         jdbc.update("UPDATE platform_invoices SET period_end_at=? WHERE id=1", now.minusMinutes(1));
-        jdbc.update("INSERT INTO platform_invoices VALUES(2,1,'UNPAID',?,?,100)", now.minusMinutes(1), now.plusDays(2));
+        jdbc.update("INSERT INTO platform_invoices(id,contract_id,status,period_start_at,period_end_at,amount_due) VALUES(2,1,'UNPAID',?,?,100)", now.minusMinutes(1), now.plusDays(2));
         assertThrows(com.sporthub.exception.ForbiddenException.class, () -> liveScope.requireOwner(1L));
         assertEquals("PAST_DUE", controller.billing().getFirst().get("status"));
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("admin","unused","ROLE_ADMIN"));

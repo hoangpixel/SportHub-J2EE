@@ -12,6 +12,8 @@ import java.time.LocalTime;
 
 @org.springframework.context.annotation.Profile({"dev", "local-e2e"})
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="sporthub.development.v12-startup-test",havingValue="false",matchIfMissing=true)
+@org.springframework.context.annotation.Conditional(LocalV12SeederDisabled.class)
 @Order(3)
 @RequiredArgsConstructor
 @Slf4j
@@ -27,7 +29,12 @@ public class TimeSlotSeeder implements CommandLineRunner {
 
         for (int hour = 6; hour < 23; hour++) {
 
-            if (timeSlotRepository.findByStartTimeAndEndTime(LocalTime.of(hour, 0), LocalTime.of(hour + 1, 0)).isPresent()) continue;
+            var existing = timeSlotRepository.findByStartTimeAndEndTime(LocalTime.of(hour, 0), LocalTime.of(hour + 1, 0));
+            if (existing.isPresent()) {
+                if (existing.get().getId() == null || existing.get().getId() <= 0)
+                    throw new IllegalStateException("Ambiguous development Time Slot identity");
+                continue;
+            }
             TimeSlot slot = new TimeSlot();
             slot.setStartTime(LocalTime.of(hour, 0));
             slot.setEndTime(LocalTime.of(hour + 1, 0));

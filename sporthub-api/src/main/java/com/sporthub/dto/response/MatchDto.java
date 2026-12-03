@@ -7,5 +7,4 @@ public record MatchDto(Long id, Long tournamentId, String tournamentName, Long r
     Integer team1Score, Integer team2Score, Long winnerTournamentTeamId, Long nextMatchId,
     String nextMatchSlot, String status, LocalDateTime scheduledStartAt, LocalDateTime scheduledEndAt,
     LocalDateTime actualStartAt, LocalDateTime actualEndAt, Long resultEnteredBy,
-    LocalDateTime resultEnteredAt, LocalDateTime ratingProcessedAt, Integer matchNumber, Long courtId,
-    CompetitiveMatchScore competitiveScore, Long rankSeasonId) {}
+    LocalDateTime resultEnteredAt, LocalDateTime ratingProcessedAt, Integer matchNumber, Long courtId) {}

@@ -1,137 +1,56 @@
+import {useNearby,sortNearby,distanceKm,distanceLabel} from '@/services/nearby';
+import {useOpenPlayClock} from '@/user/components/use-open-play-clock';
 import SweetNotice from '@/components/shared/sweet-notice';
-import CrudFormDialog from '@/components/shared/crud-form-dialog';
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { hasPermission, isAuthenticated } from '@/services/authz';
-import { displayOpenPlayTime, openPlayApi, openPlayLevels } from '@/services/open-play';
-
-const empty = { bookingCode: '', title: '', description: '', capacity: 4, level: 'ANY', joinDeadline: '' };
-const input = 'block w-full rounded border bg-background p-2';
+import OpenPlayCard from '@/user/components/open-play-card';
+import {SportImage} from '@/components/shared/sport-image';
+import {useEffect,useState} from 'react';
+import {Link} from 'react-router-dom';
+import {ArrowUpRight,Search,SlidersHorizontal,Users,Plus,MapPin,RotateCcw,ArrowDown,Trophy} from 'lucide-react';
+import {Button} from '@/components/ui/button';
+import {hasPermission,isAuthenticated} from '@/services/authz';
+import {openPlayAvailability,openPlayApi,openPlayLevels} from '@/services/open-play';
 
 export default function UserOpenPlayPage() {
-  const [sessions, setSessions] = useState(null);
-  const [form, setForm] = useState(empty);
-  const [publishing, setPublishing] = useState(false);
-  const [search, setSearch] = useState('');
-  const [sport, setSport] = useState('');
-  const [level, setLevel] = useState('');
-  const [date, setDate] = useState('');
-  const [mine, setMine] = useState(false);
-  const [space, setSpace] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
-  const loggedIn = isAuthenticated();
-
-  useEffect(() => {
-    const request = new AbortController();
-    openPlayApi.list(request.signal).then(setSessions).catch(() => {
-      if (!request.signal.aborted) setError('Không tải được danh sách Open Play.');
-    });
-    return () => request.abort();
-  }, []);
-
-  async function mutate(action, message) {
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const session = await action();
-      setSessions((current) => [session, ...(current ?? []).filter((item) => item.id !== session.id)]
-        .sort((a, b) => a.startAt.localeCompare(b.startAt) || a.id - b.id));
-      setNotice(message);
-      return true;
-    } catch (failure) {
-      setError(failure.response?.data?.message || 'Không thể thực hiện thao tác.');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function publish(event) {
-    event.preventDefault();
-    if (await mutate(() => openPlayApi.publish({ ...form, capacity: Number(form.capacity),
-      joinDeadline: form.joinDeadline || null }), 'Đã mở kèo.')) {
-      setPublishing(false);
-      setForm(empty);
-    }
-  }
-
-  const catalog = new Map((sessions ?? []).map((session) => [session.sportId, session.sportName]));
-  const visible = (sessions ?? []).filter((session) => {
-    const canJoin = session.participants < session.capacity && Date.parse(session.joinDeadline + '+07:00') > Date.now();
-    return (!sport || String(session.sportId) === sport) && (!level || session.level === level)
-      && (!date || session.startAt.startsWith(date)) && (!mine || session.joined || session.hostViewer)
-      && (!space || canJoin)
-      && [session.title, session.venueName, session.address, session.host].join(' ')
-        .toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi'));
-  });
-  const change = (key, value) => setForm((current) => ({ ...current, [key]: value }));
-  return <main className="mx-auto max-w-6xl space-y-5 px-4 py-8">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-bold">Open Play</h1>
-      {hasPermission('CREATE_BOOKING') && <Button variant="outline" onClick={() => setPublishing(!publishing)}>
-        {publishing ? 'Đóng biểu mẫu' : 'Mở kèo từ lượt đặt sân'}
-      </Button>}
-    </div>
-    {error && <SweetNotice>{error}</SweetNotice>}
-    {notice && <SweetNotice icon="success">{notice}</SweetNotice>}
-    {publishing && <CrudFormDialog title="Mở kèo Open Play" defaultOpen busy={busy} error={error} onDismiss={() => setPublishing(false)} className="space-y-3 rounded-xl border p-4" onSubmit={publish}>
-      <h2 className="font-semibold">Mở kèo</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label>Mã đặt sân<input className={input} required maxLength={40} value={form.bookingCode}
-          onChange={(event) => change('bookingCode', event.target.value)} /></label>
-        <label>Tên kèo<input className={input} required maxLength={150} value={form.title}
-          onChange={(event) => change('title', event.target.value)} /></label>
-        <label>Số người tối đa (gồm chủ kèo)<input className={input} required type="number" min={2} max={100} value={form.capacity}
-          onChange={(event) => change('capacity', event.target.value)} /></label>
-        <label>Trình độ<select className={input} value={form.level} onChange={(event) => change('level', event.target.value)}>
-          {Object.entries(openPlayLevels).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
-        </select></label>
-        <label>Hạn tham gia (giờ Việt Nam)<input className={input} type="datetime-local" value={form.joinDeadline}
-          onChange={(event) => change('joinDeadline', event.target.value)} /></label>
-        <label>Mô tả<textarea className={input} maxLength={500} value={form.description}
-          onChange={(event) => change('description', event.target.value)} /></label>
+  const now=useOpenPlayClock();
+  const nearby=useNearby();
+  const [sessions,setSessions]=useState(null),[search,setSearch]=useState(''),[sport,setSport]=useState(''),[level,setLevel]=useState(''),[date,setDate]=useState(''),[mine,setMine]=useState(false),[space,setSpace]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0);
+  const loggedIn=isAuthenticated();
+  useEffect(()=>{
+    const request=new AbortController();setError('');setSessions(null);
+    openPlayApi.list(request.signal).then(rows=>{if(!request.signal.aborted)setSessions(rows);}).catch(()=>{if(!request.signal.aborted)setError('Không tải được danh sách Open Play.');});
+    return()=>request.abort();
+  },[revision]);
+  const catalog=new Map((sessions??[]).map(session=>[session.sportId,session.sportName]));
+  const matching=(sessions??[]).filter(session=>(!sport||String(session.sportId)===sport)&&(!level||session.level===level)&&(!date||session.startAt.startsWith(date))&&(!mine||session.joined||session.hostViewer)&&(!space||openPlayAvailability(session,now).canJoin)&&[session.title,session.venueName,session.address,session.host].join(' ').toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi')));
+  const location=session=>({latitude:session.venueLatitude,longitude:session.venueLongitude});
+  const visible=nearby.position?sortNearby(matching,nearby.position,location):matching;
+  const openCount=(sessions??[]).filter(s=>openPlayAvailability(s,now).canJoin).length;
+  const featured=(sessions??[]).find(s=>s.venueImageUrl);
+  const filtered=Boolean(search||sport||level||date||mine||space||nearby.enabled);
+  function reset(){setSearch('');setSport('');setLevel('');setDate('');setMine(false);setSpace(false);nearby.toggle(false);}
+  return <main className="op-page">
+    <section className="op-hero" aria-labelledby="op-heading">
+      <div className="op-hero-copy"><span className="op-kicker"><span className="op-live-dot"/>SPORTHUB / OPEN PLAY</span><h1 id="op-heading">Đủ đam mê.<br/><span>Thêm đồng đội.</span></h1><p>Một chỗ trống trên sân. Một người bạn mới.<br className="hidden sm:block"/> Tìm buổi chơi hợp gu và cùng nhau vào trận.</p><div className="op-hero-actions"><a className="op-hero-primary" href="#open-play-results" onClick={event=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;const target=document.getElementById("open-play-results");if(!target)return;event.preventDefault();target.scrollIntoView({behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth",block:"start"});}}><span>Khám phá kèo</span><ArrowDown size={17} aria-hidden="true"/></a>{hasPermission('CREATE_BOOKING')&&<Link className="op-hero-secondary" to="/my-bookings"><Plus size={17} aria-hidden="true"/><span>Mở kèo từ lượt đặt sân</span></Link>}</div><div className="op-hero-stats"><div><strong>{sessions?String(openCount).padStart(2,'0'):'—'}</strong><span>Kèo đang tìm người</span></div><div><strong>{sessions?String(catalog.size).padStart(2,'0'):'—'}</strong><span>Môn thể thao</span></div><span className="op-hero-note"><Users size={17} aria-hidden="true"/>Chơi cùng nhau, vui hơn.</span></div></div>
+      <div className={'op-hero-art'+(featured?' op-hero-has-photo':'')} aria-hidden="true">
+        {featured?<SportImage src={featured.venueImageUrl} alt={featured.venueName} className="op-hero-photo"/>:<div className="op-court-art"><span/><span/><span/><Trophy size={58} strokeWidth={1.3}/></div>}
+        <div className="op-hero-art-shade"/><span className="op-vertical-type">MEET. PLAY. REPEAT.</span><div className="op-hero-art-label"><span>ĐIỂM HẸN CỦA ĐAM MÊ</span><strong>{featured?.venueName||'Hẹn nhau trên sân.'}</strong><span><MapPin size={14}/>{featured?'Khám phá buổi chơi tại cơ sở':'Kết nối qua từng trận đấu'}</span></div>
       </div>
-      <Button type="submit" disabled={busy}>Đăng kèo</Button>
-    </CrudFormDialog>}
-    <div className="grid gap-3 sm:grid-cols-4">
-      <label>Tìm kèo<input className={input} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-      <label>Môn<select className={input} value={sport} onChange={(event) => setSport(event.target.value)}>
-        <option value="">Tất cả</option>
-        {[...catalog].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select></label>
-      <label>Trình độ<select className={input} value={level} onChange={(event) => setLevel(event.target.value)}>
-        <option value="">Tất cả</option>
-        {Object.entries(openPlayLevels).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
-      </select></label>
-      <label>Ngày chơi<input className={input} type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
-    </div>
-    <div className="flex flex-wrap gap-4">
-      <label><input type="checkbox" checked={space} onChange={(event) => setSpace(event.target.checked)} /> Chỉ kèo còn chỗ</label>
-      {loggedIn && <label><input type="checkbox" checked={mine} onChange={(event) => setMine(event.target.checked)} /> Kèo của tôi</label>}
-    </div>
-    {!sessions && !error && <p>Đang tải kèo…</p>}
-    {sessions && visible.length === 0 && <p>Không có kèo phù hợp.</p>}
-    <ul className="grid gap-4 sm:grid-cols-2">
-      {visible.map((session) => {
-        const expired = Date.parse(session.joinDeadline + '+07:00') <= Date.now();
-        return <li className="space-y-2 rounded-xl border p-4" key={session.id}>
-          <h2 className="font-semibold">{session.title}</h2>
-          <p>{session.sportName} · {openPlayLevels[session.level]}</p>
-          <p>{session.venueName} · {session.courtName} · {session.address}</p>
-          <p>{displayOpenPlayTime(session)}</p>
-          <p>{session.participants}/{session.capacity} người · Chủ kèo {session.host}</p>
-          {session.description && <p>{session.description}</p>}
-          {session.hostViewer ? <p>Bạn là chủ kèo</p> : loggedIn
-            ? <Button disabled={busy || (!session.joined && (expired || session.participants >= session.capacity))}
-              variant={session.joined ? 'outline' : 'default'} onClick={() => mutate(
-                () => session.joined ? openPlayApi.leave(session.id) : openPlayApi.join(session.id),
-                session.joined ? 'Đã rời kèo.' : 'Đã tham gia kèo.'
-              )}>{session.joined ? 'Rời kèo' : expired ? 'Hết hạn' : session.participants >= session.capacity ? 'Đã đủ người' : 'Tham gia'}</Button>
-            : <Link className="underline" to="/login">Đăng nhập để tham gia</Link>}
-        </li>;
-      })}
-    </ul>
+    </section>
+    <section className="op-discovery" aria-labelledby="op-results-heading" id="open-play-results">
+      <div className="op-section-heading"><div><span className="op-section-kicker">TÌM HỘI, VÀO TRẬN</span><h2 id="op-results-heading">Kèo hay đang chờ bạn<span>.</span></h2></div><span className="op-section-aside">Chọn môn yêu thích. Tìm đúng đồng đội.</span></div>
+      <div className="op-filter-panel"><div className="op-filter-grid">
+        <label className="op-search-field"><span>Tìm kèo</span><div><Search size={18} aria-hidden="true"/><input placeholder="Tên kèo, cơ sở, khu vực…" value={search} onChange={e=>setSearch(e.target.value)}/></div></label>
+        <label><span>Môn thể thao</span><select value={sport} onChange={e=>setSport(e.target.value)}><option value="">Tất cả môn</option>{[...catalog].map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+        <label><span>Trình độ</span><select value={level} onChange={e=>setLevel(e.target.value)}><option value="">Mọi trình độ</option>{Object.entries(openPlayLevels).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+        <label><span>Ngày chơi</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
+      </div><div className="op-filter-bottom"><span className="op-filter-caption"><SlidersHorizontal size={14} aria-hidden="true"/>Lọc theo bạn</span><label className={'op-check-chip'+(nearby.enabled?' is-selected':'')}><input type="checkbox" checked={nearby.enabled} onChange={e=>nearby.toggle(e.target.checked)}/>Gần bạn</label><label className={'op-check-chip'+(space?' is-selected':'')}><input type="checkbox" checked={space} onChange={e=>setSpace(e.target.checked)}/>Chỉ kèo còn chỗ</label>{loggedIn&&<label className={'op-check-chip'+(mine?' is-selected':'')}><input type="checkbox" checked={mine} onChange={e=>setMine(e.target.checked)}/>Kèo của tôi</label>}{filtered&&<button className="op-reset" onClick={reset}><RotateCcw size={13} aria-hidden="true"/>Xóa bộ lọc</button>}</div></div>
+      {nearby.loading&&<p role="status" className="mt-3 text-xs text-muted-foreground">Đang xin quyền và lấy vị trí của bạn…</p>}{nearby.error&&<p role="alert" className="mt-3 text-xs text-destructive">{nearby.error}</p>}{nearby.position&&<p className="mt-3 text-xs text-muted-foreground">Ưu tiên gần nhất theo khoảng cách đường thẳng. Kèo chưa có tọa độ xếp cuối. Vị trí chỉ dùng trong phiên trang này.</p>}
+      <div className="op-results-bar"><p>{sessions?<><strong>{visible.length}</strong> kèo phù hợp <span>· {nearby.position?'Gần bạn nhất trước':'Sắp diễn ra trước'}</span></>:'Đang tìm những buổi chơi dành cho bạn…'}</p><Button variant="ghost" onClick={()=>setRevision(n=>n+1)} className="op-refresh"><RotateCcw size={14} aria-hidden="true"/>Tải lại</Button></div>
+      {error&&<div className="op-empty"><SweetNotice>{error}</SweetNotice><Button variant="outline" onClick={()=>setRevision(n=>n+1)}>Thử lại</Button></div>}
+      {!sessions&&!error&&<div className="op-session-grid" role="status" aria-label="Đang tải kèo">{[1,2,3].map(n=><div className="op-skeleton" key={n}><div/><span/><span/><span/></div>)}</div>}
+      {sessions&&visible.length===0&&<div className="op-empty"><span className="op-empty-icon"><Users size={30} strokeWidth={1.5}/></span><h3>{filtered?'Chưa tìm thấy kèo hợp gu':'Sân đã sẵn sàng. Chờ bạn mở kèo!'}</h3><p>{filtered?'Thử đổi ngày, môn thể thao hoặc mở rộng bộ lọc.':'Mở kèo từ lịch đặt sân và rủ thêm những người bạn mới.'}</p>{filtered?<Button variant="outline" onClick={reset}>Xóa bộ lọc</Button>:<Button asChild className="op-join-button"><Link to="/my-bookings">Xem lịch đặt của tôi<ArrowUpRight size={16}/></Link></Button>}</div>}
+      <ul className="op-session-grid">{visible.map(session=><li key={session.id}><OpenPlayCard distance={nearby.position?distanceLabel(distanceKm(nearby.position,location(session))):null} session={session} onChanged={updated=>setSessions(current=>current.map(item=>item.id===updated.id?updated:item))}/></li>)}</ul>
+    </section>
+    <aside className="op-community-note"><span><Users size={21} aria-hidden="true"/></span><p><strong>Chung sân. Chung tinh thần.</strong><br/>Đến đúng giờ, tôn trọng đồng đội và cùng tạo nên một buổi chơi thật vui.</p><span className="op-note-mark" aria-hidden="true">PLAY TOGETHER ↗</span></aside>
   </main>;
 }

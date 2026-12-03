@@ -62,6 +62,7 @@ class PasswordResetIntegrationTest {
     @Autowired PlatformTransactionManager manager;
     @Autowired MutableClock clock;
     @Autowired MailQueue queue;
+    @MockBean AccountRankInitialization rankInitialization;
     @MockBean MailService mail;
     @MockBean AzureBlobStorageService storage;
     String email;Long id;final AtomicReference<String> code=new AtomicReference<>();

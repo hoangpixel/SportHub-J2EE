@@ -28,8 +28,9 @@ public class GoogleAuthService {
   private final PasswordEncoder encoder;
   private final UserProfileRepository profiles;
   private final jakarta.persistence.EntityManager em;
+  private final AccountRankInitialization rankInitialization;
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public LoginResponse login(String idToken) {
     var claims = verifier.verify(idToken);
     var identity = providers.findByProviderAndProviderSubject("GOOGLE", claims.getSubject());
@@ -38,6 +39,7 @@ public class GoogleAuthService {
     else {
       if (users.findByEmailIgnoreCase(claims.getEmail()).isPresent())
         throw new ConflictException("Email đã có tài khoản. Hãy đăng nhập bằng tài khoản hiện có.");
+      var rankScope = rankInitialization.prepare();
       user = new User();
       user.setEmail(claims.getEmail());
       String username;
@@ -63,6 +65,7 @@ public class GoogleAuthService {
       UserRole savedRole = userRoles.saveAndFlush(ur);
       user.getUserRoles().add(savedRole);
       linkIdentity(user, claims.getSubject());
+      rankScope.initialize(user);
     }
     if (user.getStatus() != UserStatus.ACTIVE) throw new DisabledException("Tài khoản đã bị khóa");
     if (identity.isPresent()) syncGoogleAvatar(user, claims.get("picture"));

@@ -18,4 +18,7 @@ public interface SportRepository
         String name,
         Pageable pageable
     );
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select s from Sport s where s.id = :id")
+    Optional<Sport> findLockedById(@org.springframework.data.repository.query.Param("id") Long id);
 }

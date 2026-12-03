@@ -49,6 +49,13 @@ class ContractBusinessRulesTest {
         jdbc.execute("CREATE TABLE IF NOT EXISTS venue_staff_assignments(id BIGINT PRIMARY KEY,staff_contract_id BIGINT,is_active BOOLEAN,revoked_at TIMESTAMP,venue_id BIGINT,user_id BIGINT)");
     }
     @BeforeEach void setup() {
+        jdbc.execute("ALTER TABLE owner_platform_contracts ADD COLUMN IF NOT EXISTS plan_name_snapshot VARCHAR(150)");
+        jdbc.execute("ALTER TABLE owner_platform_contracts ADD COLUMN IF NOT EXISTS rejected_by BIGINT");
+        jdbc.execute("ALTER TABLE owner_platform_contracts ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMP");
+        jdbc.execute("ALTER TABLE owner_platform_contracts ADD COLUMN IF NOT EXISTS terminated_by BIGINT");
+        jdbc.execute("ALTER TABLE owner_platform_contracts ADD COLUMN IF NOT EXISTS terminated_at TIMESTAMP");
+        jdbc.execute("ALTER TABLE platform_invoices ADD COLUMN IF NOT EXISTS due_at TIMESTAMP");
+        jdbc.execute("ALTER TABLE platform_invoices ADD COLUMN IF NOT EXISTS transfer_reference VARCHAR(40)");
         jdbc.update("INSERT INTO users VALUES(1,'owner','ACTIVE'),(2,'staff','ACTIVE'),(3,'admin','ACTIVE')");
         when(auth.getCurrentUserId()).thenReturn(1L);
         role("ADMIN");
@@ -164,5 +171,25 @@ class ContractBusinessRulesTest {
         assertEquals(4L,((Number)choices.customers(10,"").getFirst().get("id")).longValue());
         assertEquals(1,choices.customers(10,"").size());
         assertThrows(com.sporthub.exception.ForbiddenException.class,()->choices.customers(20,""));
+    }
+
+    @Test void termsVersionsAreOwnedByServerAndOnlyChangeWithTerms() {
+        role("ADMIN");controller.plan(plan("Terms A","999",1,1));
+        var first=controller.plans().getFirst();long id=((Number)first.get("id")).longValue();
+        assertEquals("1",first.get("terms_version"));
+        controller.editPlan(id,new OwnerContractController.Plan("Renamed",new BigDecimal("200"),"MONTHLY","VND","Terms A","777",2,2));
+        assertEquals("1",controller.plans().getFirst().get("terms_version"));
+        controller.editPlan(id,plan("Terms B",null,2,2));
+        assertEquals("2",controller.plans().getFirst().get("terms_version"));
+        controller.editPlan(id,plan("Terms B",null,2,2));
+        assertEquals("2",controller.plans().getFirst().get("terms_version"));
+        controller.editPlan(id,plan("Terms C","1",2,2));
+        assertEquals("3",controller.plans().getFirst().get("terms_version"));
+    }
+    @Test void legacyTermsVersionLabelsCanAdvanceAutomatically() {
+        var first=createPlan(1,1);long id=((Number)first.get("id")).longValue();
+        jdbc.update("UPDATE platform_plans SET terms_version='v7' WHERE id=?",id);
+        controller.editPlan(id,plan("New terms",null,1,1));
+        assertEquals("v8",controller.plans().getFirst().get("terms_version"));
     }
 }

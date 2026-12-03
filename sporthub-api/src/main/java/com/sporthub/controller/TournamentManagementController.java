@@ -1,64 +1,24 @@
 package com.sporthub.controller;
-
-import com.sporthub.dto.request.TournamentWriteRequest;
-import com.sporthub.service.TournamentBracketGenerationService;
 import com.sporthub.service.TournamentManagementService;
-import com.sporthub.service.TournamentQueryService;
-import com.sporthub.service.TournamentManagementService.Definition;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
+import com.sporthub.service.TournamentManagementService.*;
+import com.sporthub.security.CustomUserDetails;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
-
-@RestController
-@RequestMapping("/api/tournaments")
-@RequiredArgsConstructor
+import org.springframework.http.*;
+@RestController @RequestMapping("/api/admin/tournaments")
 public class TournamentManagementController {
-    private final TournamentManagementService tournaments;
-    private final TournamentBracketGenerationService brackets;
-    private final TournamentQueryService queries;
-
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('MANAGE_TOURNAMENTS')")
-    public Map<String, Long> create(@Valid @RequestBody TournamentWriteRequest request, Authentication actor) {
-        return Map.of("id", tournaments.create(request, actor.getName()));
-    }
-
-    @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('MANAGE_TOURNAMENTS')")
-    public Definition update(@PathVariable long id, @Valid @RequestBody TournamentWriteRequest request) {
-        return tournaments.update(id, request);
-    }
-
-    @DeleteMapping("/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasAuthority('DELETE_TOURNAMENTS')")
-    public void delete(@PathVariable long id) {
-        tournaments.delete(id);
-    }
-
-    @PostMapping("/{id}/status")
-    @PreAuthorize("hasAuthority('MANAGE_TOURNAMENTS')")
-    public Definition changeStatus(@PathVariable long id, @Valid @RequestBody StatusRequest request) {
-        return tournaments.changeStatus(id, request.status(), request.reason());
-    }
-
-    @PostMapping("/{id}/bracket/generate")
-    @PreAuthorize("hasAuthority('MANAGE_TOURNAMENTS')")
-    public ResponseEntity<Map<String, Object>> generate(@PathVariable long id) {
-        if (!brackets.generate(id)) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Không thể sinh nhánh đấu cho giải đấu này."));
-        }
-        return ResponseEntity.ok(Map.of("message", "Đã sinh lịch thi đấu.", "bracket", queries.bracket(id)));
-    }
-
-    public record StatusRequest(@NotBlank String status, @Size(max = 500) String reason) {}
+    private final TournamentManagementService service;
+    @org.springframework.beans.factory.annotation.Autowired private com.sporthub.service.TournamentOperationsService operations;
+    public TournamentManagementController(TournamentManagementService service){this.service=service;}
+    @GetMapping("/location-capabilities") public com.sporthub.service.TournamentLocationService.Capabilities locationCapabilities(Authentication auth){return service.locationCapabilities(actor(auth));}
+    @GetMapping public Listing list(Authentication auth,@RequestParam(defaultValue="") String keyword,@RequestParam(required=false) Long sportId,@RequestParam(required=false) String status,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){return service.list(actor(auth),keyword,sportId,status,page,size);}
+    @GetMapping("/{id}") public View detail(Authentication auth,@PathVariable long id){return service.detail(actor(auth),id);}
+    @PostMapping public ResponseEntity<View> create(Authentication auth,@RequestBody Write request){var row=service.create(actor(auth),request);return ResponseEntity.created(java.net.URI.create("/api/admin/tournaments/"+row.id())).body(row);}
+    @PutMapping("/{id}") public View update(Authentication auth,@PathVariable long id,@RequestBody Write request){return service.update(actor(auth),id,request);}
+    @PostMapping("/{id}/cancel") public View cancel(Authentication auth,@PathVariable long id,@RequestBody Cancel request){return service.cancel(actor(auth),id,request);}
+    @PostMapping("/preview") public ResponseEntity<Preview> preview(Authentication auth,@RequestBody PreviewRequest request){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.preview(actor(auth),request));}
+    @GetMapping("/{id}/operations") public com.sporthub.service.TournamentOperationsService.Overview operations(Authentication auth,@PathVariable long id){return operations.overview(actor(auth),id);}
+    @PostMapping("/{id}/operations/{operation}") public com.sporthub.service.TournamentOperationsService.Overview operate(Authentication auth,@PathVariable long id,@PathVariable String operation,@RequestBody com.sporthub.service.TournamentOperationsService.Command request){return operations.execute(actor(auth),id,operation.toUpperCase(java.util.Locale.ROOT),request);}
+    private static long actor(Authentication auth){if(auth==null||!auth.isAuthenticated()||!(auth.getPrincipal() instanceof CustomUserDetails u)||!u.isEnabled()||u.getId()==null||u.getId()<=0)throw new BadCredentialsException("TOURNAMENT_AUTHENTICATION_REQUIRED");return u.getId();}
 }

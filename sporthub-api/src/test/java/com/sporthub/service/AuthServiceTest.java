@@ -37,6 +37,19 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
+    @Test void registrationPersistsExplicitUsernameAndSeparateProfileName(){
+        var request=createRegisterRequest();request.setUsername("test01");request.setEmail("123@example.invalid");request.setFullName("Separate Profile Name");
+        when(userRepository.save(any())).thenAnswer(c->{User u=c.getArgument(0);u.setId(9L);return u;});var role=new Role();role.setId(1L);role.setName(Roles.USER);when(roleRepository.findByName(Roles.USER)).thenReturn(Optional.of(role));
+        var response=authService.register(request);assertEquals("test01",response.getUsername());assertEquals("Separate Profile Name",response.getFullName());
+        var saved=org.mockito.ArgumentCaptor.forClass(User.class);verify(userRepository).save(saved.capture());assertEquals("test01",saved.getValue().getUsername());assertEquals("Separate Profile Name",saved.getValue().getProfile().getFullName());verify(rankScope).initialize(saved.getValue());
+    }
+    @Test void explicitCatchupUsesAuthenticatedLockedAccountAndReturnsDeferredSports()throws Exception{
+        var user=new User();user.setId(7L);user.setStatus(com.sporthub.enums.UserStatus.ACTIVE);
+        when(userRepository.findLockedByUsername("current")).thenReturn(Optional.of(user));when(rankScope.deferredSportIds()).thenReturn(List.of(6L));
+        assertEquals(List.of(6L),authService.initializeMyRanks("current").deferredSportIds());verify(rankScope).initialize(user);verify(userRepository,never()).save(any());
+        var method=com.sporthub.controller.AuthController.class.getMethod("initializeRanks",Authentication.class);
+        assertEquals("isAuthenticated()",method.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value());
+    }
 
     @Mock
     private UserRepository userRepository;
@@ -56,11 +69,14 @@ class AuthServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock private AccountRankInitialization rankInitialization;
+    @Mock private AccountRankInitialization.Prepared rankScope;
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, roleRepository, userRoleRepository, authenticationManager, jwtService, passwordEncoder);
+        authService = new AuthService(userRepository, roleRepository, userRoleRepository, authenticationManager, jwtService, passwordEncoder, rankInitialization);
+        lenient().when(rankInitialization.prepare()).thenReturn(rankScope);
     }
 
     // Đăng ký thành công
@@ -94,6 +110,9 @@ class AuthServiceTest {
 
         verify(userRepository).save(any(User.class));
         verify(userRoleRepository).save(any(UserRole.class));
+        verify(rankScope).initialize(any(User.class));
+        var order=inOrder(rankInitialization,userRepository,rankScope);
+        order.verify(rankInitialization).prepare();order.verify(userRepository).save(any(User.class));order.verify(rankScope).initialize(any(User.class));
     }
 
     // Đăng ký thất bại do username đã tồn tại

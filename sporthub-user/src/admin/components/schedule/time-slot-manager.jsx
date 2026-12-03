@@ -69,7 +69,7 @@ export function TimeSlotManager({ onChanged, expanded = false }) {
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" variant="outline" disabled={saving || loading} onClick={() => act(generateStandardTimeSlots, (data) => `Đã bổ sung ${data.added} khung giờ chuẩn.`)}>Sinh giờ chuẩn 30/60/90 phút</Button>
           <select aria-label="Lọc khung giờ" className="h-9 rounded-md border bg-background px-2 text-sm" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="ACTIVE">Đang hoạt động</option><option value="INACTIVE">Ngừng hoạt động</option><option value="">Tất cả</option></select>
-          <Button type="button" variant="ghost" disabled={loading || saving} onClick={() => { setError(''); setRevision((value) => value + 1); }}>Tải lại</Button>
+
         </div>
         {loading ? <p role="status">Đang tải khung giờ...</p> : <div className="max-h-80 overflow-auto rounded-md border"><table className="w-full text-left text-sm">
           <thead className="sticky top-0 bg-card"><tr><th className="p-2">Giờ</th><th className="p-2">Trạng thái</th><th className="p-2">Thao tác</th></tr></thead>

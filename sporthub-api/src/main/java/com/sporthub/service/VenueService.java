@@ -20,6 +20,9 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class VenueService {
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private RankDemoCourtGate demoGate;
+    private void arbitrateDemo(){if(demoGate!=null)demoGate.metadata();}
+
 
     private static final Set<String> SORT_FIELDS = Set.of("id", "name", "city", "district", "ward", "status", "createdAt", "updatedAt");
 
@@ -73,34 +76,10 @@ public class VenueService {
                 .map(this::toVenueResponse);
     }
 
-    @Transactional(readOnly = true)
-    public Page<VenueResponse> searchOwnedVenues(Long ownerId, String keyword, String status, Long sportId,
-            int page, int size, String sortBy, String direction) {
-        return venueRepository.searchOwned(ownerId, keyword, status, sportId,
-                CatalogPageRequest.of(page, size, sortBy, direction, SORT_FIELDS)).map(this::toVenueResponse);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<VenueResponse> searchAssignedVenues(Long staffId, String keyword, String status, Long sportId,
-            int page, int size) {
-        Pageable pageable = CatalogPageRequest.of(page, size, "id", "desc", SORT_FIELDS);
-        var venueIds = contracts.staffVenues(staffId);
-        return venueIds.isEmpty() ? Page.empty(pageable)
-                : venueRepository.searchAssigned(venueIds, keyword, status, sportId, pageable)
-                    .map(this::toVenueResponse);
-    }
-
-    @Transactional(readOnly = true)
-    public VenueResponse getAssignedVenue(Long staffId, Long venueId) {
-        if (!contracts.staffVenues(staffId).contains(venueId)) {
-            throw new ForbiddenException("Cơ sở không nằm trong phân công đang hiệu lực.");
-        }
-        return getVenueById(venueId);
-    }
-
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public VenueResponse createVenue(
             Long ownerId, VenueRequest request) {
+        arbitrateDemo();
 
         validateHours(request);
         User owner = userRepository.findById(resolveOwnerId(ownerId, request.getOwnerId()))
@@ -133,9 +112,10 @@ public class VenueService {
         return toVenueResponse(venue);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public VenueResponse updateVenue(
             Long ownerId, Long venueId, VenueRequest request) {
+        arbitrateDemo();
 
         validateHours(request);
         Venue venue = venueRepository.findById(venueId)
@@ -258,4 +238,29 @@ public class VenueService {
                 venue.getUpdatedAt()
         );
     }
+    @Transactional(readOnly = true)
+    public Page<VenueResponse> searchOwnedVenues(Long ownerId, String keyword, String status, Long sportId,
+            int page, int size, String sortBy, String direction) {
+        return venueRepository.searchOwned(ownerId, keyword, status, sportId,
+                CatalogPageRequest.of(page, size, sortBy, direction, SORT_FIELDS)).map(this::toVenueResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<VenueResponse> searchAssignedVenues(Long staffId, String keyword, String status, Long sportId,
+            int page, int size) {
+        Pageable pageable = CatalogPageRequest.of(page, size, "id", "desc", SORT_FIELDS);
+        var venueIds = contracts.staffVenues(staffId);
+        return venueIds.isEmpty() ? Page.empty(pageable)
+                : venueRepository.searchAssigned(venueIds, keyword, status, sportId, pageable)
+                    .map(this::toVenueResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public VenueResponse getAssignedVenue(Long staffId, Long venueId) {
+        if (!contracts.staffVenues(staffId).contains(venueId)) {
+            throw new ForbiddenException("Cơ sở không nằm trong phân công đang hiệu lực.");
+        }
+        return getVenueById(venueId);
+    }
+
 }

@@ -749,16 +749,7 @@ export default function MessagesPage() {
                         Chuyển giao
                       </button>
                     )}
-                  <button
-                    onClick={() => {
-                      loadConversations();
-                      loadMessages(selectedConversation.id);
-                    }}
-                    className="rounded-lg p-2 text-muted-foreground hover:bg-muted"
-                    title="Làm mới"
-                  >
-                    <MoreHorizontal className="size-4" />
-                  </button>
+
                 </div>
               </header>
 

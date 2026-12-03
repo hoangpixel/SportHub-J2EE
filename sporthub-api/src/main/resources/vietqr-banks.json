@@ -1,0 +1,290 @@
+[
+  {
+    "bin": "970425",
+    "name": "ABBANK",
+    "fullName": "Ngân hàng TMCP An Bình",
+    "code": "ABB"
+  },
+  {
+    "bin": "970416",
+    "name": "ACB",
+    "fullName": "Ngân hàng TMCP Á Châu",
+    "code": "ACB"
+  },
+  {
+    "bin": "970405",
+    "name": "Agribank",
+    "fullName": "Ngân hàng Nông nghiệp và Phát triển Nông thôn Việt Nam",
+    "code": "VBA"
+  },
+  {
+    "bin": "970409",
+    "name": "BacABank",
+    "fullName": "Ngân hàng TMCP Bắc Á",
+    "code": "BAB"
+  },
+  {
+    "bin": "970438",
+    "name": "BaoVietBank",
+    "fullName": "Ngân hàng TMCP Bảo Việt",
+    "code": "BVB"
+  },
+  {
+    "bin": "970418",
+    "name": "BIDV",
+    "fullName": "Ngân hàng TMCP Đầu tư và Phát triển Việt Nam",
+    "code": "BIDV"
+  },
+  {
+    "bin": "546034",
+    "name": "CAKE",
+    "fullName": "TMCP Việt Nam Thịnh Vượng - Ngân hàng số CAKE by VPBank",
+    "code": "CAKE"
+  },
+  {
+    "bin": "970444",
+    "name": "CBBank",
+    "fullName": "Ngân hàng Thương mại trách nhiệm hữu hạn một thành viên Ngoại thương Công nghệ số (Vietcombank Neo Limited)",
+    "code": "CBB"
+  },
+  {
+    "bin": "422589",
+    "name": "CIMB",
+    "fullName": "Ngân hàng TNHH MTV CIMB Việt Nam",
+    "code": "CIMB"
+  },
+  {
+    "bin": "970446",
+    "name": "COOPBANK",
+    "fullName": "Ngân hàng Hợp tác xã Việt Nam",
+    "code": "COOPBANK"
+  },
+  {
+    "bin": "970431",
+    "name": "Eximbank",
+    "fullName": "Ngân hàng TMCP Xuất Nhập khẩu Việt Nam",
+    "code": "EIB"
+  },
+  {
+    "bin": "970437",
+    "name": "HDBank",
+    "fullName": "Ngân hàng TMCP Phát triển Thành phố Hồ Chí Minh",
+    "code": "HDB"
+  },
+  {
+    "bin": "970434",
+    "name": "IndovinaBank",
+    "fullName": "Ngân hàng TNHH Indovina",
+    "code": "IVB"
+  },
+  {
+    "bin": "668888",
+    "name": "KBank",
+    "fullName": "Ngân hàng Đại chúng TNHH Kasikornbank",
+    "code": "KBank"
+  },
+  {
+    "bin": "970452",
+    "name": "KienLongBank",
+    "fullName": "Ngân hàng TMCP Kiên Long",
+    "code": "KLB"
+  },
+  {
+    "bin": "970463",
+    "name": "KookminHCM",
+    "fullName": "Ngân hàng Kookmin - Chi nhánh Thành phố Hồ Chí Minh",
+    "code": "KBHCM"
+  },
+  {
+    "bin": "970462",
+    "name": "KookminHN",
+    "fullName": "Ngân hàng Kookmin - Chi nhánh Hà Nội",
+    "code": "KBHN"
+  },
+  {
+    "bin": "970449",
+    "name": "LPBank",
+    "fullName": "Ngân hàng TMCP Lộc Phát Việt Nam",
+    "code": "LPB"
+  },
+  {
+    "bin": "970422",
+    "name": "MBBank",
+    "fullName": "Ngân hàng TMCP Quân đội",
+    "code": "MB"
+  },
+  {
+    "bin": "970414",
+    "name": "MBV",
+    "fullName": "Ngân hàng TNHH MTV Việt Nam Hiện Đại",
+    "code": "MBV"
+  },
+  {
+    "bin": "971025",
+    "name": "MoMo",
+    "fullName": "CTCP Dịch Vụ Di Động Trực Tuyến",
+    "code": "momo"
+  },
+  {
+    "bin": "970426",
+    "name": "MSB",
+    "fullName": "Ngân hàng TMCP Hàng Hải",
+    "code": "MSB"
+  },
+  {
+    "bin": "971032",
+    "name": "MVAS",
+    "fullName": "Trung tâm Dịch vụ số Mobifone – Chi nhánh Tổng Công ty viễn thông Mobifone",
+    "code": "MVAS"
+  },
+  {
+    "bin": "970428",
+    "name": "NamABank",
+    "fullName": "Ngân hàng TMCP Nam Á",
+    "code": "NAB"
+  },
+  {
+    "bin": "970419",
+    "name": "NCB",
+    "fullName": "Ngân hàng TMCP Quốc Dân",
+    "code": "NCB"
+  },
+  {
+    "bin": "970448",
+    "name": "OCB",
+    "fullName": "Ngân hàng TMCP Phương Đông",
+    "code": "OCB"
+  },
+  {
+    "bin": "970430",
+    "name": "PGBank",
+    "fullName": "Ngân hàng TMCP Thịnh vượng và Phát triển",
+    "code": "PGB"
+  },
+  {
+    "bin": "970412",
+    "name": "PVcomBank",
+    "fullName": "Ngân hàng TMCP Đại Chúng Việt Nam",
+    "code": "PVCB"
+  },
+  {
+    "bin": "971133",
+    "name": "PVcomBank Pay",
+    "fullName": "Ngân hàng số PVcomBank",
+    "code": "PVDB"
+  },
+  {
+    "bin": "970403",
+    "name": "Sacombank",
+    "fullName": "Ngân hàng TMCP Sài Gòn Tài Lộc",
+    "code": "STB"
+  },
+  {
+    "bin": "970400",
+    "name": "SaigonBank",
+    "fullName": "Ngân hàng TMCP Sài Gòn Công Thương",
+    "code": "SGICB"
+  },
+  {
+    "bin": "970429",
+    "name": "SCB",
+    "fullName": "Ngân hàng TMCP Sài Gòn",
+    "code": "SCB"
+  },
+  {
+    "bin": "970440",
+    "name": "SeABank",
+    "fullName": "Ngân hàng TMCP Đông Nam Á",
+    "code": "SEAB"
+  },
+  {
+    "bin": "970443",
+    "name": "SHB",
+    "fullName": "Ngân hàng TMCP Sài Gòn - Hà Nội",
+    "code": "SHB"
+  },
+  {
+    "bin": "970424",
+    "name": "ShinhanBank",
+    "fullName": "Ngân hàng TNHH MTV Shinhan Việt Nam",
+    "code": "SHBVN"
+  },
+  {
+    "bin": "970407",
+    "name": "Techcombank",
+    "fullName": "Ngân hàng TMCP Kỹ thương Việt Nam",
+    "code": "TCB"
+  },
+  {
+    "bin": "963388",
+    "name": "Timo",
+    "fullName": "Ngân hàng số Timo by Ban Viet Bank (Timo by Ban Viet Bank)",
+    "code": "TIMO"
+  },
+  {
+    "bin": "970423",
+    "name": "TPBank",
+    "fullName": "Ngân hàng TMCP Tiên Phong",
+    "code": "TPB"
+  },
+  {
+    "bin": "546035",
+    "name": "Ubank",
+    "fullName": "TMCP Việt Nam Thịnh Vượng - Ngân hàng số Ubank by VPBank",
+    "code": "Ubank"
+  },
+  {
+    "bin": "970441",
+    "name": "VIB",
+    "fullName": "Ngân hàng TMCP Quốc tế Việt Nam",
+    "code": "VIB"
+  },
+  {
+    "bin": "970427",
+    "name": "VietABank",
+    "fullName": "Ngân hàng TMCP Việt Á",
+    "code": "VAB"
+  },
+  {
+    "bin": "970433",
+    "name": "VietBank",
+    "fullName": "Ngân hàng TMCP Việt Nam Thương Tín",
+    "code": "VIETBANK"
+  },
+  {
+    "bin": "970454",
+    "name": "VietCapitalBank",
+    "fullName": "Ngân hàng TMCP Bản Việt",
+    "code": "VCCB"
+  },
+  {
+    "bin": "970436",
+    "name": "Vietcombank",
+    "fullName": "Ngân hàng TMCP Ngoại Thương Việt Nam",
+    "code": "VCB"
+  },
+  {
+    "bin": "970415",
+    "name": "VietinBank",
+    "fullName": "Ngân hàng TMCP Công thương Việt Nam",
+    "code": "ICB"
+  },
+  {
+    "bin": "970432",
+    "name": "VPBank",
+    "fullName": "Ngân hàng TMCP Việt Nam Thịnh Vượng",
+    "code": "VPB"
+  },
+  {
+    "bin": "970457",
+    "name": "Woori",
+    "fullName": "Ngân hàng TNHH MTV Woori Việt Nam",
+    "code": "WVN"
+  },
+  {
+    "bin": "971101",
+    "name": "ZaloPay",
+    "fullName": "Ví điện tử ZaloPay",
+    "code": "ZALOPAY"
+  }
+]

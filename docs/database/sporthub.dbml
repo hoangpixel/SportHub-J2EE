@@ -1,12 +1,19 @@
-// MySQL schema defined by SportHub J2EE Flyway migrations V1–V18.
-// Flyway history and MySQL-generated foreign-key indexes are omitted.
-// Generated column expressions are recorded as notes. Use Flyway to create or upgrade the database.
+// SportHub J2EE — schema documented from the current SQL migration sources.
+// V1–V12: sporthub-api/src/main/resources/db/migration/
+// V13: db/rank-terminal/; V14: db/season-time/; V15–V16: db/venue-operations/.
+// This describes source DDL, not the installed version of any database.
+// Flyway history, triggers and views are omitted. Generated expressions appear in column notes.
+// Use the SQL sources for trigger-enforced workflow rules and database deployment.
+
+Project SportHub {
+  database_type: 'MySQL'
+  Note: 'Schema from migration sources V1–V16. UTC DATETIME(6) is used by Season and workflow tables.'
+}
 
 Enum match_participants_result {
   WIN
   LOSS
   DRAW
-  FORFEIT
 }
 
 Enum sports_status {
@@ -30,6 +37,8 @@ Enum users_status {
 }
 
 Table court_prices {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   created_at datetime(6)
   day_of_week int
@@ -53,6 +62,8 @@ Table court_prices {
 }
 
 Table court_schedules {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   close_time time(6) [not null]
   created_at datetime(6)
@@ -65,7 +76,7 @@ Table court_schedules {
 
   indexes {
     id [pk]
-    (court_id, day_of_week) [unique, name: 'uk_court_schedules_court_day']
+    (court_id,day_of_week) [unique, name: 'uk_court_schedules_court_day']
   }
 
   checks {
@@ -74,6 +85,8 @@ Table court_schedules {
 }
 
 Table courts {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   capacity int
   court_type varchar(100)
@@ -89,15 +102,26 @@ Table courts {
   peak_price_per_hour decimal(12,2)
   peak_start_time time(6)
   peak_end_time time(6)
+  open_play_enabled boolean [not null, default: true]
+  open_play_max_capacity int [not null, default: 100]
+  open_play_close_before_minutes int [not null, default: 0]
 
   indexes {
     id [pk]
     venue_id [name: 'idx_courts_venue']
     sport_id [name: 'idx_courts_sport']
+    (id,venue_id,sport_id) [unique, name: 'uk_court_location_identity']
+  }
+
+  checks {
+    `open_play_max_capacity BETWEEN 2 AND 100` [name: 'ck_court_open_play_capacity']
+    `open_play_close_before_minutes BETWEEN 0 AND 10080` [name: 'ck_court_open_play_close']
   }
 }
 
 Table match_participants {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   created_at datetime(6) [not null]
   match_id bigint [not null]
@@ -112,13 +136,16 @@ Table match_participants {
 
   indexes {
     id [pk]
-    (match_id, user_id) [unique, name: 'uk_match_participant_match_user']
+    (match_id,user_id) [unique, name: 'uk_match_participant_match_user']
     user_id [name: 'idx_match_participant_user']
     tournament_team_id [name: 'idx_match_participant_team']
+    (id,match_id,user_id,tournament_team_id) [unique, name: 'uk_result_participant_scope']
   }
 }
 
 Table matches {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   actual_end_at datetime(6)
   actual_start_at datetime(6)
@@ -141,23 +168,23 @@ Table matches {
   tournament_team2_id bigint
   tournament_id bigint [not null]
   winner_tournament_team_id bigint
+  rank_season_id bigint
+  result_sequence bigint
+  start_version int
+  policy_id varchar(50)
   loser_next_match_id bigint
   loser_next_match_slot varchar(20)
-  is_third_place boolean [not null, default: FALSE]
+  is_third_place boolean [not null, default: false]
   competitive_score text
-  rank_season_id bigint
-  start_roster_locked boolean [not null, default: FALSE]
   result_kind varchar(30)
   result_reason varchar(500)
   forfeiting_team_id bigint
   rating_policy varchar(50)
-  rank_season_version int
-  result_sequence bigint
 
   indexes {
     id [pk]
-    (round_id, match_number) [unique, name: 'uk_matches_round_match_number']
-    (court_id, scheduled_start_at, scheduled_end_at) [name: 'idx_matches_court_schedule']
+    (round_id,match_number) [unique, name: 'uk_matches_round_match_number']
+    (court_id,scheduled_start_at,scheduled_end_at) [name: 'idx_matches_court_schedule']
     tournament_id [name: 'idx_matches_tournament']
     round_id [name: 'idx_matches_round']
     next_match_id [name: 'idx_matches_next_match']
@@ -165,11 +192,20 @@ Table matches {
     tournament_team1_id [name: 'FKfw6mwemgqd1313202bwss0gwk']
     tournament_team2_id [name: 'FKhnnn9ew76f4qqb8mjpjkmngfi']
     winner_tournament_team_id [name: 'FKmmxefmy7q50kyv151r495ism3']
-    (rank_season_id, result_sequence) [unique, name: 'uk_rank_season_match_sequence']
+    (rank_season_id, result_sequence) [unique, name: 'uk_match_season_sequence']
+    (rank_season_id, status) [name: 'idx_match_season_status']
+    (id,tournament_id,round_id,match_number) [unique, name: 'uk_start_match_scope']
+  }
+
+  checks {
+    `result_sequence IS NULL OR (status IS NOT NULL AND status = 'COMPLETED' AND rating_processed_at IS NOT NULL AND result_recorded_at IS NOT NULL)` [name: 'ck_match_season_result']
+    `(rank_season_id IS NULL AND start_version IS NULL AND policy_id IS NULL AND result_sequence IS NULL) OR (rank_season_id IS NOT NULL AND start_version IS NOT NULL AND start_version>1 AND policy_id IS NOT NULL AND ((BINARY policy_id='RANK_SEASON_MATCH_V1' AND (result_sequence IS NULL OR result_sequence>0)) OR (BINARY policy_id='UNRANKED_SEASON_MATCH_V1' AND result_sequence IS NULL AND rating_processed_at IS NULL)))` [name: 'ck_match_season_provenance']
   }
 }
 
 Table permissions {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   code varchar(50) [not null]
   description varchar(255)
@@ -181,16 +217,20 @@ Table permissions {
 }
 
 Table role_permissions {
+  Note: 'Created by V1__core_schema.sql'
+
   permission_id bigint [not null]
   role_id bigint [not null]
 
   indexes {
-    (permission_id, role_id) [pk]
+    (permission_id,role_id) [pk]
     role_id [name: 'FKn5fotdgk8d1xvo8nav9uv3muc']
   }
 }
 
 Table roles {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   name varchar(30) [not null]
 
@@ -201,6 +241,8 @@ Table roles {
 }
 
 Table sports {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   created_at datetime(6) [not null]
   default_match_duration_minutes int [not null]
@@ -217,6 +259,8 @@ Table sports {
 }
 
 Table support_contact_grants {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   created_at datetime(6) [not null]
   reason varchar(500) [not null]
@@ -226,7 +270,7 @@ Table support_contact_grants {
   tournament_id bigint
   venue_id bigint
   staff_contract_id bigint
-  grant_scope_key varchar(64) [note: 'MySQL generated virtual column: (CONCAT(COALESCE(venue_id,0),\':\',COALESCE(tournament_id,0),\':\',COALESCE(staff_contract_id,0)))']
+  grant_scope_key varchar(64) [note: 'Generated column: CONCAT(COALESCE(venue_id,0),\':\',COALESCE(tournament_id,0),\':\',COALESCE(staff_contract_id,0))']
 
   indexes {
     id [pk]
@@ -234,11 +278,13 @@ Table support_contact_grants {
     granted_by [name: 'FK619yg1oubwsthrklghub7a5bv']
     tournament_id [name: 'FK7fjuq4cf1ci1jrj9ty5o4bh1s']
     venue_id [name: 'FKmxorv74exaw3t15t5vg1p0d5x']
-    (operator_id, customer_id, grant_scope_key) [unique, name: 'uk_support_contact_scope']
+    (operator_id,customer_id,grant_scope_key) [unique, name: 'uk_support_contact_scope']
   }
 }
 
 Table support_conversation_events {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   created_at datetime(6) [not null]
   event_type varchar(30) [not null]
@@ -252,12 +298,14 @@ Table support_conversation_events {
 
   indexes {
     id [pk]
-    (conversation_id, id) [name: 'idx_support_event_conversation']
+    (conversation_id,id) [name: 'idx_support_event_conversation']
     actor_user_id [name: 'FKq76axaa29s5ris7a9a3kvsdgr']
   }
 }
 
 Table support_conversations {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   assigned_at datetime(6)
   closed_at datetime(6)
@@ -286,6 +334,8 @@ Table support_conversations {
 }
 
 Table support_messages {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   content tinytext [not null]
   is_deleted bit(1) [not null]
@@ -304,6 +354,8 @@ Table support_messages {
 }
 
 Table teams {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   created_at datetime(6)
   description text
@@ -318,10 +370,13 @@ Table teams {
     id [pk]
     owner_user_id [name: 'idx_teams_owner_user']
     sport_id [name: 'idx_teams_sport']
+    (id,sport_id) [unique, name: 'uk_v2_team_sport']
   }
 }
 
 Table time_slots {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   end_time time(6) [not null]
   start_time time(6) [not null]
@@ -329,11 +384,13 @@ Table time_slots {
 
   indexes {
     id [pk]
-    (start_time, end_time) [unique, name: 'uk_time_slots_start_end']
+    (start_time,end_time) [unique, name: 'uk_time_slots_start_end']
   }
 }
 
 Table tournament_rounds {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   created_at datetime(6)
   end_date date
@@ -347,11 +404,14 @@ Table tournament_rounds {
 
   indexes {
     id [pk]
-    (tournament_id, round_number) [unique, name: 'uk_tournament_rounds_tournament_round']
+    (tournament_id,round_number) [unique, name: 'uk_tournament_rounds_tournament_round']
+    (id,tournament_id,round_number) [unique, name: 'uk_start_round_scope']
   }
 }
 
 Table tournament_teams {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   registered_at datetime(6)
   registration_status varchar(30)
@@ -359,21 +419,18 @@ Table tournament_teams {
   team_id bigint [not null]
   tournament_id bigint [not null]
   draw_lot int
-  nominated_by bigint
-  reviewed_by bigint
-  reviewed_at datetime(6)
-  roster_frozen_at datetime(6)
-  roster_count int
-  roster_hash varchar(64)
 
   indexes {
     id [pk]
-    (tournament_id, team_id) [unique, name: 'uk_tournament_teams_tournament_team']
+    (tournament_id,team_id) [unique, name: 'uk_tournament_teams_tournament_team']
     team_id [name: 'FKfdh1y15gds2l1e08j7qlhm9e2']
+    (id,tournament_id,team_id) [unique, name: 'uk_v2_official_identity']
   }
 }
 
 Table tournaments {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   auto_generate_bracket bit(1) [not null]
   bracket_type varchar(30) [not null]
@@ -408,10 +465,14 @@ Table tournaments {
     venue_id [name: 'idx_tournaments_venue']
     status [name: 'idx_tournaments_status']
     created_by [name: 'FKg9th3w94s0c70bexogt0g3syw']
+    (id,venue_id,sport_id) [unique, name: 'uk_tournament_location_identity']
+    (id,sport_id) [unique, name: 'uk_v2_tournament_sport']
   }
 }
 
 Table user_auth_providers {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   created_at datetime(6) [not null]
   provider varchar(20) [not null]
@@ -420,12 +481,14 @@ Table user_auth_providers {
 
   indexes {
     id [pk]
-    (provider, provider_subject) [unique, name: 'uk_auth_provider_subject']
-    (user_id, provider) [unique, name: 'uk_auth_user_provider']
+    (provider,provider_subject) [unique, name: 'uk_auth_provider_subject']
+    (user_id,provider) [unique, name: 'uk_auth_user_provider']
   }
 }
 
 Table user_profiles {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   address varchar(255)
   avatar_url varchar(255)
@@ -443,16 +506,20 @@ Table user_profiles {
 }
 
 Table user_roles {
+  Note: 'Created by V1__core_schema.sql'
+
   role_id bigint [not null]
   user_id bigint [not null]
 
   indexes {
-    (role_id, user_id) [pk]
+    (role_id,user_id) [pk]
     user_id [name: 'FKhfh9dx7w3ubf1co1vdev94g3f']
   }
 }
 
 Table user_sport_ranks {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   created_at datetime(6)
   draws int [not null]
@@ -467,12 +534,15 @@ Table user_sport_ranks {
 
   indexes {
     id [pk]
-    (user_id, sport_id) [unique, name: 'uk_rank_user_sport']
-    (sport_id, rating_points) [name: 'idx_rank_leaderboard']
+    (user_id,sport_id) [unique, name: 'uk_rank_user_sport']
+    (sport_id,rating_points) [name: 'idx_rank_leaderboard']
+    (id, user_id, sport_id) [unique, name: 'uk_rank_identity']
   }
 }
 
 Table users {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   email varchar(100) [not null]
   password_hash varchar(255)
@@ -492,6 +562,8 @@ Table users {
 }
 
 Table venues {
+  Note: 'Created by V1__core_schema.sql'
+
   id bigint [not null, increment]
   address varchar(255) [not null]
   city varchar(100)
@@ -517,7 +589,9 @@ Table venues {
 }
 
 Table password_reset_challenges {
-  id bigint [not null, increment, pk]
+  Note: 'Created by V2__password_reset.sql'
+
+  id bigint [not null, increment]
   user_id bigint [not null]
   nonce varchar(36) [not null]
   email_mac varchar(64) [not null]
@@ -533,6 +607,7 @@ Table password_reset_challenges {
   state varchar(12) [not null]
 
   indexes {
+    id [pk]
     user_id [unique, name: 'uk_password_reset_user']
     expires_at [name: 'idx_password_reset_expiry']
   }
@@ -543,7 +618,9 @@ Table password_reset_challenges {
 }
 
 Table password_reset_rate_buckets {
-  bucket_key varchar(64) [not null, pk]
+  Note: 'Created by V2__password_reset.sql'
+
+  bucket_key varchar(64) [not null]
   window_start datetime(6) [not null]
   next_request_at datetime(6)
   request_count int [not null]
@@ -551,6 +628,7 @@ Table password_reset_rate_buckets {
   reset_count int [not null]
 
   indexes {
+    bucket_key [pk]
     window_start [name: 'idx_password_reset_rate_window']
   }
 
@@ -560,6 +638,8 @@ Table password_reset_rate_buckets {
 }
 
 Table venue_staff_assignments {
+  Note: 'Created by V3__venue_court_schedule.sql'
+
   venue_id bigint [not null]
   user_id bigint [not null]
   is_active bit(1) [not null]
@@ -574,7 +654,9 @@ Table venue_staff_assignments {
 }
 
 Table bookings {
-  id bigint [not null, increment, pk]
+  Note: 'Created by V4__court_reservations.sql'
+
+  id bigint [not null, increment]
   user_id bigint [not null]
   booking_code varchar(40) [not null]
   booking_date date [not null]
@@ -588,12 +670,15 @@ Table bookings {
   updated_at datetime(6)
 
   indexes {
+    id [pk]
     booking_code [unique, name: 'uk_bookings_booking_code']
   }
 }
 
 Table booking_details {
-  id bigint [not null, increment, pk]
+  Note: 'Created by V4__court_reservations.sql'
+
+  id bigint [not null, increment]
   booking_id bigint [not null]
   court_id bigint [not null]
   time_slot_id bigint [not null]
@@ -602,129 +687,1027 @@ Table booking_details {
   created_at datetime(6)
 
   indexes {
+    id [pk]
     (court_id, booking_date) [name: 'idx_booking_details_court_date']
     booking_id [name: 'idx_booking_details_booking']
   }
 }
 
 Table team_members {
+  Note: 'Created by V5__team_membership.sql'
+
+  id bigint [not null, increment]
   team_id bigint [not null]
   user_id bigint [not null]
-  team_role varchar(30) [not null, default: 'MEMBER']
-  status varchar(30) [not null, default: 'ACTIVE']
+  team_role varchar(50) [not null]
+  status varchar(30) [not null]
+  invited_by_user_id bigint [not null]
+  invited_at datetime(6) [not null]
+  accepted_by_user_id bigint
+  accepted_at datetime(6)
+  invitation_generation bigint [not null]
+  version bigint [not null]
 
   indexes {
-    (team_id, user_id) [pk]
+    id [pk]
+    (team_id, user_id) [unique, name: 'uk_team_member_user']
+    (id, team_id, user_id) [unique, name: 'uk_team_member_identity']
+    user_id [name: 'idx_team_member_user']
+    invited_by_user_id [name: 'idx_team_member_inviter']
+    accepted_by_user_id [name: 'idx_team_member_acceptor']
+  }
+
+  checks {
+    `CHAR_LENGTH(TRIM(team_role)) > 0 AND CHAR_LENGTH(TRIM(status)) > 0` [name: 'ck_team_member_labels']
+    `(accepted_by_user_id IS NULL AND accepted_at IS NULL) OR (accepted_by_user_id IS NOT NULL AND accepted_at IS NOT NULL AND accepted_by_user_id = user_id AND accepted_at >= invited_at)` [name: 'ck_team_member_acceptance']
+    `BINARY status <> 'ACTIVE' OR (accepted_by_user_id IS NOT NULL AND accepted_at IS NOT NULL)` [name: 'ck_team_member_active_proof']
+    `invitation_generation > 0 AND version >= invitation_generation` [name: 'ck_membership_generation']
+    `BINARY status IN ('INVITED','ACTIVE','DECLINED','CANCELLED','LEFT','REMOVED')` [name: 'ck_membership_status']
+    `(BINARY status IN ('INVITED','DECLINED','CANCELLED') AND accepted_at IS NULL AND accepted_by_user_id IS NULL) OR (BINARY status IN ('ACTIVE','LEFT','REMOVED') AND accepted_at IS NOT NULL AND accepted_by_user_id IS NOT NULL)` [name: 'ck_membership_state_acceptance']
   }
 }
 
-Table tournament_roster_nominations {
-  tournament_team_id bigint [not null]
-  user_id bigint [not null]
-  nominated_by bigint [not null]
-  nominated_at datetime(6) [not null]
+Table team_membership_audits {
+  Note: 'Created by V5__team_membership.sql'
+
+  id bigint [not null, increment]
+  team_member_id bigint [not null]
+  team_id bigint [not null]
+  subject_user_id bigint [not null]
+  actor_user_id bigint [not null]
+  event varchar(20) [not null]
+  command_id varchar(100) [not null, note: 'Character set ascii, collation ascii_bin']
+  command_fingerprint varchar(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  previous_generation bigint [not null]
+  new_generation bigint [not null]
+  expected_version bigint [not null]
+  new_version bigint [not null]
+  previous_status varchar(30)
+  new_status varchar(30) [not null]
+  invited_by_user_id bigint [not null]
+  invited_at datetime(6) [not null]
+  accepted_by_user_id bigint
+  accepted_at datetime(6)
+  occurred_at datetime(6) [not null]
+  reason varchar(500)
 
   indexes {
-    (tournament_team_id, user_id) [pk]
+    id [pk]
+    command_id [unique, name: 'uk_membership_audit_command']
+    (team_member_id, new_version) [unique, name: 'uk_membership_audit_version']
+    (team_member_id, team_id, subject_user_id) [name: 'idx_membership_audit_identity']
+    (team_id, occurred_at) [name: 'idx_membership_audit_team_time']
+    actor_user_id [name: 'idx_membership_audit_actor']
+    subject_user_id [name: 'idx_membership_audit_subject']
+    invited_by_user_id [name: 'idx_membership_audit_inviter']
+    accepted_by_user_id [name: 'idx_membership_audit_acceptor']
+  }
+
+  checks {
+    `CHAR_LENGTH(TRIM(command_id)) > 0 AND REGEXP_LIKE(command_fingerprint, '^[0-9A-F]{64}$', 'c')` [name: 'ck_membership_audit_command']
+    `expected_version >= 0 AND new_version > 0 AND expected_version < 9223372036854775807 AND new_version = expected_version + 1 AND previous_generation >= 0 AND new_generation > 0` [name: 'ck_membership_audit_version']
+    `(BINARY event = 'INVITE' AND previous_status IS NULL AND BINARY new_status = 'INVITED' AND expected_version = 0 AND previous_generation = 0 AND new_generation = 1) OR (BINARY event = 'REINVITE' AND previous_status IS NOT NULL AND BINARY previous_status IN ('DECLINED','CANCELLED','LEFT','REMOVED') AND BINARY new_status = 'INVITED' AND expected_version > 0 AND previous_generation > 0 AND previous_generation < 9223372036854775807 AND new_generation = previous_generation + 1) OR (expected_version > 0 AND previous_status IS NOT NULL AND previous_generation > 0 AND new_generation = previous_generation AND ((BINARY event = 'ACCEPT' AND BINARY previous_status = 'INVITED' AND BINARY new_status = 'ACTIVE') OR (BINARY event = 'DECLINE' AND BINARY previous_status = 'INVITED' AND BINARY new_status = 'DECLINED') OR (BINARY event = 'CANCEL' AND BINARY previous_status = 'INVITED' AND BINARY new_status = 'CANCELLED') OR (BINARY event = 'LEAVE' AND BINARY previous_status = 'ACTIVE' AND BINARY new_status = 'LEFT') OR (BINARY event = 'REMOVE' AND BINARY previous_status = 'ACTIVE' AND BINARY new_status = 'REMOVED')))` [name: 'ck_membership_audit_transition']
+    `(BINARY new_status IN ('INVITED','DECLINED','CANCELLED') AND accepted_at IS NULL AND accepted_by_user_id IS NULL) OR (BINARY new_status IN ('ACTIVE','LEFT','REMOVED') AND accepted_at IS NOT NULL AND accepted_by_user_id IS NOT NULL AND accepted_by_user_id = subject_user_id AND accepted_at >= invited_at AND accepted_at <= occurred_at)` [name: 'ck_membership_audit_acceptance']
+    `occurred_at >= invited_at` [name: 'ck_membership_audit_time']
+    `reason IS NULL OR CHAR_LENGTH(TRIM(reason)) > 0` [name: 'ck_membership_audit_reason']
   }
 }
 
-Table tournament_team_members {
-  tournament_team_id bigint [not null]
+Table tournament_management_state {
+  Note: 'Created by V6__tournament_management.sql'
+
   tournament_id bigint [not null]
-  user_id bigint [not null]
-  rating_points_snapshot int [not null]
-  rank_tier_snapshot varchar(30) [not null]
-  registered_at datetime(6) [not null]
-  rank_season_id bigint
+  version bigint [not null]
+  four_team_mode varchar(20) [not null]
+  twelve_team_mode varchar(20) [not null]
+  has_final boolean [not null]
+  has_third_place boolean [not null]
+  tie_breaker varchar(20) [not null]
+  cancellation_reason varchar(500)
 
   indexes {
-    (tournament_team_id, user_id) [pk]
-    (tournament_id, user_id) [unique]
+    tournament_id [pk]
+  }
+
+  checks {
+    `version > 0` [name: 'ck_tournament_management_version']
+    `has_final IN (0,1) AND has_third_place IN (0,1)` [name: 'ck_tournament_management_flags']
+    `cancellation_reason IS NULL OR CHAR_LENGTH(TRIM(cancellation_reason))>0` [name: 'ck_tournament_management_state_reason']
+    `BINARY four_team_mode IN ('RoundRobin','Knockout')` [name: 'ck_tournament_management_four']
+    `BINARY twelve_team_mode IN ('ThreeGroups','FourGroups')` [name: 'ck_tournament_management_twelve']
+    `BINARY tie_breaker IN ('H2hFirst','GdFirst')` [name: 'ck_tournament_management_tie']
   }
 }
 
-Table team_invitations {
-  id bigint [not null, increment, pk]
-  team_id bigint [not null]
-  user_id bigint [not null]
+Table tournament_management_commands {
+  Note: 'Created by V6__tournament_management.sql'
+
+  command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  tournament_id bigint [not null]
+  actor_user_id bigint [not null]
+  operation varchar(10) [not null]
+  fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  expected_version bigint [not null]
+  resulting_version bigint [not null]
+  reason varchar(500)
+  occurred_at datetime(6) [not null]
+  receipt_json json [not null]
 
   indexes {
-    (team_id, user_id) [unique]
+    command_id [pk]
+    (tournament_id,resulting_version) [unique, name: 'uk_tournament_management_version']
+  }
+
+  checks {
+    `BINARY operation IN ('CREATE','UPDATE','CANCEL')` [name: 'ck_tournament_management_operation']
+    `expected_version >= 0 AND expected_version < 9223372036854775807 AND resulting_version > 0 AND resulting_version=expected_version+1` [name: 'ck_tournament_management_command_version']
+    `REGEXP_LIKE(command_id,'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$','c') AND REGEXP_LIKE(fingerprint,'^[0-9a-f]{64}$','c')` [name: 'ck_tournament_management_identity']
+    `JSON_TYPE(receipt_json)='OBJECT'` [name: 'ck_tournament_management_receipt']
+    `(BINARY operation='CREATE' AND expected_version=0) OR (BINARY operation IN ('UPDATE','CANCEL') AND expected_version>0)` [name: 'ck_tournament_management_initial']
+    `BINARY operation <> 'CANCEL' OR (reason IS NOT NULL AND CHAR_LENGTH(TRIM(reason))>0)` [name: 'ck_tournament_management_reason']
+  }
+}
+
+Table tournament_default_courts {
+  Note: 'Created by V7__tournament_default_courts.sql'
+
+  tournament_id bigint [not null]
+  venue_id bigint [not null]
+  sport_id bigint [not null]
+  court_id bigint [not null]
+
+  indexes {
+    tournament_id [pk]
   }
 }
 
 Table rank_seasons {
-  id bigint [not null, increment, pk]
+  Note: 'Created by V8__season_enrollment_workflow.sql'
+
+  id bigint [not null, increment]
   sport_id bigint [not null]
   season_number int [not null]
   name varchar(150) [not null]
   start_at datetime(6) [not null]
   end_at datetime(6) [not null]
-  status varchar(30) [not null]
-  closed_at datetime(6)
+  status varchar(30) [not null, default: 'UPCOMING']
+  reset_ratio decimal(3,2) [not null, default: 0.50]
   version int [not null, default: 1]
   result_sequence bigint [not null, default: 0]
+  enrollment_activated_at datetime(6)
+  closed_at datetime(6)
+  voided_at datetime(6)
+  created_at datetime(6) [not null]
+  updated_at datetime(6)
+  occupied_sport_id bigint [note: 'Generated column: CASE WHEN status IN (\'ACTIVE\',\'CLOSING\') THEN sport_id ELSE NULL END']
 
   indexes {
-    (sport_id, season_number) [unique]
+    id [pk]
+    (id, sport_id) [unique, name: 'uk_rank_season_identity']
+    (sport_id, season_number) [unique, name: 'uk_rank_season_number']
+    occupied_sport_id [unique, name: 'uk_rank_season_occupied']
+    (sport_id, start_at, end_at) [name: 'idx_rank_season_window']
+  }
+
+  checks {
+    `start_at < end_at` [name: 'ck_rank_season_period']
+    `season_number > 0` [name: 'ck_rank_season_number']
+    `version > 0` [name: 'ck_rank_season_version']
+    `result_sequence >= 0` [name: 'ck_rank_season_sequence']
+    `reset_ratio = 0.50` [name: 'ck_rank_season_ratio']
+    `BINARY status IN ('UPCOMING','ACTIVE','CLOSING','CLOSED','VOIDED')` [name: 'ck_rank_season_status']
+    `enrollment_activated_at IS NULL OR (enrollment_activated_at >= start_at AND enrollment_activated_at < end_at AND status <> 'UPCOMING')` [name: 'ck_rank_season_activation']
+    `(status = 'CLOSED' AND closed_at IS NOT NULL) OR (status <> 'CLOSED' AND closed_at IS NULL)` [name: 'ck_rank_season_closed']
+    `(status = 'VOIDED' AND voided_at IS NOT NULL AND voided_at >= end_at AND enrollment_activated_at IS NOT NULL) OR (status <> 'VOIDED' AND voided_at IS NULL)` [name: 'ck_rank_season_voided']
+  }
+}
+
+Table user_season_enrollments {
+  Note: 'Created by V8__season_enrollment_workflow.sql'
+
+  id bigint [not null, increment]
+  season_id bigint [not null]
+  sport_id bigint [not null]
+  user_id bigint [not null]
+  user_sport_rank_id bigint [not null]
+  activation_version int [not null]
+  initial_rating int [not null]
+  initial_rank_tier varchar(30) [not null]
+  baseline_ranked_matches int [not null]
+  baseline_wins int [not null]
+  baseline_losses int [not null]
+  baseline_draws int [not null]
+  enrollment_source varchar(30) [not null]
+  enrolled_at datetime(6) [not null]
+  created_at datetime(6) [not null]
+
+  indexes {
+    id [pk]
+    (season_id, user_id) [unique, name: 'uk_season_enrollment_user']
+    (season_id, sport_id) [name: 'idx_enrollment_season_sport']
+    (user_sport_rank_id, user_id, sport_id) [name: 'idx_enrollment_rank_identity']
+    user_id [name: 'idx_enrollment_user']
+    (id,season_id,sport_id,user_id,user_sport_rank_id) [unique, name: 'uk_v2_enrollment_identity']
+  }
+
+  checks {
+    `baseline_ranked_matches >= 0 AND baseline_wins >= 0 AND baseline_losses >= 0 AND baseline_draws >= 0 AND CAST(baseline_ranked_matches AS SIGNED) = CAST(baseline_wins AS SIGNED) + CAST(baseline_losses AS SIGNED) + CAST(baseline_draws AS SIGNED)` [name: 'ck_enrollment_counters']
+    `(BINARY enrollment_source IN ('FRESH_START','NEW_RANK') AND baseline_ranked_matches = 0) OR (BINARY enrollment_source = 'LEGACY_CARRY_FORWARD' AND baseline_ranked_matches > 0)` [name: 'ck_enrollment_source']
+    `activation_version > 0` [name: 'ck_enrollment_version']
+    `created_at = enrolled_at` [name: 'ck_enrollment_time']
+    `BINARY initial_rank_tier = CASE WHEN initial_rating < 100 THEN 'IRON' WHEN initial_rating < 200 THEN 'BRONZE' WHEN initial_rating < 300 THEN 'SILVER' WHEN initial_rating < 400 THEN 'GOLD' WHEN initial_rating < 500 THEN 'PLATINUM' WHEN initial_rating < 600 THEN 'EMERALD' WHEN initial_rating < 700 THEN 'DIAMOND' WHEN initial_rating < 800 THEN 'MASTER' WHEN initial_rating < 900 THEN 'GRANDMASTER' ELSE 'CHALLENGER' END` [name: 'ck_enrollment_tier']
+  }
+}
+
+Table rank_season_lifecycle_audits {
+  Note: 'Created by V8__season_enrollment_workflow.sql'
+
+  id bigint [not null, increment]
+  season_id bigint [not null]
+  sport_id bigint [not null]
+  previous_status varchar(30)
+  new_status varchar(30) [not null]
+  previous_version int [not null]
+  new_version int [not null]
+  source varchar(20) [not null]
+  actor_user_id bigint
+  occurred_at datetime(6) [not null]
+
+  indexes {
+    id [pk]
+    (season_id, new_status) [unique, name: 'uk_lifecycle_audit_transition']
+    (season_id, sport_id) [name: 'idx_lifecycle_audit_season_sport']
+    actor_user_id [name: 'idx_lifecycle_audit_actor']
+  }
+
+  checks {
+    `(BINARY source = 'MANUAL' AND actor_user_id IS NOT NULL AND actor_user_id > 0) OR (BINARY source = 'SCHEDULER' AND actor_user_id IS NULL AND previous_status IS NOT NULL)` [name: 'ck_lifecycle_audit_source']
+    `(previous_status IS NULL AND BINARY new_status='UPCOMING' AND previous_version=0 AND new_version=1) OR (previous_status IS NOT NULL AND previous_version>0 AND new_version=CAST(previous_version AS SIGNED)+1 AND ((BINARY previous_status='UPCOMING' AND BINARY new_status='ACTIVE') OR (BINARY previous_status='ACTIVE' AND BINARY new_status='CLOSING') OR (BINARY previous_status='CLOSING' AND BINARY new_status IN ('CLOSED','VOIDED'))))` [name: 'ck_lifecycle_audit_transition']
+  }
+}
+
+Table season_workflow_commands {
+  Note: 'Created by V8__season_enrollment_workflow.sql'
+
+  id bigint [not null, increment]
+  command_id varchar(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  operation varchar(30) [not null, note: 'Character set ascii, collation ascii_bin']
+  command_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  actor_user_id bigint [not null]
+  season_id bigint [not null]
+  expected_version bigint [not null]
+  resulting_version bigint [not null]
+  receipt_json json [not null]
+  occurred_at datetime(6) [not null]
+
+  indexes {
+    id [pk]
+    command_id [unique, name: 'uk_season_workflow_commands_command']
+    (season_id,resulting_version) [unique, name: 'uk_season_command_version']
+  }
+
+  checks {
+    `REGEXP_LIKE(command_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_season_workflow_commands_digest']
+    `REGEXP_LIKE(command_id,'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$','c')` [name: 'ck_season_workflow_commands_uuid']
+    `expected_version >= 0 AND expected_version < 9223372036854775807 AND resulting_version=expected_version+1` [name: 'ck_season_workflow_commands_version']
+    `JSON_TYPE(receipt_json)='OBJECT'` [name: 'ck_season_workflow_commands_receipt']
+    `operation IN ('CREATE','ACTIVATE','CLOSE','FINALIZE','VOID')` [name: 'ck_season_workflow_commands_operation']
+  }
+}
+
+Table tournament_season_bindings {
+  Note: 'Created by V9__registration_approval_workflow.sql'
+
+  tournament_id bigint [not null]
+  season_id bigint [not null]
+  sport_id bigint [not null]
+  created_by bigint [not null]
+  bound_at datetime(6) [not null]
+  registration_closed_at datetime(6)
+  close_version bigint [not null, default: 1]
+
+  indexes {
+    tournament_id [pk]
+    (tournament_id,season_id,sport_id) [unique, name: 'uk_v2_binding_identity']
+  }
+
+  checks {
+    `close_version>0` [name: 'ck_v2_binding_version']
+  }
+}
+
+Table tournament_registration_requests {
+  Note: 'Created by V9__registration_approval_workflow.sql'
+
+  id bigint [not null, increment]
+  tournament_id bigint [not null]
+  team_id bigint [not null]
+  sport_id bigint [not null]
+  season_id bigint [not null]
+  is_ranked boolean [not null]
+  version bigint [not null, default: 1]
+  nomination_version bigint [not null, default: 1]
+  status varchar(20) [not null, note: 'Character set ascii, collation ascii_bin']
+  submitted_by bigint [not null]
+  submitted_at datetime(6) [not null]
+  reviewed_by bigint
+  reviewed_at datetime(6)
+  rejection_reason varchar(500)
+
+  indexes {
+    id [pk]
+    (tournament_id,team_id) [unique, name: 'uk_v2_request_team']
+    (id,tournament_id,team_id,sport_id,season_id) [unique, name: 'uk_v2_request_identity']
+  }
+
+  checks {
+    `is_ranked IN (0,1)` [name: 'ck_v2_request_ranked']
+    `version>0 AND nomination_version>0 AND nomination_version<=version` [name: 'ck_v2_request_version']
+    ` (status='PENDING' AND reviewed_by IS NULL AND reviewed_at IS NULL AND rejection_reason IS NULL) OR (status='APPROVED' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND reviewed_at>=submitted_at AND rejection_reason IS NULL) OR (status='REJECTED' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND reviewed_at>=submitted_at AND rejection_reason IS NOT NULL AND CHAR_LENGTH(TRIM(rejection_reason)) BETWEEN 1 AND 500)` [name: 'ck_v2_request_state']
+  }
+}
+
+Table tournament_registration_nominations {
+  Note: 'Created by V9__registration_approval_workflow.sql'
+
+  request_id bigint [not null]
+  nomination_version bigint [not null]
+  user_id bigint [not null]
+  nominated_by bigint [not null]
+  nominated_at datetime(6) [not null]
+
+  indexes {
+    (request_id,nomination_version,user_id) [pk]
+  }
+
+  checks {
+    `nomination_version>0` [name: 'ck_v2_nomination_version']
+  }
+}
+
+Table tournament_approved_rosters {
+  Note: 'Created by V9__registration_approval_workflow.sql'
+
+  request_id bigint [not null]
+  tournament_id bigint [not null]
+  team_id bigint [not null]
+  sport_id bigint [not null]
+  season_id bigint [not null]
+  is_ranked boolean [not null]
+  nomination_version bigint [not null]
+  approval_version bigint [not null]
+  approved_by bigint [not null]
+  approved_at datetime(6) [not null]
+  member_count int [not null]
+  capture_state varchar(12) [not null, note: 'Character set ascii, collation ascii_bin']
+  roster_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+
+  indexes {
+    request_id [pk]
+    (request_id,tournament_id,team_id,sport_id,season_id) [unique, name: 'uk_v2_frozen_identity']
+    (request_id,tournament_id,team_id,sport_id,season_id,approval_version,roster_fingerprint) [unique, name: 'uk_v2_approval_snapshot']
+  }
+
+  checks {
+    `member_count>0 AND nomination_version>0 AND approval_version>nomination_version AND capture_state IN ('CAPTURING','FROZEN') AND REGEXP_LIKE(roster_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_v2_frozen_shape']
+  }
+}
+
+Table tournament_approved_players {
+  Note: 'Created by V9__registration_approval_workflow.sql'
+
+  request_id bigint [not null]
+  tournament_id bigint [not null]
+  team_id bigint [not null]
+  sport_id bigint [not null]
+  season_id bigint [not null]
+  user_id bigint [not null]
+  membership_id bigint [not null]
+  membership_generation bigint [not null]
+  is_ranked boolean [not null]
+  rank_id bigint
+  enrollment_id bigint
+  rating_points int
+  rank_tier varchar(30)
+
+  indexes {
+    (request_id,user_id) [pk]
+    (tournament_id,user_id) [unique, name: 'uk_v2_approved_player']
+  }
+
+  checks {
+    `membership_generation>0` [name: 'ck_v2_player_generation']
+    `(is_ranked=1 AND rank_id IS NOT NULL AND enrollment_id IS NOT NULL AND rating_points IS NOT NULL AND rank_tier IS NOT NULL) OR (is_ranked=0 AND rank_id IS NULL AND enrollment_id IS NULL AND rating_points IS NULL AND rank_tier IS NULL)` [name: 'ck_v2_player_rank_mode']
+  }
+}
+
+Table registration_workflow_commands {
+  Note: 'Created by V9__registration_approval_workflow.sql'
+
+  id bigint [not null, increment]
+  command_id varchar(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  operation varchar(30) [not null, note: 'Character set ascii, collation ascii_bin']
+  command_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  actor_user_id bigint [not null]
+  request_id bigint [not null]
+  expected_version bigint [not null]
+  resulting_version bigint [not null]
+  receipt_json json [not null]
+  occurred_at datetime(6) [not null]
+
+  indexes {
+    id [pk]
+    command_id [unique, name: 'uk_registration_workflow_commands_command']
+    (request_id,resulting_version) [unique, name: 'uk_registration_command_version']
+    (command_id,request_id,resulting_version) [unique, name: 'uk_v2_approval_command']
+  }
+
+  checks {
+    `operation IN ('SUBMIT','AMEND','APPROVE','REJECT')` [name: 'ck_registration_workflow_commands_operation']
+    `REGEXP_LIKE(command_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_registration_workflow_commands_digest']
+    `REGEXP_LIKE(command_id,'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$','c')` [name: 'ck_registration_workflow_commands_uuid']
+    `expected_version >= 0 AND expected_version < 9223372036854775807 AND resulting_version=expected_version+1` [name: 'ck_registration_workflow_commands_version']
+    `JSON_TYPE(receipt_json)='OBJECT'` [name: 'ck_registration_workflow_commands_receipt']
+  }
+}
+
+Table tournament_registration_closures {
+  Note: 'Created by V9__registration_approval_workflow.sql'
+
+  tournament_id bigint [not null]
+  command_id varchar(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  command_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  actor_user_id bigint [not null]
+  expected_version bigint [not null]
+  resulting_version bigint [not null]
+  receipt_json json [not null]
+  occurred_at datetime(6) [not null]
+
+  indexes {
+    tournament_id [pk]
+    command_id [unique, name: 'uk_v2_closure_command']
+  }
+
+  checks {
+    `expected_version=1 AND resulting_version=2` [name: 'ck_v2_closure_version']
+    `REGEXP_LIKE(command_id,'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$','c')` [name: 'ck_v2_closure_uuid']
+    `REGEXP_LIKE(command_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_v2_closure_digest']
+    `JSON_TYPE(receipt_json)='OBJECT'` [name: 'ck_v2_closure_receipt']
+  }
+}
+
+Table tournament_official_entries {
+  Note: 'Created by V9__registration_approval_workflow.sql'
+
+  request_id bigint [not null]
+  tournament_team_id bigint [not null]
+  tournament_id bigint [not null]
+  team_id bigint [not null]
+  sport_id bigint [not null]
+  season_id bigint [not null]
+  approve_command_id varchar(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  approval_version bigint [not null]
+  roster_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  materialization_command_id varchar(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  materialized_at datetime(6) [not null]
+
+  indexes {
+    request_id [pk]
+    tournament_team_id [unique, name: 'uk_v2_official_entry']
+    materialization_command_id [unique, name: 'uk_v2_materialization_command']
+    (tournament_team_id,tournament_id) [unique, name: 'uk_start_official_scope']
+  }
+
+  checks {
+    `materialization_command_id<>approve_command_id AND REGEXP_LIKE(materialization_command_id,'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$','c')` [name: 'ck_v2_materialization_identity']
+  }
+}
+
+Table tournament_materialization_receipts {
+  Note: 'Created by V9__registration_approval_workflow.sql'
+
+  command_id varchar(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  protocol varchar(40) [not null, note: 'Character set ascii, collation ascii_bin']
+  command_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  receipt_json json [not null]
+
+  indexes {
+    command_id [pk]
+  }
+
+  checks {
+    `protocol='OFFICIAL_ENTRY_V1'` [name: 'ck_v2_materialization_protocol']
+    `REGEXP_LIKE(command_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_v2_materialization_digest']
+    `JSON_TYPE(receipt_json)='OBJECT'` [name: 'ck_v2_materialization_receipt']
+  }
+}
+
+Table tournament_starts {
+  Note: 'Created by V10__tournament_start.sql'
+
+  tournament_id bigint [not null]
+  command_id varchar(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  actor_user_id bigint [not null]
+  sport_id bigint [not null]
+  season_id bigint [not null]
+  expected_version bigint [not null]
+  resulting_version bigint [not null]
+  structure_version bigint [not null]
+  protocol varchar(30) [not null, note: 'Character set ascii, collation ascii_bin']
+  algorithm varchar(50) [not null, note: 'Character set ascii, collation ascii_bin']
+  request_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  generation_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  options_json json [not null]
+  capture_state varchar(12) [not null, note: 'Character set ascii, collation ascii_bin']
+  entrant_count int [not null]
+  group_count int [not null]
+  round_count int [not null]
+  fixture_count int [not null]
+  qualifier_count int [not null]
+  started_at datetime(6) [not null]
+
+  indexes {
+    tournament_id [pk]
+    command_id [unique, name: 'uk_start_command']
+    (tournament_id,command_id) [unique, name: 'uk_start_receipt_scope']
+    (tournament_id,command_id,sport_id,season_id,generation_fingerprint) [unique, name: 'uk_result_start_scope']
+  }
+
+  checks {
+    `REGEXP_LIKE(command_id,'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$','c')` [name: 'ck_start_command']
+    `REGEXP_LIKE(request_fingerprint,'^[0-9A-F]{64}$','c') AND REGEXP_LIKE(generation_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_start_digests']
+    `protocol='TOURNAMENT_START_V2' AND algorithm='COMPETITION_V1' AND structure_version=1 AND expected_version>0 AND expected_version<9223372036854775807 AND resulting_version=expected_version+1 AND capture_state IN ('BUILDING','FROZEN') AND entrant_count>=3 AND entrant_count<=32 AND group_count>=0 AND round_count>0 AND fixture_count>0 AND qualifier_count>=0 AND JSON_TYPE(options_json)='OBJECT'` [name: 'ck_start_shape']
+  }
+}
+
+Table tournament_start_receipts {
+  Note: 'Created by V10__tournament_start.sql'
+
+  tournament_id bigint [not null]
+  command_id varchar(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  receipt_json json [not null]
+
+  indexes {
+    tournament_id [pk]
+    command_id [unique, name: 'uk_start_original_receipt']
+  }
+
+  checks {
+    `JSON_TYPE(receipt_json)='OBJECT'` [name: 'ck_start_receipt_json']
+  }
+}
+
+Table tournament_start_entrants {
+  Note: 'Created by V10__tournament_start.sql'
+
+  tournament_id bigint [not null]
+  entry_id bigint [not null]
+  seed_number int [not null]
+  draw_lot int [not null]
+  roster_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  materialization_command_id varchar(36) [not null, note: 'Character set ascii, collation ascii_bin']
+
+  indexes {
+    (tournament_id,entry_id) [pk]
+    (tournament_id,draw_lot) [unique, name: 'uk_start_draw_lot']
+  }
+
+  checks {
+    `seed_number>=0 AND draw_lot>0 AND REGEXP_LIKE(roster_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_start_entrant_seed']
+  }
+}
+
+Table tournament_start_groups {
+  Note: 'Created by V10__tournament_start.sql'
+
+  tournament_id bigint [not null]
+  group_number int [not null]
+  name varchar(30) [not null]
+
+  indexes {
+    (tournament_id,group_number) [pk]
+    (tournament_id,name) [unique, name: 'uk_start_group_name']
+  }
+
+  checks {
+    `group_number>0` [name: 'ck_start_group_number']
+  }
+}
+
+Table tournament_start_group_members {
+  Note: 'Created by V10__tournament_start.sql'
+
+  tournament_id bigint [not null]
+  group_number int [not null]
+  entry_id bigint [not null]
+
+  indexes {
+    (tournament_id,group_number,entry_id) [pk]
+    (tournament_id,entry_id) [unique, name: 'uk_start_group_entrant']
+  }
+}
+
+Table tournament_start_rounds {
+  Note: 'Created by V10__tournament_start.sql'
+
+  tournament_id bigint [not null]
+  round_number int [not null]
+  round_id bigint [not null]
+
+  indexes {
+    (tournament_id,round_number) [pk]
+    round_id [unique, name: 'uk_start_round_id']
+    (tournament_id,round_number,round_id) [unique, name: 'uk_start_round_mapping']
+  }
+
+  checks {
+    `round_number>0` [name: 'ck_start_round_number']
+  }
+}
+
+Table tournament_start_fixtures {
+  Note: 'Created by V10__tournament_start.sql'
+
+  tournament_id bigint [not null]
+  fixture_number int [not null]
+  round_number int [not null]
+  round_id bigint [not null]
+  match_number int [not null]
+  match_id bigint [not null]
+  group_number int
+  stage varchar(12) [not null, note: 'Character set ascii, collation ascii_bin']
+  third_place boolean [not null]
+
+  indexes {
+    (tournament_id,fixture_number) [pk]
+    match_id [unique, name: 'uk_start_fixture_match']
+    (tournament_id,round_number,match_number) [unique, name: 'uk_start_fixture_order']
+    (tournament_id,fixture_number,round_number) [unique, name: 'uk_start_fixture_reference']
+    (tournament_id,fixture_number,match_id) [unique, name: 'uk_result_fixture_scope']
+  }
+
+  checks {
+    `fixture_number>0 AND match_number>0 AND third_place IN (0,1) AND ((stage='GROUP' AND group_number IS NOT NULL AND third_place=0) OR (stage='KNOCKOUT' AND group_number IS NULL))` [name: 'ck_start_fixture_stage']
+  }
+}
+
+Table tournament_start_qualifiers {
+  Note: 'Created by V10__tournament_start.sql'
+
+  tournament_id bigint [not null]
+  qualifier_number int [not null]
+  kind varchar(20) [not null, note: 'Character set ascii, collation ascii_bin']
+  group_number int
+  placement int
+  algorithm_slot int
+
+  indexes {
+    (tournament_id,qualifier_number) [pk]
+    (tournament_id,algorithm_slot) [unique, name: 'uk_start_qualifier_algorithm']
+    (tournament_id,group_number,placement) [unique, name: 'uk_start_qualifier_place']
+  }
+
+  checks {
+    `qualifier_number>0 AND ((kind='GROUP_PLACE' AND group_number IS NOT NULL AND placement>0 AND algorithm_slot IS NULL) OR (kind='ALGORITHM_SLOT' AND group_number IS NULL AND placement IS NULL AND algorithm_slot>0))` [name: 'ck_start_qualifier']
+  }
+}
+
+Table tournament_start_sources {
+  Note: 'Created by V10__tournament_start.sql'
+
+  tournament_id bigint [not null]
+  fixture_number int [not null]
+  round_number int [not null]
+  slot varchar(5) [not null, note: 'Character set ascii, collation ascii_bin']
+  kind varchar(15) [not null, note: 'Character set ascii, collation ascii_bin']
+  entry_id bigint
+  source_fixture int
+  source_round int
+  qualifier_number int
+
+  indexes {
+    (tournament_id,fixture_number,slot) [pk]
+    (tournament_id,qualifier_number) [unique, name: 'uk_start_qualifier_destination']
+    (tournament_id,source_fixture,kind) [unique, name: 'uk_start_outcome_destination']
+  }
+
+  checks {
+    `slot IN ('TEAM1','TEAM2')` [name: 'ck_start_source_slot']
+    `(kind='Entrant' AND entry_id IS NOT NULL AND source_fixture IS NULL AND source_round IS NULL AND qualifier_number IS NULL) OR (kind IN ('Winner','Loser') AND entry_id IS NULL AND source_fixture IS NOT NULL AND source_round IS NOT NULL AND source_round<round_number AND qualifier_number IS NULL) OR (kind='Qualification' AND entry_id IS NULL AND source_fixture IS NULL AND source_round IS NULL AND qualifier_number IS NOT NULL)` [name: 'ck_start_source_kind']
+  }
+}
+
+Table tournament_match_states {
+  Note: 'Created by V11__tournament_match_results.sql'
+
+  match_id bigint [not null]
+  tournament_id bigint [not null]
+  fixture_number int [not null]
+  sport_id bigint [not null]
+  season_id bigint [not null]
+  start_command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  generation_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  version bigint [not null]
+  last_command_id char(36) [note: 'Character set ascii, collation ascii_bin']
+
+  indexes {
+    match_id [pk]
+    (match_id,tournament_id,fixture_number,sport_id,season_id,start_command_id,generation_fingerprint) [unique, name: 'uk_result_state_scope']
+  }
+
+  checks {
+    `version>=1 AND ((version=1 AND last_command_id IS NULL) OR (version>1 AND last_command_id IS NOT NULL))` [name: 'ck_result_state_version']
+  }
+}
+
+Table tournament_fair_play_reports {
+  Note: 'Created by V11__tournament_match_results.sql'
+
+  command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  match_id bigint [not null]
+  tournament_id bigint [not null]
+  fixture_number int [not null]
+  sport_id bigint [not null]
+  season_id bigint [not null]
+  start_command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  generation_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  expected_match_version bigint [not null]
+  team1_entry_id bigint [not null]
+  team2_entry_id bigint [not null]
+  home_fair_play int [not null]
+  away_fair_play int [not null]
+  actor_user_id bigint [not null]
+  attesting_permission_id bigint [not null]
+  policy_version varchar(40) [not null, note: 'Character set ascii, collation ascii_bin']
+  finalized_at datetime(6) [not null]
+  request_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  audit_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+
+  indexes {
+    command_id [pk]
+    match_id [unique, name: 'uk_fair_play_final_match']
+    (command_id,match_id) [unique, name: 'uk_fair_play_report_match']
+    (command_id,match_id,expected_match_version,team1_entry_id,team2_entry_id,home_fair_play,away_fair_play) [unique, name: 'uk_fair_play_report_values']
+  }
+
+  checks {
+    `REGEXP_LIKE(command_id,'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$','c')` [name: 'ck_fair_play_uuid']
+    `home_fair_play<=0 AND away_fair_play<=0 AND team1_entry_id<>team2_entry_id AND expected_match_version>0 AND expected_match_version<9223372036854775807 AND policy_version='MANAGER_FINAL_TOTALS_V1'` [name: 'ck_fair_play_values']
+    `REGEXP_LIKE(request_fingerprint,'^[0-9A-F]{64}$','c') AND REGEXP_LIKE(audit_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_fair_play_hash']
+  }
+}
+
+Table tournament_fair_play_receipts {
+  Note: 'Created by V11__tournament_match_results.sql'
+
+  command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  match_id bigint [not null]
+  receipt_json json [not null]
+  receipt_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+
+  indexes {
+    command_id [pk]
+  }
+
+  checks {
+    `REGEXP_LIKE(receipt_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_fair_play_receipt_hash']
+  }
+}
+
+Table tournament_match_commands {
+  Note: 'Created by V11__tournament_match_results.sql'
+
+  command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  protocol varchar(40) [not null, note: 'Character set ascii, collation ascii_bin']
+  operation varchar(12) [not null, note: 'Character set ascii, collation ascii_bin']
+  match_id bigint [not null]
+  tournament_id bigint [not null]
+  fixture_number int [not null]
+  sport_id bigint [not null]
+  season_id bigint [not null]
+  start_command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  generation_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  actor_user_id bigint [not null]
+  expected_version bigint [not null]
+  resulting_version bigint [not null]
+  previous_command_id char(36) [note: 'Character set ascii, collation ascii_bin']
+  parent_result_command_id char(36) [note: 'Character set ascii, collation ascii_bin']
+  request_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  evidence_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+  team1_entry_id bigint
+  team2_entry_id bigint
+  home_score int
+  away_score int
+  winner_entry_id bigint
+  home_fair_play int
+  away_fair_play int
+  evidence_json json [not null]
+  fair_play_command_id char(36) [note: 'Character set ascii, collation ascii_bin']
+  court_id bigint
+  scheduled_start_at datetime(6)
+  scheduled_end_at datetime(6)
+  occurred_at datetime(6) [not null]
+
+  indexes {
+    command_id [pk]
+    (command_id,match_id) [unique, name: 'uk_result_command_match']
+    (match_id,expected_version) [unique, name: 'uk_result_expected_version']
+    (match_id,resulting_version) [unique, name: 'uk_result_new_version']
+  }
+
+  checks {
+    `REGEXP_LIKE(command_id,'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$','c')` [name: 'ck_result_command_uuid']
+    `REGEXP_LIKE(request_fingerprint,'^[0-9A-F]{64}$','c') AND REGEXP_LIKE(evidence_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_result_command_hash']
+    `expected_version>0 AND expected_version<9223372036854775807 AND resulting_version=expected_version+1` [name: 'ck_result_command_version']
+    `protocol='TOURNAMENT_MATCH_V2' AND operation IN ('SCHEDULE','START','RESULT','ASSIGN')` [name: 'ck_result_command_protocol']
+    `(operation='ASSIGN' AND parent_result_command_id IS NOT NULL) OR (operation<>'ASSIGN' AND parent_result_command_id IS NULL)` [name: 'ck_result_command_parent']
+    `team1_entry_id IS NULL OR team2_entry_id IS NULL OR team1_entry_id<>team2_entry_id` [name: 'ck_result_command_sides']
+    ` (operation='RESULT' AND team1_entry_id IS NOT NULL AND team2_entry_id IS NOT NULL AND home_score IS NOT NULL AND away_score IS NOT NULL AND home_score>=0 AND away_score>=0 AND ((home_score=away_score AND winner_entry_id IS NULL) OR (home_score>away_score AND winner_entry_id IS NOT NULL AND winner_entry_id=team1_entry_id) OR (away_score>home_score AND winner_entry_id IS NOT NULL AND winner_entry_id=team2_entry_id))) OR (operation<>'RESULT' AND home_score IS NULL AND away_score IS NULL AND winner_entry_id IS NULL)` [name: 'ck_result_command_score']
+    `(operation='RESULT' AND fair_play_command_id IS NOT NULL AND home_fair_play IS NOT NULL AND away_fair_play IS NOT NULL AND home_fair_play<=0 AND away_fair_play<=0) OR (operation<>'RESULT' AND fair_play_command_id IS NULL AND home_fair_play IS NULL AND away_fair_play IS NULL)` [name: 'ck_result_fair_play']
+    ` (operation='SCHEDULE' AND court_id IS NOT NULL AND scheduled_start_at IS NOT NULL AND scheduled_end_at IS NOT NULL AND scheduled_end_at>scheduled_start_at) OR (operation<>'SCHEDULE' AND court_id IS NULL AND scheduled_start_at IS NULL AND scheduled_end_at IS NULL)` [name: 'ck_result_command_schedule']
+  }
+}
+
+Table tournament_match_actual_players {
+  Note: 'Created by V11__tournament_match_results.sql'
+
+  command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  user_id bigint [not null]
+  side varchar(5) [not null, note: 'Character set ascii, collation ascii_bin']
+  entry_id bigint [not null]
+  request_id bigint [not null]
+
+  indexes {
+    (command_id,user_id) [pk]
+    (command_id,user_id,entry_id) [unique, name: 'uk_result_actual_entry']
+  }
+
+  checks {
+    `side IN ('TEAM1','TEAM2')` [name: 'ck_result_actual_side']
+  }
+}
+
+Table tournament_match_participant_links {
+  Note: 'Created by V11__tournament_match_results.sql'
+
+  command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  user_id bigint [not null]
+  entry_id bigint [not null]
+  match_id bigint [not null]
+  participant_id bigint [not null]
+
+  indexes {
+    (command_id,user_id) [pk]
+    participant_id [unique, name: 'uk_result_history_once']
+  }
+}
+
+Table tournament_match_qualifications {
+  Note: 'Created by V11__tournament_match_results.sql'
+
+  tournament_id bigint [not null]
+  qualifier_number int [not null]
+  entry_id bigint [not null]
+  result_command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  standings_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+
+  indexes {
+    (tournament_id,qualifier_number) [pk]
+  }
+
+  checks {
+    `REGEXP_LIKE(standings_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_result_qualification_hash']
+  }
+}
+
+Table tournament_match_progressions {
+  Note: 'Created by V11__tournament_match_results.sql'
+
+  tournament_id bigint [not null]
+  destination_fixture int [not null]
+  slot varchar(5) [not null, note: 'Character set ascii, collation ascii_bin']
+  entry_id bigint [not null]
+  source_result_command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  assignment_command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+
+  indexes {
+    (tournament_id,destination_fixture,slot) [pk]
+  }
+}
+
+Table tournament_match_receipts {
+  Note: 'Created by V11__tournament_match_results.sql'
+
+  command_id char(36) [not null, note: 'Character set ascii, collation ascii_bin']
+  match_id bigint [not null]
+  receipt_json json [not null]
+  receipt_fingerprint char(64) [not null, note: 'Character set ascii, collation ascii_bin']
+
+  indexes {
+    command_id [pk]
+  }
+
+  checks {
+    `REGEXP_LIKE(receipt_fingerprint,'^[0-9A-F]{64}$','c')` [name: 'ck_result_receipt_hash']
   }
 }
 
 Table user_season_rank_results {
+  Note: 'Created by V13__rank_season_terminal_workflow.sql'
+
+  id bigint [not null, increment]
   season_id bigint [not null]
   user_id bigint [not null]
-  rating_points int [not null]
-  rank_tier varchar(30) [not null]
-  placement int [not null]
+  final_rating int [not null]
+  final_tier varchar(30) [not null]
+  final_position int [not null]
   ranked_matches int [not null]
   wins int [not null]
   losses int [not null]
   draws int [not null]
-  carryover_points int [not null]
+  next_season_initial_rating int [not null]
+  archived_at datetime(6) [not null]
 
   indexes {
-    (season_id, user_id) [pk]
-    (season_id, placement) [unique]
+    id [pk]
+    (season_id, user_id) [unique, name: 'uk_season_result_user']
+    (season_id, final_position) [unique, name: 'uk_season_result_position']
+    user_id [name: 'idx_season_result_user']
+  }
+
+  checks {
+    `final_position > 0` [name: 'ck_season_result_position']
+    `ranked_matches >= 0 AND wins >= 0 AND losses >= 0 AND draws >= 0` [name: 'ck_season_result_counters']
+    `next_season_initial_rating = FLOOR(final_rating * 0.50)` [name: 'ck_season_result_reset']
+    `BINARY final_tier IN ('IRON','BRONZE','SILVER','GOLD','PLATINUM','EMERALD','DIAMOND','MASTER','GRANDMASTER','CHALLENGER')` [name: 'ck_season_result_tier']
   }
 }
 
-Table rank_season_legacy_baselines {
+Table rank_season_finalization_audits {
+  Note: 'Created by V13__rank_season_terminal_workflow.sql'
+
+  id bigint [not null, increment]
   season_id bigint [not null]
-  user_id bigint [not null]
-  rating_points int [not null]
-  rank_tier varchar(30) [not null]
-  ranked_matches int [not null]
-  wins int [not null]
-  losses int [not null]
-  draws int [not null]
+  sport_id bigint [not null]
+  actor_user_id bigint [not null]
+  previous_version int [not null]
+  new_version int [not null]
+  policy_id varchar(50) [not null]
+  outcome varchar(20) [not null]
+  evidence_fingerprint varchar(64) [not null]
+  snapshot_fingerprint varchar(64) [not null]
+  snapshot_count int [not null]
+  finalized_at datetime(6) [not null]
 
   indexes {
-    (season_id, user_id) [pk]
+    id [pk]
+    season_id [unique, name: 'uk_season_finalize_receipt']
+    (season_id, sport_id) [name: 'idx_finalize_audit_season_sport']
+    actor_user_id [name: 'idx_finalize_audit_actor']
+  }
+
+  checks {
+    `BINARY policy_id = 'RANK_SEASON_FINALIZATION_V1' AND BINARY outcome = 'FINALIZED' AND previous_version > 0 AND new_version = CAST(previous_version AS SIGNED) + 1 AND snapshot_count > 0` [name: 'ck_finalize_audit_decision']
+    `REGEXP_LIKE(evidence_fingerprint, '^[0-9A-F]{64}$', 'c') AND REGEXP_LIKE(snapshot_fingerprint, '^[0-9A-F]{64}$', 'c')` [name: 'ck_finalize_audit_fingerprints']
   }
 }
 
-Table match_start_roster {
-  match_id bigint [not null]
-  user_id bigint [not null]
-  tournament_team_id bigint [not null]
+Table rank_season_void_audits {
+  Note: 'Created by V13__rank_season_terminal_workflow.sql'
 
-  indexes {
-    (match_id, user_id) [pk]
-  }
-}
-
-Table rank_season_voids {
-  season_id bigint [not null, pk]
-  actor_id bigint [not null]
-  reason varchar(500) [not null]
+  id bigint [not null, increment]
+  season_id bigint [not null]
+  sport_id bigint [not null]
+  actor_user_id bigint [not null]
   previous_status varchar(30) [not null]
+  previous_version int [not null]
+  policy_id varchar(50) [not null]
+  empty_classification varchar(1) [not null]
+  reason varchar(500) [not null]
+  evidence_fingerprint varchar(64) [not null]
   voided_at datetime(6) [not null]
+  created_at datetime(6) [not null]
+
+  indexes {
+    id [pk]
+    season_id [unique, name: 'uk_season_void_receipt']
+    (season_id, sport_id) [name: 'idx_void_audit_season_sport']
+    actor_user_id [name: 'idx_void_audit_actor']
+  }
+
+  checks {
+    `BINARY previous_status = 'CLOSING' AND previous_version > 0 AND BINARY policy_id = 'EMPTY_SEASON_VOID_V1' AND BINARY empty_classification IN ('A','B','C')` [name: 'ck_void_audit_decision']
+    `CHAR_LENGTH(TRIM(reason)) BETWEEN 1 AND 500` [name: 'ck_void_audit_reason']
+    `created_at = voided_at` [name: 'ck_void_audit_time']
+    `REGEXP_LIKE(evidence_fingerprint, '^[0-9A-Fa-f]{64}$', 'c')` [name: 'ck_void_audit_fingerprint']
+  }
 }
 
 Table open_play_sessions {
-  id bigint [not null, increment, pk]
-  booking_id bigint [not null, unique]
+  Note: 'Created by V15__venue_operations.sql'
+
+  id bigint [not null, increment]
+  booking_id bigint [not null]
   court_id bigint [not null]
   title varchar(150) [not null]
   description varchar(500)
@@ -733,35 +1716,53 @@ Table open_play_sessions {
   start_at datetime(6) [not null]
   end_at datetime(6) [not null]
   join_deadline datetime(6) [not null]
+  existing_group_size int [not null, default: 1]
+  fee_per_person_vnd bigint [not null, default: 0]
 
   indexes {
-    (start_at, id) [name: 'idx_open_play_start']
+    id [pk]
+    booking_id [unique]
+    (start_at,id) [name: 'idx_open_play_start']
+  }
+
+  checks {
+    `existing_group_size >= 1 AND existing_group_size <= capacity` [name: 'ck_open_play_group']
+    `fee_per_person_vnd >= 0` [name: 'ck_open_play_fee']
   }
 }
 
 Table booking_participants {
+  Note: 'Created by V15__venue_operations.sql'
+
   booking_id bigint [not null]
   user_id bigint [not null]
   joined_at datetime(6) [not null]
 
   indexes {
-    (booking_id, user_id) [pk]
+    (booking_id,user_id) [pk]
   }
 }
 
 Table platform_plans {
-  id bigint [increment, pk]
-  code varchar(40) [not null, unique]
+  Note: 'Created by V15__venue_operations.sql'
+
+  id bigint [increment]
+  code varchar(40) [not null]
   name varchar(150) [not null]
   fee_amount decimal(18,2) [not null]
   billing_cycle varchar(10) [not null]
   currency char(3) [not null]
-  is_active boolean [not null, default: TRUE]
+  is_active boolean [not null, default: true]
   terms text
   terms_version varchar(40)
   terms_hash char(64)
   max_venues int
   max_staff int
+
+  indexes {
+    id [pk]
+    code [unique]
+  }
 
   checks {
     `(max_venues IS NULL OR max_venues>=0) AND (max_staff IS NULL OR max_staff>=0)` [name: 'ck_plan_limits']
@@ -769,7 +1770,9 @@ Table platform_plans {
 }
 
 Table owner_platform_contracts {
-  id bigint [increment, pk]
+  Note: 'Created by V15__venue_operations.sql'
+
+  id bigint [increment]
   owner_user_id bigint [not null]
   plan_id bigint [not null]
   term_start_at datetime(6) [not null]
@@ -789,6 +1792,7 @@ Table owner_platform_contracts {
   max_staff int
 
   indexes {
+    id [pk]
     (owner_user_id, status, term_start_at, term_end_at) [name: 'idx_platform_contract_owner']
   }
 
@@ -798,7 +1802,9 @@ Table owner_platform_contracts {
 }
 
 Table platform_invoices {
-  id bigint [increment, pk]
+  Note: 'Created by V15__venue_operations.sql'
+
+  id bigint [increment]
   contract_id bigint [not null]
   period_start_at datetime(6) [not null]
   period_end_at datetime(6) [not null]
@@ -806,22 +1812,33 @@ Table platform_invoices {
   status varchar(20) [not null]
 
   indexes {
+    id [pk]
     (contract_id, period_start_at) [unique]
   }
 }
 
 Table platform_payments {
-  id bigint [increment, pk]
-  invoice_id bigint [not null, unique]
+  Note: 'Created by V15__venue_operations.sql'
+
+  id bigint [increment]
+  invoice_id bigint [not null]
   amount decimal(18,2) [not null]
   currency char(3) [not null]
-  provider_ref varchar(100) [not null, unique]
+  provider_ref varchar(100) [not null]
   verified_by bigint [not null]
   verified_at datetime(6) [not null]
+
+  indexes {
+    id [pk]
+    invoice_id [unique]
+    provider_ref [unique]
+  }
 }
 
 Table owner_staff_contracts {
-  id bigint [increment, pk]
+  Note: 'Created by V15__venue_operations.sql'
+
+  id bigint [increment]
   owner_user_id bigint [not null]
   staff_user_id bigint [not null]
   start_at datetime(6) [not null]
@@ -833,21 +1850,24 @@ Table owner_staff_contracts {
   owner_signed_at datetime(6) [not null]
   staff_signed_at datetime(6)
   terminated_at datetime(6)
-  active_staff_id bigint [note: 'MySQL generated virtual column: (CASE WHEN status=\'ACTIVE\' THEN staff_user_id ELSE NULL END)']
+  active_staff_id bigint [note: 'Generated column: CASE WHEN status=\'ACTIVE\' THEN staff_user_id ELSE NULL END']
 
   indexes {
+    id [pk]
     active_staff_id [unique]
-    (staff_user_id, status, start_at, end_at) [name: 'idx_staff_contract_interval']
+    (staff_user_id,status,start_at,end_at) [name: 'idx_staff_contract_interval']
   }
 
   checks {
-    `start_at < end_at`
-    `owner_user_id <> staff_user_id`
+    `start_at < end_at` [name: 'owner_staff_contracts_chk_1']
+    `owner_user_id <> staff_user_id` [name: 'owner_staff_contracts_chk_2']
   }
 }
 
 Table staff_payroll_periods {
-  id bigint [increment, pk]
+  Note: 'Created by V15__venue_operations.sql'
+
+  id bigint [increment]
   staff_contract_id bigint [not null]
   period_start_at datetime(6) [not null]
   period_end_at datetime(6) [not null]
@@ -859,19 +1879,28 @@ Table staff_payroll_periods {
   finalized_at datetime(6) [not null]
 
   indexes {
-    (staff_contract_id, period_start_at) [unique]
+    id [pk]
+    (staff_contract_id,period_start_at) [unique]
   }
 }
 
 Table staff_salary_payments {
-  id bigint [increment, pk]
+  Note: 'Created by V15__venue_operations.sql'
+
+  id bigint [increment]
   payroll_period_id bigint [not null]
   amount decimal(18,2) [not null]
-  external_ref varchar(100) [not null, unique]
+  external_ref varchar(100) [not null]
   verified_by bigint [not null]
   verified_at datetime(6) [not null]
+
+  indexes {
+    id [pk]
+    external_ref [unique]
+  }
 }
 
+// Physical foreign keys, including composite identities.
 Ref FKb2ugocf4ltjitavypqvy5sby0: court_prices.time_slot_id > time_slots.id
 Ref FKnxe50j4uudt7180en0x57lp69: court_prices.court_id > courts.id
 Ref FKng5egae5us8jm646ld017fxku: court_schedules.court_id > courts.id
@@ -926,32 +1955,109 @@ Ref fk_bookings_user: bookings.user_id > users.id
 Ref fk_booking_details_booking: booking_details.booking_id > bookings.id
 Ref fk_booking_details_court: booking_details.court_id > courts.id
 Ref fk_booking_details_time_slot: booking_details.time_slot_id > time_slots.id
-Ref fk_matches_loser_next: matches.loser_next_match_id > matches.id
-Ref: team_members.team_id > teams.id
-Ref: team_members.user_id > users.id
-Ref: tournament_teams.nominated_by > users.id
-Ref: tournament_teams.reviewed_by > users.id
-Ref: tournament_roster_nominations.tournament_team_id > tournament_teams.id
-Ref: tournament_roster_nominations.user_id > users.id
-Ref: tournament_roster_nominations.nominated_by > users.id
-Ref: tournament_team_members.tournament_team_id > tournament_teams.id
-Ref: tournament_team_members.tournament_id > tournaments.id
-Ref: tournament_team_members.user_id > users.id
-Ref: team_invitations.team_id > teams.id
-Ref: team_invitations.user_id > users.id
-Ref: rank_seasons.sport_id > sports.id
-Ref: matches.rank_season_id > rank_seasons.id
-Ref: tournament_team_members.rank_season_id > rank_seasons.id
-Ref: user_season_rank_results.season_id > rank_seasons.id
-Ref: user_season_rank_results.user_id > users.id
-Ref: rank_season_legacy_baselines.season_id > rank_seasons.id
-Ref: rank_season_legacy_baselines.user_id > users.id
-Ref: match_start_roster.match_id > matches.id
-Ref: match_start_roster.user_id > users.id
-Ref: match_start_roster.tournament_team_id > tournament_teams.id
-Ref: matches.forfeiting_team_id > tournament_teams.id
-Ref: rank_seasons.id - rank_season_voids.season_id
-Ref: rank_season_voids.actor_id > users.id
+Ref fk_team_member_team: team_members.team_id > teams.id [delete: restrict, update: restrict]
+Ref fk_team_member_user: team_members.user_id > users.id [delete: restrict, update: restrict]
+Ref fk_team_member_inviter: team_members.invited_by_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_team_member_acceptor: team_members.accepted_by_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_membership_audit_identity: team_membership_audits.(team_member_id, team_id, subject_user_id) > team_members.(id, team_id, user_id) [delete: restrict, update: restrict]
+Ref fk_membership_audit_actor: team_membership_audits.actor_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_membership_audit_inviter: team_membership_audits.invited_by_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_membership_audit_acceptor: team_membership_audits.accepted_by_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_tournament_management_state: tournaments.id - tournament_management_state.tournament_id [delete: restrict, update: restrict]
+Ref fk_tournament_management_command: tournament_management_commands.tournament_id > tournaments.id [delete: restrict, update: restrict]
+Ref fk_tournament_management_actor: tournament_management_commands.actor_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_default_court_tournament: tournament_default_courts.(tournament_id,venue_id,sport_id) > tournaments.(id,venue_id,sport_id) [delete: restrict, update: restrict]
+Ref fk_default_court_identity: tournament_default_courts.(court_id,venue_id,sport_id) > courts.(id,venue_id,sport_id) [delete: restrict, update: restrict]
+Ref fk_rank_season_sport: rank_seasons.sport_id > sports.id [delete: restrict, update: restrict]
+Ref fk_enrollment_season: user_season_enrollments.(season_id, sport_id) > rank_seasons.(id, sport_id) [delete: restrict, update: restrict]
+Ref fk_enrollment_rank: user_season_enrollments.(user_sport_rank_id, user_id, sport_id) > user_sport_ranks.(id, user_id, sport_id) [delete: restrict, update: restrict]
+Ref fk_enrollment_user: user_season_enrollments.user_id > users.id [delete: restrict, update: restrict]
+Ref fk_lifecycle_audit_season: rank_season_lifecycle_audits.(season_id, sport_id) > rank_seasons.(id, sport_id) [delete: restrict, update: restrict]
+Ref fk_lifecycle_audit_actor: rank_season_lifecycle_audits.actor_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_season_workflow_commands_actor: season_workflow_commands.actor_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_season_workflow_commands_season: season_workflow_commands.season_id > rank_seasons.id [delete: restrict, update: restrict]
+Ref fk_match_rank_season: matches.rank_season_id > rank_seasons.id [delete: restrict, update: restrict]
+Ref fk_v2_binding_tournament: tournament_season_bindings.(tournament_id,sport_id) > tournaments.(id,sport_id) [delete: restrict, update: restrict]
+Ref fk_v2_binding_season: tournament_season_bindings.(season_id,sport_id) > rank_seasons.(id,sport_id) [delete: restrict, update: restrict]
+Ref fk_v2_binding_actor: tournament_season_bindings.created_by > users.id [delete: restrict, update: restrict]
+Ref fk_v2_request_binding: tournament_registration_requests.(tournament_id,season_id,sport_id) > tournament_season_bindings.(tournament_id,season_id,sport_id) [delete: restrict, update: restrict]
+Ref fk_v2_request_team: tournament_registration_requests.(team_id,sport_id) > teams.(id,sport_id) [delete: restrict, update: restrict]
+Ref fk_v2_request_submitter: tournament_registration_requests.submitted_by > users.id [delete: restrict, update: restrict]
+Ref fk_v2_request_reviewer: tournament_registration_requests.reviewed_by > users.id [delete: restrict, update: restrict]
+Ref fk_v2_nomination_request: tournament_registration_nominations.request_id > tournament_registration_requests.id [delete: restrict, update: restrict]
+Ref fk_v2_nomination_user: tournament_registration_nominations.user_id > users.id [delete: restrict, update: restrict]
+Ref fk_v2_nomination_actor: tournament_registration_nominations.nominated_by > users.id [delete: restrict, update: restrict]
+Ref fk_v2_frozen_request: tournament_registration_requests.(id,tournament_id,team_id,sport_id,season_id) - tournament_approved_rosters.(request_id,tournament_id,team_id,sport_id,season_id) [delete: restrict, update: restrict]
+Ref fk_v2_frozen_actor: tournament_approved_rosters.approved_by > users.id [delete: restrict, update: restrict]
+Ref fk_v2_player_header: tournament_approved_players.(request_id,tournament_id,team_id,sport_id,season_id) > tournament_approved_rosters.(request_id,tournament_id,team_id,sport_id,season_id) [delete: restrict, update: restrict]
+Ref fk_v2_player_membership: tournament_approved_players.(membership_id,team_id,user_id) > team_members.(id,team_id,user_id) [delete: restrict, update: restrict]
+Ref fk_v2_player_enrollment: tournament_approved_players.(enrollment_id,season_id,sport_id,user_id,rank_id) > user_season_enrollments.(id,season_id,sport_id,user_id,user_sport_rank_id) [delete: restrict, update: restrict]
+Ref fk_v2_player_rank: tournament_approved_players.(rank_id,user_id,sport_id) > user_sport_ranks.(id,user_id,sport_id) [delete: restrict, update: restrict]
+Ref fk_registration_workflow_commands_actor: registration_workflow_commands.actor_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_registration_workflow_commands_request: registration_workflow_commands.request_id > tournament_registration_requests.id [delete: restrict, update: restrict]
+Ref fk_v2_closure_binding: tournament_season_bindings.tournament_id - tournament_registration_closures.tournament_id [delete: restrict, update: restrict]
+Ref fk_v2_closure_actor: tournament_registration_closures.actor_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_v2_official_entry: tournament_official_entries.(tournament_team_id,tournament_id,team_id) > tournament_teams.(id,tournament_id,team_id) [delete: restrict, update: restrict]
+Ref fk_v2_official_snapshot: tournament_official_entries.(request_id,tournament_id,team_id,sport_id,season_id,approval_version,roster_fingerprint) > tournament_approved_rosters.(request_id,tournament_id,team_id,sport_id,season_id,approval_version,roster_fingerprint) [delete: restrict, update: restrict]
+Ref fk_v2_official_approve: tournament_official_entries.(approve_command_id,request_id,approval_version) > registration_workflow_commands.(command_id,request_id,resulting_version) [delete: restrict, update: restrict]
+Ref fk_v2_materialization_mapping: tournament_official_entries.materialization_command_id - tournament_materialization_receipts.command_id [delete: restrict, update: restrict]
+Ref fk_start_binding: tournament_starts.(tournament_id,season_id,sport_id) > tournament_season_bindings.(tournament_id,season_id,sport_id) [delete: restrict, update: restrict]
+Ref fk_start_actor: tournament_starts.actor_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_start_receipt: tournament_start_receipts.(tournament_id,command_id) > tournament_starts.(tournament_id,command_id) [delete: restrict, update: restrict]
+Ref fk_start_entrant_header: tournament_start_entrants.tournament_id > tournament_starts.tournament_id [delete: restrict, update: restrict]
+Ref fk_start_entrant_official: tournament_start_entrants.(entry_id,tournament_id) > tournament_official_entries.(tournament_team_id,tournament_id) [delete: restrict, update: restrict]
+Ref fk_start_materialization: tournament_start_entrants.materialization_command_id > tournament_materialization_receipts.command_id [delete: restrict, update: restrict]
+Ref fk_start_group_header: tournament_start_groups.tournament_id > tournament_starts.tournament_id [delete: restrict, update: restrict]
+Ref fk_start_group_member: tournament_start_group_members.(tournament_id,group_number) > tournament_start_groups.(tournament_id,group_number) [delete: restrict, update: restrict]
+Ref fk_start_group_entry: tournament_start_entrants.(tournament_id,entry_id) - tournament_start_group_members.(tournament_id,entry_id) [delete: restrict, update: restrict]
+Ref fk_start_round_header: tournament_start_rounds.tournament_id > tournament_starts.tournament_id [delete: restrict, update: restrict]
+Ref fk_start_round: tournament_start_rounds.(round_id,tournament_id,round_number) > tournament_rounds.(id,tournament_id,round_number) [delete: restrict, update: restrict]
+Ref fk_start_fixture_round: tournament_start_fixtures.(tournament_id,round_number,round_id) > tournament_start_rounds.(tournament_id,round_number,round_id) [delete: restrict, update: restrict]
+Ref fk_start_fixture_match: tournament_start_fixtures.(match_id,tournament_id,round_id,match_number) > matches.(id,tournament_id,round_id,match_number) [delete: restrict, update: restrict]
+Ref fk_start_fixture_group: tournament_start_fixtures.(tournament_id,group_number) > tournament_start_groups.(tournament_id,group_number) [delete: restrict, update: restrict]
+Ref fk_start_qualifier_header: tournament_start_qualifiers.tournament_id > tournament_starts.tournament_id [delete: restrict, update: restrict]
+Ref fk_start_qualifier_group: tournament_start_qualifiers.(tournament_id,group_number) > tournament_start_groups.(tournament_id,group_number) [delete: restrict, update: restrict]
+Ref fk_start_source_target: tournament_start_sources.(tournament_id,fixture_number,round_number) > tournament_start_fixtures.(tournament_id,fixture_number,round_number) [delete: restrict, update: restrict]
+Ref fk_start_source_entry: tournament_start_sources.(tournament_id,entry_id) > tournament_start_entrants.(tournament_id,entry_id) [delete: restrict, update: restrict]
+Ref fk_start_source_fixture: tournament_start_sources.(tournament_id,source_fixture,source_round) > tournament_start_fixtures.(tournament_id,fixture_number,round_number) [delete: restrict, update: restrict]
+Ref fk_start_source_qualifier: tournament_start_qualifiers.(tournament_id,qualifier_number) - tournament_start_sources.(tournament_id,qualifier_number) [delete: restrict, update: restrict]
+Ref fk_result_state_fixture: tournament_match_states.(tournament_id,fixture_number,match_id) > tournament_start_fixtures.(tournament_id,fixture_number,match_id)
+Ref fk_result_state_start: tournament_match_states.(tournament_id,start_command_id,sport_id,season_id,generation_fingerprint) > tournament_starts.(tournament_id,command_id,sport_id,season_id,generation_fingerprint)
+Ref fk_fair_play_state: tournament_fair_play_reports.(match_id,tournament_id,fixture_number,sport_id,season_id,start_command_id,generation_fingerprint) > tournament_match_states.(match_id,tournament_id,fixture_number,sport_id,season_id,start_command_id,generation_fingerprint)
+Ref fk_fair_play_actor: tournament_fair_play_reports.actor_user_id > users.id
+Ref fk_fair_play_permission: tournament_fair_play_reports.attesting_permission_id > permissions.id
+Ref fk_fair_play_home: tournament_fair_play_reports.(tournament_id,team1_entry_id) > tournament_start_entrants.(tournament_id,entry_id)
+Ref fk_fair_play_away: tournament_fair_play_reports.(tournament_id,team2_entry_id) > tournament_start_entrants.(tournament_id,entry_id)
+Ref fk_fair_play_receipt_report: tournament_fair_play_receipts.(command_id,match_id) > tournament_fair_play_reports.(command_id,match_id)
+Ref fk_result_command_state: tournament_match_commands.(match_id,tournament_id,fixture_number,sport_id,season_id,start_command_id,generation_fingerprint) > tournament_match_states.(match_id,tournament_id,fixture_number,sport_id,season_id,start_command_id,generation_fingerprint)
+Ref fk_result_fair_play_report: tournament_match_commands.(fair_play_command_id,match_id,expected_version,team1_entry_id,team2_entry_id,home_fair_play,away_fair_play) > tournament_fair_play_reports.(command_id,match_id,expected_match_version,team1_entry_id,team2_entry_id,home_fair_play,away_fair_play)
+Ref fk_result_command_previous: tournament_match_commands.previous_command_id > tournament_match_commands.command_id
+Ref fk_result_command_parent: tournament_match_commands.parent_result_command_id > tournament_match_commands.command_id
+Ref fk_result_command_actor: tournament_match_commands.actor_user_id > users.id
+Ref fk_result_command_home: tournament_match_commands.(tournament_id,team1_entry_id) > tournament_start_entrants.(tournament_id,entry_id)
+Ref fk_result_command_away: tournament_match_commands.(tournament_id,team2_entry_id) > tournament_start_entrants.(tournament_id,entry_id)
+Ref fk_result_command_winner: tournament_match_commands.(tournament_id,winner_entry_id) > tournament_start_entrants.(tournament_id,entry_id)
+Ref fk_result_command_court: tournament_match_commands.court_id > courts.id
+Ref fk_result_state_command: tournament_match_states.(last_command_id,match_id) > tournament_match_commands.(command_id,match_id)
+Ref fk_result_actual_command: tournament_match_actual_players.command_id > tournament_match_commands.command_id
+Ref fk_result_actual_frozen: tournament_match_actual_players.(request_id,user_id) > tournament_approved_players.(request_id,user_id)
+Ref fk_result_link_selection: tournament_match_participant_links.(command_id,user_id,entry_id) > tournament_match_actual_players.(command_id,user_id,entry_id)
+Ref fk_result_link_command: tournament_match_participant_links.(command_id,match_id) > tournament_match_commands.(command_id,match_id)
+Ref fk_result_link_history: tournament_match_participant_links.(participant_id,match_id,user_id,entry_id) > match_participants.(id,match_id,user_id,tournament_team_id)
+Ref fk_result_qualification_slot: tournament_start_qualifiers.(tournament_id,qualifier_number) - tournament_match_qualifications.(tournament_id,qualifier_number)
+Ref fk_result_qualification_entry: tournament_match_qualifications.(tournament_id,entry_id) > tournament_start_entrants.(tournament_id,entry_id)
+Ref fk_result_qualification_command: tournament_match_qualifications.result_command_id > tournament_match_commands.command_id
+Ref fk_result_effect_slot: tournament_start_sources.(tournament_id,fixture_number,slot) - tournament_match_progressions.(tournament_id,destination_fixture,slot)
+Ref fk_result_effect_entry: tournament_match_progressions.(tournament_id,entry_id) > tournament_start_entrants.(tournament_id,entry_id)
+Ref fk_result_effect_source: tournament_match_progressions.source_result_command_id > tournament_match_commands.command_id
+Ref fk_result_effect_assignment: tournament_match_progressions.assignment_command_id > tournament_match_commands.command_id
+Ref fk_result_receipt_command: tournament_match_receipts.(command_id,match_id) > tournament_match_commands.(command_id,match_id)
+Ref fk_season_result_season: user_season_rank_results.season_id > rank_seasons.id [delete: restrict, update: restrict]
+Ref fk_season_result_user: user_season_rank_results.user_id > users.id [delete: restrict, update: restrict]
+Ref fk_finalize_audit_season: rank_season_finalization_audits.(season_id, sport_id) > rank_seasons.(id, sport_id) [delete: restrict, update: restrict]
+Ref fk_finalize_audit_actor: rank_season_finalization_audits.actor_user_id > users.id [delete: restrict, update: restrict]
+Ref fk_void_audit_season: rank_season_void_audits.(season_id, sport_id) > rank_seasons.(id, sport_id) [delete: restrict, update: restrict]
+Ref fk_void_audit_actor: rank_season_void_audits.actor_user_id > users.id [delete: restrict, update: restrict]
 Ref: bookings.id - open_play_sessions.booking_id
 Ref: open_play_sessions.court_id > courts.id
 Ref: booking_participants.booking_id > bookings.id
@@ -970,3 +2076,117 @@ Ref: staff_payroll_periods.staff_contract_id > owner_staff_contracts.id
 Ref: staff_payroll_periods.finalized_by > users.id
 Ref: staff_salary_payments.payroll_period_id > staff_payroll_periods.id
 Ref: staff_salary_payments.verified_by > users.id
+Ref fk_matches_loser_next: matches.loser_next_match_id > matches.id
+Ref: matches.forfeiting_team_id > tournament_teams.id
+
+// Diagram groups follow the application domains.
+
+TableGroup Identity_and_access {
+  permissions
+  role_permissions
+  roles
+  user_auth_providers
+  user_profiles
+  user_roles
+  users
+  password_reset_challenges
+  password_reset_rate_buckets
+}
+
+TableGroup Venues_and_courts {
+  court_prices
+  court_schedules
+  courts
+  sports
+  time_slots
+  venues
+  venue_staff_assignments
+}
+
+TableGroup Bookings_and_open_play {
+  bookings
+  booking_details
+  open_play_sessions
+  booking_participants
+}
+
+TableGroup Support {
+  support_contact_grants
+  support_conversation_events
+  support_conversations
+  support_messages
+}
+
+TableGroup Teams_and_membership {
+  teams
+  team_members
+  team_membership_audits
+}
+
+TableGroup Rank_and_seasons {
+  user_sport_ranks
+  rank_seasons
+  user_season_enrollments
+  rank_season_lifecycle_audits
+  season_workflow_commands
+  user_season_rank_results
+  rank_season_finalization_audits
+  rank_season_void_audits
+}
+
+TableGroup Tournament_management {
+  tournaments
+  tournament_management_state
+  tournament_management_commands
+  tournament_default_courts
+}
+
+TableGroup Tournament_registration {
+  tournament_teams
+  tournament_season_bindings
+  tournament_registration_requests
+  tournament_registration_nominations
+  tournament_approved_rosters
+  tournament_approved_players
+  registration_workflow_commands
+  tournament_registration_closures
+  tournament_official_entries
+  tournament_materialization_receipts
+}
+
+TableGroup Tournament_start {
+  tournament_starts
+  tournament_start_receipts
+  tournament_start_entrants
+  tournament_start_groups
+  tournament_start_group_members
+  tournament_start_rounds
+  tournament_start_fixtures
+  tournament_start_qualifiers
+  tournament_start_sources
+}
+
+TableGroup Matches_and_results {
+  match_participants
+  matches
+  tournament_rounds
+  tournament_match_states
+  tournament_fair_play_reports
+  tournament_fair_play_receipts
+  tournament_match_commands
+  tournament_match_actual_players
+  tournament_match_participant_links
+  tournament_match_qualifications
+  tournament_match_progressions
+  tournament_match_receipts
+}
+
+TableGroup Contracts_and_payments {
+  platform_plans
+  owner_platform_contracts
+  platform_invoices
+  platform_payments
+  owner_staff_contracts
+  staff_payroll_periods
+  staff_salary_payments
+}

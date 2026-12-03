@@ -33,7 +33,6 @@ it('synchronizes a successful upload even if saving the other profile fields fai
   vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:preview', revokeObjectURL: vi.fn() });
   const { container } = mount(); await screen.findByRole('heading', { name: 'Alice Sport' });
   fireEvent.change(container.querySelector('input[type=file]'), { target: { files: [new File(['image'], 'avatar.png', { type: 'image/png' })] } });
-  fireEvent.click(screen.getByRole('button', { name: 'Chỉnh sửa hồ sơ' }));
   fireEvent.submit(document.querySelector('form'));
   await waitFor(() => expect(userService.updateAvatar).toHaveBeenCalled());
   await waitFor(() => expect(JSON.parse(localStorage.getItem('user')).avatarUrl).toBe(custom.avatarUrl));

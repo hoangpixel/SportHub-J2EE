@@ -121,6 +121,9 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
       courtType: form.get('courtType')?.trim() || null,
       imageUrl: imageUrl.trim() || null,
       capacity: form.get('capacity') ? Number(form.get('capacity')) : null,
+      openPlayEnabled: form.get('openPlayEnabled') === 'on',
+      openPlayMaxCapacity: Number(form.get('openPlayMaxCapacity')),
+      openPlayCloseBeforeMinutes: Number(form.get('openPlayCloseBeforeMinutes')),
       applyPricing,
       pricePerHour: applyPricing ? Number((Number(pricing.normal) * 2).toFixed(2)) : (court.pricePerHour ?? 0),
       peakPricePerHour: applyPricing ? Number((Number(pricing.peak) * 2).toFixed(2)) : (court.peakPricePerHour ?? 0),
@@ -192,6 +195,12 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
           <label className="venue-field"><span>Tên sân <b>*</b></span><Input name="name" defaultValue={court?.name || ''} required maxLength={200} placeholder="Nhập tên sân..." /></label>
           <label className="venue-field"><span>Môn thể thao <b>*</b></span><select name="sportId" defaultValue={court?.sportId || ''} required disabled={loadingSports}><option value="" disabled>{loadingSports ? 'Đang tải...' : 'Chọn môn thể thao...'}</option>{sports.map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}</select></label>
           <label className="venue-field"><span>Loại sân</span><Input name="courtType" defaultValue={court?.courtType || ''} maxLength={100} placeholder="VD: Sân 5 người, sân trong nhà..." /></label>
+          <fieldset className="rounded-xl border border-border p-4 space-y-3"><legend className="px-2 text-sm font-semibold">Open Play · Tìm thêm người</legend>
+          <p className="text-xs text-muted-foreground">Áp dụng cho kèo mới. Tắt tính năng vẫn giữ thông tin các kèo đã đăng.</p>
+          <label className="venue-field"><span><input name="openPlayEnabled" type="checkbox" defaultChecked={court?.openPlayEnabled ?? true}/> Cho phép mở kèo Open Play mới</span></label>
+          <label className="venue-field"><span>Sức chứa Open Play tối đa</span><Input name="openPlayMaxCapacity" type="number" min={2} max={100} step={1} required defaultValue={court?.openPlayMaxCapacity ?? 100}/></label>
+          <label className="venue-field"><span>Đóng đăng ký mặc định trước giờ chơi (phút)</span><Input name="openPlayCloseBeforeMinutes" type="number" min={0} max={10080} step={1} required defaultValue={court?.openPlayCloseBeforeMinutes ?? 0}/></label>
+          </fieldset>
           <label className="venue-field"><span>Sức chứa</span><Input name="capacity" type="number" min={1} step={1} defaultValue={court?.capacity || ''} placeholder="Số người tối đa" /></label>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="venue-field"><span>Giá thường (VNĐ/30 phút)</span><Input name="basePricePerHalfHour" type="number" min={0} max="4999999999.995" step="0.005" value={pricing.normal} onChange={changePricing('normal')} required={applyPricing} disabled={!pricingReady} placeholder={court ? 'Xem bảng giá chi tiết' : 'VD: 50000'} /></label>

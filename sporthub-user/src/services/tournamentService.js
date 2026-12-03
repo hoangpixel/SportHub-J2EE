@@ -15,10 +15,4 @@ export const tournamentsApi = {
   update: (id, request) => api.put(`/tournaments/${id}`, request),
   remove: (id) => api.delete(`/tournaments/${id}`),
   status: (id, status, reason) => api.post(`/tournaments/${id}/status`, { status, reason }),
-  schedule: (id, request) => api.put(`/matches/${id}/schedule`, request),
-  start: (id, userIds) => api.post(`/matches/${id}/start`, { userIds }),
-  startRoster: (id) => api.get(`/matches/${id}/start-roster`).then(({ data }) => data),
-  result: (id, request, locked) => locked
-    ? api.post(`/matches/${id}/result`, request)
-    : api.put(`/staff/matches/${id}/result`, request),
 };

@@ -30,7 +30,7 @@ class ModuleHttpSecurityTest {
     @MockBean(name = "contractScope") ContractScope contractScope;
 
     @Test void anonymousHas401ForPrivateEndpoints() throws Exception {
-        for (String path : new String[]{"/api/ranks/me?sportId=1", "/api/ranks/leaderboard?sportId=1", "/api/users/me", "/api/users/me/match-history", "/api/admin/users", "/api/staff/matches"}) mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        for (String path : new String[]{"/api/ranks/me?sportId=1", "/api/ranks/me", "/api/users/me", "/api/users/me/match-history", "/api/admin/users", "/api/staff/matches"}) mvc.perform(get(path)).andExpect(status().isUnauthorized());
     }
     @Test @WithMockUser(roles = "STAFF") void roleAloneCannotWriteResultsOrManageUsers() throws Exception {
         mvc.perform(put("/api/staff/matches/1/start")).andExpect(status().isForbidden());
@@ -67,10 +67,23 @@ class ModuleHttpSecurityTest {
         mvc.perform(get("/api/admin/users?keyword=abc&status=ACTIVE&role=STAFF&sortBy=username&direction=asc")).andExpect(status().isOk());
         verify(users).getUsers("abc", 0, 10, com.sporthub.enums.UserStatus.ACTIVE, "STAFF", "username", "asc");
     }
-    @Test @WithMockUser void invalidFilterOrMissingSportHas400() throws Exception {
+    @Test @WithMockUser void invalidFilterOrSportIdHas400() throws Exception {
         mvc.perform(get("/api/users/me/match-history?result=INVALID")).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/ranks/me")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/ranks/me?sportId=not-a-number")).andExpect(status().isBadRequest());
         verifyNoInteractions(history, ranks);
+    }
+    @Test @WithMockUser(username = "alice") void personalRankWithoutSportReturnsPersistedRankList() throws Exception {
+        var persisted = new com.sporthub.dto.response.RankSummaryDto(
+            7L, "alice", "Alice", null, 1L, "Badminton", 0, "IRON", 0, 0, 0, 0, 42L, null);
+        when(ranks.getMyRanks("alice")).thenReturn(java.util.List.of(persisted));
+        mvc.perform(get("/api/ranks/me"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(42))
+            .andExpect(jsonPath("$[0].userId").value(7))
+            .andExpect(jsonPath("$[0].ratingPoints").value(0));
+        verify(ranks).getMyRanks("alice");
+        verify(ranks, never()).getMyRank(anyString(), anyLong());
     }
     @Test @WithMockUser(roles = "USER") void ordinaryUserCanReadLeaderboardWithoutStaffPermission() throws Exception {
         when(ranks.leaderboard(1L, 0, 20)).thenReturn(org.springframework.data.domain.Page.empty());

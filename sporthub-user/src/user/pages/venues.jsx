@@ -1,3 +1,5 @@
+import {useNearby,distanceKm,distanceLabel} from '@/services/nearby';
+import {fetchVenueMapPages} from '@/services/venue-map-api.mjs';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
@@ -17,6 +19,7 @@ const sportNames = { football: 'Bóng đá', badminton: 'Cầu lông', picklebal
 
 export default function UserVenuesPage() {
   const [params] = useSearchParams();
+  const nearby=useNearby();
   const [search, setSearch] = useState('');
   const [keyword, setKeyword] = useState('');
   const [city, setCity] = useState(() => params.get('city') || 'all');
@@ -59,6 +62,7 @@ export default function UserVenuesPage() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  const queryPage=nearby.position?0:page;
   useEffect(() => {
     const controller = new AbortController();
     const [sortBy, direction] = sort.split(':');
@@ -66,16 +70,24 @@ export default function UserVenuesPage() {
     setError('');
     const extraFilters = Object.fromEntries(Object.entries(appliedCourtFilters).map(([key, value]) => [key, value === '' ? undefined : value]));
     const load = viewMode === 'court' ? getCourtCatalog : getVenues;
-    load({ ...(viewMode === 'court' ? extraFilters : {}), keyword, city: city === 'all' ? undefined : city, district: district === 'all' ? undefined : district,
-      ward: ward === 'all' ? undefined : ward, sportId: sportId || undefined, status: 'ACTIVE', page, size: 12, sortBy, direction }, controller.signal)
-      .then(({ data }) => { if (!controller.signal.aborted) setResult(data); })
+    const filters={ ...(viewMode === 'court' ? extraFilters : {}), keyword, city: city === 'all' ? undefined : city, district: district === 'all' ? undefined : district,
+      ward: ward === 'all' ? undefined : ward, sportId: sportId || undefined, status: 'ACTIVE', page:queryPage, size:12, sortBy, direction };
+    (async()=>{
+      if(!nearby.position)return (await load(filters,controller.signal)).data;
+      const rows=await fetchVenueMapPages(load,filters,controller.signal);
+      let locations=new Map();
+      if(viewMode==='court'){const venues=await fetchVenueMapPages(getVenues,{status:'ACTIVE'},controller.signal);locations=new Map(venues.map(v=>[String(v.id),v]));}
+      const enriched=rows.map(row=>({...row,nearbyDistance:distanceKm(nearby.position,viewMode==='court'?locations.get(String(row.venueId)):row)}));
+      const ordered=enriched.map((row,index)=>({row,index})).sort((a,b)=>(a.row.nearbyDistance??Infinity)-(b.row.nearbyDistance??Infinity)||a.index-b.index).map(item=>item.row);
+      return {content:ordered,totalElements:ordered.length,totalPages:Math.ceil(ordered.length/12)};
+    })().then(data=>{if(!controller.signal.aborted)setResult(data);})
       .catch((failure) => { if (!controller.signal.aborted) setError(venueError(failure)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [keyword, city, district, ward, sportId, sort, page, revision, viewMode, appliedCourtFilters]);
+  }, [keyword, city, district, ward, sportId, sort, queryPage, revision, viewMode, appliedCourtFilters, nearby.position]);
 
   const changeFilter = (setter) => (value) => { setter(value); setPage(0); };
-  const reset = () => { setSearch(''); setKeyword(''); setCity('all'); setDistrict('all'); setWard('all'); setSportId(''); setCourtFilters(emptyCourtFilters); setAppliedCourtFilters(emptyCourtFilters); setFilterError(''); setPage(0); };
+  const reset = () => { nearby.toggle(false); setSearch(''); setKeyword(''); setCity('all'); setDistrict('all'); setWard('all'); setSportId(''); setCourtFilters(emptyCourtFilters); setAppliedCourtFilters(emptyCourtFilters); setFilterError(''); setPage(0); };
   const applyCourtFilters = (event) => {
     event.preventDefault();
     if ((Boolean(courtFilters.startTime) !== Boolean(courtFilters.endTime))
@@ -86,6 +98,7 @@ export default function UserVenuesPage() {
     setFilterError(''); setAppliedCourtFilters({ ...courtFilters }); setPage(0);
   };
 
+  const visibleResult=nearby.position?{...result,content:result.content.slice(page*12,(page+1)*12)}:result;
   return <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
     <header className="space-y-2 border-b pb-6"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Khám phá cơ sở thể thao</p><h1 className="text-3xl font-extrabold tracking-tight">Tìm nơi cho trận đấu tiếp theo.</h1></header>
     <div className="flex gap-2" role="group" aria-label="Chế độ tìm kiếm">
@@ -103,7 +116,7 @@ export default function UserVenuesPage() {
           <option value="">Tất cả môn</option>{sports.map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
         </select></label>
         {sportError && <SweetNotice>{sportError}</SweetNotice>}
-        <label className="block space-y-1 text-sm"><span>Sắp xếp</span><select className="h-10 w-full rounded-md border bg-background px-2" value={sort} onChange={(event) => changeFilter(setSort)(event.target.value)}>
+        <label className="block space-y-1 text-sm"><span>Sắp xếp</span><select className="h-10 w-full rounded-md border bg-background px-2" disabled={Boolean(nearby.position)} value={sort} onChange={(event) => changeFilter(setSort)(event.target.value)}>
           <option value="name:asc">Tên A–Z</option><option value="name:desc">Tên Z–A</option><option value="id:desc">Mới nhất</option>
           {viewMode === 'court' && <><option value="price:asc">Giá tăng dần</option><option value="price:desc">Giá giảm dần</option></>}
         </select></label>
@@ -120,16 +133,23 @@ export default function UserVenuesPage() {
           <Button type="submit" variant="outline">Áp dụng bộ lọc sân</Button>
           <p className="text-xs text-muted-foreground">Giá theo từng khung giờ, không phải giá theo giờ đồng nhất. Không chọn ngày sẽ dùng giá hôm nay; bộ lọc không kiểm tra Booking/Match.</p>
         </form>}
+        <div className="space-y-3 border-t pt-4">
+        <label className="flex items-center gap-2 rounded-xl border bg-muted/40 p-3 text-sm font-medium"><input type="checkbox" checked={nearby.enabled} onChange={event=>{setPage(0);nearby.toggle(event.target.checked);}}/>Gần bạn</label>
+        {nearby.loading&&<p role="status" className="text-xs text-muted-foreground">Đang xin quyền và lấy vị trí…</p>}
+        {nearby.error&&<p role="alert" className="text-xs text-destructive">{nearby.error}</p>}
+        {nearby.position&&<p className="text-xs text-muted-foreground">Gần nhất lên đầu theo đường thẳng. Nơi chưa có tọa độ xếp cuối. Vị trí chỉ dùng trong phiên trang này.</p>}
+        </div>
       </CardContent></Card>
       <section className="min-w-0 space-y-4" aria-label="Danh sách cơ sở">
-        <VenueAreaMapResource sportId={sportId} revision={revision} area={{ city, district, ward }} />
+        <VenueAreaMapResource userPosition={nearby.position} sportId={sportId} revision={revision} area={{ city, district, ward }} />
         {loading ? <p role="status">Đang tải cơ sở...</p> : error ? <SweetNotice><SweetNotice>{error}</SweetNotice><Button onClick={() => setRevision((value) => value + 1)}>Thử lại</Button></SweetNotice> : <>
           <p className="text-sm text-muted-foreground">{result.totalElements} {viewMode === 'court' ? 'sân' : 'cơ sở'} phù hợp</p>
-          <div data-venue-result-grid className="grid auto-rows-fr gap-5 sm:grid-cols-2 xl:grid-cols-3">{result.content.map((venue) => <Card key={venue.id} data-venue-result-card className="group h-full min-w-0 gap-0 overflow-hidden rounded-2xl py-0">
+          <div data-venue-result-grid className="grid auto-rows-fr gap-5 sm:grid-cols-2 xl:grid-cols-3">{visibleResult.content.map((venue) => <Card key={venue.id} data-venue-result-card className="group h-full min-w-0 gap-0 overflow-hidden rounded-2xl py-0">
             <Link to={viewMode === 'court' ? `/court-booking/${venue.id}` : `/venues/${venue.id}`} className="relative block aspect-[16/10] shrink-0 overflow-hidden bg-muted"><SportImage src={venue.imageUrl} alt={venue.name} className="size-full object-cover transition-transform duration-300 group-hover:scale-105" /></Link>
             <CardContent className="flex min-w-0 flex-1 flex-col gap-3 p-4"><h2 className="truncate font-bold" title={venue.name}><Link to={viewMode === 'court' ? `/court-booking/${venue.id}` : `/venues/${venue.id}`}>{venue.name}</Link></h2>
               {viewMode === 'court' && <><p className="text-sm">{venue.venueName} · {venue.sportName}</p><p className="text-sm text-muted-foreground">{venue.courtType || 'Chưa có loại sân'}{venue.capacity ? ` · ${venue.capacity} người` : ''}</p>
                 <p className="font-semibold">{venue.minPrice == null ? 'Chưa có giá áp dụng' : `Từ ${Number(venue.minPrice).toLocaleString('vi-VN')} đ/khung giờ`}</p></>}
+              {nearby.position&&<p className="text-xs font-semibold text-primary">{distanceLabel(venue.nearbyDistance??null)}</p>}
               <p className="flex min-h-10 gap-2 text-sm text-muted-foreground"><MapPin className="mt-0.5 size-4 shrink-0" /><span className="line-clamp-2 min-w-0 break-words">{[venue.address, venue.ward, venue.district, venue.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ'}</span></p>
               <p className="line-clamp-2 min-h-10 break-words text-sm text-muted-foreground">{cleanVenueDescription(venue.description) || 'Chưa có mô tả.'}</p><div className="mt-auto pt-1"><Link className="inline-flex items-center rounded-full border px-4 py-2 text-sm font-medium hover:bg-muted" to={viewMode === 'court' ? `/court-booking/${venue.id}` : `/venues/${venue.id}`}>Xem sân và lịch</Link></div>
             </CardContent>

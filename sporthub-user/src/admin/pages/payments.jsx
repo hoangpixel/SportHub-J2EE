@@ -1,100 +1,16 @@
-import { AlertTriangle, Banknote, Download, RotateCcw, Wallet } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Switch } from '@/components/ui/switch';
-import { PageHeader, StatCard, StatusBadge, paymentStatusMeta } from '@/components/shared';
-import { bookings, findUser, formatVND, paymentMethods, payments } from '@/services/mock-data';
-export default function PaymentsPage() {
-    const success = payments.filter((p) => p.status === 'success');
-    const total = success.reduce((s, p) => s + p.amount, 0);
-    const refunded = payments.filter((p) => p.status === 'refunded').reduce((s, p) => s + p.amount, 0);
-    const failed = payments.filter((p) => p.status === 'failed').length;
-    return (<>
-      <PageHeader title="Thanh toán" description="Bảng payments · payment_methods">
-        <Button variant="outline" className="bg-card">
-          <Download className="size-4"/> Xuất đối soát
-        </Button>
-      </PageHeader>
-
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Đã thu (7 ngày)" value={formatVND(total)} delta={9.7} icon={Wallet}/>
-        <StatCard label="Giao dịch thành công" value={String(success.length)} hint={`${payments.length} giao dịch tổng`} icon={Banknote}/>
-        <StatCard label="Đã hoàn tiền" value={formatVND(refunded)} hint="1 giao dịch" icon={RotateCcw}/>
-        <StatCard label="Thất bại" value={String(failed)} hint="Cần liên hệ khách" icon={AlertTriangle}/>
-      </section>
-
-      <section className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Giao dịch gần đây</CardTitle>
-            <CardDescription>Đối soát theo mã tham chiếu cổng thanh toán</CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="pl-4">Mã GD</TableHead>
-                  <TableHead>Phiếu đặt</TableHead>
-                  <TableHead>Khách</TableHead>
-                  <TableHead>Phương thức</TableHead>
-                  <TableHead className="text-right">Số tiền</TableHead>
-                  <TableHead>Trạng thái</TableHead>
-                  <TableHead className="pr-4 text-right">Thời gian</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {payments.map((p) => {
-            const b = bookings.find((x) => x.id === p.bookingId);
-            const u = b ? findUser(b.userId) : undefined;
-            const m = paymentMethods.find((x) => x.id === p.methodId);
-            const meta = paymentStatusMeta[p.status];
-            return (<TableRow key={p.id}>
-                      <TableCell className="pl-4">
-                        <div className="flex flex-col font-mono leading-tight">
-                          <span className="font-semibold">{p.id}</span>
-                          <span className="text-[11px] text-muted-foreground">{p.txnRef}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="font-mono">{p.bookingId}</TableCell>
-                      <TableCell>{u?.fullName}</TableCell>
-                      <TableCell>{m?.name}</TableCell>
-                      <TableCell className="text-right font-mono font-semibold">{formatVND(p.amount)}</TableCell>
-                      <TableCell>
-                        <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
-                      </TableCell>
-                      <TableCell className="pr-4 text-right font-mono text-xs text-muted-foreground">{p.paidAt}</TableCell>
-                    </TableRow>);
-        })}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Phương thức thanh toán</CardTitle>
-            <CardDescription>Tỷ trọng giao dịch 30 ngày</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
-              {paymentMethods
-            .filter((m) => m.share > 0)
-            .map((m, i) => (<span key={m.id} style={{ width: `${m.share}%`, backgroundColor: `var(--chart-${i + 1})` }}/>))}
-            </div>
-            <ul className="flex flex-col divide-y">
-              {paymentMethods.map((m, i) => (<li key={m.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                  <span className="size-2.5 rounded-sm" style={{ backgroundColor: m.share > 0 ? `var(--chart-${i + 1})` : 'var(--border)' }}/>
-                  <div className="flex flex-1 flex-col leading-tight">
-                    <span className="text-sm font-medium">{m.name}</span>
-                    <span className="font-mono text-[11px] text-muted-foreground">{m.code}</span>
-                  </div>
-                  <span className="font-mono text-sm font-semibold">{m.share}%</span>
-                  <Switch defaultChecked={m.active} aria-label={`Bật ${m.name}`}/>
-                </li>))}
-            </ul>
-          </CardContent>
-        </Card>
-      </section>
-    </>);
+import {useEffect,useState} from 'react';
+import {Link} from 'react-router-dom';
+import api from '@/config/axiosClient';
+import {PageHeader,StatusBadge} from '@/components/shared';
+import SweetNotice from '@/components/shared/sweet-notice';
+import {Button} from '@/components/ui/button';
+import {contractDate,useContractList} from '@/admin/components/contract-forms';
+import {contractMoney,SalaryReceiptBadge} from '@/admin/components/contract-payment-details';
+export default function PaymentsPage(){
+ const [rows,setRows]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
+ useEffect(()=>{const refresh=()=>setRevision(x=>x+1);window.addEventListener('focus',refresh);window.addEventListener('salary-receipt-changed',refresh);const timer=setInterval(refresh,30000);return()=>{window.removeEventListener('focus',refresh);window.removeEventListener('salary-receipt-changed',refresh);clearInterval(timer);};},[]);
+ useEffect(()=>{const c=new AbortController();api.get('/contracts/payment-history',{signal:c.signal}).then(r=>{setRows([...r.data.platform.map(x=>({...x,key:'p'+x.id,type:'Phí nền tảng',reference:x.provider_ref,person:x.owner_username,document:`Hóa đơn #${x.invoice_id}`})),...r.data.salary.map(x=>({...x,key:'s'+x.id,type:'Trả lương',reference:x.external_ref,person:x.staff_username,document:`Kỳ lương #${x.payroll_period_id}`}))].sort((a,b)=>String(b.verified_at).localeCompare(String(a.verified_at))));setError('');}).catch(e=>{if(!c.signal.aborted)setError(e.response?.data?.message||'Không tải được lịch sử thanh toán.');}).finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();},[revision]);
+ const list=useContractList(rows,x=>[x.person,x.reference,x.document,x.owner_username,x.type,x.plan_name].join(' '),x=>x.type,undefined,'loại giao dịch');
+ const totals=new Map();rows.forEach(x=>totals.set(x.currency,(totals.get(x.currency)||0)+Number(x.amount)));
+ return <div className="space-y-4"><PageHeader title="Lịch sử thanh toán" description="Các khoản phí nền tảng và tiền lương đã đối soát trong phạm vi tài khoản."><Button variant="outline" render={<Link to="/admin/contracts"/>}>Hợp đồng & đối soát</Button></PageHeader>{error&&<SweetNotice>{error}</SweetNotice>}<section className="grid gap-4 sm:grid-cols-2"><div className="rounded-xl border bg-card p-5"><p className="text-sm text-muted-foreground">Giao dịch đã ghi nhận</p><p className="mt-2 text-3xl font-bold">{rows.length.toLocaleString('vi-VN')}</p></div><div className="rounded-xl border bg-card p-5"><p className="text-sm text-muted-foreground">Tổng tiền theo loại tiền</p>{[...totals].map(([currency,amount])=><p key={currency} className="mt-2 text-2xl font-bold">{contractMoney(amount,currency)}</p>)}{!totals.size&&<p className="mt-2">Chưa có giao dịch</p>}</div></section>{list.controls}{loading?<p role="status">Đang tải lịch sử…</p>:!rows.length?<p className="rounded-xl border p-6 text-center text-muted-foreground">Chưa có giao dịch đã xác nhận.</p>:<div className="overflow-x-auto rounded-xl border bg-card"><table className="w-full text-left text-sm"><thead className="bg-muted/50"><tr>{['Loại giao dịch','Người nhận / Chủ sân','Chứng từ','Số tiền','Mã đối soát','Người ghi nhận trả','Staff nhận tiền','Thời điểm'].map(x=><th className="whitespace-nowrap p-3" key={x}>{x}</th>)}</tr></thead><tbody>{list.items.map(x=><tr key={x.key} className="border-t"><td className="p-3"><StatusBadge tone={x.type==='Trả lương'?'info':'success'}>{x.type}</StatusBadge></td><td className="p-3 font-medium">{x.person}</td><td className="p-3">{x.document}<p className="text-xs text-muted-foreground">{x.plan_name}</p></td><td className="whitespace-nowrap p-3 font-semibold">{contractMoney(x.amount,x.currency)}</td><td className="max-w-60 break-all p-3">{x.reference}</td><td className="p-3">{x.verified_by_username}</td><td className="min-w-44 p-3">{x.type==='Trả lương'?<><SalaryReceiptBadge status={x.receipt_status}/>{x.receipt_at&&<p className="mt-1 text-xs text-muted-foreground">{contractDate(x.receipt_at)}</p>}{x.receipt_note&&<p className="mt-1 max-w-64 whitespace-pre-wrap break-words text-xs text-destructive">{x.receipt_note}</p>}</>:'—'}</td><td className="whitespace-nowrap p-3">{contractDate(x.verified_at)}</td></tr>)}</tbody></table></div>}{list.pagination}</div>;
 }

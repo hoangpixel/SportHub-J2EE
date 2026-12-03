@@ -77,7 +77,7 @@ public class ContractScope {
         if (includeCandidate) { events.merge(start,1,Integer::sum); events.merge(end,-1,Integer::sum); }
         jdbc.queryForList("""
             SELECT start_at,end_at FROM owner_staff_contracts WHERE owner_user_id=?
-              AND status IN ('SCHEDULED','ACTIVE') AND staff_signed_at IS NOT NULL
+              AND status IN ('ACCEPTED','SCHEDULED','ACTIVE') AND staff_signed_at IS NOT NULL
               AND start_at<? AND end_at>? AND (? IS NULL OR id<>?)
             """,owner,end,start,excluded,excluded).forEach(row -> {
                 var a=contractDate(row.get("start_at"));
@@ -190,7 +190,7 @@ public class ContractScope {
     }
 
     static LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }
-    static LocalDateTime contractDate(Object value) {
+    public static LocalDateTime contractDate(Object value) {
         return value instanceof java.sql.Timestamp timestamp ? timestamp.toLocalDateTime() : (LocalDateTime)value;
     }
 }

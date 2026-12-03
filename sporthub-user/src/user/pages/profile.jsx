@@ -1,7 +1,11 @@
-import CrudFormDialog from '@/components/shared/crud-form-dialog';
+import AvatarPreview from '@/components/shared/avatar-preview';
+import AccountLayout from '../components/account-layout';
+import PrivateTextPreview from '@/components/shared/private-text-preview';
+import '@/components/shared/parity-theme.css';
+import ProfileRankSummary from '@/user/components/profile-rank-summary';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { User, KeyRound, CalendarDays, Users, LogOut, Camera, Loader2, RotateCcw } from 'lucide-react';
+import { User, KeyRound, CalendarDays, Users, LogOut, Camera, Loader2, RotateCcw, Swords, Trophy } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,76 +19,7 @@ import RankPanel from '../components/rank-panel';
 import UserAvatar from '@/components/auth/UserAvatar';
 import { publishCurrentUserProfile } from '@/services/currentUserProfile';
 
-export function ProfileSidebar({ activeTab }) {
-  const navigate = useNavigate();
-
-  const handleLogout = () => {
-    authService.logout();
-  };
-
-  return (
-    <div className="flex flex-col gap-1 w-full md:w-64 shrink-0">
-      <Link to="/ranks" className="rounded-xl px-4 py-3 text-sm font-semibold">Bảng xếp hạng</Link>
-      <Link to="/account-links" className="rounded-xl px-4 py-3 text-sm font-semibold">Liên kết đăng nhập</Link>
-      <Link
-        to="/profile"
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'profile'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <User className="size-4" />
-        Hồ sơ cá nhân
-      </Link>
-      <Link
-        to="/change-password"
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'password'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <KeyRound className="size-4" />
-        Đổi mật khẩu
-      </Link>
-      <Link
-        to="/my-bookings"
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'bookings'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <CalendarDays className="size-4" />
-        Lịch đặt của tôi
-      </Link>
-      <Link
-        to="/my-teams"
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'teams'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <Users className="size-4" />
-        Đội của tôi
-      </Link>
-      <button
-        onClick={handleLogout}
-        className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-destructive hover:bg-destructive/10 transition-colors mt-4 text-left cursor-pointer w-full"
-      >
-        <LogOut className="size-4" />
-        Đăng xuất
-      </button>
-    </div>
-  );
-}
-
+export {default as ProfileSidebar} from '../components/account-sidebar';
 export default function UserProfilePage() {
   const fileInputRef = useRef(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -246,20 +181,16 @@ export default function UserProfilePage() {
   const roleDisplay = profile.roles?.length ? profile.roles.join(', ') : 'USER';
 
   return (
-    <div className="py-8">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row gap-8">
-          <ProfileSidebar activeTab="profile" />
+    <AccountLayout>
 
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 space-y-6">
             <div className="mb-6">
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">Hồ sơ cá nhân</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">Tài khoản của tôi</h1>
               <p className="text-xs text-muted-foreground mt-1">
                 Cập nhật thông tin cá nhân để hoàn thiện trải nghiệm SportHub.
               </p>
             </div>
 
-            <div className="mb-5 min-w-0"><RankPanel variant="compact" /></div>
             <Card className="rounded-2xl border-border shadow-sm">
               <CardContent className="p-6 sm:p-8">
                 {isLoading ? (
@@ -270,9 +201,9 @@ export default function UserProfilePage() {
                 ) : (
                   <>
                     {/* User Avatar Header */}
-                    <div className="flex items-center gap-4 mb-8 pb-6 border-b border-border">
-                      <div className="relative">
-                        <UserAvatar src={displayAvatar} name={displayName} className={cn('size-20 border-2 text-2xl',
+                    <div className="mb-8 grid min-w-0 items-center gap-6 border-b border-border pb-6 xl:grid-cols-[minmax(0,1fr)_auto]"><div className="flex min-w-0 items-center gap-4">
+                      <div className="relative shrink-0 aspect-square">
+                        <AvatarPreview src={displayAvatar} name={displayName} className={cn('size-20 sm:size-24 shrink-0 aspect-square border-2 text-2xl',
                           selectedAvatarFile ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-primary/30')} />
                         <input
                           type="file"
@@ -285,14 +216,14 @@ export default function UserProfilePage() {
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
                           disabled={isSaving}
-                          title="Chọn ảnh đại diện mới"
+                          title="Chọn ảnh đại diện mới" aria-label="Chọn ảnh đại diện mới"
                           className="absolute bottom-0 right-0 flex size-7 items-center justify-center rounded-full bg-primary text-white shadow-md hover:brightness-110 transition cursor-pointer disabled:opacity-50"
                         >
                           <Camera className="size-3.5" />
                         </button>
                       </div>
-                      <div>
-                        <h3 className="text-lg font-bold flex items-center gap-2">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <h3 title={displayName} className="truncate text-lg font-bold">
                           {displayName}
                           {selectedAvatarFile && (
                             <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-warning/10 text-warning-ink border border-amber-500/20">
@@ -300,14 +231,16 @@ export default function UserProfilePage() {
                             </span>
                           )}
                         </h3>
-                        <p className="text-xs text-muted-foreground mb-1">@{profile.username} • {profile.email}</p>
+                        <PrivateTextPreview label="Tên đăng nhập" value={"@"+profile.username}/><PrivateTextPreview label="Email" value={profile.email}/>
                         <span className="inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
                           {roleDisplay}
                         </span>
                       </div>
                     </div>
 
-                    <CrudFormDialog title="Chỉnh sửa hồ sơ" busy={isSaving} error={saveError} onSubmit={handleSave} className="space-y-4">
+                    <ProfileRankSummary/></div>
+
+                    <form onSubmit={handleSave} className="space-y-4">
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                           <Label className="text-xs font-semibold">Tên đăng nhập</Label>
@@ -436,14 +369,12 @@ export default function UserProfilePage() {
                           Hủy
                         </Button>
                       </div>
-                    </CrudFormDialog>
+                    </form>
                   </>
                 )}
               </CardContent>
             </Card>
           </div>
-        </div>
-      </div>
-    </div>
+    </AccountLayout>
   );
 }

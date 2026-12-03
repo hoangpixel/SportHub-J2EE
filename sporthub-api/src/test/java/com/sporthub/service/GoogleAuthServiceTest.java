@@ -30,12 +30,15 @@ class GoogleAuthServiceTest {
   @Mock PasswordEncoder encoder;
   @Mock UserProfileRepository profiles;
   @Mock jakarta.persistence.EntityManager em;
+  @Mock AccountRankInitialization rankInitialization;
+  @Mock AccountRankInitialization.Prepared rankScope;
   @InjectMocks GoogleAuthService service;
   GoogleIdToken.Payload claims;
   User user;
 
   @BeforeEach
   void setup() {
+    lenient().when(rankInitialization.prepare()).thenReturn(rankScope);
     claims = new GoogleIdToken.Payload();
     claims.setSubject("google-sub");
     claims.setEmail("u@test.com");
@@ -72,6 +75,7 @@ class GoogleAuthServiceTest {
     assertEquals("sporthub-jwt", result.getAccessToken());
     assertEquals(7L, result.getUserId());
     verify(users, never()).save(any());
+    verifyNoInteractions(rankInitialization,rankScope);
   }
 
   @Test
@@ -102,12 +106,22 @@ class GoogleAuthServiceTest {
     var response = service.login("token");
     var captor = ArgumentCaptor.forClass(User.class);
     verify(users).save(captor.capture());
+    verify(rankScope).initialize(captor.getValue());
+    var order=inOrder(rankInitialization,users,rankScope);order.verify(rankInitialization).prepare();order.verify(users).save(any());order.verify(rankScope).initialize(any());
     assertNull(captor.getValue().getPasswordHash());
     assertNotNull(captor.getValue().getProfile());
     assertTrue(captor.getValue().getUsername().matches("[a-zA-Z0-9]{4,50}"));
     assertEquals(List.of("ROLE_USER"), response.getRoles());
     verify(roles, never()).findByName("ADMIN");
     verify(providers).saveAndFlush(any());
+  }
+
+  @Test void rankFailureOnFirstGoogleAccountNeverIssuesSuccessfulLogin(){
+    token();when(users.save(any())).thenAnswer(call->{User u=call.getArgument(0);u.setId(7L);return u;});
+    var role=new Role();role.setId(1L);role.setName("USER");when(roles.findByName("USER")).thenReturn(Optional.of(role));
+    when(userRoles.saveAndFlush(any())).thenAnswer(call->call.getArgument(0));
+    doThrow(new IllegalStateException("injected initialization")).when(rankScope).initialize(any());
+    assertThrows(IllegalStateException.class,()->service.login("token"));verify(jwt,never()).generateToken(any(),any(),any());
   }
 
   @Test

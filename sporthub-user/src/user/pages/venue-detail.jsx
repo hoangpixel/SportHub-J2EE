@@ -1,7 +1,8 @@
+import VenueLocation from '@/user/components/venue-location';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { Link, useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { AlertCircle, Check, ChevronRight, Clock, MapPin, Phone } from 'lucide-react';
+import { AlertCircle, Check, ChevronRight, Clock, Phone } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { getVenue, venueError } from '@/services/venueService';
@@ -77,7 +78,7 @@ export default function UserVenueDetailPage() {
       <div className="user-venue-image"><SportImage src={venue.imageUrl} alt={venue.name} className="size-full object-cover" /><span className="user-venue-tagline">PLAY MOVE BELONG</span></div>
       <aside className="user-venue-sidebar" aria-label="Thông tin và tiện ích cơ sở">
         <Card className="user-venue-card"><CardContent className="user-venue-info">
-          <div><h2 className="user-venue-label">Địa chỉ</h2><p><MapPin size={16} />{[venue.address, venue.ward, venue.district, venue.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ'}</p></div>
+          <VenueLocation key={venue.id} venue={venue}/>
           <div><h2 className="user-venue-label">Giờ mở cửa</h2><p><Clock size={16} />{venue.openTime && venue.closeTime ? venue.openTime.slice(0, 5) + ' – ' + venue.closeTime.slice(0, 5) : 'Chưa cập nhật'}</p></div>
           <div><h2 className="user-venue-label">Điện thoại</h2><p className="font-mono"><Phone size={16} />{venue.phone ? <a href={'tel:' + venue.phone} className="font-semibold hover:underline">{venue.phone}</a> : 'Chưa cập nhật'}</p></div>
         </CardContent></Card>

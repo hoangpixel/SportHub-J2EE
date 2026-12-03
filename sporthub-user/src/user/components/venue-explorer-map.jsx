@@ -1,6 +1,7 @@
+import {venuePosition} from '@/services/venue-map.mjs';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Maximize2 } from 'lucide-react';
+import { MapPin, Maximize2, LocateFixed } from 'lucide-react';
 import mapboxgl from 'mapbox-gl';
 import { MapboxMap, MapboxMarker, useMapbox, fitMap, lngLat } from '@/components/shared/mapbox-map';
 import { groupVenueMarkers } from '@/services/public-venue-map.mjs';
@@ -41,7 +42,7 @@ export function VenuePlaceCard({ venue }) {
 }
 
 
-function MapContents({ markers, venues, focused, fitRequest, onClusterZoom }) {
+function MapContents({ markers, venues, focused, fitRequest, onClusterZoom, userPosition, locateRequest }) {
   const map = useMapbox();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -50,7 +51,13 @@ function MapContents({ markers, venues, focused, fitRequest, onClusterZoom }) {
     map.on('resize', update);
     return () => { map.off('moveend', update); map.off('resize', update); };
   }, [map]);
-  useEffect(() => { fitMap(map, markers); }, [map, markers, fitRequest]);
+  // Area/search results determine the viewport independently of the user's marker.
+  useEffect(() => { fitMap(map,markers); }, [map, markers, fitRequest]);
+  const userLatitude=userPosition?.latitude,userLongitude=userPosition?.longitude;
+  useEffect(()=>{
+    const point=venuePosition({latitude:userLatitude,longitude:userLongitude});if(!point)return;
+    map.flyTo({center:lngLat(point),zoom:14,duration:animateMap()?600:0});
+  },[map,userLatitude,userLongitude,locateRequest]);
   useEffect(() => {
     const marker = markers.find(item => item.id === focused?.id);
     if (marker) map.flyTo({ center: lngLat(marker.position), zoom: Math.max(map.getZoom(), 16), duration: animateMap() ? 600 : 0 });
@@ -63,7 +70,7 @@ function MapContents({ markers, venues, focused, fitRequest, onClusterZoom }) {
     return selected ? [...clusters, { key: `selected-${selected.id}`, position: selected.position, members: [selected] }] : clusters;
   }, [map, markers, revision, focused?.id]);
   const venuesById = useMemo(() => new Map(venues.map(venue => [venue.id, venue])), [venues]);
-  return groups.map(group => {
+  return <><CurrentUserMarker position={userPosition}/>{groups.map(group => {
     const count = group.members.length;
     if (count > 1) {
       return <MapboxMarker key={group.key} position={group.position} count={count}
@@ -83,14 +90,30 @@ function MapContents({ markers, venues, focused, fitRequest, onClusterZoom }) {
       label={item.name} focused={item.id === focused?.id} focusRequest={focused?.request}>
       <div className="venue-place-stack"><VenuePlaceCard venue={venuesById.get(item.id)} /></div>
     </MapboxMarker>;
-  });
+  })}</>;
 }
 
-export function VenueExplorerMap({ markers, venues, focused, fitRequest, onFit, onClusterZoom }) {
+export function CurrentUserMarker({position}){
+  const map=useMapbox();const latitude=position?.latitude,longitude=position?.longitude;
+  useEffect(()=>{
+    const point=venuePosition({latitude,longitude});if(!point)return;
+    const element=document.createElement('div');element.className='venue-map-user-marker';
+    element.setAttribute('role','img');element.setAttribute('aria-label','Vị trí hiện tại của bạn');
+    const dot=document.createElement('span');dot.className='venue-map-user-dot';dot.setAttribute('aria-hidden','true');
+    element.append(dot);
+    const marker=new mapboxgl.Marker({element,anchor:'center'}).setLngLat(lngLat(point)).addTo(map);
+    return()=>marker.remove();
+  },[map,latitude,longitude]);
+  return null;
+}
+
+export function VenueExplorerMap({ markers, venues, focused, fitRequest, onFit, onClusterZoom, userPosition = null }) {
+  const [locateRequest,setLocateRequest]=useState(0);
   return <>
     <MapboxMap className="venue-explorer__canvas" label="Bản đồ cơ sở SportHub" scrollZoom={false}>
-      <MapContents markers={markers} venues={venues} focused={focused} fitRequest={fitRequest} onClusterZoom={onClusterZoom} />
+      <MapContents userPosition={userPosition} locateRequest={locateRequest} markers={markers} venues={venues} focused={focused} fitRequest={fitRequest} onClusterZoom={onClusterZoom} />
     </MapboxMap>
+    {venuePosition(userPosition)&&<button type="button" className="venue-map-locate" onClick={()=>setLocateRequest(n=>n+1)} aria-label="Về vị trí hiện tại của tôi"><LocateFixed size={17} aria-hidden="true"/><span>Vị trí của tôi</span></button>}
     <button type="button" className="venue-map-fit" aria-label="Hiển thị tất cả kết quả trên bản đồ" onClick={onFit}>
       <Maximize2 size={17} /><span>Xem toàn cảnh</span>
     </button>

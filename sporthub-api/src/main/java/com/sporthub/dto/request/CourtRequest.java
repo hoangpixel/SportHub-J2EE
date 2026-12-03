@@ -46,6 +46,11 @@ public class CourtRequest {
     @Schema(example = "4")
     @Min(1)
     private Integer capacity;
+    private Boolean openPlayEnabled;
+    @Min(2) @jakarta.validation.constraints.Max(100)
+    private Integer openPlayMaxCapacity;
+    @Min(0) @jakarta.validation.constraints.Max(10080)
+    private Integer openPlayCloseBeforeMinutes;
 
     @NotNull(message = "Giá giờ thường không được để trống")
     @DecimalMin(value = "0.00", message = "Giá giờ thường phải >= 0")

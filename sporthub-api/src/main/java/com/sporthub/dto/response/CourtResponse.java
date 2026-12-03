@@ -27,4 +27,7 @@ public class CourtResponse {
     private String status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private boolean openPlayEnabled;
+    private int openPlayMaxCapacity;
+    private int openPlayCloseBeforeMinutes;
 }

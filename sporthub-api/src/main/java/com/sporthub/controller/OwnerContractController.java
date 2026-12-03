@@ -37,22 +37,27 @@ public class OwnerContractController {
         return plans;
     }
 
+    @GetMapping("/admin/platform-plans")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<Map<String,Object>> allPlans() { return jdbc.queryForList("SELECT * FROM platform_plans ORDER BY id"); }
+
     @PostMapping("/admin/platform-plans")
     @PreAuthorize("hasRole('ADMIN')")
     public void plan(@Valid @RequestBody Plan request) {
         String code = "PLAN-" + UUID.randomUUID().toString().replace("-", "");
-        jdbc.update("INSERT INTO platform_plans(code,name,fee_amount,billing_cycle,currency,terms,terms_version,terms_hash,max_venues,max_staff) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            code, request.name(), request.amount(), request.cycle(), request.currency(),request.terms(),request.termsVersion(),hash(request.terms()),request.maxVenues(),request.maxStaff());
+        jdbc.update("INSERT INTO platform_plans(code,name,fee_amount,billing_cycle,currency,terms,terms_version,terms_hash,max_venues,max_staff,is_active) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            code, request.name(), request.amount(), request.cycle(), request.currency(),request.terms(),"1",hash(request.terms()),request.maxVenues(),request.maxStaff(),request.isActive()==null||request.isActive());
     }
 
     @PutMapping("/admin/platform-plans/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public void editPlan(@PathVariable long id,@Valid @RequestBody Plan request) {
         var prior=row("SELECT * FROM platform_plans WHERE id=? FOR UPDATE",id);
-        if (!hash(request.terms()).equals(prior.get("terms_hash")) && request.termsVersion().equals(prior.get("terms_version")))
-            throw new ConflictException("Khi đổi điều khoản, cần đặt phiên bản mới.");
-        jdbc.update("UPDATE platform_plans SET name=?,fee_amount=?,billing_cycle=?,currency=?,terms=?,terms_version=?,terms_hash=?,max_venues=?,max_staff=? WHERE id=?",
-            request.name(),request.amount(),request.cycle(),request.currency(),request.terms(),request.termsVersion(),hash(request.terms()),request.maxVenues(),request.maxStaff(),id);
+        String termsHash=hash(request.terms());
+        String termsVersion=termsHash.equals(prior.get("terms_hash"))
+            ? (String)prior.get("terms_version") : nextTermsVersion(prior.get("terms_version"));
+        jdbc.update("UPDATE platform_plans SET name=?,fee_amount=?,billing_cycle=?,currency=?,terms=?,terms_version=?,terms_hash=?,max_venues=?,max_staff=?,is_active=? WHERE id=?",
+            request.name(),request.amount(),request.cycle(),request.currency(),request.terms(),termsVersion,termsHash,request.maxVenues(),request.maxStaff(),request.isActive()==null?prior.get("is_active"):request.isActive(),id);
     }
 
     @PostMapping("/owner/platform-contracts")
@@ -73,8 +78,8 @@ public class OwnerContractController {
             """, owner, end, start) > 0) throw new ConflictException("Đã có hợp đồng nền tảng trùng kỳ.");
         if (jdbc.update("""
             INSERT INTO owner_platform_contracts(owner_user_id,plan_id,term_start_at,term_end_at,agreed_fee,currency,
-                billing_cycle,status,owner_accepted_at,terms_snapshot,terms_version,terms_hash,terms_accepted_at,max_venues,max_staff)
-            SELECT ?,id,?,?,fee_amount,currency,billing_cycle,'PENDING_APPROVAL',?,terms,terms_version,terms_hash,?,max_venues,max_staff
+                billing_cycle,status,owner_accepted_at,terms_snapshot,terms_version,terms_hash,terms_accepted_at,max_venues,max_staff,plan_name_snapshot)
+            SELECT ?,id,?,?,fee_amount,currency,billing_cycle,'PENDING_APPROVAL',?,terms,terms_version,terms_hash,?,max_venues,max_staff,name
             FROM platform_plans WHERE id=? AND is_active=true
             """, owner, start, end, now(), now(),request.planId()) == 0) {
             throw new ResourceNotFoundException("Không tìm thấy gói dịch vụ đang mở.");
@@ -116,8 +121,8 @@ public class OwnerContractController {
 
     private List<Map<String,Object>> billingRows(String filter, Object... args) {
         var rows = jdbc.queryForList("""
-            SELECT c.*,u.username AS owner_username,p.name AS plan_name,i.id AS invoice_id,i.status AS invoice_status,
-                i.period_start_at,i.period_end_at,i.amount_due,
+            SELECT c.*,u.username AS owner_username,COALESCE(c.plan_name_snapshot,p.name) AS plan_name,i.id AS invoice_id,i.status AS invoice_status,
+                i.period_start_at,i.period_end_at,i.amount_due,i.due_at,i.transfer_reference,
                 payment.provider_ref,payment.verified_at,verifier.username AS verified_by_username,approver.username AS approved_by_username,
                 CASE WHEN payment.id IS NOT NULL THEN 1 ELSE 0 END AS verified_payment,
                 CASE WHEN c.status IN ('PENDING_APPROVAL','PENDING_PAYMENT','REJECTED')
@@ -183,7 +188,7 @@ public class OwnerContractController {
     @PostMapping("/admin/platform-contracts/{id}/reject")
     @PreAuthorize("hasRole('ADMIN')")
     public void reject(@PathVariable long id) {
-        if (jdbc.update("UPDATE owner_platform_contracts SET status='REJECTED' WHERE id=? AND status='PENDING_APPROVAL'", id) != 1) {
+        if (jdbc.update("UPDATE owner_platform_contracts SET status='REJECTED',rejected_by=?,rejected_at=? WHERE id=? AND status='PENDING_APPROVAL'", auth.getCurrentUserId(),now(),id) != 1) {
             throw new ConflictException("Hợp đồng không còn chờ duyệt.");
         }
     }
@@ -192,8 +197,8 @@ public class OwnerContractController {
     @PreAuthorize("hasRole('ADMIN')")
     public void terminatePlatform(@PathVariable long id) {
         if (jdbc.update("""
-            UPDATE owner_platform_contracts SET status='TERMINATED' WHERE id=? AND status IN ('PENDING_PAYMENT','ACTIVE')
-            """, id) != 1) throw new ConflictException("Hợp đồng không ở trạng thái có thể chấm dứt.");
+            UPDATE owner_platform_contracts SET status='TERMINATED',terminated_by=?,terminated_at=? WHERE id=? AND status IN ('PENDING_PAYMENT','ACTIVE')
+            """, auth.getCurrentUserId(),now(),id) != 1) throw new ConflictException("Hợp đồng không ở trạng thái có thể chấm dứt.");
     }
 
     @PostMapping("/admin/platform-contracts/{id}/invoices")
@@ -205,35 +210,21 @@ public class OwnerContractController {
             SELECT * FROM owner_platform_contracts WHERE id=? AND status IN ('PENDING_PAYMENT','ACTIVE') FOR UPDATE
             """, id);
         var termEnd = date(contract.get("term_end_at"));
+        if(!termEnd.isAfter(now()))throw new ConflictException("Hợp đồng đã hết hạn, không thể tạo kỳ phí.");
         var existing = jdbc.queryForList("SELECT period_end_at FROM platform_invoices WHERE contract_id=? ORDER BY period_end_at DESC LIMIT 1",
             LocalDateTime.class, id);
         var start = existing.isEmpty() ? date(contract.get("term_start_at")) : existing.getFirst();
         if (!start.isBefore(termEnd)) throw new ConflictException("Hợp đồng đã có đủ kỳ phí.");
         var end = "YEARLY".equals(contract.get("billing_cycle")) ? start.plusYears(1) : start.plusMonths(1);
-        jdbc.update("INSERT INTO platform_invoices(contract_id,period_start_at,period_end_at,amount_due,status) VALUES (?,?,?,?,'UNPAID')",
-            id, start, end.isAfter(termEnd) ? termEnd : end, contract.get("agreed_fee"));
+        jdbc.update("INSERT INTO platform_invoices(contract_id,period_start_at,period_end_at,amount_due,status,due_at) VALUES (?,?,?,?,'UNPAID',?)",
+            id, start, end.isAfter(termEnd) ? termEnd : end, contract.get("agreed_fee"),start.isAfter(now())?start:now().plusDays(7));
+        jdbc.update("UPDATE platform_invoices SET transfer_reference=CONCAT('SHPHI',id) WHERE contract_id=? AND transfer_reference IS NULL",id);
     }
 
     @PostMapping("/admin/platform-invoices/{id}/verify")
     @PreAuthorize("hasRole('ADMIN')")
     public void verify(@PathVariable long id, @Valid @RequestBody Verify request) {
-        Map<String,Object> invoice = row("""
-            SELECT i.status,i.amount_due,c.id AS contract_id,c.currency,c.status AS contract_status FROM platform_invoices i
-            JOIN owner_platform_contracts c ON c.id=i.contract_id WHERE i.id=? FOR UPDATE
-            """, id);
-        if (((BigDecimal) invoice.get("amount_due")).compareTo(request.amount()) != 0
-            || !request.currency().equals(invoice.get("currency"))) throw new ConflictException("Số tiền hoặc loại tiền không khớp hóa đơn.");
-        if ("PAID".equals(invoice.get("status"))) {
-            if (count("SELECT COUNT(*) FROM platform_payments WHERE invoice_id=? AND provider_ref=?", id, request.reference()) == 1) return;
-            throw new ConflictException("Hóa đơn đã đối soát.");
-        }
-        if (!List.of("PENDING_PAYMENT","ACTIVE").contains(invoice.get("contract_status"))) {
-            throw new ConflictException("Hợp đồng không còn nhận đối soát.");
-        }
-        jdbc.update("INSERT INTO platform_payments(invoice_id,amount,currency,provider_ref,verified_by,verified_at) VALUES (?,?,?,?,?,?)",
-            id, request.amount(), request.currency(), request.reference(), auth.getCurrentUserId(), now());
-        jdbc.update("UPDATE platform_invoices SET status='PAID' WHERE id=?", id);
-        jdbc.update("UPDATE owner_platform_contracts SET status='ACTIVE' WHERE id=? AND status='PENDING_PAYMENT'", invoice.get("contract_id"));
+        new com.sporthub.service.PlatformSettlement(jdbc).settle(id,request.amount(),request.currency(),request.reference(),request.invoiceReference(),auth.getCurrentUserId());
     }
 
     @GetMapping("/owner/staff-contracts")
@@ -247,25 +238,25 @@ public class OwnerContractController {
     @GetMapping("/operations/venues/{id}/booking-details")
     @PreAuthorize("hasAnyAuthority('VIEW_OWNER_BOOKINGS','MANAGE_BOOKINGS')")
     public List<Map<String,Object>> bookings(@PathVariable long id, Authentication actor,
-            @RequestParam(defaultValue="1") int page) {
+            @RequestParam(defaultValue="1") int page, @RequestParam(required=false) Long bookingId) {
         if (page < 1) throw new IllegalArgumentException("Trang không hợp lệ.");
         if (!scope.venueReadable(actor, id)) {
             throw new ForbiddenException("Cơ sở ngoài phạm vi được phép.");
         }
         return jdbc.queryForList("""
-            SELECT d.id,d.booking_date,c.name AS court_name,ts.start_time,ts.end_time,b.status,
+            SELECT d.id,b.id AS booking_id,b.booking_code,d.booking_date,c.name AS court_name,ts.start_time,ts.end_time,b.status,
                    b.user_id AS customer_id,COALESCE(NULLIF(p.full_name,''),u.username) AS customer_name
             FROM booking_details d JOIN bookings b ON b.id=d.booking_id JOIN courts c ON c.id=d.court_id
             JOIN time_slots ts ON ts.id=d.time_slot_id JOIN users u ON u.id=b.user_id
             LEFT JOIN user_profiles p ON p.user_id=u.id
-            WHERE c.venue_id=? ORDER BY d.booking_date DESC,d.id DESC LIMIT 50 OFFSET ?
-            """, id, (long) (page - 1) * 50);
+            WHERE c.venue_id=? AND (? IS NULL OR b.id=?) ORDER BY d.booking_date DESC,d.id DESC LIMIT 50 OFFSET ?
+            """, id, bookingId, bookingId, (long) (page - 1) * 50);
     }
 
     private List<Map<String,Object>> staffContracts(String column, long actor) {
         var rows = jdbc.queryForList("""
             SELECT c.id,c.owner_user_id,c.staff_user_id,c.start_at,c.end_at,c.agreed_rate,c.currency,c.terms,c.status,
-                c.owner_signed_at,c.staff_signed_at,c.terminated_at,
+                c.owner_signed_at,c.staff_signed_at,c.terminated_at,c.owner_activated_at,
                 o.username AS owner_username,s.username AS staff_username
             FROM owner_staff_contracts c JOIN users o ON o.id=c.owner_user_id JOIN users s ON s.id=c.staff_user_id
             WHERE
@@ -274,7 +265,7 @@ public class OwnerContractController {
         rows.forEach(contract -> {
             String stored = (String) contract.get("status");
             contract.put("stored_status",stored);
-            if (List.of("ACTIVE","SCHEDULED","OFFERED").contains(stored) && !date(contract.get("end_at")).isAfter(now)) {
+            if (List.of("ACTIVE","SCHEDULED","ACCEPTED","OFFERED").contains(stored) && !date(contract.get("end_at")).isAfter(now)) {
                 contract.put("status","OFFERED".equals(stored) ? "EXPIRED" : "ENDED");
             }
         });
@@ -290,13 +281,21 @@ public class OwnerContractController {
     public List<Map<String,Object>> payslips() { return payrollRows("c.staff_user_id",auth.getCurrentUserId()); }
 
     private List<Map<String,Object>> payrollRows(String column, long actor) {
-        return jdbc.queryForList("""
+        var rows = jdbc.queryForList("""
             SELECT p.*,c.owner_user_id,c.staff_user_id,c.currency,o.username AS owner_username,s.username AS staff_username,
                 COALESCE((SELECT SUM(y.amount) FROM staff_salary_payments y WHERE y.payroll_period_id=p.id),0) AS paid_amount
             FROM staff_payroll_periods p JOIN owner_staff_contracts c ON c.id=p.staff_contract_id
             JOIN users o ON o.id=c.owner_user_id JOIN users s ON s.id=c.staff_user_id
             WHERE
             """ + " " + column + "=? ORDER BY p.period_start_at DESC,p.id DESC", actor);
+        for(var period:rows){
+            var paid=(BigDecimal)period.get("paid_amount");
+            var remaining=((BigDecimal)period.get("net_amount")).subtract(paid);
+            period.put("remaining_amount",remaining);
+            period.put("payment_status",remaining.signum()==0?"PAID":paid.signum()>0?"PARTIAL":"UNPAID");
+            period.put("overdue",remaining.signum()>0&&date(period.get("due_at")).isBefore(now()));
+        }
+        return rows;
     }
 
     @PostMapping("/owner/staff-contracts/{id}/payroll")
@@ -308,8 +307,10 @@ public class OwnerContractController {
         var end = utc(request.endAt());
         var due = utc(request.dueAt());
         if (end.isAfter(now())) throw new ConflictException("Chỉ chốt lương cho thời gian đã làm việc. Ngày cuối kỳ không được ở tương lai.");
-        if (contract.get("staff_signed_at") == null || !start.isBefore(end) || start.isBefore(date(contract.get("start_at")))
+        if (!List.of("ACTIVE","ENDED","TERMINATED").contains(contract.get("status")) || contract.get("staff_signed_at") == null || !start.isBefore(end) || start.isBefore(date(contract.get("start_at")))
             || end.isAfter(date(contract.get("end_at"))) || due.isBefore(end)
+            || start.isBefore(date(contract.get("staff_signed_at")))
+            || (contract.get("owner_activated_at")!=null && start.isBefore(date(contract.get("owner_activated_at"))))
             || (contract.get("terminated_at") != null && end.isAfter(date(contract.get("terminated_at"))))) {
             throw new ConflictException("Kỳ lương phải thuộc thời gian hợp đồng đã ký.");
         }
@@ -345,8 +346,9 @@ public class OwnerContractController {
         var paid = jdbc.queryForObject("SELECT COALESCE(SUM(amount),0) FROM staff_salary_payments WHERE payroll_period_id=?",BigDecimal.class,id);
         if (paid.add(request.amount()).compareTo((BigDecimal)payroll.get("net_amount"))>0)
             throw new ConflictException("Số tiền vượt phần lương còn lại.");
-        jdbc.update("INSERT INTO staff_salary_payments(payroll_period_id,amount,external_ref,verified_by,verified_at) VALUES (?,?,?,?,?)",
-            id,request.amount(),reference,owner,now());
+        try { jdbc.update("INSERT INTO staff_salary_payments(payroll_period_id,amount,external_ref,verified_by,verified_at) VALUES (?,?,?,?,?)",
+            id,request.amount(),reference,owner,now()); }
+        catch(org.springframework.dao.DuplicateKeyException ex){throw new ConflictException("Mã đối soát đã được sử dụng. Vui lòng kiểm tra lịch sử thanh toán.");}
     }
 
     @PostMapping("/owner/staff-contracts")
@@ -414,7 +416,7 @@ public class OwnerContractController {
             return;
         }
         if ("TERMINATE".equals(action)) {
-            if (!List.of("ACTIVE","SCHEDULED").contains(state)) throw new ConflictException("Chỉ có thể kết thúc hợp đồng đã ký.");
+            if (!List.of("ACTIVE","SCHEDULED","ACCEPTED").contains(state)) throw new ConflictException("Chỉ có thể kết thúc hợp đồng đã ký.");
             jdbc.update("UPDATE owner_staff_contracts SET status='TERMINATED',terminated_at=? WHERE id=?", now(), id);
             jdbc.update("UPDATE venue_staff_assignments SET is_active=false,revoked_at=? WHERE staff_contract_id=? AND is_active=true", now(),id);
             return;
@@ -425,7 +427,7 @@ public class OwnerContractController {
         var now = now();
         if (!end.isAfter(now)) throw new ConflictException("Hợp đồng đã hết hạn.");
         if ("ACCEPT".equals(action) && !"OFFERED".equals(state)
-            || "ACTIVATE".equals(action) && (!"SCHEDULED".equals(state) || start.isAfter(now))) {
+            || "ACTIVATE".equals(action) && (!"ACCEPTED".equals(state) && !"SCHEDULED".equals(state))) {
             throw new ConflictException("Hợp đồng chưa ở trạng thái phù hợp.");
         }
         jdbc.update("UPDATE owner_staff_contracts SET status='ENDED' WHERE staff_user_id=? AND status='ACTIVE' AND end_at<=?", staff,now);
@@ -435,14 +437,14 @@ public class OwnerContractController {
             """,now,staff,now);
         if (count("""
             SELECT COUNT(*) FROM owner_staff_contracts WHERE staff_user_id=? AND id<>?
-              AND status IN ('SCHEDULED','ACTIVE') AND start_at<? AND end_at>?
+              AND status IN ('ACCEPTED','SCHEDULED','ACTIVE') AND start_at<? AND end_at>?
             """, staff,id,end,start)>0) throw new ConflictException("Nhân viên đã có hợp đồng trùng thời gian.");
         scope.requireStaffCapacity(owner,id,start,end);
         if ("ACCEPT".equals(action)) {
             jdbc.update("UPDATE owner_staff_contracts SET status=?,staff_signed_at=? WHERE id=?",
-                start.isAfter(now) ? "SCHEDULED" : "ACTIVE",now,id);
+                "ACCEPTED",now,id);
         } else {
-            jdbc.update("UPDATE owner_staff_contracts SET status='ACTIVE' WHERE id=?",id);
+            jdbc.update("UPDATE owner_staff_contracts SET status=?,owner_activated_at=? WHERE id=?",start.isAfter(now)?"SCHEDULED":"ACTIVE",start.isAfter(now)?start:now,id);
         }
     }
 
@@ -463,6 +465,14 @@ public class OwnerContractController {
         if (!start.isBefore(end) || !end.isAfter(now())) throw new IllegalArgumentException("Thời hạn hợp đồng không hợp lệ.");
     }
 
+    // Called while the plan row is locked. Legacy labels such as v1 keep their prefix.
+    private String nextTermsVersion(Object current) {
+        String previous=current==null||current.toString().isBlank()?"1":current.toString();
+        var suffix=java.util.regex.Pattern.compile("^(.*?)([0-9]+)$").matcher(previous);
+        String next=suffix.matches()?suffix.group(1)+new java.math.BigInteger(suffix.group(2)).add(java.math.BigInteger.ONE):previous+".2";
+        return next.length()<=40?next:"auto-"+UUID.randomUUID().toString().replace("-","");
+    }
+
     private String hash(String text) {
         try { return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
         catch (java.security.NoSuchAlgorithmException failure) { throw new IllegalStateException(failure); }
@@ -475,11 +485,15 @@ public class OwnerContractController {
     public record Plan(@NotBlank @Size(max=150) String name,
         @NotNull @PositiveOrZero @Digits(integer=16,fraction=2) BigDecimal amount,
         @NotNull @Pattern(regexp="MONTHLY|YEARLY") String cycle,@NotNull @Pattern(regexp="[A-Z]{3}") String currency,
-        @NotBlank @Size(max=12000) String terms,@NotBlank @Size(max=40) String termsVersion,@PositiveOrZero Integer maxVenues,@PositiveOrZero Integer maxStaff) {}
+        @NotBlank @Size(max=12000) String terms,@Size(max=40) String termsVersion,@PositiveOrZero Integer maxVenues,@PositiveOrZero Integer maxStaff,Boolean isActive) {
+        public Plan(String name,BigDecimal amount,String cycle,String currency,String terms,String termsVersion,Integer maxVenues,Integer maxStaff){this(name,amount,cycle,currency,terms,termsVersion,maxVenues,maxStaff,true);}
+    }
     public record PlatformRequest(@Positive long planId,@NotNull Instant startAt,@Min(1) @Max(120) int durationMonths,
         boolean termsAccepted,@NotBlank @Size(max=64) String termsHash,@NotBlank @Size(max=64) String selectionHash) {}
     public record Verify(@NotNull @PositiveOrZero @Digits(integer=16,fraction=2) BigDecimal amount,
-        @NotNull @Pattern(regexp="[A-Z]{3}") String currency,@NotBlank @Size(max=100) String reference) {}
+        @NotNull @Pattern(regexp="[A-Z]{3}") String currency,@NotBlank @Size(max=100) String reference,@Size(max=40) String invoiceReference) {
+        public Verify(BigDecimal amount,String currency,String reference){this(amount,currency,reference,null);}
+    }
     public record StaffOffer(@Positive long staffId,@NotNull Instant startAt,@Min(1) @Max(120) int durationMonths,
         @NotNull @PositiveOrZero @Digits(integer=16,fraction=2) BigDecimal rate,
         @NotNull @Pattern(regexp="[A-Z]{3}") String currency,@NotBlank @Size(max=2000) String terms) {}

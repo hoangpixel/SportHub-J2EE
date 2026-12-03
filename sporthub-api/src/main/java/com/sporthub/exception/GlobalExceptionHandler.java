@@ -128,6 +128,15 @@ public class GlobalExceptionHandler {
         .body(new ErrorResponse(HttpStatus.NOT_FOUND.value(), ex.getMessage()));
   }
 
+  @ExceptionHandler({
+    org.springframework.web.servlet.resource.NoResourceFoundException.class,
+    org.springframework.web.servlet.NoHandlerFoundException.class
+  })
+  public ResponseEntity<ErrorResponse> handleMissingRoute(Exception ex) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(new ErrorResponse(404, "Không tìm thấy đường dẫn yêu cầu"));
+  }
+
   // 409
   @ExceptionHandler(ConflictException.class)
   public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {

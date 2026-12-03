@@ -37,8 +37,9 @@ public class AuthService {
   private final AuthenticationManager authenticationManager;
   private final JwtService jwtService;
   private final PasswordEncoder passwordEncoder;
+  private final AccountRankInitialization rankInitialization;
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public RegisterResponse register(RegisterRequest request) {
     if (userRepository.existsByUsername(request.getUsername())) {
       throw new ConflictException("Username đã tồn tại");
@@ -48,6 +49,7 @@ public class AuthService {
       throw new ConflictException("Email đã tồn tại");
     }
 
+    var rankScope = rankInitialization.prepare();
     User user = new User();
     user.setUsername(request.getUsername());
     user.setEmail(request.getEmail());
@@ -72,6 +74,7 @@ public class AuthService {
     userRoleEntity.setRole(userRole);
     userRoleRepository.save(userRoleEntity);
 
+    rankScope.initialize(user);
     return new RegisterResponse(
         user.getId(), user.getUsername(), user.getEmail(), user.getProfile().getFullName());
   }
@@ -110,5 +113,14 @@ public class AuthService {
         permissions,
         user.getProfile() == null ? null : user.getProfile().getFullName(),
         user.getProfile() == null ? null : user.getProfile().getAvatarUrl());
+  }
+  public record RankInitializationResponse(List<Long> deferredSportIds) {}
+  /** Explicit authenticated catch-up; never a login/GET side effect or a background retry. */
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+  public RankInitializationResponse initializeMyRanks(String username) {
+    var scope=rankInitialization.prepare();
+    var user=userRepository.findLockedByUsername(username).orElseThrow(()->new org.springframework.security.authentication.BadCredentialsException("AUTH_REQUIRED"));
+    if(user.getStatus()!=UserStatus.ACTIVE)throw new org.springframework.security.authentication.DisabledException("ACTIVE_ACCOUNT_REQUIRED");
+    scope.initialize(user);return new RankInitializationResponse(scope.deferredSportIds());
   }
 }

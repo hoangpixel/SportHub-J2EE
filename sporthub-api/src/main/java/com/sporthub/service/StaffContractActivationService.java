@@ -25,7 +25,7 @@ public class StaffContractActivationService {
         var now=LocalDateTime.now(ZoneOffset.UTC);
         var end=ContractScope.contractDate(contract.get("end_at"));
         String status=(String)contract.get("status");
-        if (java.util.List.of("ACTIVE","SCHEDULED","OFFERED").contains(status) && !end.isAfter(now)) {
+        if (java.util.List.of("ACTIVE","SCHEDULED","ACCEPTED","OFFERED").contains(status) && !end.isAfter(now)) {
             jdbc.update("UPDATE owner_staff_contracts SET status=? WHERE id=?", "OFFERED".equals(status)?"EXPIRED":"ENDED",id);
             jdbc.update("UPDATE venue_staff_assignments SET is_active=false,revoked_at=? WHERE staff_contract_id=? AND is_active=true",now,id);
             return;
@@ -39,7 +39,7 @@ public class StaffContractActivationService {
               AND staff_contract_id IN (SELECT id FROM owner_staff_contracts WHERE staff_user_id=? AND status='ENDED' AND end_at<=?)
             """,now,staff,now);
         if (jdbc.queryForObject("""
-            SELECT COUNT(*) FROM owner_staff_contracts WHERE staff_user_id=? AND id<>? AND status IN ('SCHEDULED','ACTIVE')
+            SELECT COUNT(*) FROM owner_staff_contracts WHERE staff_user_id=? AND id<>? AND status IN ('ACCEPTED','SCHEDULED','ACTIVE')
               AND start_at<? AND end_at>?
             """,Long.class,staff,id,end,start)>0) return;
         scope.requireStaffCapacity(owner,id,start,end);

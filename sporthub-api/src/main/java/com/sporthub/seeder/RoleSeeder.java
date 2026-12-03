@@ -12,23 +12,18 @@ public class RoleSeeder {
 
     private final RoleRepository roleRepository;
 
-    public void seed() {
-
-        createIfNotExists(Roles.USER);
-        createIfNotExists(Roles.OWNER);
-        createIfNotExists(Roles.ADMIN);
-        createIfNotExists(Roles.STAFF);
-    }
-
-    private void createIfNotExists(String roleName) {
-
-        if (roleRepository.findByName(roleName).isPresent()) {
-            return;
+    public void seed() { seedMissing(); }
+    public java.util.Set<String> seedMissing() {
+        var created = new java.util.HashSet<String>();
+        for (String name : java.util.List.of(Roles.USER, Roles.OWNER, Roles.ADMIN, Roles.STAFF)) {
+            var existing = roleRepository.findByName(name);
+            if (existing.isPresent()) {
+                if (!name.equals(existing.get().getName()) || existing.get().getId() == null || existing.get().getId() <= 0)
+                    throw new IllegalStateException("Canonical development role identity unavailable");
+            } else {
+                var role = new Role(); role.setName(name); roleRepository.save(role); created.add(name);
+            }
         }
-
-        Role role = new Role();
-        role.setName(roleName);
-
-        roleRepository.save(role);
+        return java.util.Set.copyOf(created);
     }
 }

@@ -144,7 +144,7 @@ export function ScheduleGrid() {
       {date === dateText(now) && <Button variant="outline" className="venue-jump-now" onClick={jumpNow}><span className="venue-now-dot" />Bây giờ ({hourText(currentMinute)})</Button>}
       {canManageSlots && <Button variant="outline" onClick={() => setManagerOpen(true)}><Clock size={14} />Quản lý khung giờ</Button>}
       <div className="venue-density"><span>Độ rộng ô:</span>{[[80, 'Gọn'], [100, 'Chuẩn'], [130, 'Rộng']].map(([width, label]) => <button key={width} aria-pressed={density === width} onClick={() => setDensity(width)}>{label} ({width}px)</button>)}</div>
-      <button className="venue-icon-button" onClick={refresh} aria-label="Tải lại lịch" title="Tải lại lịch"><RefreshCw /></button>
+
       <div className="venue-schedule-legend"><span><i className="legend-empty" />Trống theo lịch</span><span><i className="legend-past" />Đã qua giờ</span><span><i className="legend-current" />Đang trong giờ</span><span><i className="legend-peak" />Cao điểm theo sân</span></div>
     </div>
     {(venueError || error) && <SweetNotice>{venueError || error} <button className="underline" onClick={refresh}>Thử lại</button></SweetNotice>}
