@@ -88,7 +88,7 @@ class BookingAvailabilityServiceTest {
         openSchedule();
         when(priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(1L))
                 .thenReturn(List.of(price(1L, null, "100000")));
-        when(detailRepository.overlaps(1L, date, slot.getStartTime(), slot.getEndTime(), NOW.minusMinutes(15),
+        when(detailRepository.overlaps(1L, date, slot.getStartTime(), slot.getEndTime(), NOW.minusMinutes(15), NOW,
                 NOW.toLocalDate(), NOW.toLocalTime()))
                 .thenReturn(true);
         assertFalse(availabilityService.getAvailableSlots(1L, date).getFirst().isAvailable());

@@ -28,25 +28,35 @@ public class PayosGateway {
     }
     public void requireEnabled() { if (!enabled()) throw new ConflictException("payOS chưa được cấu hình"); }
     public JsonNode create(long order, long amount, long expiry, Long bookingId) {
+        return create(order, amount, expiry, "bookingId", bookingId);
+    }
+
+    public JsonNode createForGroup(long order, long amount, long expiry, Long groupId) {
+        return create(order, amount, expiry, "bookingGroupId", groupId);
+    }
+
+    private JsonNode create(long order, long amount, long expiry, String targetKey, Long targetId) {
         requireEnabled();
-        String returnUrl = callback("RETURN_URL", bookingId), cancelUrl = callback("CANCEL_URL", bookingId);
+        String returnUrl = callback("RETURN_URL", targetKey, targetId);
+        String cancelUrl = callback("CANCEL_URL", targetKey, targetId);
         String description = "J" + String.format("%08d", order % 100000000);
         var body = new TreeMap<String, Object>();
         body.put("amount", amount); body.put("cancelUrl", cancelUrl); body.put("description", description);
         body.put("orderCode", order); body.put("returnUrl", returnUrl);
         body.put("signature", sign(canonical(json.valueToTree(body)), setting("CHECKSUM_KEY")));
         body.put("expiredAt", expiry);
-        // Reuse the durable order after an ambiguous response; never generate another order here.
-        try { return call("POST", "", body); }
-        catch (ConflictException failure) {
-            JsonNode recovered = call("GET", "/" + order, null);
-            var result = recovered.deepCopy();
-            ((com.fasterxml.jackson.databind.node.ObjectNode) result).put("paymentLinkId", recovered.path("id").asText());
-            ((com.fasterxml.jackson.databind.node.ObjectNode) result).put("checkoutUrl", "https://pay.payos.vn/web/" + recovered.path("id").asText());
-            return result;
-        }
+        // An order number can collide across databases sharing the merchant account.
+        // Only a successful create can bind a link to this local payment intent.
+        return call("", body);
     }
-    private String callback(String name, Long bookingId) {
+
+    public JsonNode lookup(String paymentLinkId) {
+        requireEnabled();
+        if (paymentLinkId == null || !paymentLinkId.matches("[a-zA-Z0-9-]{1,100}"))
+            throw new IllegalArgumentException("Invalid payOS payment link ID");
+        return call("/" + paymentLinkId, null);
+    }
+    private String callback(String name, String targetKey, Long targetId) {
         String url = setting(name);
         URI uri;
         try { uri = URI.create(url); } catch (Exception e) { throw new ConflictException("payOS callback URL không hợp lệ"); }
@@ -54,23 +64,30 @@ public class PayosGateway {
                 || !("https".equals(uri.getScheme()) || "http".equals(uri.getScheme())
                 && Set.of("localhost", "127.0.0.1").contains(uri.getHost())))
             throw new ConflictException("payOS callback URL cần HTTPS hoặc localhost");
-        return url + (url.contains("?") ? "&" : "?") + "bookingId=" + bookingId;
+        return url + (url.contains("?") ? "&" : "?") + targetKey + "=" + targetId;
     }
-    private JsonNode call(String method, String suffix, Object body) {
+    private JsonNode call(String suffix, Object body) {
         try {
             var builder = HttpRequest.newBuilder(URI.create("https://api-merchant.payos.vn/v2/payment-requests" + suffix))
-                    .timeout(Duration.ofSeconds(15)).header("x-client-id", setting("CLIENT_ID"))
+                    .timeout(Duration.ofSeconds(body == null ? 4 : 15)).header("x-client-id", setting("CLIENT_ID"))
                     .header("x-api-key", setting("API_KEY")).header("Content-Type", "application/json");
             var request = body == null ? builder.GET().build() : builder.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             var response = http.send(request, HttpResponse.BodyHandlers.ofString());
             JsonNode data = json.readTree(response.body());
-            if (response.statusCode() != 200 || !"00".equals(data.path("code").asText()) || !data.path("data").isObject()
-                    || !valid(data.path("data"), data.path("signature").asText(), setting("CHECKSUM_KEY")))
-                throw new ConflictException("Không nhận được phản hồi payOS hợp lệ; thử lại cùng booking");
-            return data.path("data");
+            return verifiedResponse(response.statusCode(), data, setting("CHECKSUM_KEY"));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); throw new ConflictException("Kết nối payOS bị gián đoạn");
+        } catch (ConflictException e) {
+            throw e;
         } catch (Exception e) { throw new ConflictException("Chưa nhận được link payOS; thử lại cùng booking"); }
+    }
+
+    static JsonNode verifiedResponse(int status, JsonNode envelope, String key) {
+        if (status != 200 || envelope == null || !"00".equals(envelope.path("code").asText())
+                || !envelope.path("data").isObject()
+                || !valid(envelope.path("data"), envelope.path("signature").asText(), key))
+            throw new ConflictException("Không nhận được phản hồi payOS hợp lệ; thử lại cùng booking");
+        return envelope.path("data");
     }
     public JsonNode verify(JsonNode envelope) {
         requireEnabled();

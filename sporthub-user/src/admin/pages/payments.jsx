@@ -16,7 +16,7 @@ function PaymentBadge({ status }) {
 
 function PaymentDetail({ payment, onClose }) {
   const fields = [
-    ['Payment ID', '#' + payment.id], ['Booking ID', '#' + payment.bookingId],
+    ['Payment ID', '#' + payment.id], [payment.bookingGroupId ? 'Nhóm đặt sân' : 'Booking ID', '#' + (payment.bookingGroupId ?? payment.bookingId)],
     ['Phương thức', (paymentMethods[payment.method] || payment.method) + ' · ' + payment.method],
     ['Mã giao dịch', payment.transactionCode || '—'], ['Thời điểm thanh toán', paymentTimestamp(payment.paidAt)],
     ['Số tiền giao dịch gốc', paymentMoney(payment.amount)], ['Đã hoàn', paymentMoney(payment.refunded)],
@@ -72,7 +72,7 @@ function PaymentManagement({ token }) {
   const totals = paymentTotals(rows);
   const normalized = query.trim().toLocaleLowerCase('vi-VN');
   const visible = rows.filter((payment) => (filter === 'all' || payment.status === filter) &&
-    [payment.id, payment.bookingId, payment.transactionCode, payment.refundTransactionCode, payment.method].some((value) => String(value ?? '').toLocaleLowerCase('vi-VN').includes(normalized)));
+    [payment.id, payment.bookingId, payment.bookingGroupId, payment.transactionCode, payment.refundTransactionCode, payment.method].some((value) => String(value ?? '').toLocaleLowerCase('vi-VN').includes(normalized)));
   const selection = rows.find((payment) => payment.id === selected);
   const refresh = () => { setSelected(null); setState({ loading: true }); setRevision((value) => value + 1); };
   const changePage = (value) => { setSelected(null); setState({ loading: true }); setPage(value); };
@@ -109,7 +109,7 @@ function PaymentManagement({ token }) {
                   : state.error ? <TableRow><TableCell colSpan={8} className="p-8 text-center">Không tải được thanh toán. Dùng “Tải lại dữ liệu” để thử lại.</TableCell></TableRow>
                     : visible.map((payment) => <TableRow key={payment.id} className="cursor-pointer" onClick={() => setSelected(payment.id)}>
                       <TableCell className="pl-4 font-mono"><button className="font-semibold hover:underline" aria-label={'Xem thanh toán ' + payment.id} onClick={(event) => { event.stopPropagation(); setSelected(payment.id); }}>#{payment.id}</button><p className="max-w-44 truncate text-[11px] text-muted-foreground" title={payment.transactionCode}>{payment.transactionCode || '—'}</p>{payment.mock && <span className="text-[10px] text-muted-foreground">MOCK</span>}</TableCell>
-                      <TableCell className="font-mono">#{payment.bookingId}</TableCell><TableCell>{paymentMethods[payment.method] || payment.method}</TableCell>
+                      <TableCell className="font-mono">{payment.bookingGroupId ? 'Nhóm #' + payment.bookingGroupId : '#' + payment.bookingId}</TableCell><TableCell>{paymentMethods[payment.method] || payment.method}</TableCell>
                       <TableCell className="text-right font-mono">{paymentMoney(payment.amount)}</TableCell><TableCell className="text-right font-mono">{paymentMoney(payment.refunded)}</TableCell><TableCell className="text-right font-mono font-semibold">{paymentMoney(payment.net)}</TableCell>
                       <TableCell><PaymentBadge status={payment.status} /></TableCell><TableCell className="pr-4 text-right font-mono text-xs text-muted-foreground">{paymentTimestamp(payment.paidAt)}</TableCell>
                     </TableRow>)}

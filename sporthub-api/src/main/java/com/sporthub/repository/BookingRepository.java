@@ -17,7 +17,12 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query("select b from Booking b where b.id = :id")
     Optional<Booking> lockById(@Param("id") Long id);
 
+    java.util.List<Booking> findByBookingGroupIdOrderByBookingDateAsc(Long groupId);
+    boolean existsByBookingGroupIdAndStatus(Long groupId, BookingStatus status);
+    boolean existsByBookingGroupIdAndStatusNot(Long groupId, BookingStatus status);
+
     Page<Booking> findByUserId(Long userId, Pageable pageable);
+    Page<Booking> findByUserIdAndBookingGroupIsNull(Long userId, Pageable pageable);
 
     @Query("select b from Booking b where exists (select d.id from BookingDetail d "
             + "where d.booking = b and d.court.venue.owner.id = :ownerId) "

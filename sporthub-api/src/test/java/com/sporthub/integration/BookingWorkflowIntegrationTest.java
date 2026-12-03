@@ -352,7 +352,7 @@ class BookingWorkflowIntegrationTest {
                 : com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED, payment.status());
         assertEquals(BookingStatus.CANCELLED, bookingRepository.findById(bookingId).orElseThrow().getStatus());
         assertFalse(detailRepository.overlaps(court.getId(), date, slot.getStartTime(), slot.getEndTime(),
-                bookingTime.holdCutoff(bookingTime.now()), date, bookingTime.queryTime(bookingTime.now())));
+                bookingTime.holdCutoff(bookingTime.now()), bookingTime.now(), date, bookingTime.queryTime(bookingTime.now())));
     }
 
     @Test
@@ -453,7 +453,7 @@ class BookingWorkflowIntegrationTest {
 
     private boolean overlaps(LocalTime start, LocalTime end) {
         entityManager.flush();
-        return detailRepository.overlaps(court.getId(), date, start, end, NOW.minusMinutes(15),
+        return detailRepository.overlaps(court.getId(), date, start, end, NOW.minusMinutes(15), NOW,
                 NOW.toLocalDate(), NOW.toLocalTime());
     }
 

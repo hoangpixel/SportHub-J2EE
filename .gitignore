@@ -24,6 +24,7 @@ Thumbs.db
 *.ipr
 .audit-local/
 
+/docs/database_j2eedemo/
 /docs/audits/
 /docs/requirements/*.docx
 /docs/evidence/integration-dat/

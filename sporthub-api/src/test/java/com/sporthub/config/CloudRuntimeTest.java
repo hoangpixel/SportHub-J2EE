@@ -68,9 +68,10 @@ class CloudRuntimeTest {
         var ds = new DriverManagerDataSource("jdbc:h2:mem:cloud-validator", "sa", "");
         var configuration = RuntimeMigrationSelection.cloudValidator(ds).getConfiguration();
         var files = configuration.getResourceProvider().getResources("V", new String[]{".sql"});
-        assertEquals(25, files.size());
-        assertEquals("25", configuration.getTarget().getVersion());
+        assertEquals(27, files.size());
+        assertEquals("27", configuration.getTarget().getVersion());
         assertTrue(files.stream().anyMatch(file -> BookingAttendanceMigration.SCRIPT.equals(file.getFilename())));
+        assertTrue(files.stream().anyMatch(file -> RecurringBookingRequestMigration.SCRIPT.equals(file.getFilename())));
         assertTrue(files.stream().anyMatch(file -> BookingSchemaMigration.SCRIPT.equals(file.getFilename())));
         assertTrue(files.stream().anyMatch(file -> VenueBatchMigration.SCRIPT.equals(file.getFilename())));
         assertFalse(files.stream().anyMatch(file -> BatchSchemaVerifier.SCRIPT.equals(file.getFilename())));
@@ -93,9 +94,9 @@ class CloudRuntimeTest {
         assertDoesNotThrow(() -> LocalV11WorkflowConfiguration.verifyAccountHistory(runtime(),prefix,twelve,facts));
         assertThrows(IllegalStateException.class, () -> LocalV11WorkflowConfiguration.verifyAccountHistory(runtime(),prefix,twelve,facts.subList(0,24)));
         var good = facts.getLast();
-        facts.set(24,new SeasonRegistrationCandidate.Applied(25,"25",good.script(),good.checksum()+1,true,"SQL"));
+        facts.set(26,new SeasonRegistrationCandidate.Applied(27,"27",good.script(),good.checksum()+1,true,"SQL"));
         assertThrows(IllegalStateException.class, () -> LocalV11WorkflowConfiguration.verifyAccountHistory(runtime(),prefix,twelve,facts));
-        facts.set(24,new SeasonRegistrationCandidate.Applied(25,"25",good.script(),good.checksum(),false,"SQL"));
+        facts.set(26,new SeasonRegistrationCandidate.Applied(27,"27",good.script(),good.checksum(),false,"SQL"));
         assertThrows(IllegalStateException.class, () -> LocalV11WorkflowConfiguration.verifyAccountHistory(runtime(),prefix,twelve,facts));
     }
 
@@ -103,13 +104,16 @@ class CloudRuntimeTest {
         String uuid = "00112233-4455-6677-8899-aabbccddeeff";
         var env = Map.of("SPORTHUB_RUNTIME_SCHEMA", SCHEMA, "SPORTHUB_RUNTIME_SERVER_UUID", uuid,
                 "SPORTHUB_RUNTIME_MYSQL_VERSION", "8.0.46");
-        var target = CloudSchemaUpgrade.target(new String[]{"V24_TO_V25", SCHEMA, uuid}, env);
+        var target = CloudSchemaUpgrade.target(new String[]{"V24_TO_V27", SCHEMA, uuid}, env);
         assertEquals("sporthub_migrator", target.user());
+        assertEquals(target, CloudSchemaUpgrade.target(new String[]{"V25_TO_V27", SCHEMA, uuid}, env));
+        assertThrows(IllegalStateException.class,
+                () -> CloudSchemaUpgrade.target(new String[]{"V26_TO_V27", SCHEMA, uuid}, env));
         assertTrue(target.url().startsWith("jdbc:mysql://mysql:3306/" + SCHEMA + "?"));
         assertThrows(IllegalStateException.class,
-                () -> CloudSchemaUpgrade.target(new String[]{"V24_TO_V25", "sporthub_other", uuid}, env));
+                () -> CloudSchemaUpgrade.target(new String[]{"V24_TO_V27", "sporthub_other", uuid}, env));
         assertThrows(IllegalStateException.class,
-                () -> CloudSchemaUpgrade.target(new String[]{"V24_TO_V25", SCHEMA, "wrong-uuid"}, env));
+                () -> CloudSchemaUpgrade.target(new String[]{"V24_TO_V27", SCHEMA, "wrong-uuid"}, env));
     }
 
     @Test void triggerMetadataProjectionIsScopedAndAllowsNoRuntimeDdlOrHistoryWrites() {
@@ -137,6 +141,10 @@ class CloudRuntimeTest {
                 "UPDATE ON `sporthub_production`.`sports`", "UPDATE ON `sporthub_production`.`teams`",
                 "INSERT, UPDATE ON `sporthub_production`.`team_members`",
                 "INSERT ON `sporthub_production`.`team_membership_audits`",
+                "INSERT, UPDATE ON `sporthub_production`.`bookings`",
+                "INSERT, UPDATE ON `sporthub_production`.`payments`",
+                "INSERT, UPDATE ON `sporthub_production`.`booking_groups`",
+                "INSERT, UPDATE ON `sporthub_production`.`recurring_booking_requests`",
                 "INSERT, UPDATE ON `sporthub_production`.`booking_attendance`")) {
             grants.add(Map.of("grant", "GRANT "+scope+" TO `sporthub_app`@`%`"));
         }
@@ -144,6 +152,8 @@ class CloudRuntimeTest {
         assertThrows(IllegalStateException.class, () -> CloudRuntime.requireGrants(grants.subList(0, grants.size()-1), SCHEMA));
         for (String scope : List.of("TRIGGER ON `sporthub_production`.`users`", "UPDATE ON `sporthub_production`.`flyway_schema_history`",
                 "SELECT ON `sporthub_other`.*", "SELECT ON *.*", "DELETE ON `sporthub_production`.`team_membership_audits`",
+                "DELETE ON `sporthub_production`.`booking_groups`",
+                "DELETE ON `sporthub_production`.`recurring_booking_requests`",
                 "DELETE ON `sporthub_production`.`booking_attendance`")) {
             var unsafe = new ArrayList<>(grants);
             unsafe.add(Map.of("grant", "GRANT "+scope+" TO `sporthub_app`@`%`"));

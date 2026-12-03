@@ -21,7 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Configuration(proxyBeanMethods = false)
 @Profile("runtime")
 public class CloudRuntime {
-    static final int VERSION = 25;
+    static final int VERSION = RecurringBookingRequestMigration.VERSION;
     static final String TRIGGER_VIEW = "sporthub_runtime_trigger_metadata";
     static final String TRIGGER_FUNCTION = "sporthub_runtime_trigger_rows";
     static final String TRIGGER_COLUMNS = "TRIGGER_NAME,EVENT_OBJECT_TABLE,ACTION_TIMING,EVENT_MANIPULATION,ACTION_STATEMENT,ACTION_ORDER,DEFINER,TRIGGER_SCHEMA";
@@ -216,6 +216,9 @@ public class CloudRuntime {
                 .replace("_utf8mb4'", "'").replace("_utf8mb3'", "'");
     }
 
+    private static final Set<String> WRITE_WITHOUT_DELETE = Set.of(BookingAttendanceMigration.TABLE,
+            RecurringBookingMigration.TABLE, RecurringBookingRequestMigration.TABLE);
+
     static void requireGrants(List<Map<String, Object>> rows, String schema) {
         boolean read = false;
         boolean routineRead = false;
@@ -240,7 +243,7 @@ public class CloudRuntime {
                 require(schema.equals(parsed.group(2)) && Set.of("SELECT", "INSERT", "UPDATE", "DELETE").containsAll(privileges)
                         && !Set.of("flyway_schema_history", TRIGGER_VIEW, "team_membership_schema_triggers").contains(name)
                         && (!name.equals("team_membership_audits") || Set.of("INSERT", "SELECT").containsAll(privileges))
-                        && (!name.equals(BookingAttendanceMigration.TABLE) || Set.of("INSERT", "SELECT", "UPDATE").containsAll(privileges)), "UNSAFE_TABLE_GRANT");
+                        && (!WRITE_WITHOUT_DELETE.contains(name) || Set.of("INSERT", "SELECT", "UPDATE").containsAll(privileges)), "UNSAFE_TABLE_GRANT");
                 writes.computeIfAbsent(name, ignored -> new java.util.HashSet<>()).addAll(privileges);
             }
         }
@@ -248,7 +251,10 @@ public class CloudRuntime {
         require(routineRead, "SCHEMA_ROUTINE_DEFINITION_GRANT_REQUIRED");
         Map.of("sports", Set.of("UPDATE"), "users", Set.of("UPDATE"), "teams", Set.of("UPDATE"),
                 "team_members", Set.of("INSERT", "UPDATE"), "team_membership_audits", Set.of("INSERT"),
-                BookingAttendanceMigration.TABLE, Set.of("INSERT", "UPDATE"))
+                BookingAttendanceMigration.TABLE, Set.of("INSERT", "UPDATE"),
+                RecurringBookingMigration.TABLE, Set.of("INSERT", "UPDATE"),
+                RecurringBookingRequestMigration.TABLE, Set.of("INSERT", "UPDATE"),
+                "bookings", Set.of("INSERT", "UPDATE"), "payments", Set.of("INSERT", "UPDATE"))
                 .forEach((table, required) -> require(writes.getOrDefault(table, Set.of()).containsAll(required),
                         "REQUIRED_TABLE_WRITE_GRANT_MISSING:" + table));
     }

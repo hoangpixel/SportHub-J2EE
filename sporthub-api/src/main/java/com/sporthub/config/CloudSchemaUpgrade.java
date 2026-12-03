@@ -1,6 +1,8 @@
 package com.sporthub.config;
 
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.flywaydb.core.api.MigrationState;
 import org.flywaydb.core.api.callback.Callback;
 import org.flywaydb.core.api.callback.Context;
@@ -10,7 +12,24 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** One-shot DBA entry point. The server startup path never invokes it. */
 public final class CloudSchemaUpgrade {
+    private static final List<String> SCRIPTS = List.of(BookingAttendanceMigration.SCRIPT,
+            RecurringBookingMigration.SCRIPT, RecurringBookingRequestMigration.SCRIPT);
+
     private CloudSchemaUpgrade() {}
+
+    static int baseline(String command) {
+        return switch (command) {
+            case "V24_TO_V27" -> 24;
+            case "V25_TO_V27" -> 25;
+            default -> throw new IllegalStateException("CLOUD_RUNTIME:UPGRADE_CONSENT_REQUIRED");
+        };
+    }
+
+    private static boolean matches(org.flywaydb.core.api.MigrationInfo migration, int version) {
+        return migration != null && migration.getVersion() != null
+                && Integer.toString(version).equals(migration.getVersion().getVersion())
+                && SCRIPTS.get(version - 25).equals(migration.getScript());
+    }
 
     public static void main(String[] args) {
         String stage = "INPUT";
@@ -26,32 +45,37 @@ public final class CloudSchemaUpgrade {
                 LocalDevelopmentV11Upgrade.verifyMigrationConnection(connection, target);
             }
             var before = LocalDevelopmentV11Upgrade.history(jdbc);
-            CloudRuntime.require(before.size() == 24, "UPGRADE_REQUIRES_EXACT_V24_HISTORY");
+            int baseline = baseline(args[0]);
+            CloudRuntime.require(before.size() == baseline, "UPGRADE_REQUIRES_EXACT_BASELINE_HISTORY");
             DevelopmentV13Bootstrap.history(CloudRuntime.sources(), before);
-            CloudRuntime.require(jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='booking_attendance'",
-                    Integer.class) == 0, "ATTENDANCE_OBJECT_ALREADY_EXISTS");
+            requireShape(jdbc, baseline);
+            int count = CloudRuntime.VERSION - baseline;
+            var next = new AtomicInteger(baseline + 1);
             var flyway = RuntimeMigrationSelection.cloudFlyway(ds).callbacks(new Callback() {
                 public String getCallbackName() { return "cloud-upgrade-exact-target"; }
                 public boolean supports(Event event, Context context) { return event == Event.BEFORE_EACH_MIGRATE; }
                 public boolean canHandleInTransaction(Event event, Context context) { return true; }
                 public void handle(Event event, Context context) {
                     var migration = context.getMigrationInfo();
-                    CloudRuntime.require(migration != null && BookingAttendanceMigration.SCRIPT.equals(migration.getScript())
-                            && "25".equals(migration.getVersion().getVersion()), "UNEXPECTED_CLOUD_MIGRATION");
+                    int version = next.getAndIncrement();
+                    CloudRuntime.require(version <= CloudRuntime.VERSION && matches(migration, version), "UNEXPECTED_CLOUD_MIGRATION");
                     LocalDevelopmentV11Upgrade.verifyMigrationConnection(context.getConnection(), target);
                 }
             }).load();
             var pending = flyway.info().pending();
-            CloudRuntime.require(pending.length == 1 && pending[0].getState() == MigrationState.PENDING
-                    && BookingAttendanceMigration.SCRIPT.equals(pending[0].getScript())
-                    && "25".equals(pending[0].getVersion().getVersion()), "EXACTLY_V25_MUST_BE_PENDING");
+            CloudRuntime.require(pending.length == count, "CLOUD_PENDING_COUNT_MISMATCH");
+            for (int index = 0; index < count; index++) {
+                CloudRuntime.require(pending[index].getState() == MigrationState.PENDING
+                        && matches(pending[index], baseline + index + 1), "CLOUD_PENDING_SEQUENCE_MISMATCH");
+            }
             stage = "MIGRATION";
-            CloudRuntime.require(flyway.migrate().migrationsExecuted == 1, "EXPECTED_ONE_MIGRATION");
+            CloudRuntime.require(flyway.migrate().migrationsExecuted == count
+                    && next.get() == CloudRuntime.VERSION + 1, "CLOUD_EXECUTED_SEQUENCE_MISMATCH");
             stage = "POSTFLIGHT";
             CloudRuntime.verifyHistory(LocalDevelopmentV11Upgrade.history(jdbc));
+            requireShape(jdbc, CloudRuntime.VERSION);
             flyway.validate();
-            System.out.println("CLOUD_V25_UPGRADE_PASS");
+            System.out.println("CLOUD_V27_UPGRADE_PASS");
         } catch (Exception failure) {
             String state = "UNKNOWN";
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
@@ -60,17 +84,33 @@ public final class CloudSchemaUpgrade {
                     state = sql.getSQLState();
                 }
             }
-            System.err.println("CLOUD_V25_UPGRADE_STOP stage=" + stage + " type="
+            System.err.println("CLOUD_V27_UPGRADE_STOP stage=" + stage + " type="
                     + failure.getClass().getSimpleName() + " sqlState=" + state);
             System.exit(1);
         }
     }
 
+    private static void requireShape(JdbcTemplate jdbc, int version) {
+        for (var entry : Map.of(BookingAttendanceMigration.TABLE, 25, RecurringBookingMigration.TABLE, 26,
+                RecurringBookingRequestMigration.TABLE, 27).entrySet()) {
+            int expected = version >= entry.getValue() ? 1 : 0;
+            CloudRuntime.require(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.TABLES "
+                    + "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME=?",
+                    Integer.class, entry.getKey()) == expected, "UPGRADE_TABLE_STATE_MISMATCH");
+        }
+        int columns = jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() "
+                + "AND ((TABLE_NAME='courts' AND COLUMN_NAME IN ('recurring_enabled','recurring_discount_one',"
+                + "'recurring_discount_two','recurring_discount_three','recurring_min_sessions')) "
+                + "OR (TABLE_NAME IN ('bookings','payments') AND COLUMN_NAME='booking_group_id'))", Integer.class);
+        CloudRuntime.require(columns == (version >= 26 ? 7 : 0), "UPGRADE_COLUMN_STATE_MISMATCH");
+    }
+
     static TournamentResultSchemaVerifier.Target target(String[] args, Map<String,String> env) {
         var schema = env.getOrDefault("SPORTHUB_RUNTIME_SCHEMA", "");
         var uuid = env.getOrDefault("SPORTHUB_RUNTIME_SERVER_UUID", "");
-        CloudRuntime.require(args.length == 3 && "V24_TO_V25".equals(args[0]) && schema.equals(args[1])
+        CloudRuntime.require(args.length == 3 && schema.equals(args[1])
                 && uuid.equals(args[2]) && schema.matches("sporthub_[a-z0-9_]{1,50}"), "UPGRADE_CONSENT_REQUIRED");
+        baseline(args[0]);
         var url = "jdbc:mysql://mysql:3306/" + schema
                 + "?connectionTimeZone=%2B00%3A00&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true";
         return new TournamentResultSchemaVerifier.Target(schema, "sporthub_migrator", uuid,

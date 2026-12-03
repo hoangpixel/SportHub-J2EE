@@ -58,7 +58,7 @@ public class OpenPlayService {
     }
     @Transactional(readOnly = true)
     public List<BookingOption> myBookings(long actor) {
-        return jdbc.query("SELECT id,booking_code,status,total_amount FROM bookings WHERE user_id=? ORDER BY id DESC",
+        return jdbc.query("SELECT id,booking_code,status,total_amount FROM bookings WHERE user_id=? AND booking_group_id IS NULL ORDER BY id DESC",
             (r,i)->bookingOption(r.getLong(1),r.getString(2),r.getString(3),r.getBigDecimal(4)),actor);
     }
     private BookingOption bookingOption(long id,String code,String status,BigDecimal total) {
@@ -86,7 +86,7 @@ public class OpenPlayService {
             throw new IllegalArgumentException("Thông tin kèo, số người hoặc phí VND không hợp lệ.");
         String selector=request.bookingId()!=null?"b.id=?":"b.booking_code=?";
         Object reference=request.bookingId()!=null?request.bookingId():request.bookingCode()==null?"":request.bookingCode().strip();
-        var booking=jdbc.query("SELECT b.id,b.status,b.total_amount FROM bookings b WHERE "+selector+" AND b.user_id=? FOR UPDATE",
+        var booking=jdbc.query("SELECT b.id,b.status,b.total_amount FROM bookings b WHERE b.booking_group_id IS NULL AND "+selector+" AND b.user_id=? FOR UPDATE",
             (r,i)->new BookingState(r.getLong(1),r.getString(2),r.getBigDecimal(3)),reference,actor).stream().findFirst()
             .orElseThrow(()->new ResourceNotFoundException("Không tìm thấy lượt đặt sân của bạn."));
         if(!VALID_BOOKINGS.contains(booking.status()))throw new ConflictException("Chỉ mở kèo khi lượt đặt đã được xác nhận/thanh toán và còn hiệu lực.");

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarDays, ChevronDown, CircleCheck, Clock3, MapPin, QrCode, ReceiptText, RefreshCw } from 'lucide-react';
+import { ArrowLeft, CalendarDays, CircleCheck, Clock3, MapPin, QrCode, ReceiptText, RefreshCw } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { BookingCard, BookingError } from '@/user/components/booking-ui';
 import { bookingApi, money, apiError } from '@/services/bookingService';
+import { recurringApi } from '@/services/recurringBookingService';
 import { selectionRanges } from '@/user/components/court-schedule-view.mjs';
 import QRCode from 'qrcode';
 
@@ -13,6 +15,13 @@ const receiptLabels = {
   FAILED: 'Thanh toán thất bại',
   PARTIALLY_REFUNDED: 'Đã hoàn một phần',
   REFUNDED: 'Đã hoàn tiền',
+};
+
+const paymentReviewMessages = {
+  AMOUNT_MISMATCH: 'Số tiền nhận được khác với số tiền của đơn.',
+  LATE_OR_CANCELLED: 'Khoản tiền được ghi nhận khi đơn đã hết hạn hoặc đã hủy.',
+  EXTRA_TRANSFER: 'Đơn có khoản chuyển thêm cần được kiểm tra.',
+  REFUND_REQUIRED: 'Yêu cầu hoàn tiền đang chờ xử lý.',
 };
 
 function BookingSchedule({ booking }) {
@@ -40,6 +49,22 @@ function BookingSchedule({ booking }) {
   </BookingCard>;
 }
 
+function GroupSchedule({ booking }) {
+  return <BookingCard>
+    <h2 className="flex items-center gap-2 text-lg font-bold"><CalendarDays size={18} className="text-primary" />{booking.courtName} · {booking.sessions.length} buổi</h2>
+    <ul className="max-h-80 divide-y overflow-auto">
+      {booking.sessions.map(session => <li key={session.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+        <span>{session.bookingDate.split('-').reverse().join('/')} · {selectionRanges(session.details)}</span>
+        <strong>{money(session.totalAmount)}</strong>
+      </li>)}
+    </ul>
+    {['CONFIRMED', 'COMPLETED'].includes(booking.status) && <p className="text-sm text-muted-foreground">Liên hệ chủ sân để thỏa thuận nếu cần đổi hoặc hủy lịch.</p>}
+  </BookingCard>;
+}
+
+const asGroupBooking = ({ group, sessions }) => ({ ...group, sessions });
+const getGroupBooking = id => recurringApi.detail(id).then(asGroupBooking);
+
 function BookingBill({ booking, payment, pending }) {
   return <BookingCard>
     <h2 className="flex items-center gap-2 text-lg font-bold"><ReceiptText size={18} className="text-primary" aria-hidden="true" />Thông tin thanh toán</h2>
@@ -51,15 +76,13 @@ function BookingBill({ booking, payment, pending }) {
         <dt>{pending ? 'Cần thanh toán' : 'Tổng tiền đặt sân'}</dt><dd className="text-lg tabular-nums text-primary">{money(booking.totalAmount)}</dd>
       </div>
     </dl>
-    {payment && (payment.status || payment.orderCode != null) && <details className="group rounded-lg border px-3">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-2.5 text-sm font-semibold marker:hidden">
-        <span>Giao dịch payOS</span><ChevronDown size={16} className="group-open:rotate-180" aria-hidden="true" />
-      </summary>
+    {payment && (payment.status || payment.orderCode != null) && <section aria-labelledby="payos-transaction-title" className="rounded-lg border px-3">
+      <h3 id="payos-transaction-title" className="py-2.5 text-sm font-semibold">Chi tiết giao dịch</h3>
       <dl className="space-y-1.5 border-t py-3 text-sm">
         {payment.status && <div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">Trạng thái</dt><dd>{receiptLabels[payment.status] || 'Chưa xác định'}</dd></div>}
         {payment.orderCode != null && <div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">Mã giao dịch</dt><dd className="break-all font-mono">{payment.orderCode}</dd></div>}
       </dl>
-    </details>}
+    </section>}
   </BookingCard>;
 }
 
@@ -68,7 +91,11 @@ export default function UserPaymentPage() {
   const { state, key } = useLocation();
   const autoQr = useRef(null);
   const [now, setNow] = useState(Date.now);
-  const bookingId = params.get('bookingId');
+  const isGroup = params.has('bookingGroupId');
+  const bookingId = params.get(isGroup ? 'bookingGroupId' : 'bookingId');
+  const getBooking = isGroup ? getGroupBooking : bookingApi.get;
+  const getPayment = isGroup ? recurringApi.payment : bookingApi.payment;
+  const bookingsUrl = isGroup ? '/my-bookings?tab=recurring' : '/my-bookings';
   const [booking, setBooking] = useState(null);
   const [payment, setPayment] = useState(null);
   const [error, setError] = useState('');
@@ -76,6 +103,9 @@ export default function UserPaymentPage() {
   const [busy, setBusy] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [qrImage, setQrImage] = useState('');
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelNeedsRefresh, setCancelNeedsRefresh] = useState(false);
+  const cancellationInFlight = cancelOpen && busy;
   const requestInFlight = useRef(false);
   const pageVersion = useRef(0);
   useEffect(() => {
@@ -83,13 +113,14 @@ export default function UserPaymentPage() {
     let active = true;
     requestInFlight.current = false; setBusy(false); setEnabled(false);
     setBooking(null); setPayment(null); setError(''); setLoading(true);
+    setCancelOpen(false); setCancelNeedsRefresh(false);
     if (!bookingId) { setLoading(false); return; }
-    Promise.all([bookingApi.get(bookingId), bookingApi.payment(bookingId), bookingApi.paymentStatus()])
+    Promise.all([getBooking(bookingId), getPayment(bookingId), bookingApi.paymentStatus()])
       .then(([data, receipt, provider]) => { if (active) { setBooking(data); setPayment(receipt); setEnabled(provider.enabled); } })
       .catch((failure) => { if (active) setError(apiError(failure)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; ++pageVersion.current; };
-  }, [bookingId]);
+  }, [bookingId, getBooking, getPayment]);
   useEffect(() => {
     let active = true; setQrImage('');
     if (payment?.qrCode) QRCode.toDataURL(payment.qrCode, { width: 280, margin: 2 })
@@ -97,28 +128,30 @@ export default function UserPaymentPage() {
     return () => { active = false; };
   }, [payment?.qrCode]);
   useEffect(() => {
-    if (!bookingId || booking?.status !== 'PENDING') return;
+    if (!bookingId || booking?.status !== 'PENDING' || cancellationInFlight || cancelNeedsRefresh) return;
     let active = true, timer;
     const poll = async () => {
       try {
-        const [data, receipt] = await Promise.all([bookingApi.get(bookingId), bookingApi.payment(bookingId)]);
+        const [data, receipt] = await Promise.all([getBooking(bookingId), getPayment(bookingId)]);
         if (active) { setBooking(data); setPayment(receipt); }
       } catch (failure) { if (active) setError(apiError(failure)); }
       finally { if (active) timer = setTimeout(poll, 4000); }
     };
     timer = setTimeout(poll, 4000);
     return () => { active = false; clearTimeout(timer); };
-  }, [bookingId, booking?.status]);
+  }, [bookingId, booking?.status, cancellationInFlight, cancelNeedsRefresh, getBooking, getPayment]);
   const refresh = async () => {
     const version = pageVersion.current;
     setLoading(true); setError('');
-    try { const [data, receipt] = await Promise.all([bookingApi.get(bookingId), bookingApi.payment(bookingId)]); if (version === pageVersion.current) { setBooking(data); setPayment(receipt); } }
+    try { const [data, receipt] = await Promise.all([getBooking(bookingId), getPayment(bookingId)]); if (version === pageVersion.current) { setBooking(data); setPayment(receipt); setCancelNeedsRefresh(false); } }
     catch (failure) { if (version === pageVersion.current) setError(apiError(failure)); }
     finally { if (version === pageVersion.current) setLoading(false); }
   };
   const deadline = booking?.expiresAt ? Date.parse(booking.expiresAt + '+07:00') : null;
   const remaining = Number.isFinite(deadline) ? Math.max(0, Math.ceil((deadline - now) / 1000)) : null;
   const pending = booking?.status === 'PENDING' && remaining !== 0;
+  const canCancel = pending && !cancelNeedsRefresh && !payment?.reconciliationReason
+    && (!payment || payment.status === 'PENDING');
   useEffect(() => {
     if (!pending || deadline == null) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -126,26 +159,60 @@ export default function UserPaymentPage() {
   }, [pending, deadline]);
 
   const pay = async () => {
-    if (requestInFlight.current || !pending || !enabled || String(booking.id) !== bookingId || (deadline != null && Date.now() >= deadline)) return;
+    if (requestInFlight.current || !pending || cancelOpen || cancelNeedsRefresh || !enabled || String(booking.id) !== bookingId || (deadline != null && Date.now() >= deadline)) return;
     const version = pageVersion.current;
     requestInFlight.current = true; setBusy(true); setError('');
     try {
-      const result = await bookingApi.pay(booking.id);
+      const result = await (isGroup ? recurringApi.pay(booking.id) : bookingApi.pay(booking.id));
       if (version !== pageVersion.current) return;
       setPayment(result);
-      const updated = await bookingApi.get(booking.id);
+      const updated = await getBooking(booking.id);
       if (version === pageVersion.current) setBooking(updated);
     } catch (failure) {
       if (version === pageVersion.current) setError(apiError(failure) + ' Nếu chưa rõ kết quả, bấm cập nhật trạng thái trước khi thử lại.');
     } finally { if (version === pageVersion.current) { requestInFlight.current = false; setBusy(false); } }
   };
   useEffect(() => {
-    if (!state?.createQr || loading || !pending || !enabled || payment || String(booking?.id) !== bookingId) return;
+    if (isGroup || !state?.createQr || loading || !pending || cancelOpen || cancelNeedsRefresh || !enabled || payment || String(booking?.id) !== bookingId) return;
     const attempt = key + ':' + bookingId;
     if (autoQr.current === attempt) return;
     autoQr.current = attempt;
     pay();
-  }, [state?.createQr, key, bookingId, booking?.id, loading, pending, enabled, payment]);
+  }, [isGroup, state?.createQr, key, bookingId, booking?.id, loading, pending, cancelOpen, cancelNeedsRefresh, enabled, payment]);
+
+  const cancelPayment = async () => {
+    if (requestInFlight.current || loading || !cancelOpen || !canCancel) return;
+    const version = pageVersion.current;
+    const id = booking.id;
+    requestInFlight.current = true; setBusy(true); setError('');
+    try {
+      if (!isGroup) {
+        const quote = await bookingApi.cancellationQuote(id);
+        if (version !== pageVersion.current) return;
+        if (!quote.cancellationEnabled || quote.paidAmount == null || Number(quote.paidAmount) !== 0) {
+          setCancelNeedsRefresh(true);
+          setError('Đơn đã thay đổi trạng thái nên chưa thể hủy. Hãy cập nhật trạng thái.');
+          return;
+        }
+      }
+      // With no refund quote, the server also rejects a booking paid after the quote was read.
+      const updated = await (isGroup ? recurringApi.cancel(id).then(asGroupBooking) : bookingApi.cancel(id));
+      if (version !== pageVersion.current) return;
+      setBooking(updated);
+      setPayment(null);
+    } catch (failure) {
+      if (version === pageVersion.current) {
+        setCancelNeedsRefresh(true);
+        setError(apiError(failure) + ' Hãy cập nhật trạng thái trước khi thử lại.');
+      }
+    } finally {
+      if (version === pageVersion.current) {
+        setCancelOpen(false);
+        requestInFlight.current = false;
+        setBusy(false);
+      }
+    }
+  };
 
   const confirmed = booking?.status === 'CONFIRMED' || booking?.status === 'COMPLETED';
   const status = confirmed ? 'Đã xác nhận' : pending ? 'Chờ thanh toán'
@@ -154,16 +221,22 @@ export default function UserPaymentPage() {
         : 'Chưa có thông tin';
   const canShowQr = pending && payment?.checkoutUrl && !payment.reconciliationReason
     && (!payment.status || payment.status === 'PENDING');
+  const courtId = booking?.courtId ?? booking?.details?.[0]?.courtId;
+  const chooseTimeUrl = courtId == null ? '/venues'
+    : '/court-booking/' + encodeURIComponent(courtId) + (booking.bookingDate ? '?date=' + encodeURIComponent(booking.bookingDate) : '');
   const title = confirmed ? (booking.status === 'COMPLETED' ? 'Đã hoàn tất lượt đặt sân' : 'Đặt sân đã xác nhận')
     : pending || !booking ? 'Thanh toán đặt sân' : 'Chi tiết đặt sân';
   return <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <Link to="/my-bookings" className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
+      <Link to={bookingsUrl} className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
         <ArrowLeft size={16} aria-hidden="true" /> Lịch đặt của tôi
       </Link>
-      {bookingId && <Button variant="outline" className="h-9" disabled={busy || loading} onClick={refresh}>
-        <RefreshCw size={15} aria-hidden="true" /> Cập nhật trạng thái
-      </Button>}
+      <div className="flex flex-wrap items-center gap-2">
+        {canCancel && <Button variant="outline" className="h-9" disabled={busy || loading} onClick={() => setCancelOpen(true)}>Hủy thanh toán</Button>}
+        {bookingId && <Button variant="outline" className="h-9" disabled={busy || loading} onClick={refresh}>
+          <RefreshCw size={15} aria-hidden="true" /> Cập nhật trạng thái
+        </Button>}
+      </div>
     </div>
     <header className={confirmed
       ? 'flex flex-wrap items-center justify-between gap-4 rounded-3xl border bg-brand-forest p-5 text-white sm:p-7'
@@ -171,26 +244,26 @@ export default function UserPaymentPage() {
       <div className="flex min-w-0 items-start gap-3">
         {confirmed && <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-lime text-brand-forest"><CircleCheck size={24} aria-hidden="true" /></span>}
         <div className="min-w-0 space-y-1">
-          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{isGroup && pending ? 'Thanh toán đặt sân cố định' : title}</h1>
           {confirmed && <p role="status" className="text-sm text-white/80">Lịch của bạn đã được xác nhận. Bạn không cần thanh toán lại.</p>}
         </div>
       </div>
       {booking && !confirmed && <span className={pending ? 'rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900' : 'rounded-full bg-muted px-3 py-1 text-xs font-semibold'}>{status}</span>}
-      {confirmed && <Link className={buttonVariants({ className: 'h-10 w-full px-4 font-bold sm:w-auto' })} to="/my-bookings">Về lịch đặt</Link>}
+      {confirmed && <Link className={buttonVariants({ className: 'h-10 w-full px-4 font-bold sm:w-auto' })} to={bookingsUrl}>Xem sân đã đặt</Link>}
     </header>
     <BookingError message={error} />
     {loading && <p role="status" className="text-sm text-muted-foreground">Đang cập nhật thông tin đặt sân…</p>}
     {!bookingId && <BookingCard><p>Chọn một lượt đặt để xem chi tiết và thanh toán.</p>
       <Link className={buttonVariants()} to="/my-bookings">Mở lịch đặt của tôi</Link>
     </BookingCard>}
-    {payment?.reconciliationReason && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Giao dịch cần đối soát. Vui lòng liên hệ SportHub và không chuyển thêm tiền.</p>}
+    {payment?.reconciliationReason && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{paymentReviewMessages[payment.reconciliationReason] || 'Giao dịch cần được kiểm tra. Vui lòng liên hệ SportHub.'} Không chuyển thêm tiền.</p>}
     {booking && <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className={pending ? "min-w-0 space-y-4 lg:col-start-1 lg:row-start-1" : "min-w-0 space-y-4"}>
-        <BookingSchedule booking={booking} />
+        {isGroup ? <GroupSchedule booking={booking} /> : <BookingSchedule booking={booking} />}
         {!confirmed && !pending && <BookingCard>
           <p className="text-sm text-muted-foreground">{status === 'Đã hết hạn'
             ? 'Đơn đã hết hạn giữ chỗ. Bạn có thể chọn khung giờ mới.' : 'Lượt đặt này không chờ thanh toán.'}</p>
-          <Link className={buttonVariants()} to="/venues">Đặt sân mới</Link>
+          <Link className={buttonVariants()} to={isGroup ? bookingsUrl : chooseTimeUrl}>{isGroup ? 'Xem lịch đặt cố định' : 'Chọn lại giờ sân'}</Link>
         </BookingCard>}
       </div>
       <div className={pending ? 'row-start-1 min-w-0 space-y-4 lg:col-start-2 lg:sticky lg:top-24' : 'min-w-0'}>
@@ -201,7 +274,8 @@ export default function UserPaymentPage() {
           </div>
           <p className="text-sm text-muted-foreground">Số tiền cần thanh toán <strong className="ml-1 text-lg tabular-nums text-foreground">{money(booking.totalAmount)}</strong></p>
           {!enabled && <p role="status" className="text-sm text-muted-foreground">payOS hiện chưa khả dụng. Vui lòng thử lại sau.</p>}
-          {canShowQr ? <>
+          {cancelNeedsRefresh ? <p role="status" className="text-sm text-muted-foreground">Cập nhật trạng thái để xem đơn còn giữ chỗ hay đã hủy.</p>
+            : canShowQr ? <>
             {qrImage && <div className="mx-auto w-fit max-w-full rounded-2xl border bg-white p-2"><img src={qrImage} alt="VietQR thanh toán payOS" className="h-auto max-w-full" width="240" height="240" /></div>}
             <a className={buttonVariants({ className: 'h-11 w-full font-bold' })} href={payment.checkoutUrl} target="_blank" rel="noopener noreferrer">Mở trang thanh toán payOS</a>
             <p className="text-xs text-muted-foreground">{qrImage ? 'Quét QR hoặc mở trang payOS.' : 'Mở trang payOS để thanh toán.'} Kiểm tra người nhận và số tiền trước khi chuyển.</p>
@@ -212,6 +286,16 @@ export default function UserPaymentPage() {
         <BookingBill booking={booking} payment={payment} pending={pending} />
       </div>
     </div>}
+    <Dialog open={cancelOpen && pending} onOpenChange={open => { if (!busy) setCancelOpen(open); }}>
+      <DialogContent showCloseButton={!busy}>
+        <DialogTitle>Hủy thanh toán cho đơn này?</DialogTitle>
+        <DialogDescription>Chỉ xác nhận nếu bạn chưa chuyển tiền. Hủy đơn sẽ trả lại giờ đang giữ. Sau khi hủy, đừng chuyển tiền vào mã QR cũ.</DialogDescription>
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={() => setCancelOpen(false)}>Tiếp tục giữ chỗ</Button>
+          <Button variant="destructive" disabled={busy || loading || !canCancel} onClick={cancelPayment}>{busy ? 'Đang hủy…' : 'Xác nhận hủy'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Điều hướng đặt sân">
       <Link to="/payment-history" className="font-medium text-primary hover:underline">Lịch sử thanh toán / hoàn tiền</Link>
       <Link to="/venues" className="font-medium text-primary hover:underline">Tìm sân</Link>

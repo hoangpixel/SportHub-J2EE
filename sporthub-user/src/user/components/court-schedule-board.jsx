@@ -22,6 +22,14 @@ function displayHours(schedule, date) {
     ? entry.openTime.slice(0, 5) + ' – ' + entry.closeTime.slice(0, 5) : 'Chưa có lịch';
 }
 
+export function CourtBookingBreadcrumbs({ court, venue }) {
+  return <nav className="court-booking-breadcrumbs flex flex-wrap items-center gap-2 text-xs text-muted-foreground" aria-label="Đường dẫn">
+    <Link to="/venues">Sân thể thao</Link><ChevronRight size={12} aria-hidden="true" />
+    <Link to={'/venues/' + venue.id}>{venue.name}</Link><ChevronRight size={12} aria-hidden="true" />
+    <span className="font-semibold text-foreground">{court.name}</span>
+  </nav>;
+}
+
 export function CourtScheduleBoard({ court, venue, initialDate, onContinue }) {
   const [now, setNow] = useState(Date.now);
   const today = dateFormatter.format(now);
@@ -190,12 +198,8 @@ export function CourtScheduleBoard({ court, venue, initialDate, onContinue }) {
 
   const displayDate = date.split('-').reverse().join('/');
   return <div className="court-booking-page user-court-schedule">
-    <nav className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" aria-label="Đường dẫn">
-      <Link to="/venues">Sân thể thao</Link><ChevronRight size={12} />
-      <Link to={'/venues/' + venue.id}>{venue.name}</Link><ChevronRight size={12} />
-      <span className="font-semibold text-foreground">{activeCourt.name}</span>
-    </nav>
-    <header className="court-booking-header">
+    <CourtBookingBreadcrumbs court={activeCourt} venue={venue} />
+    <header className="court-booking-header court-booking-hero">
       <div className="min-w-0 space-y-3">
         <span className="user-court-sport">{activeCourt.sportName || 'Sân thể thao'}</span>
         <h1 className="court-booking-venue-title text-3xl font-black tracking-tight sm:text-4xl">{venue.name}</h1>

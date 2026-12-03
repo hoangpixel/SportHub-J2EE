@@ -18,6 +18,12 @@ public class PayosPaymentController {
     @GetMapping("/bookings/{id}")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_OWN_BOOKINGS)")
     public PayosPaymentService.Receipt get(@PathVariable Long id) { return payments.get(id); }
+    @PostMapping("/booking-groups/{id}")
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).CREATE_BOOKING)")
+    public PayosPaymentService.Receipt startGroup(@PathVariable Long id) { return payments.startGroup(id); }
+    @GetMapping("/booking-groups/{id}")
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_OWN_BOOKINGS)")
+    public PayosPaymentService.Receipt getGroup(@PathVariable Long id) { return payments.getGroup(id); }
     @PostMapping("/webhook")
     public Map<String,String> webhook(@RequestBody JsonNode body) { payments.webhook(body); return Map.of("code","00","desc","success"); }
 }

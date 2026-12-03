@@ -124,15 +124,7 @@ public class BookingService {
         booking.setUpdatedAt(now);
         BigDecimal subtotal = BigDecimal.ZERO;
         for (TimeSlot slot : slots) {
-            BookingDetail detail = new BookingDetail();
-            detail.setBooking(booking);
-            detail.setCourt(court);
-            detail.setTimeSlot(slot);
-            detail.setBookingDate(booking.getBookingDate());
-            detail.setUnitPrice(quotes.get(slot.getId()).getPrice().setScale(2, RoundingMode.HALF_UP));
-            detail.setCreatedAt(now);
-            booking.getDetails().add(detail);
-            subtotal = subtotal.add(detail.getUnitPrice());
+            subtotal = subtotal.add(addPricedSlot(booking, court, slot, quotes.get(slot.getId()).getPrice(), now));
         }
         if (subtotal.compareTo(new BigDecimal("9999999999.99")) > 0) {
             throw new IllegalArgumentException("Booking total exceeds the supported amount");
@@ -157,6 +149,18 @@ public class BookingService {
         Booking saved = bookingRepository.saveAndFlush(booking);
         voucherService.recordUsage(saved);
         return new Creation(toResponse(saved), true);
+    }
+
+    BigDecimal addPricedSlot(Booking booking, Court court, TimeSlot slot, BigDecimal price, LocalDateTime now) {
+        BookingDetail detail = new BookingDetail();
+        detail.setBooking(booking);
+        detail.setCourt(court);
+        detail.setTimeSlot(slot);
+        detail.setBookingDate(booking.getBookingDate());
+        detail.setUnitPrice(price.setScale(2, RoundingMode.HALF_UP));
+        detail.setCreatedAt(now);
+        booking.getDetails().add(detail);
+        return detail.getUnitPrice();
     }
 
     private boolean legacyReplay(Booking prior, CreateBookingRequest request) {
@@ -190,6 +194,12 @@ public class BookingService {
     @Transactional(readOnly = true)
     public Page<BookingResponse> getMyBookings(int page, int size) {
         return bookingRepository.findByUserId(authHelper.getCurrentUserId(), pageRequest(page, size))
+                .map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<BookingResponse> getMySingleBookings(int page, int size) {
+        return bookingRepository.findByUserIdAndBookingGroupIsNull(authHelper.getCurrentUserId(), pageRequest(page, size))
                 .map(this::toResponse);
     }
 
@@ -242,12 +252,23 @@ public class BookingService {
         }
         if (booking.getStatus() != BookingStatus.CONFIRMED
                 || bookingTime.now().isBefore(bookingTime.endsAt(booking))
-                || !paymentRepository.existsByBookingIdAndStatus(id, PaymentStatus.COMPLETED)) {
+                || !hasCompletedPayment(booking)) {
             throw new ConflictException("Booking must be paid, confirmed and finished before completion");
         }
         booking.setStatus(BookingStatus.COMPLETED);
         booking.setUpdatedAt(bookingTime.now());
         return toResponse(bookingRepository.save(booking));
+    }
+
+    private boolean hasCompletedPayment(Booking booking) {
+        return booking.getBookingGroup() == null
+                ? paymentRepository.existsByBookingIdAndStatus(booking.getId(), PaymentStatus.COMPLETED)
+                : paymentRepository.existsByBookingGroupIdAndStatus(booking.getBookingGroup().getId(), PaymentStatus.COMPLETED);
+    }
+
+    static void requireSingleBooking(Booking booking) {
+        if (booking.getBookingGroup() != null)
+            throw new ConflictException("Buổi này thuộc lịch đặt cố định. Vui lòng thao tác trên nhóm hoặc liên hệ chủ sân.");
     }
 
     Booking lockBooking(Long id) {
@@ -302,6 +323,7 @@ public class BookingService {
                 booking.getVoucher() == null ? null : booking.getVoucher().getCode(),
                 booking.getStatus() == BookingStatus.PENDING ? expiry : null, booking.getCreatedAt(), details,
                 booking.getCancelledBy(), booking.getCancelledAt(), booking.getCancellationSource(),
-                booking.getCancellationReason(), booking.getCreatedBy());
+                booking.getCancellationReason(), booking.getCreatedBy(),
+                booking.getBookingGroup() == null ? null : booking.getBookingGroup().getId());
     }
 }

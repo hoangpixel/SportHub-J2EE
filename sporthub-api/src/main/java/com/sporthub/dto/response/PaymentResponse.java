@@ -11,5 +11,5 @@ public record PaymentResponse(Long id, Long bookingId, PaymentMethod paymentMeth
                               LocalDateTime paidAt, boolean mock, BigDecimal refundedAmount,
                               BigDecimal netAmount, LocalDateTime refundedAt, String refundTransactionCode,
                               Long orderCode, String reconciliationReason, BigDecimal receivedAmount,
-                              BigDecimal refundRequestedAmount) {
+                              BigDecimal refundRequestedAmount, Long bookingGroupId) {
 }
