@@ -27,7 +27,7 @@
     "qrcode": "^1.5.4",
     "react": "^19",
     "react-dom": "^19",
-    "react-router-dom": "^7.18.3",
+    "react-router-dom": "^7.18.7",
     "react-toastify": "^11.1.0",
     "recharts": "^3.10.1",
     "shadcn": "^4.11.0",
@@ -46,5 +46,8 @@
     "tailwindcss": "^4.3.3",
     "vite": "^8.3.0",
     "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2"
   }
 }
