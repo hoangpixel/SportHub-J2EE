@@ -1,5 +1,9 @@
 // Presentation only. API keys/permissions and policies remain server-owned.
 export const batchPresentations={
+ SPORT:{exportScope:'all',exportDescription:'Xu\u1ea5t to\u00e0n b\u1ed9 danh m\u1ee5c m\u00f4n th\u1ec3 thao',title:'Nhập / Xuất môn thể thao',description:'Tạo môn thể thao mới từ CSV, xuất danh mục và theo dõi tác vụ.',
+  fields:{name:'Tên môn thể thao',description:'Mô tả',defaultMatchDurationMinutes:'Thời lượng trận mặc định (phút)',status:'Trạng thái',iconUrl:'URL biểu tượng',createdAt:'Ngày tạo',updatedAt:'Ngày cập nhật'},
+  filterLabels:{keyword:'Tìm kiếm'},
+  policyTitles:['Chính sách nhập môn thể thao','Định dạng dữ liệu']},
  ACCOUNT:{title:'Nhập / Xuất tài khoản',description:'Nhập tài khoản từ CSV, xuất dữ liệu và theo dõi lịch sử xử lý.',
   fields:{username:'Tên đăng nhập',email:'Email',fullName:'Họ và tên',roles:'Vai trò',status:'Trạng thái'},
   filterLabels:{keyword:'Tìm kiếm',status:'Trạng thái',role:'Vai trò',sortBy:'Sắp xếp',direction:'Thứ tự'},
@@ -18,7 +22,7 @@ export function batchFilterChips(filters={},presentation={}){
 }
 export const jobStatus={COMPLETED:'Hoàn tất',FAILED:'Thất bại',STARTING:'Đang chuẩn bị',STARTED:'Đang xử lý',STOPPING:'Đang dừng',STOPPED:'Đã dừng',ABANDONED:'Đã ngừng',UNKNOWN:'Chưa xác định'};
 export const operationName=operation=>operation==='IMPORT'?'Nhập dữ liệu':operation==='EXPORT'?'Xuất dữ liệu':operation;
-const codes={DUPLICATE_IN_FILE:'Trùng dữ liệu trong tệp',USERNAME_EXISTS:'Tên đăng nhập đã tồn tại',EMAIL_EXISTS:'Email đã tồn tại',INVALID_USERNAME:'Tên đăng nhập không hợp lệ',INVALID_EMAIL:'Email không hợp lệ',INVALID_FULLNAME:'Họ và tên không hợp lệ',INVALID_PASSWORD:'Mật khẩu không hợp lệ',COLUMN_COUNT:'Sai số cột',CREATED:'Đã tạo',ROW_COMMITTED:'Đã lưu',ROW_REJECTED:'Dòng bị từ chối',ROW_STOPPED_RECONCILE:'Cần đối chiếu dòng đã lưu',JOB_FAILED_REVIEW_COMMITTED_COUNTS_NO_AUTO_RETRY:'Tác vụ thất bại. Kiểm tra các dòng đã lưu; không tự gửi lại.',SUCCESS:'Thành công',REJECTED:'Bị từ chối',UNRESOLVED:'Cần đối chiếu'};
+const codes={SPORT_NAME_EXISTS:"T\u00ean m\u00f4n th\u1ec3 thao \u0111\u00e3 t\u1ed3n t\u1ea1i",INVALID_NAME:"T\u00ean m\u00f4n th\u1ec3 thao b\u1eaft bu\u1ed9c, t\u1ed1i \u0111a 100 k\u00fd t\u1ef1",INVALID_DESCRIPTION:"M\u00f4 t\u1ea3 t\u1ed1i \u0111a 500 k\u00fd t\u1ef1",INVALID_DEFAULTMATCHDURATIONMINUTES:"Th\u1eddi l\u01b0\u1ee3ng ph\u1ea3i l\u00e0 s\u1ed1 nguy\u00ean d\u01b0\u01a1ng h\u1ee3p l\u1ec7",SPORT_ROW_INVALID:"D\u00f2ng m\u00f4n th\u1ec3 thao kh\u00f4ng c\u00f2n h\u1ee3p l\u1ec7",DUPLICATE_IN_FILE:'Trùng dữ liệu trong tệp',USERNAME_EXISTS:'Tên đăng nhập đã tồn tại',EMAIL_EXISTS:'Email đã tồn tại',INVALID_USERNAME:'Tên đăng nhập không hợp lệ',INVALID_EMAIL:'Email không hợp lệ',INVALID_FULLNAME:'Họ và tên không hợp lệ',INVALID_PASSWORD:'Mật khẩu không hợp lệ',COLUMN_COUNT:'Sai số cột',CREATED:'Đã tạo',ROW_COMMITTED:'Đã lưu',ROW_REJECTED:'Dòng bị từ chối',ROW_STOPPED_RECONCILE:'Cần đối chiếu dòng đã lưu',JOB_FAILED_REVIEW_COMMITTED_COUNTS_NO_AUTO_RETRY:'Tác vụ thất bại. Kiểm tra các dòng đã lưu; không tự gửi lại.',FAILED:'Th\u1ea5t b\u1ea1i',SUCCESS:'Thành công',REJECTED:'Bị từ chối',UNRESOLVED:'Cần đối chiếu'};
 export function errorLabel(code){return codes[code]??`Mã kiểm tra: ${String(code)}`;}
 export function rowErrorLabels(codes=[]){return [...new Set(codes.map(errorLabel))];}
 export function jobTime(value){

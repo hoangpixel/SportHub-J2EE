@@ -108,3 +108,77 @@ it('supports resource-specific filter labels and values without displaying raw i
  expect(chips).toEqual([{key:'venueId',label:'Cơ sở',value:'Trung tâm thể thao'},{key:'status',label:'Trạng thái',value:'Đang hoạt động'}]);
  expect(batchFilterChips({courtId:123},{})).toEqual([{key:'courtId',label:'Điều kiện',value:'Đã chọn'}]);
 });
+
+it('SPORT uses localized fields and export permission independently of import',async()=>{
+ api.configuration.mockResolvedValue({...config,id:'SPORT',importColumns:['name','description','defaultMatchDurationMinutes'],secretColumns:[],exportColumns:['name','description','defaultMatchDurationMinutes','status','iconUrl','createdAt','updatedAt'],instructions:['Chỉ tạo môn mới.'],catchUp:{},importAllowed:false});
+ render(<BatchImportExportButton resource="SPORT" filters={{keyword:'pickle'}}/>);
+ await userEvent.click(screen.getByRole('button',{name:'Nhập / Xuất'}));
+ expect((await screen.findByRole('button',{name:'Tải file mẫu'})).disabled).toBe(true);
+ expect(screen.getByRole('heading',{name:'Nhập / Xuất môn thể thao'})).toBeTruthy();
+ expect(screen.queryByText('Tự động khởi tạo Rank')).toBeNull();
+ expect(screen.queryByText('Bảo mật mật khẩu')).toBeNull();
+ await userEvent.click(screen.getByRole('tab',{name:'Xuất dữ liệu'}));
+ expect(screen.getByRole('checkbox',{name:'Thời lượng trận mặc định (phút)'})).toBeTruthy();
+ expect(screen.getByText('Xuất toàn bộ danh mục môn thể thao')).toBeTruthy();
+ expect(screen.queryByRole('radio')).toBeNull();
+ expect(screen.queryByText('Bộ lọc đang áp dụng')).toBeNull();
+ expect(screen.queryByText('Tìm kiếm: pickle')).toBeNull();
+ await userEvent.click(screen.getByRole('button',{name:'Bắt đầu xuất'}));
+ await waitFor(()=>expect(api.startExport).toHaveBeenCalledWith('SPORT',expect.objectContaining({filters:{},columns:expect.arrayContaining(['name','createdAt'])})));
+ expect(api.startImport).not.toHaveBeenCalled();
+ expect(api.preview).not.toHaveBeenCalled();
+});
+
+it('SPORT retains export column selection while always exporting all data',async()=>{
+ api.configuration.mockResolvedValue({...config,id:'SPORT',importColumns:['name','description','defaultMatchDurationMinutes'],secretColumns:[],exportColumns:['name','status'],catchUp:{}});
+ render(<BatchImportExportButton resource="SPORT" filters={{keyword:'must-not-be-sent'}}/>);
+ await userEvent.click(screen.getByRole('button',{name:'Nhập / Xuất'}));await screen.findByRole('button',{name:'Tải file mẫu'});
+ await userEvent.click(screen.getByRole('tab',{name:'Xuất dữ liệu'}));
+ await userEvent.click(screen.getByRole('button',{name:'Bỏ chọn tất cả'}));
+ expect(screen.getByRole('button',{name:'Bắt đầu xuất'}).disabled).toBe(true);
+ await userEvent.click(screen.getByRole('checkbox',{name:'Tên môn thể thao'}));
+ await userEvent.click(screen.getByRole('button',{name:'Bắt đầu xuất'}));
+ await waitFor(()=>expect(api.startExport).toHaveBeenCalledExactlyOnceWith('SPORT',expect.objectContaining({filters:{},columns:['name']})));
+ expect(api.startImport).not.toHaveBeenCalled();
+});
+
+it('SPORT imports its exact columns and refreshes only after the committed result',async()=>{
+ const done=vi.fn();
+ api.configuration.mockResolvedValue({...config,id:'SPORT',importColumns:['name','description','defaultMatchDurationMinutes'],secretColumns:[],exportColumns:['name'],catchUp:{},instructions:['Chỉ tạo môn thể thao mới.'],exportAllowed:false});
+ api.preview.mockResolvedValue({token:'sport-token',digest:'sport-digest',total:1,valid:1,invalid:0,rows:[{row:2,values:{name:'Demo Sport',description:'Demo',defaultMatchDurationMinutes:'15'},errors:[]}]});
+ api.job.mockResolvedValue({id:'8',resource:'SPORT',operation:'IMPORT',status:'COMPLETED',success:1,processed:1,total:1,rows:[],errors:[]});
+ render(<BatchImportExportButton resource="SPORT" onImportComplete={done}/>);
+ await userEvent.click(screen.getByRole('button',{name:'Nhập / Xuất'}));await screen.findByRole('button',{name:'Tải file mẫu'});
+ await userEvent.upload(screen.getByLabelText('Chọn file CSV'),new File(['name,description,defaultMatchDurationMinutes\nDemo Sport,Demo,15'],'sports.csv',{type:'text/csv'}));
+ await userEvent.click(screen.getByRole('button',{name:'Kiểm tra dữ liệu'}));
+ await screen.findByRole('columnheader',{name:'Tên môn thể thao'});
+ expect(screen.getByRole('columnheader',{name:'Thời lượng trận mặc định (phút)'})).toBeTruthy();
+ expect(api.preview).toHaveBeenCalledWith('SPORT',expect.any(File));expect(done).not.toHaveBeenCalled();
+ await userEvent.click(screen.getByRole('checkbox',{name:/Xác nhận chỉ nhập/}));await userEvent.click(screen.getByRole('button',{name:'Xác nhận nhập'}));
+ await waitFor(()=>expect(done).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({resource:'SPORT',success:1})));
+ expect(api.startImport).toHaveBeenCalledExactlyOnceWith('SPORT',expect.objectContaining({previewToken:'sport-token',digest:'sport-digest'}));
+ await userEvent.click(screen.getByRole('button',{name:'Đóng chi tiết'}));await userEvent.click(screen.getByRole('tab',{name:'Xuất dữ liệu'}));
+ expect(screen.getByRole('button',{name:'Bắt đầu xuất'}).disabled).toBe(true);expect(api.startExport).not.toHaveBeenCalled();
+});
+
+it('notifies optional completion callback only after confirmed committed import, once per job',async()=>{
+ const done=vi.fn();
+ render(<BatchImportExportButton resource="ACCOUNT" onImportComplete={done}/>);
+ await userEvent.click(screen.getByRole('button',{name:'Nhập / Xuất'}));
+ await screen.findByRole('button',{name:'Tải file mẫu'});await inspect();
+ expect(done).not.toHaveBeenCalled();
+ await userEvent.click(screen.getByRole('checkbox',{name:/Xác nhận chỉ nhập/}));
+ await userEvent.click(screen.getByRole('button',{name:'Xác nhận nhập'}));
+ await waitFor(()=>expect(done).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({id:'8',operation:'IMPORT',status:'COMPLETED',success:1})));
+ await userEvent.click(screen.getByRole('button',{name:'Đóng chi tiết'}));
+ await userEvent.click(screen.getByRole('tab',{name:'Lịch sử xử lý'}));
+ expect(done).toHaveBeenCalledTimes(1);
+});
+
+it('does not notify completion for failed import or export jobs',async()=>{
+ const done=vi.fn();api.job.mockResolvedValue({id:'8',operation:'IMPORT',status:'FAILED',success:0,rows:[],errors:[]});
+ render(<BatchImportExportButton resource="ACCOUNT" onImportComplete={done}/>);
+ await userEvent.click(screen.getByRole('button',{name:'Nhập / Xuất'}));await screen.findByRole('button',{name:'Tải file mẫu'});
+ await inspect();await userEvent.click(screen.getByRole('checkbox',{name:/Xác nhận chỉ nhập/}));await userEvent.click(screen.getByRole('button',{name:'Xác nhận nhập'}));
+ await screen.findByText('Thất bại');expect(done).not.toHaveBeenCalled();
+});

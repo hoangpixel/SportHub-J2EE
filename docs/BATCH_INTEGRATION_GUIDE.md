@@ -1,4 +1,4 @@
-# Shared Spring Batch and Account Integration
+# Shared Spring Batch — Account and Sport Integration
 
 Branch: `feat/spring-batch-accounts`, baseline `0a88b3a3eae2f416965ca70fcd80f73b076dc974`.
 Spring Boot 3.2.5 manages Spring Batch **5.1.1**. The dependency is not independently version-overridden.
@@ -49,7 +49,7 @@ For an already populated V14 schema, back it up and approve the exact target bef
 `sporthub-api/src/main/java/com/sporthub/batch/`:
 
 - `shared/BatchResource.java`: typed extension interface, resource ID, CSV columns, import/export permission, validation, business writer and paged export provider.
-- `shared/BatchRegistry.java`: explicit resource beans; rejects duplicate identifiers and unknown resources. ACCOUNT is the only registered implementation.
+- `shared/BatchRegistry.java`: explicit resource beans; rejects duplicate identifiers and unknown resources. ACCOUNT and SPORT are registered implementations. Their shared endpoints/executor remain gated by `sporthub.batch.enabled` and verified V15 readiness.
 - `shared/BatchCsv.java`: bounded UTF-8 CSV parser, quoted commas/newlines/doubled quotes, maximum 2MB/1000 rows; export quoting and formula neutralization.
 - `shared/BatchAccess.java`: ACTIVE persisted User plus persisted permission; also used by workers instead of inheriting an HTTP SecurityContext.
 - `shared/BatchConfiguration.java`: JDBC Batch JobRepository/JobExplorer via EnableBatchProcessing and the existing `dataSource`/`transactionManager`; bounded executor 1–2 workers, queue 8. Boot automatic Batch configuration is excluded so the explicit configuration cannot silently be replaced. Startup jobs and automatic Batch DDL are disabled.
@@ -61,6 +61,35 @@ For an already populated V14 schema, back it up and approve the exact target bef
 - `accounts/AccountBatchResource.java`: mandatory CSV header `username,email,fullName,password`, validation through the existing CreateAdminUserRequest Bean Validator and duplicate account queries; fixed ACTIVE/USER, `UserService.createUser()` writer. That business service already creates Profile, Role and calls the existing AccountRankInitialization in its owning READ_COMMITTED transaction. Export allowlist: username, email, fullName, roles, status. Creation date is not supplied by the current UserResponse contract.
 
 Password is the explicit required CSV input approved by the owner. It is never returned in preview, JobParameters, ExecutionContext, job errors or export. Preview input is read as bounded raw `text/csv` bytes, avoiding multipart temporary files. The byte array is overwritten after parsing. Parsed rows reside only in a bounded in-memory preview cache; they are removed after import/expiry. Java Strings cannot guarantee physical memory erasure. No server plaintext input file is written. The browser/operator's original local CSV is outside server deletion authority. A process restart loses previews: upload again; do not restart an old import blindly. This is not durable input/restart support.
+
+## SPORT reference adapter (resource extension, no schema change)
+
+Backend: `sporthub-api/src/main/java/com/sporthub/batch/sports/SportBatchResource.java`.
+Frontend: `sporthub-user/src/admin/pages/sports.jsx` reuses `BatchImportExportButton` next to the existing create button.
+
+Required CSV header (UTF-8, exact order):
+
+~~~csv
+name,description,defaultMatchDurationMinutes
+Demo Sport,Optional description,15
+~~~
+
+- Name is required, trimmed, maximum 100 characters. Description is optional, maximum 500 characters.
+- Duration is a required decimal integer from 1 through 2147483647; fractions, negative values and integer overflow are rejected. This is the existing SportRequest storage contract, not permission to bypass downstream Match scheduling limits.
+- Duplicate keys in the file use trimmed, case-insensitive names. Existing names are checked with `SportRepository.existsByNameIgnoreCase`, repeated in the worker and again by the existing `SportService.createSport()` business writer. Database uniqueness failures still stop/roll back the row; import never upserts.
+- Sport permissions have global catalog scope: import `CREATE_SPORT`, export `VIEW_SPORTS`. All three actor-scope hooks explicitly delegate to this global contract; the shared worker still rechecks the ACTIVE persisted actor and operation permission. Configuration/history retain the existing shared read-permission requirement. Export-only users do not need CREATE_SPORT; import controls are disabled by server configuration.
+- Creates ACTIVE sports with no icon URL, no image download/upload and no new Rank initialization behavior. No change to Account, Season or Elo policies.
+- Export columns: `name`, `description`, `defaultMatchDurationMinutes`, `status`, `iconUrl`, `createdAt`, `updatedAt`. Only `keyword` is accepted as a filter, with the exact `SportService.getAllSports(keyword,page,size)` semantics. No UI page/sort/status filters are invented. Shared export requests successive pages of 100 until the final short/empty page, with existing CSV escaping, formula neutralization and output bounds.
+- SPORT presentation sets optional `exportScope: 'all'` and `exportDescription` in `src/components/batch/batchLabels.js`: the shared modal hides export scope/filter summaries and always sends `filters: {}` for SPORT, even while the list is searched. Users still select export columns. Backend keyword-filter support remains available and unchanged; ACCOUNT and future VENUE/COURT keep the normal filtered/all choices unless their presentation explicitly opts in. Vietnamese row validation messages are presentation-only; backend codes and integer validation are unchanged.
+- The shared `onImportComplete(job)` prop is optional and backward-compatible: it fires once per observed COMPLETED import with positive server-committed success count, and never submits another command. SPORT uses it to reload the current list; existing ACCOUNT integration needs no change. Closing the dialog stops its polling; history remains available for later reconciliation. Shared row reports distinguish SUCCESS (green/check), REJECTED (amber/alert), FAILED (red/cross) and UNRESOLVED (blue/clock), preserving persisted outcomes and reasons.
+
+Manual acceptance on an approved V15 development target: open Admin → Môn thể thao → Nhập / Xuất, download the template, preview new/duplicate/invalid rows, confirm once, inspect actual committed row reports and refreshed list. Test a VIEW_SPORTS-only actor (export available, import disabled), all-sports export spanning more than one page even while a list keyword is applied, and persisted Job history/download. Confirm no icons or existing sports are modified.
+
+SPORT runtime evidence on owner-approved `messi`: owner exercised import Job #2; read-only inspection confirms COMPLETED, 3 SUCCESS and 2 REJECTED persisted reports (5 processed in the report-based API; the Batch step reads/writes only the 3 preview-accepted rows). Sport inventory is now 9, existing Account and Rank counts remain 26 and 144. The refined export presentation has frontend test/build evidence; no additional export/import was submitted during polish.
+
+Sport icon contract: `PUT /api/admin/sports/{id}/icon` requires UPDATE_SPORT and multipart `file`; the existing Azure uploader permits JPEG/PNG/WEBP up to 5 MB, writes `<folder>/<UUID><extension>` under the configured container (`sports/…` for Sport), sets content type and stores the returned blob URL through `SportService.updateIcon()`. No SAS is generated by this code. Private containers would need a separately designed authorized read mechanism; the uploader alone does not grant browser access. CSV import leaves iconUrl null. On the inspected target, the six old icon URLs are missing local `/images/sports/*.png` seed assets, not Azure URLs; the three imported sports have no icon. Azure container metadata was readable, with blob-level public access, but no actual blob upload was tested or individual blob existence inferred. The Sports page now falls back on image load errors, including in edit preview. Existing URLs/data and Azure policies were not changed. A real image upload or correction of old URLs requires separate owner approval.
+
+Final checkpoint: owner subsequently reported Sport image display working again. This is owner UI feedback, not independently captured Azure upload evidence. Final SPORT export-all presentation has focused frontend test/build evidence; a live export of that final presentation was not executed in this checkpoint. Accepted verification reused: backend focused 39 PASS and package PASS; latest frontend focused 25 PASS and production build PASS. No additional database/Azure writes or runtime restart were performed for the Git checkpoint.
 
 ## Forward migration source
 
