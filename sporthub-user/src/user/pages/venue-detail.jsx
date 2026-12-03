@@ -1,6 +1,8 @@
+import VenueLocation from '@/user/components/venue-location';
+import SweetNotice from '@/components/shared/sweet-notice';
 import { Link, useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { AlertCircle, Check, ChevronRight, Clock, MapPin, Phone } from 'lucide-react';
+import { AlertCircle, Check, ChevronRight, Clock, Phone } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { getVenue, venueError } from '@/services/venueService';
@@ -22,7 +24,7 @@ function VenueCourtPrice({ court }) {
       .catch(failure => { if (!controller.signal.aborted) setError(courtError(failure)); });
     return () => controller.abort();
   }, [court.id, revision]);
-  if (error) return <span role="alert" className="text-xs text-destructive">{error} <button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Thử lại</button></span>;
+  if (error) return <SweetNotice>{error} <button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Thử lại</button></SweetNotice>;
   if (!prices) return <span role="status" className="text-xs text-muted-foreground">Đang tải giá...</span>;
   const minimum = minimumCourtPrice(prices, court);
   if (!minimum && court.peakPricePerHour != null && court.pricePerHour != null) {
@@ -59,7 +61,7 @@ export default function UserVenueDetailPage() {
   }, [id, page, revision]);
 
   if (loading) return <div role="status" className="py-20 text-center"><span className="mb-4 inline-block size-8 animate-spin rounded-full border-2 border-foreground border-t-transparent" /><p className="text-sm text-muted-foreground">Đang tải dữ liệu cơ sở thể thao...</p></div>;
-  if (error || !venue) return <div role="alert" className="space-y-4 px-4 py-20 text-center"><AlertCircle className="mx-auto size-10 text-muted-foreground" /><h1 className="text-xl font-bold">{error || 'Không tìm thấy cơ sở'}</h1><div className="flex flex-wrap justify-center gap-3"><Button variant="outline" onClick={() => setRevision(value => value + 1)}>Thử lại</Button><Link className="rounded-lg border px-4 py-2 text-sm" to="/venues">Quay lại danh sách cơ sở</Link></div></div>;
+  if (error || !venue) return <SweetNotice><AlertCircle className="mx-auto size-10 text-muted-foreground" /><h1 className="text-xl font-bold">{error || 'Không tìm thấy cơ sở'}</h1><div className="flex flex-wrap justify-center gap-3"><Button variant="outline" onClick={() => setRevision(value => value + 1)}>Thử lại</Button><Link className="rounded-lg border px-4 py-2 text-sm" to="/venues">Quay lại danh sách cơ sở</Link></div></SweetNotice>;
   const description = cleanVenueDescription(venue.description);
   const facilities = facilityNamesFromDescription(venue.description);
 
@@ -76,7 +78,7 @@ export default function UserVenueDetailPage() {
       <div className="user-venue-image"><SportImage src={venue.imageUrl} alt={venue.name} className="size-full object-cover" /><span className="user-venue-tagline">PLAY MOVE BELONG</span></div>
       <aside className="user-venue-sidebar" aria-label="Thông tin và tiện ích cơ sở">
         <Card className="user-venue-card"><CardContent className="user-venue-info">
-          <div><h2 className="user-venue-label">Địa chỉ</h2><p><MapPin size={16} />{[venue.address, venue.ward, venue.district, venue.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ'}</p></div>
+          <VenueLocation key={venue.id} venue={venue}/>
           <div><h2 className="user-venue-label">Giờ mở cửa</h2><p><Clock size={16} />{venue.openTime && venue.closeTime ? venue.openTime.slice(0, 5) + ' – ' + venue.closeTime.slice(0, 5) : 'Chưa cập nhật'}</p></div>
           <div><h2 className="user-venue-label">Điện thoại</h2><p className="font-mono"><Phone size={16} />{venue.phone ? <a href={'tel:' + venue.phone} className="font-semibold hover:underline">{venue.phone}</a> : 'Chưa cập nhật'}</p></div>
         </CardContent></Card>

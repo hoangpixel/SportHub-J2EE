@@ -3,8 +3,8 @@
   min-width: 0;
   flex-direction: column;
   gap: 24px;
-  --schedule-peak-color: #b45309;
-  --schedule-peak-bg: color-mix(in srgb, #f59e0b 20%, var(--card));
+  --schedule-peak-color: color-mix(in srgb, var(--warning) 65%, var(--foreground));
+  --schedule-peak-bg: color-mix(in srgb, var(--warning) 20%, var(--card));
 }
 
 .venue-schedule-page .subpage-heading { margin-bottom: 0; }
@@ -25,13 +25,13 @@
 .venue-schedule-page .venue-schedule-toolbar > button:not(.venue-icon-button) { height: 30px; border-radius: 12px; font-size: 12px; font-weight: 500; }
 .venue-schedule-page .venue-density { gap: 2px; padding: 2px; }
 .venue-schedule-page .venue-density button { padding: 4px 10px; font-size: 12px; line-height: 16px; }
-.venue-schedule-page .venue-density button[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
-.venue-jump-now { border-color: #10b98166; color: #047857; background: var(--card); }
-.venue-now-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: #ef4444; }
+.venue-schedule-page .venue-density button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+.venue-jump-now { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); color: var(--primary); background: var(--card); }
+.venue-now-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--destructive); }
 .venue-schedule-page .venue-schedule-legend { margin-left: auto; font-size: 11px; }
 .venue-schedule-page .venue-schedule-legend .legend-empty { border: 1px dashed var(--muted-foreground); background: transparent; }
-.venue-schedule-page .venue-schedule-legend .legend-past { background: #cbd5e1; }
-.venue-schedule-page .venue-schedule-legend .legend-current { background: #fbbf24; }
+.venue-schedule-page .venue-schedule-legend .legend-past { background: var(--muted-foreground); }
+.venue-schedule-page .venue-schedule-legend .legend-current { background: var(--warning); }
 .venue-schedule-page .venue-schedule-legend .legend-peak { border: 1px solid var(--schedule-peak-color); background: var(--schedule-peak-bg); }
 .venue-schedule-page .venue-schedule-wrap {
   min-width: 0;
@@ -58,7 +58,7 @@
 .venue-schedule-page .venue-schedule-table tbody th small { font-size: 11px; }
 .venue-schedule-page .venue-schedule-table .venue-hour-evening { background: var(--schedule-peak-bg); color: var(--foreground); }
 .venue-schedule-page .venue-schedule-table .venue-hour-now { background: var(--card); color: var(--foreground); }
-.venue-current-badge { display: table; margin: 0 auto 3px; padding: 1px 6px; border-radius: 999px; background: #059669; color: white; font-size: 9px; line-height: 12px; }
+.venue-current-badge { display: table; margin: 0 auto 3px; padding: 1px 6px; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); font-size: 9px; line-height: 12px; }
 .venue-schedule-page .venue-schedule-table .venue-schedule-cell {
   height: 50px;
   padding: 4px;
@@ -75,20 +75,23 @@
 .venue-schedule-page .venue-schedule-unpriced:hover:not(:disabled) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); }
 .venue-schedule-page .venue-schedule-unpriced { height: 50px; border: 1px dashed transparent; border-radius: 6px; color: var(--muted-foreground); opacity: .45; }
 .venue-schedule-state { display: flex; height: 50px; align-items: center; justify-content: center; border-radius: 6px; padding: 4px; background: var(--muted); color: var(--muted-foreground); font-size: 10px; }
-.venue-schedule-state[data-state="past"] { background: #e2e8f0b3; color: #64748b; }
-.venue-schedule-state[data-state="current"] { background: #fef3c7; color: #92400e; }
+.venue-schedule-state[data-state="past"] { background: var(--muted); color: var(--muted-foreground); }
+.venue-schedule-page .venue-schedule-unpriced[aria-pressed="true"],
+.venue-schedule-page .venue-schedule-unpriced[aria-pressed="true"]:hover { background: var(--primary); color: var(--primary-foreground); opacity: 1; box-shadow: inset 0 0 0 2px var(--ring); }
+.venue-schedule-state[data-state="booked"] { background: color-mix(in srgb, var(--primary) 20%, var(--card)); color: var(--foreground); }
+.venue-schedule-state[data-state="current"] { background: color-mix(in srgb, var(--warning) 20%, var(--card)); color: var(--schedule-peak-color); }
 .venue-schedule-page button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .venue-schedule-page .venue-schedule-note { margin: 0; font-size: 12px; }
 
 .dark .venue-schedule-page {
-  --schedule-peak-color: #fbbf74;
-  --schedule-peak-bg: color-mix(in srgb, #f59e0b 12%, var(--card));
+  --schedule-peak-color: color-mix(in srgb, var(--warning) 70%, var(--foreground));
+  --schedule-peak-bg: color-mix(in srgb, var(--warning) 12%, var(--card));
 }
 .dark .venue-schedule-page .venue-schedule-table th,
 .dark .venue-schedule-page .venue-schedule-table td { border-color: var(--border); }
-.dark .venue-schedule-page .venue-schedule-table .venue-hour-evening { color: #fbbf74; }
-.dark .venue-schedule-page .venue-schedule-state[data-state="past"] { background: #29364a; color: #b8c5d8; }
-.dark .venue-schedule-page .venue-schedule-state[data-state="current"] { background: #4b3514; color: #fcd34d; }
+.dark .venue-schedule-page .venue-schedule-table .venue-hour-evening { color: color-mix(in srgb, var(--warning) 70%, var(--foreground)); }
+.dark .venue-schedule-page .venue-schedule-state[data-state="past"] { background: var(--muted); color: var(--muted-foreground); }
+.dark .venue-schedule-page .venue-schedule-state[data-state="current"] { background: color-mix(in srgb, var(--warning) 20%, var(--card)); color: var(--schedule-peak-color); }
 
 @media (max-width: 767px) {
   .venue-schedule-page { gap: 20px; }

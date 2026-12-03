@@ -6,6 +6,7 @@ import com.sporthub.entity.CourtSchedule;
 import com.sporthub.entity.TimeSlot;
 import com.sporthub.exception.ResourceNotFoundException;
 import com.sporthub.repository.CourtPriceRepository;
+import com.sporthub.repository.BookingDetailRepository;
 import com.sporthub.repository.CourtRepository;
 import com.sporthub.repository.CourtScheduleRepository;
 import com.sporthub.repository.TimeSlotRepository;
@@ -30,6 +31,7 @@ public class AvailabilityService {
     private final CourtScheduleRepository scheduleRepository;
     private final CourtPriceRepository priceRepository;
     private final TimeSlotRepository timeSlotRepository;
+    private final BookingDetailRepository bookingDetailRepository;
 
     @Transactional(readOnly = true)
     public List<AvailableSlotResponse> getAvailableSlots(
@@ -88,6 +90,7 @@ public class AvailabilityService {
                                 .compare(existing, replacement) >= 0 ? existing : replacement
                 ));
 
+        List<TimeSlot> occupied = date == null ? List.of() : bookingDetailRepository.findOccupiedSlots(courtId, date);
         List<AvailableSlotResponse> result = new ArrayList<>();
 
         for (TimeSlot slot : validSlots) {
@@ -97,8 +100,9 @@ public class AvailabilityService {
             BigDecimal price = courtPrice != null
                     ? courtPrice.getPrice() : null;
 
-            boolean available = courtPrice != null
-                    && "ACTIVE".equals(courtPrice.getStatus());
+            boolean available = courtPrice != null && occupied.stream().noneMatch(existing ->
+                    existing.getStartTime().isBefore(slot.getEndTime())
+                            && existing.getEndTime().isAfter(slot.getStartTime()));
 
             result.add(new AvailableSlotResponse(
                     slot.getId(),

@@ -36,6 +36,7 @@ public class SeasonRankReadService {
         var ready=readiness.getIfAvailable();if(ready==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"SEASON_READ_NOT_READY");
         var em=matches.seasonPersistenceContext();ready.requireUnit(em);return em;
     }
+    void requireActiveReader(String username) { unit(username); }
     private List<RankSeasonEntity> catalog(EntityManager em,long sport){
         if(sport<=0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         if(em.find(Sport.class,sport)==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND);

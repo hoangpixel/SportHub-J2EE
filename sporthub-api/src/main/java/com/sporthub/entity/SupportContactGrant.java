@@ -5,12 +5,7 @@ import java.time.LocalDateTime;
 import lombok.*;
 
 @Entity
-@Table(
-    name = "support_contact_grants",
-    uniqueConstraints =
-        @UniqueConstraint(
-            name = "uk_support_contact",
-            columnNames = {"operator_id", "customer_id"}))
+@Table(name = "support_contact_grants")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -44,6 +39,9 @@ public class SupportContactGrant {
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "tournament_id")
   private Tournament tournament;
+
+  @Column(name = "staff_contract_id")
+  private Long staffContractId;
 
   @PrePersist
   void created() {

@@ -1,4 +1,4 @@
-﻿import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/services/utils';
@@ -7,13 +7,13 @@ export { FormModal } from './shared/FormModal';
 export { ConfirmDeleteModal } from './shared/ConfirmDeleteModal';
 export { CrudHeader } from './shared/CrudHeader';
 
-export function PageHeader({ title, description, children, }) {
+export function PageHeader({ title, description, children, headingAs: Heading = 'h2' }) {
     return (<div className="subpage-heading motion-reveal">
       <div className="flex items-start gap-3">
         <span className="subpage-heading-mark" aria-hidden="true"/>
         <div className="flex flex-col gap-1">
           <p className="subpage-kicker">SPORTHUB ADMIN</p>
-          <h2 className="text-2xl font-bold tracking-tight text-balance">{title}</h2>
+          <Heading className="text-2xl font-bold tracking-tight text-balance">{title}</Heading>
           {description && <p className="text-sm text-muted-foreground text-pretty">{description}</p>}
         </div>
       </div>
@@ -42,8 +42,8 @@ export function StatCard({ label, value, delta, hint, icon: Icon, }) {
     </Card>);
 }
 const toneClass = {
-    success: 'bg-success/12 text-success border-success/20',
-    warning: 'bg-warning/25 text-warning-foreground border-warning/40',
+    success: 'bg-success/12 text-success-ink border-success/20',
+    warning: 'bg-warning/25 text-warning-ink border-warning/40',
     destructive: 'bg-destructive/10 text-destructive border-destructive/20',
     neutral: 'bg-muted text-muted-foreground border-border',
     info: 'bg-chart-4/15 text-chart-4 border-chart-4/25',

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { tooltip, DomUtil } from 'leaflet';
-import { useMap } from 'react-leaflet';
+import mapboxgl from 'mapbox-gl';
+import { useMapbox } from './mapbox-map';
 import './venue-map-labels.css';
 
 const archipelagoLabels = [
@@ -9,31 +9,30 @@ const archipelagoLabels = [
 ];
 
 export function VenueMapLabels() {
-  const map = useMap();
+  const map = useMapbox();
 
   useEffect(() => {
     const labels = archipelagoLabels.map(({ name, position }) => {
-      const content = DomUtil.create('span');
+      const content = document.createElement('div');
+      content.className = 'venue-archipelago-label';
       content.textContent = name;
-      const country = DomUtil.create('small', '', content);
+      const country = document.createElement('small');
+      content.append(country);
       country.textContent = 'Việt Nam';
-      return tooltip({ permanent: true, direction: 'center', opacity: 1,
-        interactive: false, className: 'venue-archipelago-label' })
-        .setLatLng(position).setContent(content);
+      return new mapboxgl.Marker({ element: content }).setLngLat([position[1], position[0]]).addTo(map);
     });
 
     const update = () => {
       const visible = map.getZoom() >= 4 && map.getZoom() <= 9;
       labels.forEach(label => {
-        if (visible && !map.hasLayer(label)) label.addTo(map);
-        else if (!visible && map.hasLayer(label)) map.removeLayer(label);
+        label.getElement().style.display = visible ? '' : 'none';
       });
     };
     update();
     map.on('zoomend', update);
     return () => {
       map.off('zoomend', update);
-      labels.forEach(label => { if (map.hasLayer(label)) map.removeLayer(label); });
+      labels.forEach(label => label.remove());
     };
   }, [map]);
 

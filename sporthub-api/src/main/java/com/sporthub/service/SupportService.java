@@ -28,6 +28,7 @@ public class SupportService {
   private final SupportContactGrantRepository grants;
   private final SupportAccessPolicy access;
   private final VenueRepository venues;
+  private final ContractScope contracts;
   private final TournamentRepository tournaments;
 
   private Pageable page(int p, int s) {
@@ -62,7 +63,7 @@ public class SupportService {
     return create(customer, customer, r, false);
   }
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public SupportConversationResponse createStaffConversation(
       String username, CreateStaffSupportConversationRequest r) {
     User actor = user(username);
@@ -85,13 +86,30 @@ public class SupportService {
     c.setInitiatedBy(actor);
     c.setSubject(r.getSubject().trim());
     if (staff) {
-      grants
-          .findByOperator_IdAndCustomer_Id(actor.getId(), customer.getId())
-          .ifPresent(
-              g -> {
-                c.setVenue(g.getVenue());
-                c.setTournament(g.getTournament());
-              });
+      Long requestedVenue = ((CreateStaffSupportConversationRequest) r).getVenueId();
+      if (access.venueStaff(actor)) {
+        var assignedVenues = access.customerVenues(actor, customer.getId());
+        if (requestedVenue == null && assignedVenues.size() > 1)
+          throw new IllegalArgumentException("Chọn cơ sở cho cuộc hội thoại.");
+        Long selectedVenue = requestedVenue == null ? assignedVenues.stream().findFirst().orElse(null) : requestedVenue;
+        if (selectedVenue == null || !assignedVenues.contains(selectedVenue))
+          throw new ForbiddenException("Không có quyền liên hệ khách tại cơ sở này.");
+        c.setVenue(venues.getReferenceById(selectedVenue));
+      } else {
+        var existing = grants.findByOperator_IdAndCustomer_Id(actor.getId(), customer.getId());
+        var candidates = existing.stream()
+            .filter(g -> access.ownsScope(actor, g))
+            .filter(g -> requestedVenue == null || (g.getVenue() != null && requestedVenue.equals(g.getVenue().getId())))
+            .toList();
+        if (candidates.size() > 1) throw new IllegalArgumentException("Chọn cơ sở cho cuộc hội thoại.");
+        if (!candidates.isEmpty()) {
+          var selected = candidates.getFirst();
+          c.setVenue(selected.getVenue());
+          c.setTournament(selected.getTournament());
+        } else if (requestedVenue != null || !existing.isEmpty()) {
+          throw new ForbiddenException("Không có quyền liên hệ khách tại cơ sở này.");
+        }
+      }
       c.setAssignedStaff(actor);
       c.setAssignedAt(LocalDateTime.now());
     }
@@ -111,6 +129,20 @@ public class SupportService {
     }
     return toConversationResponse(c);
   }
+
+  @Transactional(readOnly = true)
+  public List<CustomerVenue> customerVenues(String username, long customerId) {
+    User actor = user(username);
+    access.requireOperator(actor);
+    if (!access.venueStaff(actor)) return List.of();
+    access.requireContact(actor, customerId);
+    return venues.findAllById(access.customerVenues(actor, customerId)).stream()
+        .map(venue -> new CustomerVenue(venue.getId(), venue.getName()))
+        .sorted(java.util.Comparator.comparing(CustomerVenue::name).thenComparing(CustomerVenue::id))
+        .toList();
+  }
+
+  public record CustomerVenue(Long id, String name) {}
 
   @Transactional(readOnly = true)
   public Page<SupportConversationResponse> getMyConversations(String name, int p, int s) {
@@ -155,7 +187,7 @@ public class SupportService {
                     e.getCreatedAt()));
   }
 
-  @Transactional
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public SupportMessageResponse sendMessage(String name, Long id, SendSupportMessageRequest r) {
     User sender = user(name);
     var c = conversation(id, true);
@@ -258,7 +290,11 @@ public class SupportService {
           role.select(ur.get("user").get("id"));
           role.where(cb.equal(ur.get("role").get("name"), "USER"));
           conditions.add(root.get("id").in(role));
-          if (!access.admin(actor) && !access.generalReply(actor)) {
+          if (access.venueStaff(actor)) {
+            conditions.add(access.permission(actor, "MANAGE_SUPPORT")
+                ? access.bookedAtStaffVenue(q, cb, access.staffVenues(actor), root.get("id"), null)
+                : cb.disjunction());
+          } else if (!access.admin(actor) && !access.generalReply(actor)) {
             var sub = q.subquery(Long.class);
             var g = sub.from(SupportContactGrant.class);
             sub.select(g.get("customer").get("id"));
@@ -272,7 +308,13 @@ public class SupportService {
                   cb.or(
                       cb.equal(v.get("owner").get("id"), actor.getId()),
                       cb.equal(t.get("createdBy").get("id"), actor.getId()),
-                      cb.equal(tv.get("owner").get("id"), actor.getId())));
+                      cb.equal(tv.get("owner").get("id"), actor.getId())),
+                  contracts.entitled(actor.getId()) ? cb.conjunction() : cb.disjunction());
+            } else if (access.role(actor, "STAFF")) {
+              var venueIds = access.staffVenues(actor);
+              var contractIds = access.staffContracts(actor);
+              sub.where(sub.getRestriction(), venueIds.isEmpty() || contractIds.isEmpty() ? cb.disjunction()
+                  : cb.and(g.get("venue").get("id").in(venueIds), g.get("staffContractId").in(contractIds)));
             }
             conditions.add(root.get("id").in(sub));
           }
@@ -388,13 +430,11 @@ public class SupportService {
   @Transactional
   public Long grantContact(String name, SupportContactGrantRequest r) {
     User actor = user(name);
-    if (!access.admin(actor))
-      throw new ForbiddenException("Chỉ ADMIN cấp phạm vi liên hệ khách hàng");
+    if (!access.admin(actor) && !access.role(actor, "OWNER"))
+      throw new ForbiddenException("Chỉ ADMIN hoặc chủ cơ sở cấp phạm vi liên hệ khách hàng");
     User operator = user(r.operatorId()), customer = user(r.customerUserId());
     if (!access.operator(operator) || !access.role(customer, "USER"))
       throw new IllegalArgumentException("Người nhận quyền/khách hàng không hợp lệ");
-    if (grants.existsByOperator_IdAndCustomer_Id(operator.getId(), customer.getId()))
-      throw new ConflictException("Đã cấp quyền liên hệ");
     var grant = new SupportContactGrant();
     grant.setOperator(operator);
     grant.setCustomer(customer);
@@ -412,15 +452,42 @@ public class SupportService {
           tournaments
               .findById(r.tournamentId())
               .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giải đấu")));
+    if (access.role(operator, "STAFF") && !access.role(operator, "OWNER") && !access.admin(operator)) {
+      var venue = grant.getVenue();
+      if (venue == null) {
+        if (!access.admin(actor) || grant.getTournament() != null || contracts.hasEmploymentHistory(operator.getId())) {
+          throw new ForbiddenException("Nhân viên hợp đồng phải được cấp quyền theo cơ sở.");
+        }
+      } else {
+        if ((!access.admin(actor) && !venue.getOwner().getId().equals(actor.getId()))
+            || !contracts.customerAtVenue(customer.getId(), venue.getId())) {
+          throw new ForbiddenException("Chỉ cấp quyền cho nhân viên liên hệ khách từng đặt sân tại đúng cơ sở.");
+        }
+        grant.setStaffContractId(contracts.activeStaffContract(venue.getOwner().getId(), operator.getId()));
+      }
+    } else if (!access.admin(actor)) {
+      throw new ForbiddenException("Owner chỉ cấp quyền liên hệ cho nhân viên của mình.");
+    }
     if (!access.ownsScope(operator, grant))
       throw new ForbiddenException("OWNER phải sở hữu sân/giải đấu được cấp");
+    if (grants.findByOperator_IdAndCustomer_Id(operator.getId(), customer.getId()).stream().anyMatch(previous ->
+        java.util.Objects.equals(previous.getVenue(), grant.getVenue())
+            && java.util.Objects.equals(previous.getTournament(), grant.getTournament())
+            && java.util.Objects.equals(previous.getStaffContractId(), grant.getStaffContractId()))) {
+      throw new ConflictException("Đã cấp quyền liên hệ tại phạm vi này.");
+    }
     return grants.saveAndFlush(grant).getId();
   }
 
   @Transactional
   public void revokeContact(String name, Long id) {
-    if (!access.admin(user(name))) throw new ForbiddenException("Chỉ ADMIN thu hồi quyền");
-    grants.deleteById(id);
+    User actor = user(name);
+    var grant = grants.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy quyền liên hệ."));
+    if (!access.admin(actor) && (!access.role(actor,"OWNER") || grant.getVenue() == null
+        || !grant.getVenue().getOwner().getId().equals(actor.getId()) || grant.getStaffContractId() == null)) {
+      throw new ForbiddenException("Không có quyền thu hồi phạm vi liên hệ này.");
+    }
+    grants.delete(grant);
   }
 
   private void audit(

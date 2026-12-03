@@ -1,6 +1,8 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { formatCompactVND, formatVND, revenueByDay } from '@/services/mock-data';
-export function RevenueChart() {
+import {dashboardMoney as formatVND} from '@/services/dashboardService';
+const formatCompactVND=value=>new Intl.NumberFormat('vi-VN',{notation:'compact'}).format(value);
+export function RevenueChart({data=[]}) {
+    const revenueByDay=data.map(d=>({...d,revenue:Number(d.confirmedValue)}));
     return (<div className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={revenueByDay} margin={{ top: 8, right: 8, left: -8, bottom: 0 }} barCategoryGap={18}>
@@ -12,7 +14,7 @@ export function RevenueChart() {
                 return null;
             const d = payload[0].payload;
             return (<div className="rounded-md border bg-popover px-3 py-2 text-popover-foreground shadow-md">
-                  <p className="text-xs text-muted-foreground">Thứ {label}</p>
+                  <p className="text-xs text-muted-foreground">{label}</p>
                   <p className="font-mono text-sm font-semibold">{formatVND(d.revenue)}</p>
                   <p className="text-xs text-muted-foreground">{d.bookings} phiếu đặt</p>
                 </div>);

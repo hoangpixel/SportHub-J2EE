@@ -1,6 +1,7 @@
 import client from '@/config/axiosClient';
 import {workflowId,workflowError,nominationReceipt} from './seasonRegistrationV2';
 export function userTournamentError(e){
+  if(e?.response?.data?.message==='PLAYER_OUTSIDE_RATING_BOUNDS')return 'Điểm Rank của một hoặc nhiều cầu thủ nằm ngoài giới hạn của giải.';
   return ({409:'Điều kiện giải, quyền sở hữu hoặc thành viên đã thay đổi. Hãy tải lại để kiểm tra.',422:'Đội hoặc danh sách người chơi không đáp ứng điều kiện giải.',503:'Đăng ký hiện chưa khả dụng trên máy chủ.'})[e?.response?.status]||workflowError(e);
 }
 export async function registrationPreparation(tournamentId,teamId){

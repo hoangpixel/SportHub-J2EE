@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { Component, useMemo, useRef, useState } from 'react';
 import { Search, X, MapPin, ChevronDown, Check, LoaderCircle } from 'lucide-react';
 import { VenueExplorerMap } from './venue-explorer-map';
@@ -10,11 +11,11 @@ class PublicMapBoundary extends Component {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
-    return this.state.failed ? <p role="alert" className="venue-map-empty">Không mở được bản đồ. Bạn vẫn có thể xem danh sách cơ sở bên dưới.</p> : this.props.children;
+    return this.state.failed ? <SweetNotice>Không mở được bản đồ. Bạn vẫn có thể xem danh sách cơ sở bên dưới.</SweetNotice> : this.props.children;
   }
 }
 
-export function VenueAreaMap({ venues, loading = false, error = '', area }) {
+export function VenueAreaMap({ venues, loading = false, error = '', area, userPosition = null }) {
   const sourceKey = JSON.stringify([area?.city, area?.district, area?.ward]);
   const [override, setOverride] = useState(null);
   const selected = override?.sourceKey === sourceKey ? override.area : area || {};
@@ -45,11 +46,11 @@ export function VenueAreaMap({ venues, loading = false, error = '', area }) {
     <div className="flex flex-wrap items-end justify-between gap-2">
       <div><h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">Khám phá sân theo khu vực sôi động</h2>
         <p className="text-xs text-muted-foreground mt-1">Chọn nơi chơi, tìm trận đấu tiếp theo.</p></div>
-      <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Bản đồ cơ sở SportHub</span>
+      <span className="text-[10px] font-semibold uppercase tracking-widest text-success-ink">Bản đồ cơ sở SportHub</span>
     </div>
     <div className="venue-explorer" onKeyDown={event => { if (event.key === 'Escape') setPanel(null); }}>
       {!loading && !error && <PublicMapBoundary>
-        <VenueExplorerMap markers={data.markers} venues={data.venues} focused={focused} fitRequest={fitRequest}
+        <VenueExplorerMap userPosition={userPosition} markers={data.markers} venues={data.venues} focused={focused} fitRequest={fitRequest}
           onFit={() => { setFocused(null); setFitRequest(value => value + 1); setPanel(null); }} />
       </PublicMapBoundary>}
       <div className="venue-map-top">
@@ -82,13 +83,13 @@ export function VenueAreaMap({ venues, loading = false, error = '', area }) {
         </div>}
       </div>
       {loading ? <div role="status" className="venue-map-empty"><LoaderCircle className="animate-spin" size={24} />Đang tải cơ sở trên bản đồ...</div>
-        : error ? <div role="alert" className="venue-map-empty"><strong>Không tải được cơ sở</strong><p>{error}</p></div>
+        : error ? <SweetNotice><strong>Không tải được cơ sở</strong><p>{error}</p></SweetNotice>
           : <>
-            {data.markers.length === 0 && <div role="status" className="venue-map-empty"><MapPin size={25} />
+            {data.markers.length === 0 && !venuePosition(userPosition) && <div role="status" className="venue-map-empty"><MapPin size={25} />
               <strong>{data.venues.length ? 'Cơ sở chưa có vị trí' : 'Chưa tìm thấy cơ sở'}</strong>
               <p>{data.venues.length ? 'Các cơ sở này chưa có tọa độ hợp lệ để hiển thị.' : 'Thử tìm tên khác hoặc chọn Tất cả khu vực.'}</p>
             </div>}
-            <div role="status" aria-live="polite" className="venue-map-summary"><strong>{data.markers.length}</strong> cơ sở có vị trí · {data.missingCoordinates} chưa có tọa độ hợp lệ</div>
+            <div role="status" aria-live="polite" className="venue-map-summary">{venuePosition(userPosition)&&<span className="venue-map-user-legend"><i aria-hidden="true"/>Vị trí của bạn · </span>}<strong>{data.markers.length}</strong> cơ sở có vị trí · {data.missingCoordinates} chưa có tọa độ hợp lệ</div>
           </>}
     </div>
     {!loading && !error && <MapAttribution />}

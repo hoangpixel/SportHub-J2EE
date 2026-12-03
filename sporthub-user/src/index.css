@@ -4,6 +4,31 @@
 
 @custom-variant dark (&:where([data-theme=dark], .dark, .dark *));
 
+html .swal2-popup {
+  --swal2-background: var(--popover);
+  --swal2-color: var(--popover-foreground);
+  --swal2-confirm-button-background-color: var(--primary);
+  --swal2-confirm-button-color: var(--primary-foreground);
+  --swal2-cancel-button-background-color: var(--secondary);
+  --swal2-cancel-button-color: var(--secondary-foreground);
+  --swal2-input-border: 1px solid var(--input);
+  --swal2-input-background: var(--background);
+  --swal2-input-focus-border: 1px solid var(--ring);
+  --swal2-validation-message-background: var(--muted);
+  --swal2-validation-message-color: var(--foreground);
+}
+
+.dark .mapboxgl-ctrl-group,
+.dark .mapboxgl-ctrl.mapboxgl-ctrl-attrib {
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+.dark .mapboxgl-ctrl-attrib a { color: inherit; }
+.dark .mapboxgl-ctrl-group button + button { border-color: var(--border); }
+.dark .mapboxgl-ctrl-group button:hover { background-color: var(--accent); }
+.dark .mapboxgl-ctrl-group .mapboxgl-ctrl-icon,
+.dark .mapboxgl-ctrl-attrib-button { filter: invert(1); }
+
 @theme inline {
   --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'JetBrains Mono Fallback', ui-monospace, monospace;
@@ -27,6 +52,8 @@
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
+  --color-success-ink: var(--success-ink);
   --color-warning-foreground: var(--warning-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -72,7 +99,9 @@
   --success: #10b981;
   --success-foreground: #ffffff;
   --warning: #f59e0b;
-  --warning-foreground: #ffffff;
+  --warning-foreground: #111111;
+  --warning-ink: #834a00;
+  --success-ink: #047857;
   --border: #e5e5e7;
   --input: #e5e5e7;
   --ring: #18181b;
@@ -116,7 +145,7 @@ html.dark,
   --popover: #182238;
   --popover-foreground: #f8fafc;
   --primary: #10b981;
-  --primary-foreground: #ffffff;
+  --primary-foreground: #0b0f17;
   --secondary: #1a253a;
   --secondary-foreground: #f8fafc;
   --muted: #1a253a;
@@ -124,11 +153,13 @@ html.dark,
   --accent: #1e2c44;
   --accent-foreground: #f8fafc;
   --destructive: #f43f5e;
-  --destructive-foreground: #ffffff;
+  --destructive-foreground: #0b0f17;
   --success: #10b981;
   --success-foreground: #ffffff;
   --warning: #f59e0b;
   --warning-foreground: #0b0f17;
+  --warning-ink: #fbbf24;
+  --success-ink: #6ee7b7;
   --border: #25334c;
   --input: #1f2c42;
   --ring: #10b981;
@@ -170,16 +201,17 @@ html.dark,
 .sports-rail > nav .rail-link { flex: 1 1 0; min-height: 0; max-height: 42px; }
 
 .notification-dot { position: absolute; right: 9px; top: 5px; display: flex; height: 14px; min-width: 14px; align-items: center; justify-content: center; border-radius: 99px; background: #f59e0b; color: white; font-size: 8px; font-weight: 800; }
-.league-hero { display: grid; min-height: 320px; grid-template-columns: 205px minmax(0, 1fr); gap: 28px; overflow: hidden; background: linear-gradient(135deg, #064e3b 0%, #065f46 50%, #047857 100%); padding: 28px 5% 30px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.league-hero { display: grid; min-height: 320px; grid-template-columns: 205px minmax(0, 1fr); gap: 28px; overflow: hidden; background: linear-gradient(135deg, #18181b, #3f3f46); padding: 28px 5% 30px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
 .hero-copy { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .circle-control { align-self: flex-start; display: grid; size: 36px; place-items: center; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 50%; color: #ffffff; }
 .league-ball { position: relative; display: grid; width: 92px; height: 92px; place-items: center; margin: 5px 0 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.15); color: #ffffff; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15); border: 1.5px solid rgba(255, 255, 255, 0.3); backdrop-filter: blur(8px); }
-.league-plus { position: absolute; right: -2px; bottom: 3px; font-size: 38px; font-weight: 300; line-height: .6; color: #34d399; }
-.eyebrow { margin: 0; color: #a7f3d0 !important; font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+.league-plus { position: absolute; right: -2px; bottom: 3px; font-size: 38px; font-weight: 300; line-height: .6; color: #d4d4d8; }
+.eyebrow { margin: 0; color: #d4d4d8 !important; font-size: 10px; font-weight: 800; letter-spacing: .16em; }
 .hero-copy h1 { margin: 5px 0 22px; font-size: 21px; font-weight: 800; color: #ffffff !important; }
 .follow-button { min-width: 118px; border-radius: 9px; background: #ffffff; padding: 10px 20px; font-size: 12px; font-weight: 800; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); color: #064e3b; }
 .follow-button-active { background: #022c22; color: #a7f3d0; }
 .hero-match-grid { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 12px; align-items: stretch; }
+.hero-match-grid > p { color: #f4f4f5; }
 .match-card { display: flex; min-width: 0; flex-direction: column; justify-content: flex-end; gap: 8px; border-radius: 11px; background: var(--card); padding: 16px; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.05); border: 1px solid var(--border); }
 .match-scoreline { display: flex; align-items: center; justify-content: space-between; color: #df6063; font-size: 16px; font-weight: 800; }
 .team-badges { color: var(--muted-foreground); font-size: 13px; letter-spacing: 8px; }
@@ -270,6 +302,10 @@ html.dark .rail-link-active {
 html.dark .league-hero {
   background: var(--card);
   border-bottom: 1px solid var(--border);
+}
+
+html.dark .hero-match-grid > p {
+  color: var(--foreground);
 }
 
 html.dark .hero-copy h1 {
@@ -1235,3 +1271,7 @@ html.dark .auth-toggle {
     display: none;
   }
 }
+
+.admin-accent-title { display: flex; align-items: center; gap: 14px; min-width: 0; padding-left: 5px; }
+.admin-accent-title > .subpage-heading-mark, .subpage-heading .subpage-heading-mark { flex-shrink: 0; }
+.subpage-heading > div:first-child > div { min-width: 0; }

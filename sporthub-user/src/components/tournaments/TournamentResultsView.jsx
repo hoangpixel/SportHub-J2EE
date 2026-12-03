@@ -34,7 +34,9 @@ export function CompetitionPresentation({tournament,rounds,viewerKey,entries=[]}
  </section>;
 }
 export default function TournamentResultsView({tournament}) {
- const read=useSeasonRead(()=>getCompetition(tournament.id),[tournament.id]);
+ // Management IDs are safe integers; discovery IDs are canonical strings. Never stringify an unsafe number.
+ const tournamentId=typeof tournament.id==='number'&&Number.isSafeInteger(tournament.id)&&tournament.id>0?String(tournament.id):tournament.id;
+ const read=useSeasonRead(()=>getCompetition(tournamentId),[tournamentId]);
  const viewer=String(getAuthClaims().userId??'authenticated');
  return <section className="min-w-0 space-y-5" aria-label="Dữ liệu lịch và kết quả">
   <header className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 font-semibold"><Trophy className="size-5 text-primary"/>Vòng đấu, lịch &amp; kết quả</h2><Button variant="outline" disabled={read.loading} onClick={read.retry}>Tải lại kết quả</Button></header>

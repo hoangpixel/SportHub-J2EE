@@ -4,7 +4,7 @@ import { Check, ChevronDown, Search } from "lucide-react";
 const labels = { OPEN: "Đang hỗ trợ", RESOLVED: "Đã xử lý", CLOSED: "Đã đóng" };
 const colors = {
   OPEN: "bg-primary/10 text-primary",
-  RESOLVED: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  RESOLVED: "bg-warning/10 text-warning-ink",
   CLOSED: "bg-muted text-muted-foreground",
 };
 const normalize = (text) =>

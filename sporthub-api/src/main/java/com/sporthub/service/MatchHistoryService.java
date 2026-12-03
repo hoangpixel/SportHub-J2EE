@@ -88,6 +88,8 @@ public class MatchHistoryService {
                 item.getRankTierAfter(),
                 item.getPlayedAtText()==null?item.getPlayedAt():java.time.LocalDateTime.parse(item.getPlayedAtText()),item.getSeasonId(),item.getRanked(),item.getHomePlayers(),item.getAwayPlayers()
         );
+        response.setSeasonName(item.getSeasonName());
+        response.setMatchName(item.getMatchName());
         response.setOwnTeamName(item.getOwnTeamName());
         response.setEvidenceStatus(item.getEvidenceStatus());
         return response;

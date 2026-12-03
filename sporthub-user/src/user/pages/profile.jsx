@@ -24,6 +24,7 @@ export default function UserProfilePage() {
   const fileInputRef = useRef(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   // Profile data from backend
   const [profile, setProfile] = useState({
@@ -110,6 +111,7 @@ export default function UserProfilePage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    setSaveError('');
     try {
       setIsSaving(true);
       let latestAvatarUrl = profile.avatarUrl;
@@ -168,7 +170,7 @@ export default function UserProfilePage() {
     } catch (error) {
       console.error('Update profile error:', error);
       const msg = error.response?.data?.message || 'Cập nhật thông tin thất bại. Vui lòng thử lại.';
-      showErrorAlert('Lỗi cập nhật', msg);
+      setSaveError(msg);
     } finally {
       setIsSaving(false);
     }
@@ -224,7 +226,7 @@ export default function UserProfilePage() {
                         <h3 title={displayName} className="truncate text-lg font-bold">
                           <PrivateTextPreview label="Họ tên" value={displayName}/>
                           {selectedAvatarFile && (
-                            <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                            <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-warning/10 text-warning-ink border border-amber-500/20">
                               Ảnh mới chờ lưu
                             </span>
                           )}

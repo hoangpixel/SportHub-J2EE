@@ -23,6 +23,26 @@ class TournamentManagementServiceTest {
     Input input(){return new Input("Cup",null,1,LocalDate.of(2027,1,1),LocalDate.of(2027,1,2),LocalDate.of(2027,1,3),LocalDate.of(2027,1,5),8,"SINGLE_ELIMINATION",options,false,1,5,5);}
     String command(){return "a8d5650d-a343-426d-b0af-af19e1a6bd1b";}
     Input limits(Integer minimum,Integer maximum){var i=input();return new Input(i.name(),i.description(),i.sportId(),i.registrationStart(),i.registrationEnd(),i.startDate(),i.endDate(),i.maxTeams(),i.bracketType(),i.options(),i.ranked(),minimum,maximum,i.breakDurationMinutes());}
+    Input ratingLimits(Integer minimum,Integer maximum) {
+        var i=input();
+        return new Input(i.name(),i.description(),i.sportId(),i.registrationStart(),i.registrationEnd(),i.startDate(),
+            i.endDate(),i.maxTeams(),i.bracketType(),i.options(),true,i.minPlayersPerTeam(),i.maxPlayersPerTeam(),
+            i.breakDurationMinutes(),null,minimum,maximum);
+    }
+    @Test void ratingLimitsPersistAndReturnWithoutChangingLegacyCommandShape() throws Exception {
+        var result=service.create(9,new Write(command(),null,ratingLimits(100,1500)));
+        assertEquals(100,persisted.getMinRatingPoints());assertEquals(1500,persisted.getMaxRatingPoints());
+        assertEquals(100,result.minRatingPoints());assertEquals(1500,result.maxRatingPoints());
+        assertFalse(json.writeValueAsString(input()).contains("minRatingPoints"));
+        assertFalse(json.writeValueAsString(input()).contains("maxRatingPoints"));
+    }
+    @Test void ratingLimitsRejectInvertedNegativeAndFractionalValues() throws Exception {
+        assertThrows(IllegalArgumentException.class,()->ratingLimits(-1,100));
+        assertThrows(IllegalArgumentException.class,()->ratingLimits(1500,100));
+        String encoded=json.writeValueAsString(ratingLimits(100,1500));
+        assertThrows(com.fasterxml.jackson.core.JsonProcessingException.class,
+            ()->json.readValue(encoded.replace("\"minRatingPoints\":100","\"minRatingPoints\":100.5"),Input.class));
+    }
     @Test void rosterLimitsCreateAndUpdateMapExactColumnsAndPreserveNullDefaults(){
         var created=service.create(9,new Write(command(),null,limits(2,4)));
         assertEquals(2,persisted.getMinPlayersPerTeam());assertEquals(4,created.maxPlayersPerTeam());

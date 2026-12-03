@@ -2,6 +2,9 @@ import '@/components/shared/parity-theme.css';
 import { Link } from 'react-router-dom';
 import ProfileSeasonHistory from '../components/profile-season-history';
 import RankPanel from '../components/rank-panel';
+import SeasonRankings from '../components/season-rankings';
+
+import { Button } from '@/components/ui/button';
 import { Trophy } from 'lucide-react';
 import {useState,useRef} from 'react';
 import {getAuthClaims} from '@/services/authz';

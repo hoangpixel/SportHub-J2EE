@@ -26,3 +26,11 @@ it('group stages and bronze retain their own identities beside the knockout brac
 });
 it('pending read is empty, not a projected knockout based on team count',async()=>{const value={...dto(),status:'UPCOMING',dataStatus:'PENDING',format:'UNGENERATED',entries:[],groups:[],rounds:[],championshipStatus:'NOT_APPLICABLE',finalMatchId:null};api.get.mockResolvedValue({data:value});render(<Results tournament={{id:T,maxTeams:4}}/>);await screen.findByText('Chưa có lịch thi đấu.');expect(document.querySelector('[data-bracket-match]')).toBeNull();});
 it.each([401,403,409,503])('HTTP %s is truthful and retry remains GET only',async status=>{api.get.mockRejectedValue({response:{status}});render(<Results tournament={{id:T}}/>);await screen.findByRole('alert');expect(document.querySelector('[data-bracket-match]')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Thử tải lại'}));await waitFor(()=>expect(api.get).toHaveBeenCalledTimes(2));expect(api.get.mock.calls.every(([url])=>!url.includes('/admin/'))).toBe(true);expect(api.post).not.toHaveBeenCalled();});
+
+it('accepts safe numeric IDs from the admin management DTO without changing strict evidence validation',async()=>{
+ const value={...dto(),tournamentId:'7'};api.get.mockResolvedValue({data:value});render(<Results tournament={{id:7}}/>);
+ await screen.findByRole('region',{name:'Sơ đồ nhánh đấu'});expect(api.get).toHaveBeenCalledExactlyOnceWith('/tournaments/7/competition',{timeout:15000});expect(api.post).not.toHaveBeenCalled();
+});
+it('keeps unsafe numeric, fractional and negative admin IDs out of requests',async()=>{
+ const {rerender}=render(<Results tournament={{id:1.5}}/>);await screen.findByRole('alert');expect(api.get).not.toHaveBeenCalled();rerender(<Results tournament={{id:-7}}/>);await screen.findByRole('alert');expect(api.get).not.toHaveBeenCalled();
+});

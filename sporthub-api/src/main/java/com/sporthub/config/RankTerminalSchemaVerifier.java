@@ -37,6 +37,6 @@ public final class RankTerminalSchemaVerifier {
         require(last.rank()==13&&"13".equals(last.version())&&SCRIPT.equals(last.script())&&last.success()&&"SQL".equals(last.type())&&last.checksum()==MembershipMigrationManifest.checksum(SCRIPT,sql));
     }
     public static void verifySelected(Environment env,Function<String,List<Map<String,Object>>> query,Map<String,byte[]> eleven,byte[] twelve,TournamentResultSchemaVerifier.Target target){
-        TournamentUnrankedSchemaVerifier.verifyForward(query,eleven,twelve,target,enabled(env)?new String(source(),StandardCharsets.UTF_8):null,DevelopmentV13Bootstrap.enabled(env),BatchSchemaVerifier.enabled(env));
+        TournamentUnrankedSchemaVerifier.verifyForward(query,eleven,twelve,target,enabled(env)?new String(source(),StandardCharsets.UTF_8):null,DevelopmentV13Bootstrap.enabled(env),DevelopmentV13Bootstrap.venue(env),BatchSchemaVerifier.enabled(env));
     }
 }

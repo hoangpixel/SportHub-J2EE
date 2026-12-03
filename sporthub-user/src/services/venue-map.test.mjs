@@ -98,7 +98,7 @@ test('empty geocoding stays empty; invalid results and network failures cannot r
   }
 });
 
-test('venue service sends geocoding through the shared authenticated Axios client, never direct Photon fetch', async () => {
+test('venue service sends geocoding through the shared authenticated Axios client, never a direct provider fetch', async () => {
   const signal = new AbortController().signal;
   const axiosClient = { post: async (url, body, options) => {
     assert.equal(url, '/owner/venues/geocode');
@@ -143,8 +143,9 @@ test('both public routes, dashboard tab and the shared create/edit form are wire
   assert.match(editor, /<VenueLocationPanel/);
   assert.match(editor, /venueCoordinatePayload\(coordinates\)/);
   assert.match(editor, /venue-editor-body/);
-  assert.match(source('components/shared/venue-map.jsx'), /tile.openstreetmap.org/);
-  assert.match(source('components/shared/venue-map.jsx'), /<VenueMapLabels/);
+  assert.match(source('components/shared/venue-map.jsx'), /<MapboxMap/);
+  assert.match(source('components/shared/mapbox-map.jsx'), /new mapboxgl.Map/);
+  assert.match(source('components/shared/mapbox-map.jsx'), /<VenueMapLabels/);
   assert.doesNotMatch(source('user/components/venue-area-map-resource.jsx'), /mock-data/);
   assert.doesNotMatch(source('admin/components/venue-dashboard-map.jsx'), /mock-data/);
 });

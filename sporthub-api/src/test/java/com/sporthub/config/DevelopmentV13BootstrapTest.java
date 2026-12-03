@@ -26,6 +26,31 @@ class DevelopmentV13BootstrapTest {
         assertEquals(11,FreshLineageInstallationGateTest.config(DevelopmentAutoMigrationTest.env(),ds).getResourceProvider().getResources("V",new String[]{".sql"}).size());
         assertEquals(7,FreshLineageInstallationGateTest.config(new PortableDevelopmentGuardTest().env(),ds).getResourceProvider().getResources("V",new String[]{".sql"}).size());verifyNoInteractions(ds);
     }
+    @Test void venueModeRequiresDedicatedSchemaAndAuthenticForwardHistory(){
+        var env=env().withProperty("DB_AUTO_MIGRATE_V13","false").withProperty("DB_AUTO_MIGRATE_V15","true");
+        var config=FreshLineageInstallationGateTest.config(env,mock(javax.sql.DataSource.class));
+        assertEquals("22",config.getTarget().getVersion());
+        RuntimeMigrationSelection.requireSelection(env,config);
+        var sources=DevelopmentV13Bootstrap.sources(env);
+        var rows=new ArrayList<SeasonRegistrationCandidate.Applied>();
+        for(var entry:sources.entrySet()){
+            int rank=rows.size()+1;
+            int checksum=MembershipMigrationManifest.checksum(entry.getKey(),new String(entry.getValue(),StandardCharsets.UTF_8));
+            rows.add(new SeasonRegistrationCandidate.Applied(rank,Integer.toString(rank),entry.getKey(),checksum,true,"SQL"));
+        }
+        assertEquals(22,rows.size());
+        for(int size:List.of(0,14,15,16,17,18,19,20,21,22))assertDoesNotThrow(()->DevelopmentV13Bootstrap.history(sources,rows.subList(0,size)));
+        for(int size:List.of(6,13))assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.history(sources,rows.subList(0,size)));
+        rows.set(14,new SeasonRegistrationCandidate.Applied(15,"15",VenueMigration.SCRIPT,0,true,"SQL"));
+        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.history(sources,rows));
+        env.setProperty("DB_AUTO_MIGRATE_V13","true");
+        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env));
+        env.setProperty("DB_AUTO_MIGRATE_V13","false");
+        for(String schema:List.of("sporthub","sporthub_dev_hoang")){
+            env.setProperty("spring.datasource.url",DevelopmentAutoMigrationTest.URL.replace(DevelopmentAutoMigrationTest.SCHEMA,schema));
+            assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.configured(env));
+        }
+    }
     @Test void onlyEmptyOrAuthenticCompleteHistoryIsAccepted(){
         var source=DevelopmentV13Bootstrap.sources();var history=new ArrayList<SeasonRegistrationCandidate.Applied>();int rank=0;
         for(var e:source.entrySet()){String version=Integer.toString(++rank);history.add(new SeasonRegistrationCandidate.Applied(rank,version,e.getKey(),MembershipMigrationManifest.checksum(e.getKey(),new String(e.getValue(),StandardCharsets.UTF_8)),true,"SQL"));}

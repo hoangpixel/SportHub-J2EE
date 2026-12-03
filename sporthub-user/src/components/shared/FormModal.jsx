@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import React, { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -137,7 +138,7 @@ export const FormModal = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-xl font-bold text-slate-800">
+          <DialogTitle className="text-xl font-bold text-foreground">
             {isEditMode ? `Chỉnh sửa ${title}` : `Thêm mới ${title}`}
           </DialogTitle>
         </DialogHeader>
@@ -152,8 +153,8 @@ export const FormModal = ({
 
             return (
               <div key={field.name} className="space-y-1.5">
-                <Label htmlFor={field.name} className="text-sm font-semibold text-slate-700">
-                  {field.label} {field.required && <span className="text-red-500">*</span>}
+                <Label htmlFor={field.name} className="text-sm font-semibold text-foreground">
+                  {field.label} {field.required && <span className="text-destructive">*</span>}
                 </Label>
 
                 {field.type === 'textarea' ? (
@@ -203,7 +204,7 @@ export const FormModal = ({
                         className="pr-10"
                       />
                       <label
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-7 w-8 cursor-pointer items-center justify-center rounded-sm bg-muted/50 text-muted-foreground hover:bg-emerald-100 hover:text-emerald-700 transition-colors"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-7 w-8 cursor-pointer items-center justify-center rounded-sm bg-muted/50 text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
                         title="Tải ảnh từ máy lên"
                       >
                         <input
@@ -231,7 +232,7 @@ export const FormModal = ({
                   />
                 )}
 
-                {errorMsg && <p className="text-xs text-red-500">{errorMsg}</p>}
+                {errorMsg && <SweetNotice>{errorMsg}</SweetNotice>}
               </div>
             );
           })}
@@ -240,7 +241,7 @@ export const FormModal = ({
             <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
               Hủy
             </Button>
-            <Button type="submit" disabled={isLoading} className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">
+            <Button type="submit" disabled={isLoading} className="bg-primary hover:bg-primary/80 text-primary-foreground cursor-pointer">
               {isLoading ? 'Đang lưu...' : isEditMode ? 'Cập nhật' : 'Tạo mới'}
             </Button>
           </DialogFooter>

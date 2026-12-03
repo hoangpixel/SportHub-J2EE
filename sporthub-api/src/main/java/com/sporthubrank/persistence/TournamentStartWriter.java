@@ -29,10 +29,19 @@ public final class TournamentStartWriter {
     private final EntityManager em;private final WorkflowTransaction tx;private final RegistrationWorkflowV2 registrations;private final TournamentStartReadiness ready;private final JpaTransactionManager manager;private final Clock clock;
     private final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     public TournamentStartWriter(EntityManager em,JpaTransactionManager manager,RegistrationWorkflowV2 registrations,TournamentStartReadiness ready,Clock clock){this.em=Objects.requireNonNull(em);this.manager=Objects.requireNonNull(manager);this.registrations=Objects.requireNonNull(registrations);this.ready=Objects.requireNonNull(ready);ready.requireUnit(em,manager);this.tx=new WorkflowTransaction(em,manager,ready::recheck);this.clock=Objects.requireNonNull(clock);}
+    private java.util.function.LongFunction<com.sporthub.service.TournamentResultWorkflow.View> currentStructureVerifier;
+    public void configureCurrentStructureVerifier(java.util.function.LongFunction<com.sporthub.service.TournamentResultWorkflow.View> verifier) {
+        if (currentStructureVerifier!=null) throw new IllegalStateException("STRUCTURE_VERIFIER_ALREADY_CONFIGURED");
+        currentStructureVerifier=Objects.requireNonNull(verifier);
+    }
     public boolean available(){ready.requireUnit(em,manager);ready.recheck();return true;}
-    public Result start(long actor,long tournament,Command command){return execute(actor,tournament,command);}
-    public Result read(long actor,long tournament){return execute(actor,tournament,null);}
-    private Result execute(long actor,long tournament,Command command){
+    public record StructureView(@com.fasterxml.jackson.annotation.JsonUnwrapped Result structure,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        com.sporthub.service.TournamentResultWorkflow.View competition) {}
+    public Result start(long actor,long tournament,Command command){return execute(actor,tournament,command).structure();}
+    public Result read(long actor,long tournament){return execute(actor,tournament,null).structure();}
+    public StructureView readCurrent(long actor,long tournament){return execute(actor,tournament,null);}
+    private StructureView execute(long actor,long tournament,Command command){
         if(actor<=0||tournament<=0)throw new IllegalArgumentException("INVALID_START_SCOPE");ready.requireUnit(em,manager);ready.recheck();
         long sport=one("SELECT sport_id FROM tournaments WHERE id=:id","id",tournament).n("sport_id");
         return tx.write(sport,scope->{
@@ -55,7 +64,7 @@ public final class TournamentStartWriter {
             update("INSERT INTO tournament_start_receipts(tournament_id,command_id,receipt_json) VALUES(:t,:c,:json)","t",tournament,"c",command.commandId(),"json",encode(result));
             update("UPDATE tournament_starts SET capture_state='FROZEN' WHERE tournament_id=:id AND capture_state='BUILDING'","id",tournament);
             require(update("UPDATE tournament_management_state SET version=version+1 WHERE tournament_id=:id AND version=:v","id",tournament,"v",command.expectedVersion())==1,"STALE_START_VERSION");current.setStatus("ONGOING");em.flush();new WorkflowAuthorization(em).review(actor,current.getCreatedBy().getId());
-            Result actual=readback(one("SELECT * FROM tournament_starts WHERE tournament_id=:id","id",tournament),current,scope);require(actual.equals(result),"START_READBACK_MISMATCH");return actual;
+            StructureView actual=readback(one("SELECT * FROM tournament_starts WHERE tournament_id=:id","id",tournament),current,scope);require(actual.structure().equals(result),"START_READBACK_MISMATCH");return actual;
         }); // Actual JpaTransactionManager commit completes before this method returns.
     }
     public record Inspection(boolean available,boolean ready,String tournamentId,String expectedVersion,Integer officialTeams,Integer initialMatches,boolean alreadyStarted,Options options,List<String> blockers){public Inspection{blockers=List.copyOf(blockers);}}
@@ -72,7 +81,7 @@ public final class TournamentStartWriter {
             Tournament current=scope.tournament(tournament);new WorkflowAuthorization(em).review(actor,current.getCreatedBy().getId());
             for(Row route:rows("SELECT team_id FROM tournament_teams WHERE tournament_id=:id ORDER BY team_id","id",tournament))scope.team(route.n("team_id"));
             var saved=rows("SELECT * FROM tournament_starts WHERE tournament_id=:id FOR UPDATE","id",tournament);
-            if(!saved.isEmpty()){var result=check("EXISTING_STRUCTURE_CONFLICT",()->readback(saved.getFirst(),current,scope));return new Inspection(true,false,Long.toString(tournament),result.version(),result.entrants().size(),result.fixtures().size(),true,result.options(),List.of("ALREADY_STARTED"));}
+            if(!saved.isEmpty()){var result=check("EXISTING_STRUCTURE_CONFLICT",()->readback(saved.getFirst(),current,scope).structure());return new Inspection(true,false,Long.toString(tournament),result.version(),result.entrants().size(),result.fixtures().size(),true,result.options(),List.of("ALREADY_STARTED"));}
             var prepared=prepare(tournament,scope,current,users,null);
             return new Inspection(true,true,Long.toString(tournament),Long.toString(prepared.version()),prepared.plan().entrants().size(),prepared.plan().fixtures().size(),false,prepared.plan().options(),List.of());
         });}catch(NotReady blocked){return new Inspection(true,false,Long.toString(tournament),null,null,null,false,null,List.of(blocked.code));}
@@ -131,7 +140,7 @@ public final class TournamentStartWriter {
         }em.flush();
         return new Result(PROTOCOL,command.commandId(),Long.toString(id),Long.toString(Math.addExact(command.expectedVersion(),1)),fingerprint,generation,at,plan.options(),plan.entrants().stream().map(e->new EntrantRow(Long.toString(e.id()),e.seed(),e.drawLot(),e.rosterFingerprint(),e.materializationCommandId())).toList(),plan.groups().stream().map(g->new GroupRow(g.number(),g.name(),g.entries().stream().map(Object::toString).toList())).toList(),rounds.entrySet().stream().map(e->new RoundRow(e.getValue().getId().toString(),e.getKey())).toList(),plan.fixtures().stream().map(f->new FixtureRow(matches.get(f.number()).getId().toString(),f.number(),f.round(),f.matchNumber(),f.group(),f.thirdPlace())).toList(),plan.qualifiers(),sources);
     }
-    private Result readback(Row header,Tournament tournament,WorkflowTransaction.Locked scope){
+    private StructureView readback(Row header,Tournament tournament,WorkflowTransaction.Locked scope){
         require(header.s("capture_state").equals("FROZEN")&&header.s("protocol").equals(PROTOCOL)&&header.s("algorithm").equals(TournamentStartPlan.ALGORITHM)&&header.n("structure_version")==1&&tournament.getId()==header.n("tournament_id")&&scope.sport().getId()==header.n("sport_id")&&Set.of("ONGOING","COMPLETED").contains(tournament.getStatus()),"UNRECONCILED_START_HEADER");
         Row stored=one("SELECT command_id,CAST(receipt_json AS CHAR CHARACTER SET utf8mb4) AS receipt_json FROM tournament_start_receipts WHERE tournament_id=:t","t",tournament.getId());Result result=decode(stored.s("receipt_json"),Result.class);require(result.protocol().equals(PROTOCOL)&&result.commandId().equals(header.s("command_id"))&&stored.s("command_id").equals(result.commandId())&&result.tournamentId().equals(tournament.getId().toString())&&result.version().equals(Long.toString(header.n("resulting_version")))&&result.fingerprint().equals(header.s("request_fingerprint"))&&result.startedAt().equals(header.time("started_at")),"CORRUPT_START_RECEIPT");
         var entries=rows("SELECT * FROM tournament_start_entrants WHERE tournament_id=:t ORDER BY seed_number,entry_id","t",tournament.getId()).stream().map(r->new EntrantRow(Long.toString(r.n("entry_id")),Math.toIntExact(r.n("seed_number")),Math.toIntExact(r.n("draw_lot")),r.s("roster_fingerprint"),r.s("materialization_command_id"))).toList();require(entries.equals(result.entrants())&&entries.size()==header.n("entrant_count"),"CORRUPT_START_ENTRANTS");new OfficialEntryMaterializer(em).inventory(tournament.getId(),registrations);for(var e:entries){var proof=new WorkflowRosterReader(em,registrations).entry(Long.parseLong(e.entryId()));require(proof.receipt().rosterFingerprint().equals(e.rosterFingerprint())&&proof.receipt().commandId().equals(e.materializationCommandId()),"START_FROZEN_PROVENANCE_CHANGED");}
@@ -144,7 +153,22 @@ public final class TournamentStartWriter {
         // Independently regenerate the immutable topology, not merely a status/version/count check.
         require(plan.groups().stream().map(g->new GroupRow(g.number(),g.name(),g.entries().stream().map(Object::toString).toList())).toList().equals(result.groups())&&plan.qualifiers().equals(qualifiers),"START_PLAN_CHANGED");
         for(var f:plan.fixtures()){var r=result.fixtures().stream().filter(x->x.number()==f.number()).findFirst().orElseThrow();require(r.round()==f.round()&&r.matchNumber()==f.matchNumber()&&Objects.equals(r.group(),f.group())&&r.thirdPlace()==f.thirdPlace(),"START_PLAN_FIXTURE_CHANGED");for(int side=0;side<2;side++){var slot=side==0?f.home():f.away();String name=side==0?"TEAM1":"TEAM2";var source=sources.stream().filter(x->x.fixture()==f.number()&&x.slot().equals(name)).findFirst().orElseThrow();require(source.kind().equals(slot.kind())&&Objects.equals(source.entryId(),slot.kind().equals("Entrant")?Long.toString(slot.reference()):null)&&Objects.equals(source.sourceFixture(),Set.of("Winner","Loser").contains(slot.kind())?Math.toIntExact(slot.reference()):null)&&Objects.equals(source.qualifier(),slot.kind().equals("Qualification")?Math.toIntExact(slot.reference()):null),"START_PLAN_SOURCE_CHANGED");}}
-        for(var r:actualFixtures){int local=(int)r.n("fixture_number");require(Set.of("CREATED","SCHEDULED").contains(r.s("match_status"))&&!r.has("winner_tournament_team_id")&&!r.has("result_recorded_at")&&!r.has("rating_processed_at"),"START_RESULT_BOUNDARY_CHANGED");for(var source:sources.stream().filter(x->x.fixture()==local).toList()){String key=source.slot().equals("TEAM1")?"tournament_team1_id":"tournament_team2_id";require(Objects.equals(r.has(key)?Long.toString(r.n(key)):null,source.entryId()),"START_MATCH_SLOT_CHANGED");}var next=sources.stream().filter(x->x.kind().equals("Winner")&&Objects.equals(x.sourceFixture(),local)).toList();require(next.size()<=1,"START_DUPLICATE_PROGRESSION");if(next.isEmpty())require(!r.has("next_match_id")&&!r.has("next_match_slot"),"START_UNEXPECTED_PROGRESSION");else{var dest=result.fixtures().stream().filter(x->x.number()==next.getFirst().fixture()).findFirst().orElseThrow();require(r.has("next_match_id")&&Long.toString(r.n("next_match_id")).equals(dest.id())&&next.getFirst().slot().equals(r.s("next_match_slot")),"START_PROGRESSION_CHANGED");}}
-        return result;
+        boolean progressed=actualFixtures.stream().anyMatch(r ->
+            !Set.of("CREATED","SCHEDULED").contains(r.s("match_status")) || r.has("winner_tournament_team_id")
+            || r.has("result_recorded_at") || r.has("rating_processed_at")
+            || sources.stream().filter(source -> source.fixture()==(int)r.n("fixture_number")).anyMatch(source -> {
+                String key=source.slot().equals("TEAM1")?"tournament_team1_id":"tournament_team2_id";
+                return !Objects.equals(r.has(key)?Long.toString(r.n(key)):null,source.entryId());
+            }));
+        com.sporthub.service.TournamentResultWorkflow.View competition=null;
+        if (progressed) {
+            require(currentStructureVerifier!=null,"RESULT_STRUCTURE_VERIFIER_REQUIRED");
+            competition=currentStructureVerifier.apply(tournament.getId());
+            require(competition!=null&&competition.tournamentId().equals(result.tournamentId())
+                &&competition.startCommandId().equals(result.commandId())
+                &&competition.generationFingerprint().equals(result.generationFingerprint()),"RESULT_STRUCTURE_SCOPE_CHANGED");
+        }
+        for(var r:actualFixtures){int local=(int)r.n("fixture_number");if(!progressed){require(Set.of("CREATED","SCHEDULED").contains(r.s("match_status"))&&!r.has("winner_tournament_team_id")&&!r.has("result_recorded_at")&&!r.has("rating_processed_at"),"START_RESULT_BOUNDARY_CHANGED");for(var source:sources.stream().filter(x->x.fixture()==local).toList()){String key=source.slot().equals("TEAM1")?"tournament_team1_id":"tournament_team2_id";require(Objects.equals(r.has(key)?Long.toString(r.n(key)):null,source.entryId()),"START_MATCH_SLOT_CHANGED");}}var next=sources.stream().filter(x->x.kind().equals("Winner")&&Objects.equals(x.sourceFixture(),local)).toList();require(next.size()<=1,"START_DUPLICATE_PROGRESSION");if(next.isEmpty())require(!r.has("next_match_id")&&!r.has("next_match_slot"),"START_UNEXPECTED_PROGRESSION");else{var dest=result.fixtures().stream().filter(x->x.number()==next.getFirst().fixture()).findFirst().orElseThrow();require(r.has("next_match_id")&&Long.toString(r.n("next_match_id")).equals(dest.id())&&next.getFirst().slot().equals(r.s("next_match_slot")),"START_PROGRESSION_CHANGED");}}
+        return new StructureView(result,competition);
     }
 }

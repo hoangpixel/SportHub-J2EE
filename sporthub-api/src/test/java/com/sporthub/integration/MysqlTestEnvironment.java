@@ -154,11 +154,12 @@ public final class MysqlTestEnvironment {
         try (Connection connection = connect(url, credentials)) {
             if (!schema.equals(connection.getCatalog())
                     || !session.path("serverUuid").asText().equals(query(connection, "select @@server_uuid"))
-                    || !schema.equals(query(connection, "select schema_name from codex_test_schema_identity"))
-                    || !session.path("serverUuid").asText().equals(query(connection, "select server_uuid from codex_test_schema_identity"))) {
+                    || (session.path("sharedVersion").asInt()!=24 && !schema.equals(query(connection, "select schema_name from codex_test_schema_identity")))
+                    || (session.path("sharedVersion").asInt()!=24 && !session.path("serverUuid").asText().equals(query(connection, "select server_uuid from codex_test_schema_identity")))) {
                 throw new IllegalStateException("Test schema ownership verification failed");
             }
         }
+        if(session.path("sharedVersion").asInt()==24) com.sporthub.config.SharedBookingMysqlTest.verify(url,credentials.getProperty("DB_USERNAME"),credentials.getProperty("DB_PASSWORD"));
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("spring.datasource.url", url);
         properties.put("spring.datasource.username", credentials.getProperty("DB_USERNAME", "root"));

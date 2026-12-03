@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Import;
 @DataJpaTest(properties={"spring.jpa.hibernate.ddl-auto=create-drop","spring.jpa.show-sql=false"},showSql=false)
 @Import(TournamentDiscoveryService.class)
 class TournamentDiscoveryJpaTest {
+    @org.springframework.boot.test.mock.mockito.MockBean TournamentImageService images;
     @Autowired EntityManager em;@Autowired TournamentDiscoveryService reads;
     @Test void actualJpaReadUsesExistingTournamentRowsAndCountsRegistrationsWithoutRosterSchema(){
         // Native V6 table is outside the entity model; absence of a row proves no legacy adoption.

@@ -27,48 +27,32 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { bookingsBySport, formatCompactVND, formatVND, revenueByDay } from '@/services/mock-data';
-
-// Dữ liệu tỷ lệ lấp đầy theo khung giờ
-const hourlyOccupancy = [
-    { time: '05:00 - 07:00', rate: 45, bookings: 16, peak: false },
-    { time: '07:00 - 09:00', rate: 60, bookings: 22, peak: false },
-    { time: '09:00 - 11:00', rate: 35, bookings: 12, peak: false },
-    { time: '11:00 - 14:00', rate: 25, bookings: 9, peak: false },
-    { time: '14:00 - 16:00', rate: 40, bookings: 15, peak: false },
-    { time: '16:00 - 17:30', rate: 75, bookings: 28, peak: true },
-    { time: '17:30 - 19:30', rate: 96, bookings: 36, peak: true },
-    { time: '19:30 - 21:00', rate: 92, bookings: 34, peak: true },
-    { time: '21:00 - 23:00', rate: 55, bookings: 20, peak: false },
-];
-
-// Dữ liệu doanh thu theo cơ sở
-const venueRevenue = [
-    { name: 'Sân Thống Nhất', revenue: 48500000, bookings: 142, fill: '#3b82f6' },
-    { name: 'CLB Phú Thọ', revenue: 31200000, bookings: 98, fill: '#10b981' },
-    { name: 'Pickleball Sala', revenue: 26800000, bookings: 86, fill: '#f59e0b' },
-    { name: 'Tennis Lan Anh', revenue: 14800000, bookings: 41, fill: '#8b5cf6' },
-];
+import {dashboardMoney as formatVND,dashboardDate} from '@/services/dashboardService';
+const formatCompactVND=value=>new Intl.NumberFormat('vi-VN',{notation:'compact'}).format(value);
 
 // Màu sắc cho biểu đồ tròn môn thể thao
 const SPORT_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
 
-export function AnalyticsView() {
-    const [timeRange, setTimeRange] = useState('7d');
-
-    const totalRevenue = revenueByDay.reduce((acc, cur) => acc + cur.revenue, 0);
-    const totalBookings = revenueByDay.reduce((acc, cur) => acc + cur.bookings, 0);
-    const avgBookingValue = Math.round(totalRevenue / totalBookings);
-    const totalSportBookings = bookingsBySport.reduce((acc, cur) => acc + cur.value, 0);
+export function AnalyticsView({data,range='7d',onRangeChange,loading,error}) {
+    const timeRange=range,setTimeRange=onRangeChange;
+    if(loading)return <p role="status" className="p-4 text-sm text-muted-foreground">Đang tải thống kê…</p>;
+    if(error)return <p role="alert" className="p-4 text-sm text-destructive">{error}</p>;
+    if(!data?.canViewBookings)return <p className="p-4 text-sm text-muted-foreground">Bạn chưa có quyền xem thống kê đặt sân.</p>;
+    const revenueByDay=data.daily.map(d=>({...d,day:dashboardDate(d.day),revenue:Number(d.confirmedValue)}));
+    const bookingsBySport=data.bySport.map(s=>({sport:s.name,name:s.name,value:Number(s.bookings)}));
+    const venueRevenue=data.byVenue.slice(0,4).map((v,i)=>({...v,revenue:Number(v.confirmedValue),fill:SPORT_COLORS[i%SPORT_COLORS.length]}));
+    const hourlyOccupancy=[];
+    const totalRevenue=Number(data.confirmedValue),totalBookings=data.periodBookings,avgBookingValue=Number(data.averageConfirmedBookingValue);
+    const totalSportBookings=bookingsBySport.reduce((sum,s)=>sum+s.value,0);
 
     return (
-        <div className="flex flex-col gap-6">
+        <div className="dashboard-analytics flex flex-col gap-6">
             {/* Thanh điều khiển khoảng thời gian & Header */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h2 className="text-xl font-bold tracking-tight">Trung tâm Phân tích & Thống kê</h2>
                     <p className="text-xs text-muted-foreground">
-                        Dữ liệu vận hành sân, doanh thu và hành vi đặt chỗ của khách hàng
+                        Giá trị đặt sân đã xác nhận sau giảm giá; chưa phải doanh thu đã đối soát.
                     </p>
                 </div>
                 <div className="flex items-center gap-1.5 rounded-lg border bg-card p-1">
@@ -84,7 +68,7 @@ export function AnalyticsView() {
                         variant={timeRange === '30d' ? 'default' : 'ghost'}
                         onClick={() => setTimeRange('30d')}
                     >
-                        Tháng này
+                        30 ngày qua
                     </Button>
                     <Button
                         size="xs"
@@ -97,11 +81,11 @@ export function AnalyticsView() {
             </div>
 
             {/* 4 Thẻ KPI chính */}
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="dashboard-kpi-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <Card className="bg-card">
                     <CardContent className="flex flex-col gap-2 p-4">
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
-                            <span>Tổng doanh thu tuần</span>
+                            <span>Giá trị đặt sân đã xác nhận</span>
                             <div className="flex size-7 items-center justify-center rounded-md bg-primary/10 text-primary">
                                 <CircleDollarSign className="size-4" />
                             </div>
@@ -111,10 +95,10 @@ export function AnalyticsView() {
                                 {formatVND(totalRevenue)}
                             </span>
                             <span className="flex items-center text-xs font-semibold text-success">
-                                <ArrowUpRight className="size-3.5" /> +15.4%
+                                <ArrowUpRight className="size-3.5" /> —
                             </span>
                         </div>
-                        <span className="text-[11px] text-muted-foreground">so với tuần trước</span>
+                        <span className="text-[11px] text-muted-foreground">Trong khoảng thời gian đã chọn</span>
                     </CardContent>
                 </Card>
 
@@ -122,7 +106,7 @@ export function AnalyticsView() {
                     <CardContent className="flex flex-col gap-2 p-4">
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
                             <span>Lượt đặt sân</span>
-                            <div className="flex size-7 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600">
+                            <div className="flex size-7 items-center justify-center rounded-md bg-success/10 text-success-ink">
                                 <Calendar className="size-4" />
                             </div>
                         </div>
@@ -131,10 +115,10 @@ export function AnalyticsView() {
                                 {totalBookings} lượt
                             </span>
                             <span className="flex items-center text-xs font-semibold text-success">
-                                <ArrowUpRight className="size-3.5" /> +8.2%
+                                <ArrowUpRight className="size-3.5" /> —
                             </span>
                         </div>
-                        <span className="text-[11px] text-muted-foreground">Trung bình 52 lượt/ngày</span>
+                        <span className="text-[11px] text-muted-foreground">{`Trung bình ${(totalBookings/data.daily.length).toFixed(1)} lượt/ngày`}</span>
                     </CardContent>
                 </Card>
 
@@ -142,19 +126,19 @@ export function AnalyticsView() {
                     <CardContent className="flex flex-col gap-2 p-4">
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
                             <span>Lấp đầy giờ cao điểm</span>
-                            <div className="flex size-7 items-center justify-center rounded-md bg-amber-500/10 text-amber-600">
+                            <div className="flex size-7 items-center justify-center rounded-md bg-warning/10 text-warning-ink">
                                 <Flame className="size-4" />
                             </div>
                         </div>
                         <div className="flex items-baseline justify-between">
                             <span className="font-mono text-xl font-bold text-foreground">
-                                94.6%
+                                —
                             </span>
                             <span className="flex items-center text-xs font-semibold text-success">
-                                <ArrowUpRight className="size-3.5" /> +3.1%
+                                <ArrowUpRight className="size-3.5" /> —
                             </span>
                         </div>
-                        <span className="text-[11px] text-muted-foreground">Khung giờ 17:00 - 21:00</span>
+                        <span className="text-[11px] text-muted-foreground">Chưa có số liệu công suất được xác minh</span>
                     </CardContent>
                 </Card>
 
@@ -171,30 +155,30 @@ export function AnalyticsView() {
                                 {formatVND(avgBookingValue)}
                             </span>
                             <span className="flex items-center text-xs font-semibold text-success">
-                                <ArrowUpRight className="size-3.5" /> +6.7%
+                                <ArrowUpRight className="size-3.5" /> —
                             </span>
                         </div>
-                        <span className="text-[11px] text-muted-foreground">2.1 giờ/phiếu đặt</span>
+                        <span className="text-[11px] text-muted-foreground">Giá trị bình quân của lượt đã xác nhận</span>
                     </CardContent>
                 </Card>
             </div>
 
             {/* Hàng 1: Biểu đồ Doanh thu & Lượt đặt (Composed Chart) + Cơ cấu môn thể thao (Pie Chart) */}
-            <div className="grid gap-6 lg:grid-cols-3">
+            <div className="dashboard-analytics-primary grid gap-6 lg:grid-cols-3">
                 {/* Doanh thu kết hợp lượt đặt */}
                 <Card className="lg:col-span-2">
                     <CardHeader className="pb-2">
                         <div className="flex items-center justify-between">
                             <div>
                                 <CardTitle className="text-base font-semibold">
-                                    Doanh thu & Số lượt đặt theo ngày
+                                    Giá trị đặt sân & Số lượt đặt theo ngày
                                 </CardTitle>
                                 <CardDescription className="text-xs">
-                                    Cột: Doanh thu (VND) · Đường: Số lượt đặt sân
+                                    Cột: Giá trị đã xác nhận (VND) · Đường: Số lượt đặt sân
                                 </CardDescription>
                             </div>
                             <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
-                                Tuần 37 · 2026
+                                {dashboardDate(data.from)} – {dashboardDate(data.to)}
                             </span>
                         </div>
                     </CardHeader>
@@ -241,11 +225,11 @@ export function AnalyticsView() {
                                             const d = payload[0].payload;
                                             return (
                                                 <div className="rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg">
-                                                    <p className="font-semibold">Thứ {label}</p>
+                                                    <p className="font-semibold">{label}</p>
                                                     <p className="font-mono text-sm font-bold text-primary">
-                                                        Doanh thu: {formatVND(d.revenue)}
+                                                        Giá trị xác nhận: {formatVND(d.revenue)}
                                                     </p>
-                                                    <p className="font-mono text-xs text-emerald-600">
+                                                    <p className="font-mono text-xs text-success-ink">
                                                         Lượt đặt: {d.bookings} lượt
                                                     </p>
                                                 </div>
@@ -257,7 +241,7 @@ export function AnalyticsView() {
                                         dataKey="revenue"
                                         fill="#3b82f6"
                                         radius={[4, 4, 0, 0]}
-                                        name="Doanh thu"
+                                        name="Giá trị đã xác nhận"
                                     />
                                     <Line
                                         yAxisId="right"
@@ -279,7 +263,7 @@ export function AnalyticsView() {
                     <CardHeader className="pb-2">
                         <CardTitle className="text-base font-semibold">Tỷ lệ theo Môn thể thao</CardTitle>
                         <CardDescription className="text-xs">
-                            Tổng cộng {totalSportBookings} lượt đặt trong tuần
+                            Tổng cộng {totalSportBookings} lượt theo môn trong kỳ
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-col items-center">
@@ -304,7 +288,7 @@ export function AnalyticsView() {
                                     </Pie>
                                     <Tooltip
                                         formatter={(val, name) => [
-                                            `${val} lượt (${Math.round((val / totalSportBookings) * 100)}%)`,
+                                            `${val} lượt (${(totalSportBookings?Math.round((val / totalSportBookings) * 100):0)}%)`,
                                             name,
                                         ]}
                                     />
@@ -315,7 +299,7 @@ export function AnalyticsView() {
                         {/* Chú thích môn thể thao */}
                         <div className="grid w-full grid-cols-2 gap-2 border-t pt-3 text-xs">
                             {bookingsBySport.map((entry, index) => {
-                                const pct = Math.round((entry.value / totalSportBookings) * 100);
+                                const pct = (totalSportBookings?Math.round((entry.value / totalSportBookings) * 100):0);
                                 return (
                                     <div key={entry.sport} className="flex items-center gap-2">
                                         <span
@@ -340,7 +324,7 @@ export function AnalyticsView() {
             </div>
 
             {/* Hàng 2: Tỷ lệ lấp đầy theo khung giờ + Doanh thu từng cơ sở */}
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="dashboard-analytics-secondary grid gap-6 lg:grid-cols-2">
                 {/* Lấp đầy theo khung giờ */}
                 <Card>
                     <CardHeader className="pb-2">
@@ -350,16 +334,16 @@ export function AnalyticsView() {
                                     Tỷ lệ lấp đầy theo Khung giờ
                                 </CardTitle>
                                 <CardDescription className="text-xs">
-                                    Khung giờ cao điểm được đánh dấu nổi bật
+                                    Chưa có dữ liệu công suất được xác minh
                                 </CardDescription>
                             </div>
-                            <span className="flex items-center gap-1 text-xs font-semibold text-warning-foreground">
-                                <Flame className="size-3.5 text-amber-500" /> Giờ vàng 17h-21h
+                            <span className="flex items-center gap-1 text-xs font-semibold text-warning-ink">
+                                <Flame className="size-3.5 text-amber-500" /> Theo lịch hoạt động thực tế
                             </span>
                         </div>
                     </CardHeader>
                     <CardContent>
-                        <div className="h-64 w-full">
+                        <div className="h-64 w-full relative"><p className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">Chưa có dữ liệu tỷ lệ lấp đầy theo khung giờ.</p>
                             <ResponsiveContainer width="100%" height="100%">
                                 <BarChart
                                     data={hourlyOccupancy}
@@ -404,16 +388,16 @@ export function AnalyticsView() {
                 <Card>
                     <CardHeader className="pb-2">
                         <CardTitle className="text-base font-semibold">
-                            Đóng góp Doanh thu theo Cơ sở
+                            Giá trị đặt sân theo Cơ sở
                         </CardTitle>
                         <CardDescription className="text-xs">
-                            Top 4 cơ sở thể thao có lượng đặt sân cao nhất
+                            Top 4 cơ sở theo giá trị đã xác nhận
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4">
                         <div className="flex flex-col gap-3">
                             {venueRevenue.map((v) => {
-                                const percent = Math.round((v.revenue / totalRevenue) * 100);
+                                const percent = (totalRevenue?Math.round((v.revenue / totalRevenue) * 100):0);
                                 return (
                                     <div key={v.name} className="flex flex-col gap-1.5">
                                         <div className="flex items-center justify-between text-xs">
@@ -444,8 +428,8 @@ export function AnalyticsView() {
                         </div>
 
                         <div className="mt-auto flex items-center justify-between rounded-lg bg-accent/40 p-3 text-xs">
-                            <span className="text-muted-foreground">Cơ sở tăng trưởng nhanh nhất:</span>
-                            <span className="font-semibold text-primary">Pickleball Sala Garden (+32%)</span>
+                            <span className="text-muted-foreground">Cơ sở có giá trị cao nhất:</span>
+                            <span className="font-semibold text-primary">{venueRevenue[0]?.name||'Chưa có dữ liệu'}</span>
                         </div>
                     </CardContent>
                 </Card>

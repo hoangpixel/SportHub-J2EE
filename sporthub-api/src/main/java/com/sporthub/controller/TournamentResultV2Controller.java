@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 /** Separate V2 routes; no available composition is registered by this controller. */
 @RestController
 @RequestMapping("/api/admin/tournaments/{id}/matches/{match}")
-public final class TournamentResultV2Controller {
+public class TournamentResultV2Controller {
     private final ObjectProvider<TournamentResultV2Access> services;
     public TournamentResultV2Controller(ObjectProvider<TournamentResultV2Access> services){this.services=services;}
     public record Attestation(String commandId,long expectedVersion,Integer homeFairPlay,Integer awayFairPlay){
@@ -29,12 +29,16 @@ public final class TournamentResultV2Controller {
     }
     private void authenticate(Authentication auth,long tournament,long match){if(auth==null||!auth.isAuthenticated()||!(auth.getPrincipal() instanceof CustomUserDetails u)||!u.isEnabled()||u.getId()==null||u.getId()<=0)throw new BadCredentialsException("AUTH_REQUIRED");if(tournament<=0||match<=0)throw new IllegalArgumentException("INVALID_MATCH_SCOPE");}
     private TournamentResultV2Access service(){var s=services.getIfAvailable();if(s==null)throw new IllegalStateException("V2_UNAVAILABLE");s.requireAvailable();return s;}
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAuthority('MANAGE_MATCHES') and @contractScope.matchAllowed(authentication,#match)")
     @PostMapping("/fair-play-attestation") public JpaTournamentFairPlayRecorder.Receipt attest(Authentication a,@PathVariable long id,@PathVariable long match,@RequestBody Attestation input){authenticate(a,id,match);if(input==null)throw new IllegalArgumentException();return service().attest(id,match,input.command());}
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAuthority('MANAGE_MATCHES') and @contractScope.matchAllowed(authentication,#match)")
     @PostMapping("/result-v2") public TournamentResultWorkflow.Receipt result(Authentication a,@PathVariable long id,@PathVariable long match,@RequestBody Result input){authenticate(a,id,match);if(input==null)throw new IllegalArgumentException();return service().result(id,match,input.command());}
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAuthority('MANAGE_MATCHES') and @contractScope.matchAllowed(authentication,#match)")
     @GetMapping("/result-v2") public JpaTournamentResultStore.MatchRead read(Authentication a,@PathVariable long id,@PathVariable long match){authenticate(a,id,match);return service().read(id,match);}
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAuthority('MANAGE_MATCHES') and @contractScope.matchAllowed(authentication,#match)")
     @GetMapping("/competition-results-v2") public TournamentResultWorkflow.View competition(Authentication a,@PathVariable long id,@PathVariable long match){authenticate(a,id,match);return service().competition(id,match);}
     @ExceptionHandler(BadCredentialsException.class) public ResponseEntity<ErrorResponse> unauthorized(){return error(401,"AUTHENTICATION_REQUIRED");}
-    @ExceptionHandler(SecurityException.class) public ResponseEntity<ErrorResponse> forbidden(){return error(403,"RESULT_V2_FORBIDDEN");}
+    @ExceptionHandler({SecurityException.class,org.springframework.security.access.AccessDeniedException.class}) public ResponseEntity<ErrorResponse> forbidden(){return error(403,"RESULT_V2_FORBIDDEN");}
     @ExceptionHandler(com.sporthub.exception.ConflictException.class) public ResponseEntity<ErrorResponse> conflict(com.sporthub.exception.ConflictException exception){
         String reason=exception.getMessage();
         if(reason!=null&&reason.matches("[A-Z][A-Z0-9_]{1,100}"))org.slf4j.LoggerFactory.getLogger(getClass()).warn("RESULT_V2_CONFLICT:{}",reason);

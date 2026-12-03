@@ -34,3 +34,5 @@ Thumbs.db
 *.sql.bak
 *.dump
 *.docx
+# Local Node tooling and test caches
+/node_modules/

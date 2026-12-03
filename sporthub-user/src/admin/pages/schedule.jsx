@@ -4,7 +4,7 @@ import './schedule.css';
 
 export default function SchedulePage() {
   return <div className="venue-module venue-schedule-page">
-    <PageHeader title="Lịch sân" description="Bảng lịch sân × khung giờ · chọn cơ sở và ngày để xem lịch hoạt động, bấm vào ô để cấu hình bảng giá." />
+    <PageHeader title="Lịch sân" description="Chọn cơ sở và ngày, rồi bấm vào khung giờ để mở phiếu đặt sân." />
     <ScheduleGrid />
   </div>;
 }

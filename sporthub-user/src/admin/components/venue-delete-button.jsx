@@ -1,3 +1,4 @@
+import { useOwnerOperations } from '@/components/shared/owner-operations';
 import { useRef, useState } from 'react';
 import Swal from 'sweetalert2';
 import { Trash2 } from 'lucide-react';
@@ -7,11 +8,12 @@ import { deleteVenue, venueError } from '@/services/venueService';
 import { showToast } from '@/services/toast';
 
 export default function VenueDeleteButton({ venue, onDeleted, className, iconOnly = false }) {
+  const { allowed } = useOwnerOperations();
   const [deleting, setDeleting] = useState(false);
   const pending = useRef(false);
 
   const handleDelete = async () => {
-    if (pending.current) return;
+    if (!allowed || pending.current) return;
     pending.current = true;
     try {
       const result = await Swal.fire({
@@ -21,7 +23,7 @@ export default function VenueDeleteButton({ venue, onDeleted, className, iconOnl
         showCancelButton: true,
         confirmButtonText: 'Xóa cơ sở',
         cancelButtonText: 'Hủy',
-        confirmButtonColor: '#dc2626',
+        confirmButtonColor: 'var(--destructive)',
         focusCancel: true,
       });
       if (!result.isConfirmed) return;
@@ -37,7 +39,7 @@ export default function VenueDeleteButton({ venue, onDeleted, className, iconOnl
     }
   };
 
-  if (!canManageVenue(venue, 'DELETE_OWN_VENUE')) return null;
+  if (!allowed || !canManageVenue(venue, 'DELETE_OWN_VENUE')) return null;
 
   return <Button size={iconOnly ? 'icon-sm' : 'sm'} variant={iconOnly ? 'ghost' : 'destructive'} disabled={deleting} onClick={handleDelete} className={iconOnly ? `venue-icon-button venue-icon-button-danger ${className || ''}` : className} aria-label={`Xóa cơ sở ${venue.name}`} title="Xóa cơ sở">
     <Trash2 className="size-4" />{!iconOnly && (deleting ? 'Đang xóa...' : 'Xóa')}

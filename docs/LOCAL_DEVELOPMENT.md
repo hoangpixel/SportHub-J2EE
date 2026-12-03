@@ -1,3 +1,5 @@
+> Current integrated backend setup is documented in [TEAM_SETUP_J2EE.md](TEAM_SETUP_J2EE.md). Select its V15 mode for Venue/Court integration. The V5 workflow below describes the earlier baseline.
+
 # Local development: one MySQL account, Spring Boot + Flyway V1–V5
 
 Use the existing local MySQL account (including root) only with the default **dev** profile and a developer-owned schema named sporthub_dev_<name> on localhost or 127.0.0.1. No extra MySQL account is required. Only application.properties and application-dev.properties are used; spring.profiles.default=dev remains.

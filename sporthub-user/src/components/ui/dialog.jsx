@@ -3,8 +3,22 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { XIcon } from "lucide-react";
-function Dialog({ ...props }) {
-    return <DialogPrimitive.Root data-slot="dialog" {...props}/>;
+import { ModalScrollLayout, hasOwnScrollLayout } from "./modal-scroll-layout";
+const hasSweetModal = () => typeof document !== 'undefined'
+    && Boolean(document.querySelector('body > .swal2-container:not(.swal2-toast-shown) .swal2-modal'));
+function subscribeSweetModal(listener) {
+    const observer = new MutationObserver(listener);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+}
+function Dialog({ modal = true, onOpenChange, ...props }) {
+    const sweetOpen = React.useSyncExternalStore(subscribeSweetModal, hasSweetModal, () => false);
+    return <DialogPrimitive.Root data-slot="dialog" {...props} modal={sweetOpen ? false : modal}
+      onOpenChange={(open, details) => {
+        // SweetAlert owns focus and outside clicks until its popup is dismissed.
+        if (!open && hasSweetModal()) { details?.cancel?.(); return; }
+        onOpenChange?.(open, details);
+      }}/>;
 }
 function DialogTrigger({ asChild, children, render, ...props }) {
     return <DialogPrimitive.Trigger data-slot="dialog-trigger" render={asChild ? React.Children.only(children) : render} {...props}>{asChild ? undefined : children}</DialogPrimitive.Trigger>;
@@ -18,11 +32,12 @@ function DialogClose({ ...props }) {
 function DialogOverlay({ className, ...props }) {
     return (<DialogPrimitive.Backdrop data-slot="dialog-overlay" className={cn("fixed inset-0 isolate z-50 bg-black/50 dark:bg-black/75 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0", className)} {...props}/>);
 }
-function DialogContent({ className, children, showCloseButton = true, overlayClassName, ...props }) {
+function DialogContent({ className, children, showCloseButton = true, overlayClassName, scrollBody, ...props }) {
+    const inside = scrollBody ?? !hasOwnScrollLayout(className);
     return (<DialogPortal>
       <DialogOverlay className={overlayClassName}/>
-      <DialogPrimitive.Popup data-slot="dialog-content" className={cn("fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className)} {...props}>
-        {children}
+      <DialogPrimitive.Popup data-slot="dialog-content" data-scroll-layout={inside ? "inside" : undefined} className={cn("fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", inside && "max-h-[calc(100dvh-2rem)]", className)} {...props}>
+        {inside ? <ModalScrollLayout headerTypes={[DialogHeader, DialogTitle, DialogDescription]} footerTypes={[DialogFooter]}>{children}</ModalScrollLayout> : children}
         {showCloseButton && (<DialogPrimitive.Close data-slot="dialog-close" render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm"/>}>
             <XIcon />
             <span className="sr-only">Close</span>

@@ -26,7 +26,7 @@ public class TournamentStartController {
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(result);
     }
     @PostMapping("/start") public ResponseEntity<?> start(Authentication auth,@PathVariable long id,@RequestBody Command command){require(auth,id);if(command==null)throw new IllegalArgumentException();var w=writer();return w==null?unavailable():ResponseEntity.ok(w.start(actor(auth),id,new com.sporthubrank.persistence.TournamentStartWriter.Command(command.commandId(),command.expectedVersion())));}
-    @GetMapping("/structure") public ResponseEntity<?> structure(Authentication auth,@PathVariable long id){require(auth,id);var w=writer();return w==null?unavailable():ResponseEntity.ok(w.read(actor(auth),id));}
+    @GetMapping("/structure") public ResponseEntity<?> structure(Authentication auth,@PathVariable long id){require(auth,id);var w=writer();return w==null?unavailable():ResponseEntity.ok(w.readCurrent(actor(auth),id));}
     private ResponseEntity<ErrorResponse> unavailable(){return ResponseEntity.status(503).body(new ErrorResponse(503,BLOCKED));}
     private long actor(Authentication auth){return ((CustomUserDetails)auth.getPrincipal()).getId();}
     @ExceptionHandler(SecurityException.class) public ResponseEntity<ErrorResponse> denied(){return ResponseEntity.status(403).body(new ErrorResponse(403,"TOURNAMENT_START_FORBIDDEN"));}

@@ -1,4 +1,6 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Clock, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
@@ -13,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 const days = ['Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy', 'Chủ nhật'];
 const controlClass = 'h-9 rounded-md border bg-background px-2 text-sm';
 
-export function CourtConfiguration({ courtId, onSaved }) {
+export function CourtConfiguration({ courtId, onSaved, readOnly = false }) {
   const [schedule, setSchedule] = useState([]);
   const [prices, setPrices] = useState([]);
   const [slots, setSlots] = useState([]);
@@ -65,7 +67,7 @@ export function CourtConfiguration({ courtId, onSaved }) {
 
   const save = async (event, section) => {
     event.preventDefault();
-    if (submitting.current || generating) return;
+    if (readOnly || submitting.current || generating) return;
     if (section === 'schedule') {
       const invalid = schedule.find((item) => item.openTime >= item.closeTime || (item.isActive && (
         (context.venue.openTime && item.openTime < context.venue.openTime.slice(0, 5)) ||
@@ -99,19 +101,18 @@ export function CourtConfiguration({ courtId, onSaved }) {
   };
 
   if (loading) return <p role="status">Đang tải cấu hình...</p>;
-  if (schedule.length === 0) return <div role="alert">{error}<Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Thử lại</Button></div>;
+  if (schedule.length === 0) return <SweetNotice>{error}<Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Thử lại</Button></SweetNotice>;
 
   return <div className="space-y-5">
-    {error && <p role="alert" className="text-destructive">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
-    <div className="venue-config-stacked">
-    <Card className="venue-week-card"><CardContent className="p-5">
-      <form onSubmit={(event) => save(event, 'schedule')} className="space-y-4">
-        <h2 className="font-semibold">Lịch hoạt động trong tuần</h2>
+    {error && <SweetNotice>{error}</SweetNotice>}
+    {notice && <SweetNotice icon="success">{notice}</SweetNotice>}
+    <Card><CardContent className="space-y-4 px-5">
+      <h2 className="flex items-center gap-2 text-base font-semibold"><Clock className="size-4" />Lịch hoạt động theo tuần</h2>
+      <form aria-label="Lịch hoạt động theo tuần" onSubmit={(event) => save(event, 'schedule')} className="space-y-4">
         <p className="text-sm text-muted-foreground">Giờ cơ sở: {context.venue.openTime?.slice(0, 5) || 'Chưa giới hạn'} – {context.venue.closeTime?.slice(0, 5) || 'Chưa giới hạn'}. Tích ngày hoạt động và lưu lịch trước khi sinh giá.</p>
-        <fieldset disabled={Boolean(saving) || generating} className="space-y-3">
+        <fieldset disabled={readOnly || Boolean(saving) || generating} className="space-y-3">
           <label className="flex items-center gap-2 border-b pb-3 text-sm font-medium">
-            <input type="checkbox" className="size-[15px] accent-[#009b72]"
+            <input type="checkbox" className="size-[15px] accent-primary"
               checked={allDaysActive}
               ref={(input) => { if (input) input.indeterminate = someDaysActive && !allDaysActive; }}
               onChange={(event) => {
@@ -120,43 +121,65 @@ export function CourtConfiguration({ courtId, onSaved }) {
               }} />
             {'T\u1ea5t c\u1ea3'}
           </label>
-          {schedule.map((item, index) => <div key={item.dayOfWeek} className="venue-week-row">
-            <label><input type="checkbox" checked={item.isActive} onChange={(event) => editDay(index, 'isActive', event.target.checked)} />{days[index]}</label>
-            <Input type="time" required aria-label={`Giờ mở ${days[index]}`} value={item.openTime} onChange={(event) => editDay(index, 'openTime', event.target.value)} />
-            <span>–</span><Input type="time" required aria-label={`Giờ đóng ${days[index]}`} value={item.closeTime} onChange={(event) => editDay(index, 'closeTime', event.target.value)} />
-          </div>)}
-          <Button type="submit">{saving === 'schedule' ? 'Đang lưu...' : 'Lưu lịch tuần'}</Button>
+          <div className="overflow-x-auto rounded-xl border">
+            <table className="w-full min-w-[560px] text-left text-xs">
+              <thead className="border-b bg-muted/50 text-muted-foreground"><tr>
+                {['Thứ trong tuần', 'Trạng thái', 'Giờ mở cửa', 'Giờ đóng cửa'].map(label => <th key={label} scope="col" className="px-4 py-2.5">{label}</th>)}
+              </tr></thead>
+              <tbody className="divide-y">
+                {schedule.map((item, index) => <tr key={item.dayOfWeek} className={item.isActive ? 'hover:bg-muted/20' : 'bg-muted/30'}>
+                  <th scope="row" className="whitespace-nowrap px-4 py-2 font-semibold">{days[index]}{index >= 5 && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 text-[10px] text-warning-ink">Cuối tuần</span>}</th>
+                  <td className="px-4 py-2"><label className="inline-flex items-center gap-2 whitespace-nowrap">
+                    <input type="checkbox" className="size-4 accent-primary" aria-label={`Mở cửa ${days[index]}`} checked={item.isActive} onChange={(event) => editDay(index, 'isActive', event.target.checked)} />
+                    <span className={item.isActive ? 'text-success-ink' : 'text-muted-foreground'}>{item.isActive ? 'Mở cửa' : 'Đóng / Nghỉ'}</span>
+                  </label></td>
+                  <td className="px-4 py-2"><Input type="time" required disabled={!item.isActive} className="w-36 font-mono" aria-label={`Giờ mở ${days[index]}`} value={item.openTime} onChange={(event) => editDay(index, 'openTime', event.target.value)} /></td>
+                  <td className="px-4 py-2"><Input type="time" required disabled={!item.isActive} className="w-36 font-mono" aria-label={`Giờ đóng ${days[index]}`} value={item.closeTime} onChange={(event) => editDay(index, 'closeTime', event.target.value)} /></td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex justify-end"><Button type="submit"><CheckCircle2 size={15} />{saving === 'schedule' ? 'Đang lưu...' : 'Lưu lịch tuần'}</Button></div>
         </fieldset>
       </form>
     </CardContent></Card>
-    <PriceGenerator key={courtId} courtId={courtId} court={context.court} defaultDuration={context.duration} savedPrices={context.prices} schedule={savedSchedule} scheduleDirty={JSON.stringify(schedule) !== JSON.stringify(savedSchedule)} disabled={Boolean(saving)} onBusyChange={setGenerating} onManageSlots={() => setManagerOpen(true)} onGenerated={() => { setNotice('Đã áp dụng bảng giá.'); setRevision((value) => value + 1); onSaved(); }} />
-    </div>
-    <Card><CardContent className="space-y-4 p-5">
+    <PriceGenerator key={courtId} courtId={courtId} court={context.court} defaultDuration={context.duration} savedPrices={context.prices} schedule={savedSchedule} scheduleDirty={JSON.stringify(schedule) !== JSON.stringify(savedSchedule)} disabled={readOnly || Boolean(saving)} onBusyChange={setGenerating} onManageSlots={() => setManagerOpen(true)} onGenerated={() => { setNotice('Đã áp dụng bảng giá.'); setRevision((value) => value + 1); onSaved(); }}>
+    <section className="space-y-4 border-t pt-5">
       <h2 className="font-semibold">Giá theo khung giờ</h2>
       <p className="text-sm text-muted-foreground">Giá theo thứ được ưu tiên hơn giá mọi ngày. Các khoảng ngày cùng thứ và khung giờ không được chồng lấn. Lưu sẽ thay thế toàn bộ bảng giá.</p>
-      <form onSubmit={(event) => save(event, 'prices')} className="space-y-4">
-        <fieldset disabled={Boolean(saving) || generating} className="space-y-3">
-          {prices.map((item, index) => <div key={index} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-6">
-            <label className="text-xs">Khung giờ<select className={`${controlClass} block w-full`} required value={item.timeSlotId} onChange={(event) => editPrice(index, 'timeSlotId', event.target.value)}>
+      <form aria-label="Giá theo khung giờ" onSubmit={(event) => save(event, 'prices')} className="space-y-4">
+        <fieldset disabled={readOnly || Boolean(saving) || generating} className="space-y-3">
+          <div className="max-h-[380px] overflow-auto rounded-xl border">
+            <table className="w-full min-w-[840px] text-left text-xs">
+              <thead className="sticky top-0 z-10 bg-muted text-muted-foreground"><tr>
+                {['Khung giờ', 'Áp dụng thứ', 'Đơn giá (VNĐ)', 'Từ ngày', 'Đến ngày', 'Xóa'].map(label => <th key={label} scope="col" className="whitespace-nowrap px-3 py-2.5">{label}</th>)}
+              </tr></thead>
+              <tbody className="divide-y">
+          {prices.map((item, index) => <tr key={index} className="hover:bg-muted/20">
+            <td className="px-3 py-2"><select aria-label={`Khung giờ dòng ${index + 1}`} className={`${controlClass} w-full min-w-36`} required value={item.timeSlotId} onChange={(event) => editPrice(index, 'timeSlotId', event.target.value)}>
               <option value="">Chọn khung giờ</option>{slots.map((slot) => <option key={slot.id} value={slot.id}>{slot.startTime.slice(0, 5)} – {slot.endTime.slice(0, 5)}</option>)}
-            </select></label>
-            <label className="text-xs">Ngày áp dụng<select className={`${controlClass} block w-full`} value={item.dayOfWeek} onChange={(event) => editPrice(index, 'dayOfWeek', event.target.value)}>
+            </select></td>
+            <td className="px-3 py-2"><select aria-label={`Ngày áp dụng dòng ${index + 1}`} className={`${controlClass} w-full min-w-28`} value={item.dayOfWeek} onChange={(event) => editPrice(index, 'dayOfWeek', event.target.value)}>
               <option value="">Mọi ngày</option>{days.map((day, dayIndex) => <option key={day} value={dayIndex + 1}>{day}</option>)}
-            </select></label>
-            <label className="text-xs">Giá (VND)<Input type="number" min="0" step="0.01" required value={item.price} onChange={(event) => editPrice(index, 'price', event.target.value)} /></label>
-            <label className="text-xs">Từ ngày<Input type="date" value={item.effectiveFrom} onChange={(event) => editPrice(index, 'effectiveFrom', event.target.value)} /></label>
-            <label className="text-xs">Đến ngày<Input type="date" min={item.effectiveFrom || undefined} value={item.effectiveTo} onChange={(event) => editPrice(index, 'effectiveTo', event.target.value)} /></label>
-            <Button type="button" variant="outline" className="self-end" onClick={() => setPrices((current) => current.filter((entry, entryIndex) => entryIndex !== index))}>Xóa dòng {index + 1}</Button>
-          </div>)}
-          {!prices.length && <p className="text-sm">Chưa có giá. Thêm dòng để cấu hình.</p>}
-          <div className="flex flex-wrap gap-2">
+            </select></td>
+            <td className="px-3 py-2"><Input aria-label={`Giá dòng ${index + 1}`} className="min-w-28 font-mono" type="number" min="0" step="0.01" required value={item.price} onChange={(event) => editPrice(index, 'price', event.target.value)} /></td>
+            <td className="px-3 py-2"><Input aria-label={`Từ ngày dòng ${index + 1}`} className="min-w-32" type="date" value={item.effectiveFrom} onChange={(event) => editPrice(index, 'effectiveFrom', event.target.value)} /></td>
+            <td className="px-3 py-2"><Input aria-label={`Đến ngày dòng ${index + 1}`} className="min-w-32" type="date" min={item.effectiveFrom || undefined} value={item.effectiveTo} onChange={(event) => editPrice(index, 'effectiveTo', event.target.value)} /></td>
+            <td className="px-3 py-2 text-right"><Button type="button" variant="destructive" size="icon-sm" aria-label={`Xóa dòng ${index + 1}`} onClick={() => setPrices((current) => current.filter((entry, entryIndex) => entryIndex !== index))}><Trash2 size={14} /></Button></td>
+          </tr>)}
+          {!prices.length && <tr><td colSpan={6} className="p-4 text-center text-muted-foreground">Chưa có giá. Thêm dòng để cấu hình.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap justify-between gap-2">
             <Button type="button" variant="outline" disabled={!slots.length} onClick={() => setPrices((current) => [...current, { timeSlotId: slots[0]?.id ?? '', dayOfWeek: '', price: '', effectiveFrom: '', effectiveTo: '' }])}>Thêm giá</Button>
-            <Button type="submit">{saving === 'prices' ? 'Đang lưu...' : 'Lưu bảng giá'}</Button>
+            <Button type="submit"><CheckCircle2 size={15} />{saving === 'prices' ? 'Đang lưu...' : 'Lưu bảng giá'}</Button>
           </div>
         </fieldset>
       </form>
-    </CardContent></Card>
-    {managerOpen && <Dialog open onOpenChange={setManagerOpen}><DialogContent className="venue-dialog venue-dialog-wide"><DialogHeader><DialogTitle>Quản lý danh mục khung giờ</DialogTitle><DialogDescription>Danh mục dùng chung toàn hệ thống; không tự kích hoạt khung giờ đã ngừng.</DialogDescription></DialogHeader><div className="venue-dialog-scroll"><TimeSlotManager expanded onChanged={() => {
+    </section>
+    </PriceGenerator>
+    {managerOpen && !readOnly && <Dialog open onOpenChange={setManagerOpen}><DialogContent className="venue-dialog venue-dialog-wide"><DialogHeader><DialogTitle>Quản lý danh mục khung giờ</DialogTitle><DialogDescription>Danh mục dùng chung toàn hệ thống; không tự kích hoạt khung giờ đã ngừng.</DialogDescription></DialogHeader><div className="venue-dialog-scroll"><TimeSlotManager expanded onChanged={() => {
       getTimeSlots().then(({ data }) => setSlots(data)).catch((failure) => setError(courtError(failure)));
     }} /></div></DialogContent></Dialog>}
   </div>;

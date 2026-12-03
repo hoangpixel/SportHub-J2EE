@@ -1,9 +1,12 @@
+import { useOwnerOperations } from '@/components/shared/owner-operations';
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { setCourtStatus, courtError } from '@/services/courtService';
 import { setVenueStatus } from '@/services/venueService';
 
 export default function CatalogStatusControl({ kind, id, status, onChanged }) {
+  const { allowed } = useOwnerOperations();
   const [selected, setSelected] = useState(status);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -12,7 +15,7 @@ export default function CatalogStatusControl({ kind, id, status, onChanged }) {
     ? [['ACTIVE', 'Hoạt động'], ['INACTIVE', 'Ngừng hoạt động']]
     : [['AVAILABLE', 'Hoạt động'], ['MAINTENANCE', 'Bảo trì'], ['INACTIVE', 'Ngừng hoạt động']];
   const save = async () => {
-    if (submitting.current || selected === status) return;
+    if (!allowed || submitting.current || selected === status) return;
     submitting.current = true;
     setSaving(true);
     setError('');
@@ -24,12 +27,12 @@ export default function CatalogStatusControl({ kind, id, status, onChanged }) {
   };
   return <div className="space-y-1">
     <div className="flex flex-wrap items-center gap-2">
-      <select aria-label={kind === 'venue' ? 'Trạng thái cơ sở' : 'Trạng thái sân'} className="h-8 rounded-md border bg-background px-2 text-xs" value={selected} disabled={saving} onChange={(event) => setSelected(event.target.value)}>
+      <select aria-label={kind === 'venue' ? 'Trạng thái cơ sở' : 'Trạng thái sân'} className="h-8 rounded-md border bg-background px-2 text-xs" value={selected} disabled={saving || !allowed} onChange={(event) => setSelected(event.target.value)}>
         {!options.some(([value]) => value === selected) && <option value={selected}>{selected}</option>}
         {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
-      <Button type="button" size="sm" variant="outline" disabled={saving || selected === status} onClick={save}>{saving ? 'Đang lưu...' : 'Đổi trạng thái'}</Button>
+      <Button type="button" size="sm" variant="outline" disabled={!allowed || saving || selected === status} onClick={save}>{saving ? 'Đang lưu...' : 'Đổi trạng thái'}</Button>
     </div>
-    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    {error && <SweetNotice>{error}</SweetNotice>}
   </div>;
 }

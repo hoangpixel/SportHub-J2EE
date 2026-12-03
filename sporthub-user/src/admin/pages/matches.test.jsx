@@ -1,27 +1,44 @@
-import { beforeEach, it, expect, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { StaffMatchControl } from './matches';
-import { getMatchRoster, startMatch, recordMatchResult } from '@/services/matchService';
-vi.mock('@/services/matchService', () => ({ getMatchRoster: vi.fn(), startMatch: vi.fn(), recordMatchResult: vi.fn(), getStaffMatches: vi.fn() }));
-const match = { id: 10, status: 'SCHEDULED', team1TournamentTeamId: 1, team2TournamentTeamId: 2, team1Name: 'A', team2Name: 'B' };
-beforeEach(() => { vi.resetAllMocks(); startMatch.mockResolvedValue({}); recordMatchResult.mockResolvedValue({}); getMatchRoster.mockImplementation(id => Promise.resolve({ data: id === 1 ? [11, 12] : [21] })); });
-it('starts only when staff explicitly clicks', async () => {
-  const saved = vi.fn(); render(<StaffMatchControl match={match} onSaved={saved} />);
-  expect(startMatch).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole('button', { name: 'Bắt đầu trận' }));
-  await waitFor(() => expect(startMatch).toHaveBeenCalledWith(10)); expect(saved).toHaveBeenCalled();
+vi.mock('@/services/authz',()=>({hasPermission:vi.fn(()=>true),getAuthClaims:()=>({userId:'1',isAuthenticated:true})}));
+import {beforeEach,it,expect,vi} from 'vitest';
+import {render,screen,waitFor,fireEvent} from '@testing-library/react';
+import {MemoryRouter} from 'react-router-dom';
+import {hasPermission} from '@/services/authz';
+import MatchesPage,{StaffMatchControl} from './matches';
+import {getStaffMatches,getMatchTournaments,startMatch,recordMatchResult} from '@/services/matchService';
+vi.mock('@/services/matchService',()=>({getStaffMatches:vi.fn(),getMatchTournaments:vi.fn(),startMatch:vi.fn(),recordMatchResult:vi.fn()}));
+vi.mock('@/admin/components/TournamentResultV2Panel',()=>({default:({tournamentId,initialMatchId,matchMetadata,onBusyChange})=><div><p>V2 giải {tournamentId} trận {initialMatchId} · {matchMetadata.team1Name}</p><button onClick={()=>onBusyChange(true)}>Giả lập đang xử lý</button></div>}));
+const match={id:10,tournamentId:7,tournamentName:'Giải giao lưu',status:'SCHEDULED',team1TournamentTeamId:1,team2TournamentTeamId:2,team1Name:'A',team2Name:'B'};
+const mount=(url='/admin/matches')=>render(<MemoryRouter initialEntries={[url]}><MatchesPage/></MemoryRouter>);
+beforeEach(()=>{vi.resetAllMocks();hasPermission.mockReturnValue(true);getStaffMatches.mockResolvedValue({data:{content:[match],last:false}});getMatchTournaments.mockResolvedValue({data:[{id:7,name:'Giải giao lưu'}]});});
+it('opens the guarded V2 operator for the exact match without legacy commands',async()=>{
+ mount();fireEvent.click(await screen.findByRole('button',{name:'Điều hành trận đấu'}));await screen.findByText('V2 giải 7 trận 10 · A');expect(startMatch).not.toHaveBeenCalled();expect(recordMatchResult).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Giả lập đang xử lý'}));expect(screen.getByRole('button',{name:'Đóng điều hành trận đấu'}).disabled).toBe(true);
 });
-it('submits scores and only selected actual players', async () => {
-  const user = userEvent.setup(); render(<StaffMatchControl match={{ ...match, status: 'IN_PROGRESS' }} onSaved={vi.fn()} />);
-  await screen.findByText('Người chơi #11');
-  await user.type(screen.getByLabelText('Tỷ số đội 1'), '11'); await user.type(screen.getByLabelText('Tỷ số đội 2'), '7');
-  await user.click(screen.getByLabelText('Người chơi #11')); await user.click(screen.getByLabelText('Người chơi #21'));
-  await user.click(screen.getByRole('button', { name: 'Xác nhận kết quả' }));
-  await waitFor(() => expect(recordMatchResult).toHaveBeenCalledWith(10, { team1Score: 11, team2Score: 7, team1PlayerIds: [11], team2PlayerIds: [21] }));
+it('initializes the server tournament filter from the tournament page link',async()=>{
+ mount('/admin/matches?tournamentId=7');await waitFor(()=>expect(getStaffMatches).toHaveBeenLastCalledWith(0,'7',{}));await screen.findByRole('option',{name:'Giải giao lưu'});expect(screen.getByLabelText('Giải đấu').value).toBe('7');
 });
-it('shows a server conflict and keeps the form available for correction', async () => {
-  startMatch.mockRejectedValue({ response: { data: { message: 'Match already started' } } });
-  render(<StaffMatchControl match={match} onSaved={vi.fn()} />); await userEvent.click(screen.getByRole('button', { name: 'Bắt đầu trận' }));
-  expect((await screen.findByRole('alert')).textContent).toBe('Match already started');
+it('scoreboard does not directly submit start or result commands',()=>{
+ const operate=vi.fn();render(<StaffMatchControl match={match} onOperate={operate}/>);fireEvent.click(screen.getByRole('button',{name:'Điều hành trận đấu'}));expect(operate).toHaveBeenCalledWith(match);expect(startMatch).not.toHaveBeenCalled();expect(recordMatchResult).not.toHaveBeenCalled();
+});
+it('filters server pages and clears the route tournament and all filters',async()=>{
+ mount();await screen.findByRole('option',{name:'Giải giao lưu'});fireEvent.click(screen.getByRole('button',{name:'Sau'}));await waitFor(()=>expect(getStaffMatches).toHaveBeenLastCalledWith(1,undefined,{}));
+ fireEvent.change(screen.getByLabelText('Giải đấu'),{target:{value:'7'}});fireEvent.change(screen.getByLabelText('Trạng thái'),{target:{value:'IN_PROGRESS'}});fireEvent.change(screen.getByLabelText('Ngày thi đấu'),{target:{value:'2099-12-02'}});
+ await waitFor(()=>expect(getStaffMatches).toHaveBeenLastCalledWith(0,'7',{status:'IN_PROGRESS',day:'2099-12-02'}));
+ fireEvent.change(screen.getByPlaceholderText('Tìm tên đội thi đấu…'),{target:{value:'Đội A'}});await waitFor(()=>expect(getStaffMatches).toHaveBeenLastCalledWith(0,'7',{status:'IN_PROGRESS',day:'2099-12-02',keyword:'Đội A'}));
+ fireEvent.click(screen.getByRole('button',{name:'Xóa bộ lọc'}));await waitFor(()=>expect(getStaffMatches).toHaveBeenLastCalledWith(0,undefined,{}));
+});
+
+it('marks only scheduled matches whose start time has passed as late',()=>{
+ const old={...match,scheduledStartAt:'2020-01-01T10:00:00'};const {rerender}=render(<StaffMatchControl match={old} onOperate={vi.fn()}/>);expect(screen.getByText('Trễ lịch')).toBeTruthy();
+ rerender(<StaffMatchControl match={{...old,status:'IN_PROGRESS'}} onOperate={vi.fn()}/>);expect(screen.queryByText('Trễ lịch')).toBeNull();
+ rerender(<StaffMatchControl match={{...old,scheduledStartAt:'2099-01-01T10:00:00'}} onOperate={vi.fn()}/>);expect(screen.queryByText('Trễ lịch')).toBeNull();
+});
+
+it('view-only operators see match information without mounting mutation controls',async()=>{
+ hasPermission.mockImplementation(permissions=>permissions.includes('VIEW_MATCHES'));
+ mount();fireEvent.click(await screen.findByRole('button',{name:'Xem trận đấu'}));
+ expect(screen.getByRole('region',{name:'Thông tin trận đấu'})).toBeTruthy();expect(screen.queryByText('V2 giải 7 trận 10 · A')).toBeNull();expect(startMatch).not.toHaveBeenCalled();expect(recordMatchResult).not.toHaveBeenCalled();
+});
+it('missing read permission issues no match or tournament request',async()=>{
+ hasPermission.mockReturnValue(false);mount();await screen.findByRole('alert');expect(getStaffMatches).not.toHaveBeenCalled();expect(getMatchTournaments).not.toHaveBeenCalled();
 });

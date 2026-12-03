@@ -1,22 +1,31 @@
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, MapPin, MessageSquare, Star } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { PageHeader, Stars, StatCard, StatusBadge } from '@/components/shared';
+import { PageHeader, Stars, StatusBadge } from '@/components/shared';
 import { adminReviewApi, managementReviewError, mapReviewPage, readBackReview, reviewManagementAccess, reviewSessionToken, reviewTimestamp, subscribeReviewSession } from '@/services/adminReviewService';
 
 function ReviewBadge({ status }) {
-  return <StatusBadge tone={status === 'VISIBLE' ? 'success' : 'neutral'}>{status === 'VISIBLE' ? 'Đang hiển thị' : 'Đã ẩn'} · {status}</StatusBadge>;
+  return <StatusBadge tone={status === 'VISIBLE' ? 'success' : 'neutral'}>{status === 'VISIBLE' ? 'Đang hiển thị' : 'Đã ẩn'}</StatusBadge>;
+}
+
+function ReviewFilter({ label, value, onChange, children }) {
+  return <label className="space-y-1 text-sm">{label}
+    <select className="block h-9 w-full rounded-md border bg-background px-2" value={value} onChange={event => onChange(event.target.value)}>
+      {children}
+    </select>
+  </label>;
 }
 
 function ReviewManagement({ token }) {
   const [page, setPage] = useState(0), [revision, setRevision] = useState(0);
   const [state, setState] = useState({ loading: true });
-  const [court, setCourt] = useState(null), [selected, setSelected] = useState(null);
+  const [venue, setVenue] = useState(null), [court, setCourt] = useState(null), [selected, setSelected] = useState(null);
   const [query, setQuery] = useState(''), [rating, setRating] = useState('all'), [status, setStatus] = useState('all');
   const [confirmation, setConfirmation] = useState(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
   const mutationLock = useRef(false), mounted = useRef(false);
@@ -39,12 +48,14 @@ function ReviewManagement({ token }) {
     return () => { active = false; };
   }, [token, page, revision]);
   const rows = state.result?.rows || [], selection = rows.find((row) => row.id === selected);
-  const courts = [...new Set(rows.map((row) => row.courtId))];
+  const venues = new Map(rows.filter(row => row.venueId != null).map(row => [row.venueId, row.venueName]));
+  const courts = new Map(rows.filter(row => venue === null || row.venueId === venue)
+    .map(row => [row.courtId, row.courtName || 'Sân #' + row.courtId]));
   const normalized = query.trim().toLocaleLowerCase('vi-VN');
-  const visible = rows.filter((row) => (court === null || row.courtId === court) && (rating === 'all' || row.rating === Number(rating)) &&
-    (status === 'all' || row.status === status) && [row.id, row.bookingId, row.courtId, row.username, row.comment].some((value) => String(value ?? '').toLocaleLowerCase('vi-VN').includes(normalized)));
+  const visible = rows.filter((row) => (venue === null || row.venueId === venue) && (court === null || row.courtId === court) && (rating === 'all' || row.rating === Number(rating)) &&
+    (status === 'all' || row.status === status) && [row.id, row.bookingId, row.courtId, row.venueName, row.courtName, row.bookingCode, row.username, row.comment].some((value) => String(value ?? '').toLocaleLowerCase('vi-VN').includes(normalized)));
   const refresh = () => { if (mutationLock.current) return; setSelected(null); setState({ loading: true }); setRevision((value) => value + 1); };
-  const changePage = (value) => { if (mutationLock.current) return; setCourt(null); setState({ loading: true }); setSelected(null); setPage(value); };
+  const changePage = (value) => { if (mutationLock.current) return; setVenue(null); setCourt(null); setState({ loading: true }); setSelected(null); setPage(value); };
 
   async function moderate() {
     if (mutationLock.current || !confirmation || state.access?.scope !== 'admin' || token !== reviewSessionToken()) return;
@@ -73,53 +84,66 @@ function ReviewManagement({ token }) {
   }
 
   return <div className="flex min-w-0 flex-col gap-6">
-    <PageHeader title={court === null ? 'Quản lý Đánh giá Cơ sở & Sân' : 'Đánh giá · Sân #' + court}
-      description={state.access?.scope === 'owner' ? 'Đánh giá thuộc sân của bạn · chỉ đọc' : 'Xem và kiểm duyệt đánh giá trong phạm vi được cấp quyền'}>
-      {court !== null && <Button variant="outline" disabled={busy} onClick={() => setCourt(null)}><ArrowLeft className="size-4" /> Danh sách sân</Button>}
+    <PageHeader title="Kiểm duyệt đánh giá" description={state.access?.scope === 'owner' ? 'Đánh giá thuộc sân của bạn' : 'Xem phản hồi của khách hàng và quản lý đánh giá công khai'}>
       <Button variant="outline" disabled={state.loading || busy} onClick={refresh}>Tải lại dữ liệu</Button>
     </PageHeader>
     {notice && <p role="status" className="rounded-lg border bg-card p-4 text-sm">{notice}</p>}
-    {state.access?.unsupported ? <p role="status" className="rounded-lg border bg-card p-5">Review cho Staff chưa được hỗ trợ: backend chưa có API theo phạm vi nhân viên.</p> :
-      state.access?.denied ? <p role="alert" className="text-destructive">Tài khoản cần vai trò Owner và VIEW_OWNER_DASHBOARD hoặc Admin và MODERATE_REVIEWS.</p> : <>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <StatCard label="Sân có đánh giá trong trang" value={state.result ? String(courts.length) : '—'} icon={MapPin} />
-          <StatCard label="Đánh giá trong trang" value={state.result ? String(rows.length) : '—'} icon={MessageSquare} />
-          <StatCard label="Đánh giá đã ẩn trong trang" value={state.result ? String(rows.filter((row) => row.status === 'HIDDEN').length) : '—'} icon={Star} />
-        </div>
-        <Card className="min-w-0"><CardHeader><CardTitle>Danh sách đánh giá</CardTitle>
-          <CardDescription>Tìm kiếm, bộ lọc và thống kê chỉ áp dụng trong trang hiện tại. API chỉ hỗ trợ page/size.</CardDescription>
-          <div className="flex min-w-0 flex-wrap gap-2 pt-2">
-            <Input aria-label="Tìm đánh giá" placeholder="ID, booking, sân, username, bình luận..." className="min-w-0 basis-full sm:basis-auto sm:flex-1" value={query} onChange={(event) => setQuery(event.target.value)} />
-            <select aria-label="Lọc số sao" className="h-9 rounded-md border bg-background px-2 text-sm" value={rating} onChange={(event) => setRating(event.target.value)}><option value="all">Tất cả số sao</option>{[5, 4, 3, 2, 1].map((star) => <option key={star} value={star}>{star} sao</option>)}</select>
-            <select aria-label="Lọc trạng thái đánh giá" className="h-9 rounded-md border bg-background px-2 text-sm" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">Tất cả trạng thái</option><option>VISIBLE</option><option>HIDDEN</option></select>
+    {state.access?.unsupported ? <p role="status">Chưa hỗ trợ xem đánh giá theo phạm vi Staff.</p>
+      : state.access?.denied ? <p role="alert">Tài khoản chưa có quyền quản lý đánh giá.</p>
+      : <Card className="min-w-0 gap-0">
+        <CardHeader className="border-b pb-4">
+          <CardTitle>Danh sách đánh giá</CardTitle>
+          <CardDescription>{state.result ? visible.length + ' kết quả trong trang' : 'Bộ lọc áp dụng cho trang đang xem.'}</CardDescription>
+        </CardHeader>
+        <CardContent className="min-w-0 p-0">
+          <div className="grid gap-3 border-b p-4 sm:grid-cols-2 xl:grid-cols-5" aria-label="Bộ lọc đánh giá">
+            <ReviewFilter label="Cơ sở" value={venue ?? ''} onChange={value => { setVenue(value ? Number(value) : null); setCourt(null); }}>
+              <option value="">Tất cả cơ sở</option>{[...venues].map(([id, name]) => <option key={id} value={id}>{name || 'Cơ sở #' + id}</option>)}
+            </ReviewFilter>
+            <ReviewFilter label="Sân" value={court ?? ''} onChange={value => setCourt(value ? Number(value) : null)}>
+              <option value="">Tất cả sân</option>{[...courts].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </ReviewFilter>
+            <ReviewFilter label="Số sao" value={rating} onChange={setRating}>
+              <option value="all">Tất cả số sao</option>{[5, 4, 3, 2, 1].map(star => <option key={star} value={star}>{star} sao</option>)}
+            </ReviewFilter>
+            <ReviewFilter label="Hiển thị" value={status} onChange={setStatus}>
+              <option value="all">Tất cả trạng thái</option><option value="VISIBLE">Công khai</option><option value="HIDDEN">Đã ẩn</option>
+            </ReviewFilter>
+            <label className="space-y-1 text-sm">Tìm đánh giá<Input value={query} placeholder="Mã đặt sân, nội dung..." onChange={event => setQuery(event.target.value)} /></label>
           </div>
-        </CardHeader><CardContent className="space-y-4">
-          {state.loading ? <p role="status">Đang tải đánh giá...</p> : state.error ? <div className="space-y-2"><p role="alert" className="text-destructive">{managementReviewError(state.error)}</p>{state.error.response?.status === 401 && <Link to="/login" className="text-primary">Đăng nhập lại</Link>}</div> :
-            visible.length === 0 ? <p className="py-8 text-center text-muted-foreground">{rows.length ? 'Không có đánh giá phù hợp trong trang này.' : 'Chưa có đánh giá trong trang/phạm vi này.'}</p> : court === null ?
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[...new Set(visible.map((row) => row.courtId))].map((id) => {
-                const group = visible.filter((row) => row.courtId === id);
-                return <Card key={id} className="min-w-0 transition-colors hover:border-primary/50"><CardContent className="space-y-3 p-4">
-                  <MapPin className="size-8 text-primary" /><h3 className="font-bold">Sân #{id}</h3><p className="text-sm text-muted-foreground">{group.length} đánh giá phù hợp trong trang</p>
-                  <Button variant="outline" onClick={() => setCourt(id)}>Xem đánh giá sân {id}</Button>
-                </CardContent></Card>;
-              })}</div> : <div className="grid gap-6 lg:grid-cols-3">
-                <Card className="h-fit"><CardHeader><CardTitle>Tổng quan đánh giá</CardTitle><CardDescription>Chỉ đánh giá đã tải và phù hợp bộ lọc</CardDescription></CardHeader><CardContent className="space-y-3">
-                  {[5, 4, 3, 2, 1].map((star) => <div key={star} className="flex items-center justify-between text-sm"><span>{star} sao</span><span className="font-mono">{visible.filter((row) => row.rating === star).length}</span></div>)}
-                </CardContent></Card>
-                <div className="min-w-0 space-y-4 lg:col-span-2">{visible.map((row) => <Card key={row.id} className="min-w-0"><CardContent className="space-y-3 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2"><span className="break-all font-semibold">{row.username} · User #{row.userId}</span><ReviewBadge status={row.status} /></div>
-                  <Stars value={row.rating} /><p className="whitespace-pre-wrap break-words text-sm">{row.comment || 'Không có bình luận.'}</p>
-                  <p className="text-xs text-muted-foreground">Review #{row.id} · Booking #{row.bookingId} · {reviewTimestamp(row.createdAt)}</p>
-                  <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => setSelected(row.id)}>Xem đánh giá {row.id}</Button>
-                    {state.access?.scope === 'admin' && <Button variant="outline" disabled={busy} onClick={() => setConfirmation({ id: row.id, status: row.status === 'VISIBLE' ? 'HIDDEN' : 'VISIBLE' })}>{row.status === 'VISIBLE' ? 'Ẩn' : 'Hiện'} đánh giá {row.id}</Button>}</div>
-                </CardContent></Card>)}</div>
-              </div>}
-        </CardContent></Card>
-        <div className="flex flex-wrap items-center gap-3 text-sm"><Button variant="outline" disabled={busy || state.loading || page === 0} onClick={() => changePage(page - 1)}>Trang trước</Button>
-          <span>Trang {page + 1}/{Math.max(state.result?.totalPages || 0, 1)} · {state.result?.totalElements ?? '—'} đánh giá trong phạm vi</span>
-          <Button variant="outline" disabled={busy || state.loading || !state.result || state.result.last || page + 1 >= state.result.totalPages} onClick={() => changePage(page + 1)}>Trang sau</Button></div>
-        <p className="text-xs text-muted-foreground">API chưa cung cấp tên/ảnh sân, địa điểm, phản hồi hoặc lịch sử người kiểm duyệt. Chức năng lưu phản hồi chưa được triển khai.</p>
-      </>}
+          {state.error && <p role="alert" className="p-4 text-sm text-destructive">{managementReviewError(state.error)} {state.error.response?.status === 401 && <Link to="/login">Đăng nhập lại</Link>}</p>}
+          <Table className="min-w-[720px] table-fixed" aria-label="Danh sách đánh giá" aria-busy={state.loading || busy}>
+            <TableHeader><TableRow>
+              <TableHead className="w-[23%] pl-4">Cơ sở / Sân</TableHead><TableHead className="w-[32%]">Đánh giá</TableHead>
+              <TableHead className="w-[16%]">Mã đặt sân</TableHead><TableHead className="w-[12%]">Trạng thái</TableHead>
+              <TableHead className="w-[17%] pr-4 text-right">Thao tác</TableHead>
+            </TableRow></TableHeader>
+            <TableBody>
+              {!visible.length && <TableRow><TableCell colSpan={5} className="py-12 text-center text-muted-foreground" role={state.loading ? 'status' : undefined}>{state.loading ? 'Đang tải đánh giá...' : state.error ? 'Chưa tải được danh sách.' : 'Không có đánh giá phù hợp.'}</TableCell></TableRow>}
+              {visible.map(row => <TableRow key={row.id}>
+                <TableCell className="whitespace-normal py-4 pl-4 align-top"><p className="font-semibold">{row.venueName || 'Cơ sở chưa có tên'}</p><p className="text-xs text-muted-foreground">{row.courtName || 'Sân #' + row.courtId}</p></TableCell>
+                <TableCell className="whitespace-normal py-4 align-top"><Stars value={row.rating} /><p className="mt-2 line-clamp-3 break-words">{row.comment || 'Không có nhận xét.'}</p><p className="mt-1 text-xs text-muted-foreground">{row.username} · {reviewTimestamp(row.createdAt)}</p></TableCell>
+                <TableCell className="whitespace-normal break-all py-4 align-top font-mono text-xs">{row.bookingCode || '#' + row.bookingId}</TableCell>
+                <TableCell className="py-4 align-top"><ReviewBadge status={row.status} /></TableCell>
+                <TableCell className="py-4 pr-4 align-top"><div className="flex flex-wrap justify-end gap-1">
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelected(row.id)}>Chi tiết</Button>
+                  {state.access?.scope === 'admin' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmation({ id: row.id, status: row.status === 'VISIBLE' ? 'HIDDEN' : 'VISIBLE' })}>
+                    {row.status === 'VISIBLE' ? <><EyeOff size={14} />Ẩn</> : <><Eye size={14} />Hiện lại</>}
+                  </Button>}
+                </div></TableCell>
+              </TableRow>)}
+            </TableBody>
+          </Table>
+          <nav aria-label="Phân trang đánh giá" className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-sm">
+            <span>{state.result?.totalElements ?? 0} đánh giá trong phạm vi</span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" disabled={busy || state.loading || page === 0} onClick={() => changePage(page - 1)}>Trang trước</Button>
+              <span>Trang {page + 1}/{Math.max(state.result?.totalPages || 0, 1)}</span>
+              <Button size="sm" variant="outline" disabled={busy || state.loading || !state.result || state.result.last || page + 1 >= state.result.totalPages} onClick={() => changePage(page + 1)}>Trang sau</Button>
+            </div>
+          </nav>
+        </CardContent>
+      </Card>}
     {selection && <Sheet open onOpenChange={(open) => { if (!open) setSelected(null); }}><SheetContent className="overflow-y-auto data-[side=right]:w-full sm:max-w-md">
       <SheetHeader><SheetTitle>Chi tiết đánh giá #{selection.id}</SheetTitle><SheetDescription>Dữ liệu từ trang vừa tải · giờ Asia/Ho_Chi_Minh (UTC+07)</SheetDescription></SheetHeader>
       <div className="space-y-4 px-4 pb-6"><ReviewBadge status={selection.status} /><Stars value={selection.rating} /><dl className="divide-y rounded-lg border px-3">

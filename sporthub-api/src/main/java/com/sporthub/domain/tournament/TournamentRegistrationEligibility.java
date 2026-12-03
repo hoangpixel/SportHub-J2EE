@@ -70,8 +70,7 @@ public final class TournamentRegistrationEligibility {
             require(r != null && r.id() > 0 && ranks.add(r.id()) && r.userId() == player.userId()
                 && r.sportId() == tournament.sportId(), "EXISTING_SAME_SPORT_RANK_REQUIRED");
             require(EloPolicy.tier(r.rating()).equals(r.tier()), "INCONSISTENT_RANK_TIER");
-            require((tournament.minRating() == null || r.rating() >= tournament.minRating())
-                && (tournament.maxRating() == null || r.rating() <= tournament.maxRating()), "PLAYER_OUTSIDE_RATING_BOUNDS");
+            requireRatingWithin(tournament.minRating(), tournament.maxRating(), r.rating());
             require(!reservedTournamentUsers.contains(player.userId()), "PLAYER_ALREADY_RESERVED_IN_TOURNAMENT");
             snapshots.add(new Snapshot(player.userId(), m.id(), m.generation(), r.rating(), r.tier()));
         }
@@ -117,4 +116,9 @@ public final class TournamentRegistrationEligibility {
     private static boolean micros(Instant value) { return value != null && value.getNano() % 1000 == 0; }
     private static void utcMicros(Instant value) { if (!micros(value)) throw new IllegalArgumentException("UTC_MICROSECOND_TIME_REQUIRED"); }
     private static void require(boolean condition, String code) { if (!condition) throw new ConflictException(code); }
+    public static void requireRatingWithin(Integer minimum, Integer maximum, int rating) {
+        require((minimum == null || rating >= minimum) && (maximum == null || rating <= maximum),
+            "PLAYER_OUTSIDE_RATING_BOUNDS");
+    }
+
 }

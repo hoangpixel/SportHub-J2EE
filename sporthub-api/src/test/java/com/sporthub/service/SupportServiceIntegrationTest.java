@@ -44,6 +44,8 @@ class SupportServiceIntegrationTest {
   @Autowired UserRepository users;
   @Autowired RoleRepository roles;
   @Autowired VenueRepository venues;
+  @Autowired jakarta.persistence.EntityManager entityManager;
+  @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
   @Autowired UserRoleRepository userRoles;
   @Autowired SupportConversationRepository conversations;
   @org.springframework.boot.test.mock.mockito.SpyBean SupportMessageRepository messages;
@@ -51,6 +53,7 @@ class SupportServiceIntegrationTest {
   @Autowired PlatformTransactionManager txManager;
   @Autowired Capture capture;
   @MockBean PermissionRepository permissions;
+  @MockBean ContractScope contracts;
 
   @TestConfiguration
   static class Config {
@@ -81,6 +84,12 @@ class SupportServiceIntegrationTest {
 
   @BeforeEach
   void setup() {
+    when(contracts.entitled(anyLong())).thenReturn(true);
+    when(contracts.customerAtVenue(anyLong(), anyLong())).thenReturn(true);
+    when(contracts.activeStaffContract(anyLong(), anyLong())).thenReturn(100L);
+    when(contracts.staffContractIds(anyLong())).thenReturn(List.of(100L));
+    when(contracts.staffVenues(anyLong())).thenAnswer(invocation ->
+        venues.findAll().stream().map(Venue::getId).toList());
     Permission p = new Permission();
     p.setCode("MANAGE_SUPPORT");
     when(permissions.findPermissionsByUsername(anyString())).thenReturn(List.of(p));
@@ -610,6 +619,93 @@ class SupportServiceIntegrationTest {
     assertThrows(ForbiddenException.class, () -> service.createStaffConversation(actor.getUsername(), staffRequest()));
     assertEquals(cs,conversations.count()); assertEquals(ms,messages.count()); assertEquals(es,events.count());
     assertTrue(capture.changes.isEmpty()); assertTrue(capture.committed.isEmpty()); assertTrue(capture.emails.isEmpty());
+  }
+
+  @Test void assignedStaffCanContactBookedCustomerWithoutGrant() {
+    var venue = new Venue();
+    venue.setOwner(owner);
+    venue.setName("Assigned venue");
+    venue.setAddress("Fixture");
+    Long venueId = venues.saveAndFlush(venue).getId();
+    when(contracts.hasEmploymentHistory(staff.getId())).thenReturn(true);
+    when(contracts.staffVenues(staff.getId())).thenReturn(List.of(venueId));
+    explicitPermissions(staff, "MANAGE_SUPPORT");
+
+    var conversation = service.createStaffConversation(staff.getUsername(), staffRequest());
+    assertEquals(venueId, conversation.getVenueId());
+    assertEquals(conversation.getId(), service.getConversation(staff.getUsername(), conversation.getId()).getId());
+
+    when(contracts.staffVenues(staff.getId())).thenReturn(List.of());
+    assertCreateDeniedWithoutSideEffects(staff);
+    assertThrows(ForbiddenException.class, () -> service.getConversation(staff.getUsername(), conversation.getId()));
+  }
+
+  @Test void bookedCustomerInTwoVenuesUsesSelectedDetailAndLosesAccessWhenAssignmentEnds() {
+    var venueIds = new TransactionTemplate(txManager).execute(tx -> {
+      var sport = new Sport();
+      sport.setName("Support fixture");
+      sport.setDefaultMatchDurationMinutes(60);
+      entityManager.persist(sport);
+      var slot = new TimeSlot();
+      slot.setStartTime(java.time.LocalTime.of(8, 0));
+      slot.setEndTime(java.time.LocalTime.of(9, 0));
+      entityManager.persist(slot);
+      var booking = new Booking();
+      booking.setUser(entityManager.getReference(User.class, customer.getId()));
+      booking.setBookingCode(UUID.randomUUID().toString());
+      booking.setBookingDate(java.time.LocalDate.now());
+      booking.setSubtotal(java.math.BigDecimal.ZERO);
+      booking.setTotalAmount(java.math.BigDecimal.ZERO);
+      var createdAt = booking.getBookingDate().atStartOfDay();
+      booking.setCreatedAt(createdAt);
+      booking.setUpdatedAt(createdAt);
+      entityManager.persist(booking);
+      var ids = new ArrayList<Long>();
+      for (String name : List.of("Venue A", "Venue B")) {
+        var venue = new Venue();
+        venue.setName(name);
+        venue.setAddress("Fixture");
+        venue.setOwner(entityManager.getReference(User.class, owner.getId()));
+        entityManager.persist(venue);
+        var court = new Court();
+        court.setName(name);
+        court.setVenue(venue);
+        court.setSport(sport);
+        entityManager.persist(court);
+        var detail = new BookingDetail();
+        detail.setBooking(booking);
+        detail.setBookingDate(booking.getBookingDate());
+        detail.setCourt(court);
+        detail.setTimeSlot(slot);
+        detail.setUnitPrice(java.math.BigDecimal.ZERO);
+        detail.setCreatedAt(createdAt);
+        entityManager.persist(detail);
+        ids.add(venue.getId());
+      }
+      return ids;
+    });
+    when(contracts.hasEmploymentHistory(staff.getId())).thenReturn(true);
+    when(contracts.staffVenues(staff.getId())).thenReturn(venueIds);
+    var liveScope = new ContractScope(jdbc);
+    when(contracts.customerAtVenue(anyLong(), anyLong()))
+        .thenAnswer(call -> liveScope.customerAtVenue(call.getArgument(0), call.getArgument(1)));
+    explicitPermissions(staff, "MANAGE_SUPPORT");
+    var request = staffRequest();
+    assertEquals(venueIds, service.customerVenues(staff.getUsername(), customer.getId()).stream()
+        .map(SupportService.CustomerVenue::id).toList());
+    assertThrows(IllegalArgumentException.class, () -> service.createStaffConversation(staff.getUsername(), request));
+    request.setVenueId(venueIds.getLast());
+    var conversation = service.createStaffConversation(staff.getUsername(), request);
+    assertEquals(venueIds.getLast(), conversation.getVenueId());
+    assertEquals(1, service.getStaffConversations(staff.getUsername(), null, 0, 10).getTotalElements());
+    when(contracts.staffVenues(staff.getId())).thenReturn(List.of(venueIds.getFirst()));
+    assertFalse(service.searchCustomers(staff.getUsername(), customer.getUsername(), 0, 10).isEmpty());
+    assertTrue(service.getStaffConversations(staff.getUsername(), null, 0, 10).isEmpty());
+    assertThrows(ForbiddenException.class, () -> service.getConversation(staff.getUsername(), conversation.getId()));
+    assertThrows(ForbiddenException.class,
+        () -> service.sendMessage(staff.getUsername(), conversation.getId(), new SendSupportMessageRequest()));
+    assertThrows(ForbiddenException.class, () -> service.createStaffConversation(staff.getUsername(), request));
+    assertEquals(conversation.getId(), service.getConversation(customer.getUsername(), conversation.getId()).getId());
   }
 
   @Test void pb01ScopedManageCannotWriteGeneralWithGeneralViewOnly() {

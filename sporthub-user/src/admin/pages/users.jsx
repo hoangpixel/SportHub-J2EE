@@ -95,13 +95,13 @@ const roleMeta = {
 
   OWNER: {
     label: 'Chủ sân',
-    className: 'bg-amber-500 text-white',
+    className: 'bg-warning text-warning-foreground',
     desc: 'Quản lý cơ sở và sân',
   },
 
   STAFF: {
     label: 'Nhân viên',
-    className: 'bg-sky-600 text-white',
+    className: 'bg-secondary text-secondary-foreground',
     desc: 'Hỗ trợ vận hành',
   },
 
@@ -710,7 +710,7 @@ export default function UsersPage() {
           cancelButtonText: 'Hủy',
 
           confirmButtonColor:
-            '#dc2626',
+            'var(--destructive)',
 
           reverseButtons: true,
         });
@@ -1244,7 +1244,7 @@ export default function UsersPage() {
             <div className="space-y-1.5">
               <Label htmlFor="username">
                 Tên đăng nhập
-                <span className="ml-1 text-red-500">
+                <span className="ml-1 text-destructive">
                   *
                 </span>
               </Label>
@@ -1270,7 +1270,7 @@ export default function UsersPage() {
             <div className="space-y-1.5">
               <Label htmlFor="email">
                 Email
-                <span className="ml-1 text-red-500">
+                <span className="ml-1 text-destructive">
                   *
                 </span>
               </Label>
@@ -1298,7 +1298,7 @@ export default function UsersPage() {
               <div className="space-y-1.5">
                 <Label htmlFor="password">
                   Mật khẩu
-                  <span className="ml-1 text-red-500">
+                  <span className="ml-1 text-destructive">
                     *
                   </span>
                 </Label>

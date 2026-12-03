@@ -1,7 +1,17 @@
 import axiosClient from '@/config/axiosClient';
+import { hasRole } from './authz';
 import { fetchVenueMapPages, lookupVenueAddress } from './venue-map-api.mjs';
 
 export const getVenues = (params, signal) => axiosClient.get('/venues', { params, signal });
+const managementVenuesPath = () => {
+  if (hasRole(['ROLE_ADMIN'])) return '/venues';
+  if (hasRole(['ROLE_OWNER'])) return '/owner/venues';
+  return '/staff/venues';
+};
+export const getManagementVenues = (params, signal) => {
+  const path = managementVenuesPath();
+  return axiosClient.get(path === '/staff/venues' ? path + '/management' : path, { params, signal });
+};
 export const getVenueMapData = (params, signal) => fetchVenueMapPages(getVenues, { status: 'ACTIVE', sortBy: 'id', direction: 'asc', ...params }, signal);
 export const geocodeVenueAddress = (address, options) => lookupVenueAddress(axiosClient.post.bind(axiosClient), address, options);
 export const getManagedVenueMapData = async (roles, signal) => {
@@ -13,6 +23,10 @@ export const getManagedVenueMapData = async (roles, signal) => {
   return Promise.all(data.map(venue => getVenue(venue.id, signal).then(response => response.data)));
 };
 export const getVenue = (id, signal) => axiosClient.get(`/venues/${id}`, { signal });
+export const getManagementVenue = (id, signal) => axiosClient.get(`${managementVenuesPath()}/${id}`, { signal });
+export const getManagementVenueCourts = (venueId, page, signal, filters = {}) => axiosClient.get(
+  hasRole(['ROLE_OWNER']) && !hasRole(['ROLE_ADMIN']) ? '/owner/courts' : '/courts',
+  { params: { ...filters, venueId, page, size: 10 }, signal });
 export const getVenueCourts = (venueId, page, signal) =>
   axiosClient.get('/courts', { params: { venueId, page, size: 10 }, signal });
 export const createVenue = (data) => axiosClient.post('/owner/venues', data);
@@ -20,8 +34,8 @@ export const updateVenue = (id, data) => axiosClient.put(`/owner/venues/${id}`, 
 export const deleteVenue = (id) => axiosClient.delete(`/owner/venues/${id}`);
 export const setVenueStatus = (id, status) => axiosClient.put(`/owner/venues/${id}/status`, { status });
 
-export const findVenuePeople = (role, keyword = '', signal) =>
-  axiosClient.get('/venue-people', { params: { role, keyword }, signal });
+export const findVenuePeople = (role, keyword = '', signal, venueId) =>
+  axiosClient.get('/venue-people', { params: { role, keyword, venueId }, signal });
 export const getVenueStaff = (id, signal) => axiosClient.get(`/owner/venues/${id}/staff`, { signal });
 export const assignVenueStaff = (id, userId, signal) => axiosClient.put(`/owner/venues/${id}/staff/${userId}`, null, { signal });
 export const revokeVenueStaff = (id, userId, signal) => axiosClient.delete(`/owner/venues/${id}/staff/${userId}`, { signal });

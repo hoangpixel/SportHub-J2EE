@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { scheduleDays, scheduleHour, selectionRanges, isCourtPeak } from './court-schedule-view.mjs';
-import { buildScheduleColumns, buildScheduleCells, scheduleCellState } from '../../admin/components/schedule/schedule-grid-utils.mjs';
+import { scheduleDays, scheduleHour, selectionRanges, isCourtPeak, durationStarts, playableSelection, toggleBookingSlot } from './court-schedule-view.mjs';
+import { buildBookingColumns, buildScheduleCells, scheduleCellState } from '../../admin/components/schedule/schedule-grid-utils.mjs';
 
 test('seven day navigation crosses month and year boundaries without timezone drift', () => {
   const days = scheduleDays('2026-12-29');
@@ -36,7 +36,7 @@ test('30 and 90 minute courts share a timeline without catalog placeholders or r
   const short = { timeSlotId: 1, startTime: '15:00', endTime: '15:30', price: 100000, available: true };
   const long = { timeSlotId: 2, startTime: '15:00', endTime: '16:30', price: 200000, available: true };
   const rows = { 1: { slots: [short] }, 2: { slots: [long, { ...short, price: null, available: false }] } };
-  const columns = buildScheduleColumns(rows);
+  const columns = buildBookingColumns(rows);
   assert.equal(columns.length, 2);
   const cells = buildScheduleCells(columns, rows[2].slots);
   assert.equal(cells.length, 1);
@@ -45,17 +45,20 @@ test('30 and 90 minute courts share a timeline without catalog placeholders or r
   assert.equal(scheduleCellState({ status: 'AVAILABLE' }, cells[0], rows[2].slots, '2026-11-21', Date.parse('2026-11-21T15:45:00+07:00')).kind, 'current');
 });
 
-test('page preserves booking handoff, real API reads, errors and selection identifiers', () => {
-  const page = readFileSync(new URL('../pages/court-booking.jsx', import.meta.url), 'utf8');
-  const board = readFileSync(new URL('./court-schedule-board.jsx', import.meta.url), 'utf8');
-  assert.match(page, /getCourtAvailability\(courtId, date, controller.signal\)/);
-  assert.match(page, /navigate\('\/booking-confirm', \{ state:/);
-  assert.match(page, /courtId: Number\(courtId\), date, total, selectedSlots/);
-  assert.match(board, /getCourts\(/);
-  assert.match(board, /getCourtAvailability\(item.id, date, controller.signal\)/);
-  assert.match(board, /onToggle\(cell.slot.timeSlotId\)/);
-  assert.match(board, /colSpan=\{cell.span\}/);
-  assert.doesNotMatch(board, /mock-data|reserveCourt|axiosClient.post/);
-  assert.match(board, /row\.error/);
-  assert.doesNotMatch(board, /cell\.slot\.price|Number\(.*price/);
+test('preset and drag use whole priced slots from one court and stop at an occupied cell', () => {
+  const date = '2026-12-03';
+  const now = Date.parse(date + 'T05:00:00+07:00');
+  const court = { status: 'AVAILABLE' };
+  const slots = [
+    { timeSlotId: 4, startTime: '06:00:00', endTime: '07:00:00', price: 3000, available: true },
+    { timeSlotId: 5, startTime: '07:00:00', endTime: '07:30:00', price: 1500, available: true },
+    { timeSlotId: 6, startTime: '07:30:00', endTime: '08:00:00', price: 1500, available: false },
+  ];
+  const cells = buildScheduleCells(buildBookingColumns({ 1: { slots } }), slots);
+  assert.deepEqual(durationStarts(court, cells, 90, date, now).get(0), slots.slice(0, 2));
+  assert.equal(durationStarts(court, cells, 120, date, now).size, 0);
+  assert.deepEqual(playableSelection(court, cells, 1, 0, date, now), slots.slice(0, 2));
+  assert.deepEqual(playableSelection(court, cells, 0, 2, date, now), []);
+  assert.deepEqual(toggleBookingSlot([slots[0]], slots[1]), slots.slice(0, 2));
+  assert.deepEqual(toggleBookingSlot(slots.slice(0, 2), slots[0]), [slots[1]]);
 });

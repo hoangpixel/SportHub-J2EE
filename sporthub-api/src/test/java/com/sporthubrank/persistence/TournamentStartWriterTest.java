@@ -24,6 +24,20 @@ public class TournamentStartWriterTest {
  TournamentStartWriter.Command command(){return new TournamentStartWriter.Command("00000000-0000-4000-8000-000000000001",1);}
  <T>T evidence(Supplier<T> work){try(var official=mockConstruction(OfficialEntryMaterializer.class);var reader=mockConstruction(WorkflowRosterReader.class,(m,context)->when(m.entry(anyLong())).thenAnswer(c->{long id=c.getArgument(0);var receipt=new OfficialEntryMaterializer.MaterializationReceipt(OfficialEntryMaterializer.PROTOCOL,String.format("00000000-0000-4000-8000-%012d",id),"00000000-0000-4000-8000-999999999999","A".repeat(64),Long.toString(id-100),Long.toString(id),"4",Long.toString(id-90),"2","5",2,"B".repeat(64),now.minusSeconds(60),"A".repeat(64));return new OfficialEntryMaterializer.Verified(receipt,List.of(new SeasonRegistrationPolicy.FrozenPlayer(id-94,70+id,1,true,80L+id,90L+id,0,"IRON")));}))){return work.get();}}
  TournamentStartWriter.Result start(){return evidence(()->writer.start(1,4,command()));}
+ @Test void progressedStructureRequiresTheConfiguredResultReplayVerifier(){
+  var original=start();matches.values().iterator().next().setStatus("COMPLETED");
+  assertThrows(com.sporthub.exception.ConflictException.class,()->evidence(()->writer.read(1,4)));
+  var replay=new java.util.concurrent.atomic.AtomicInteger();
+  writer.configureCurrentStructureVerifier(id->{assertEquals(4,id);replay.incrementAndGet();return new com.sporthub.service.TournamentResultWorkflow.View("TOURNAMENT_RESULT_V1","4",original.commandId(),original.generationFingerprint(),List.of(),List.of());});
+  var result=evidence(()->writer.read(1,4));assertEquals(3,result.fixtures().size());assertEquals(1,replay.get());
+ }
+ @Test void failedResultReplayAndChangedImmutableTopologyStillRejectStructureReads(){
+  start();matches.values().iterator().next().setStatus("IN_PROGRESS");
+  writer.configureCurrentStructureVerifier(id->{throw new com.sporthub.exception.ConflictException("CORRUPT_RESULT_LEDGER");});
+  assertThrows(com.sporthub.exception.ConflictException.class,()->evidence(()->writer.read(1,4)));
+  matches.values().iterator().next().setMatchNumber(999);
+  assertThrows(com.sporthub.exception.ConflictException.class,()->evidence(()->writer.read(1,4)));
+ }
  @Test void readinessRunsTheRealLockedPreflightWithoutGeneratingAnything(){
   var result=evidence(()->writer.readiness(1,4));assertTrue(result.available());assertTrue(result.ready());assertEquals("1",result.expectedVersion());assertEquals(3,result.officialTeams());assertEquals(3,result.initialMatches());assertTrue(result.blockers().isEmpty());assertNotNull(result.options());
   assertTrue(matches.isEmpty());assertTrue(rounds.isEmpty());assertTrue(table("tournament_starts").isEmpty());assertEquals("UPCOMING",t.getStatus());assertEquals(1,stateVersion);verify(em,never()).persist(any());

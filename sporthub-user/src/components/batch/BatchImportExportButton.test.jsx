@@ -182,3 +182,22 @@ it('does not notify completion for failed import or export jobs',async()=>{
  await inspect();await userEvent.click(screen.getByRole('checkbox',{name:/Xác nhận chỉ nhập/}));await userEvent.click(screen.getByRole('button',{name:'Xác nhận nhập'}));
  await screen.findByText('Thất bại');expect(done).not.toHaveBeenCalled();
 });
+
+it('does not label completed export as uncertain when history cannot load',async()=>{
+ api.history.mockRejectedValue(new Error('timeout'));
+ api.job.mockResolvedValue({id:'9',operation:'EXPORT',status:'COMPLETED',processed:4,success:4,rows:[],errors:[]});
+ await open();await userEvent.click(screen.getByRole('tab',{name:'Xuất dữ liệu'}));await userEvent.click(screen.getByRole('button',{name:'Bắt đầu xuất'}));
+ const dialog=await screen.findByRole('dialog',{name:'Chi tiết tác vụ #9'});
+ expect(within(dialog).getByText('Hoàn tất')).toBeTruthy();expect(within(dialog).queryByRole('alert')).toBeNull();
+ expect(screen.queryByText(/Kết quả lệnh chưa rõ/)).toBeNull();expect(api.startExport).toHaveBeenCalledTimes(1);
+});
+it('retries only the CSV download after failure and clears its error on success',async()=>{
+ api.job.mockResolvedValue({id:'9',operation:'EXPORT',status:'COMPLETED',processed:4,success:4,rows:[],errors:[]});
+ api.download.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(new Blob(['name\nSân A'],{type:'text/csv'}));
+ await open();await userEvent.click(screen.getByRole('tab',{name:'Xuất dữ liệu'}));await userEvent.click(screen.getByRole('button',{name:'Bắt đầu xuất'}));
+ const dialog=await screen.findByRole('dialog',{name:'Chi tiết tác vụ #9'});
+ await userEvent.click(within(dialog).getByRole('button',{name:'Tải CSV'}));await within(dialog).findByRole('alert');
+ expect(within(dialog).getByText('Hoàn tất')).toBeTruthy();expect(api.startExport).toHaveBeenCalledTimes(1);
+ await userEvent.click(within(dialog).getByRole('button',{name:'Tải CSV'}));
+ await waitFor(()=>expect(within(dialog).queryByRole('alert')).toBeNull());expect(api.download).toHaveBeenCalledTimes(2);expect(api.startExport).toHaveBeenCalledTimes(1);expect(sessionStorage.length).toBe(0);
+});

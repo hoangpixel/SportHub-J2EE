@@ -48,11 +48,18 @@ public class TournamentManagementService {
     public record Input(String name, String description, long sportId, LocalDate registrationStart,
             LocalDate registrationEnd, LocalDate startDate, LocalDate endDate, int maxTeams, String bracketType,
             Options options, boolean ranked,
-            @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=RosterSize.class) Integer minPlayersPerTeam,
-            @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=RosterSize.class) Integer maxPlayersPerTeam,
-            int breakDurationMinutes, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) TournamentLocationService.Selection location) {
+            @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=IntegerField.class) Integer minPlayersPerTeam,
+            @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=IntegerField.class) Integer maxPlayersPerTeam,
+            int breakDurationMinutes, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) TournamentLocationService.Selection location, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=IntegerField.class) Integer minRatingPoints, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=IntegerField.class) Integer maxRatingPoints) {
         public Input(String name,String description,long sportId,LocalDate registrationStart,LocalDate registrationEnd,LocalDate startDate,LocalDate endDate,int maxTeams,String bracketType,Options options,boolean ranked,Integer minPlayersPerTeam,Integer maxPlayersPerTeam,int breakDurationMinutes){this(name,description,sportId,registrationStart,registrationEnd,startDate,endDate,maxTeams,bracketType,options,ranked,minPlayersPerTeam,maxPlayersPerTeam,breakDurationMinutes,null);}
+        public Input(String name,String description,long sportId,LocalDate registrationStart,LocalDate registrationEnd,LocalDate startDate,LocalDate endDate,int maxTeams,String bracketType,Options options,boolean ranked,Integer minPlayersPerTeam,Integer maxPlayersPerTeam,int breakDurationMinutes,TournamentLocationService.Selection location) {
+            this(name,description,sportId,registrationStart,registrationEnd,startDate,endDate,maxTeams,bracketType,options,ranked,minPlayersPerTeam,maxPlayersPerTeam,breakDurationMinutes,location,null,null);
+        }
         public Input {
+            if (minRatingPoints != null && minRatingPoints < 0 || maxRatingPoints != null && maxRatingPoints < 0
+                || minRatingPoints != null && maxRatingPoints != null && minRatingPoints > maxRatingPoints
+                || !ranked && (minRatingPoints != null || maxRatingPoints != null))
+                throw new IllegalArgumentException("INVALID_RATING_BOUNDS");
             if (name == null || name.isBlank() || name.length() > 200
                     || description != null && description.length() > 10000 || sportId <= 0 || registrationStart == null
                     || registrationEnd == null || startDate == null || endDate == null
@@ -75,7 +82,7 @@ public class TournamentManagementService {
         }
     }
     /** Reject fractional/string coercion for roster limits; canonical JSON remains integer or null. */
-    public static final class RosterSize extends com.fasterxml.jackson.databind.JsonDeserializer<Integer> {
+    public static final class IntegerField extends com.fasterxml.jackson.databind.JsonDeserializer<Integer> {
         @Override public Integer deserialize(com.fasterxml.jackson.core.JsonParser parser,
                 com.fasterxml.jackson.databind.DeserializationContext context) throws java.io.IOException {
             if (!parser.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_NUMBER_INT))
@@ -96,13 +103,23 @@ public class TournamentManagementService {
             LocalDate registrationStart, LocalDate registrationEnd, LocalDate startDate, LocalDate endDate,
             Integer maxTeams, String bracketType, Options options, boolean ranked, Integer minPlayersPerTeam,
             Integer maxPlayersPerTeam, Integer matchDurationMinutes, int breakDurationMinutes, Long version,
-            String cancellationReason, long registeredTeams, long approvedTeams, long matches, boolean editable, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) TournamentLocationService.Location location) {
+            String cancellationReason, long registeredTeams, long approvedTeams, long matches, boolean editable, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) TournamentLocationService.Location location, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Integer minRatingPoints, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Integer maxRatingPoints) {
         public View(long id, String name, String description, long sportId, String sportName, String status,
             LocalDate registrationStart, LocalDate registrationEnd, LocalDate startDate, LocalDate endDate,
             Integer maxTeams, String bracketType, Options options, boolean ranked, Integer minPlayersPerTeam,
             Integer maxPlayersPerTeam, Integer matchDurationMinutes, int breakDurationMinutes, Long version,
             String cancellationReason, long registeredTeams, long approvedTeams, long matches, boolean editable){this(id,name,description,sportId,sportName,status,registrationStart,registrationEnd,startDate,endDate,maxTeams,bracketType,options,ranked,minPlayersPerTeam,maxPlayersPerTeam,matchDurationMinutes,breakDurationMinutes,version,cancellationReason,registeredTeams,approvedTeams,matches,editable,null);}
 
+        public View(long id,String name,String description,long sportId,String sportName,String status,
+                LocalDate registrationStart,LocalDate registrationEnd,LocalDate startDate,LocalDate endDate,
+                Integer maxTeams,String bracketType,Options options,boolean ranked,Integer minPlayersPerTeam,
+                Integer maxPlayersPerTeam,Integer matchDurationMinutes,int breakDurationMinutes,Long version,
+                String cancellationReason,long registeredTeams,long approvedTeams,long matches,boolean editable,
+                TournamentLocationService.Location location) {
+            this(id,name,description,sportId,sportName,status,registrationStart,registrationEnd,startDate,endDate,maxTeams,
+                bracketType,options,ranked,minPlayersPerTeam,maxPlayersPerTeam,matchDurationMinutes,breakDurationMinutes,
+                version,cancellationReason,registeredTeams,approvedTeams,matches,editable,location,null,null);
+        }
     }
 
     public record Listing(List<View> content, int number, long totalElements, int totalPages) {
@@ -144,7 +161,7 @@ public class TournamentManagementService {
         var count = em.createQuery("select count(t) from Tournament t" + where, Long.class).setParameter("q", keyword)
                 .setParameter("sport", sport).setParameter("status", status).getSingleResult();
         var rows = em
-                .createQuery("select t from Tournament t join fetch t.sport left join fetch t.venue" + where + " order by t.id desc",
+                .createQuery("select t from Tournament t join fetch t.sport left join fetch t.venue" + where + " order by case t.status when 'ONGOING' then 0 when 'UPCOMING' then 1 when 'COMPLETED' then 2 when 'CANCELLED' then 3 else 4 end, t.id desc",
                         Tournament.class)
                 .setParameter("q", keyword).setParameter("sport", sport).setParameter("status", status)
                 .setFirstResult(page * size).setMaxResults(size).getResultList();
@@ -298,6 +315,8 @@ public class TournamentManagementService {
         row.setMaxTeams(i.maxTeams());
         row.setBracketType(i.bracketType());
         row.setRanked(i.ranked());
+        row.setMinRatingPoints(i.minRatingPoints());
+        row.setMaxRatingPoints(i.maxRatingPoints());
         row.setMinPlayersPerTeam(i.minPlayersPerTeam());
         row.setMaxPlayersPerTeam(i.maxPlayersPerTeam());
         row.setBreakDurationMinutes(i.breakDurationMinutes());
@@ -361,11 +380,13 @@ public class TournamentManagementService {
                 .setParameter("actor", actor).getResultList().isEmpty())
             throw new SecurityException("ACTIVE_ACTOR_REQUIRED");
         if (em.createNativeQuery(
-                "SELECT r.id FROM roles r JOIN user_roles ur ON ur.role_id=r.id LEFT JOIN role_permissions rp ON rp.role_id=r.id LEFT JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=:actor AND (BINARY r.name='ADMIN' OR BINARY p.code='MANAGE_TOURNAMENTS')"
+                "SELECT r.id FROM roles r JOIN user_roles ur ON ur.role_id=r.id LEFT JOIN role_permissions rp ON rp.role_id=r.id LEFT JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=:actor AND (BINARY r.name='ADMIN' OR BINARY p.code='MANAGE_TOURNAMENTS'" + (lock ? "" : " OR BINARY p.code='VIEW_TOURNAMENTS'") + ")"
                         + (lock ? " FOR SHARE" : ""))
                 .setParameter("actor", actor).getResultList().isEmpty())
             throw new SecurityException("MANAGE_TOURNAMENTS_REQUIRED");
     }
+
+    void requireOperationalWrite(long actor){requireV6();authorize(actor,true);}
 
     private void requireV6() {
         try { schema.verify(); }
@@ -412,7 +433,7 @@ public class TournamentManagementService {
                 t.getMaxTeams(), t.getBracketType(), s == null ? null : s.options(), Boolean.TRUE.equals(t.getRanked()),
                 t.getMinPlayersPerTeam(), t.getMaxPlayersPerTeam(), t.getMatchDurationMinutes(),
                 t.getBreakDurationMinutes(), s == null ? null : s.version(), s == null ? null : s.reason(), registered,
-                approved, matches, editable, locations.describe(t));
+                approved, matches, editable, locations.describe(t), t.getMinRatingPoints(), t.getMaxRatingPoints());
     }
 
     private View receipt(String command, String fingerprint) {
@@ -465,4 +486,8 @@ public class TournamentManagementService {
     private static ResponseStatusException unavailable() {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "TOURNAMENT_V6_NOT_DEPLOYED");
     }
+    static boolean supports(long count) {
+        return (count >= 3 && count <= 12) || count == 16 || count == 24 || count == 32;
+    }
+
 }

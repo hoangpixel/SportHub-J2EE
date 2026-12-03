@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { ArrowLeft, Loader2 } from 'lucide-react';
@@ -267,9 +268,9 @@ export function ModernAuthSlider({ initialSignUp = false }) {
             {fieldError('confirmPassword')}
 
             {errorMessage && isActive && (
-              <p className="text-[11px] text-red-500 font-medium my-1 max-w-[280px]">
+              <SweetNotice>
                 {errorMessage}
-              </p>
+              </SweetNotice>
             )}
 
             <button type="submit" className="auth-btn-main flex items-center justify-center gap-2" disabled={isLoading}>
@@ -328,9 +329,9 @@ export function ModernAuthSlider({ initialSignUp = false }) {
             </a>
 
             {errorMessage && !isActive && (
-              <p className="text-[11px] text-red-500 font-medium my-1 max-w-[280px]">
+              <SweetNotice>
                 {errorMessage}
-              </p>
+              </SweetNotice>
             )}
 
             <button type="submit" className="auth-btn-main flex items-center justify-center gap-2" disabled={isLoading}>

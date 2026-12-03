@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Loader2, Mail, ShieldCheck } from 'lucide-react';
 import { authService } from '@/services/authService';
@@ -103,8 +104,8 @@ export default function ForgotPassword({ initialEmail = '', onBack }) {
       <div className="mb-4 inline-flex rounded-xl bg-muted p-3" aria-hidden="true">{step === 'success' ? <ShieldCheck /> : <Mail />}</div>
       <h1 ref={heading} tabIndex={-1} id="reset-title" className="text-2xl font-bold tracking-tight">{step === 'success' ? 'Mật khẩu đã được cập nhật' : 'Quên mật khẩu?'}</h1>
       <p className="mb-6 mt-2 text-sm text-muted-foreground">Khôi phục mật khẩu tài khoản SportHub bằng mã xác thực gửi qua email. Tài khoản chỉ dùng Google hãy tiếp tục đăng nhập bằng Google.</p>
-      {message && <p role="status" className="mb-4 rounded-xl bg-muted p-3 text-sm">{message}</p>}
-      {error && <p ref={alert} tabIndex={-1} role="alert" className="mb-4 text-sm text-red-700 dark:text-red-300">{error}</p>}
+      {message && <SweetNotice icon="success">{message}</SweetNotice>}
+      {error && <SweetNotice>{error}</SweetNotice>}
       {step === 'email' && <form onSubmit={request} className="space-y-4">
         <label className="block space-y-2 text-sm font-medium"><span>Email đã đăng ký</span><input ref={input} className={inputClass} type="email" autoComplete="email" required maxLength={100} value={email} onChange={e => setEmail(e.target.value)} disabled={busy} /></label>
         {resendAfter > 0 && <p className="text-sm text-muted-foreground">Bạn có thể yêu cầu mã mới sau {resendAfter} giây.</p>}

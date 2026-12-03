@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Trophy, Radio, MapPin, Clock, Shield } from 'lucide-react';
 import { cn } from '@/services/utils';
+import { VerifiedManagementBracket } from './verified-management-bracket';
 
 function BracketConnectors({ bracketRef, matches }) {
     const [paths, setPaths] = useState([]);
@@ -41,7 +42,7 @@ function BracketConnectors({ bracketRef, matches }) {
 
 const orderedMatches = round => (round?.matches ?? []).slice().sort((a, b) => a.matchNumber - b.matchNumber);
 
-export function Bracket({ bracketRounds = [], onSelectMatch }) {
+function CompetitionBracket({ bracketRounds = [], onSelectMatch }) {
     const bracketRef = useRef(null);
     const rounds = bracketRounds.slice().sort((a, b) => a.roundNumber - b.roundNumber);
     const finalRound = rounds.at(-1);
@@ -70,7 +71,7 @@ export function Bracket({ bracketRounds = [], onSelectMatch }) {
     const leftSemi = semis.filter(match => match.nextMatchSlot === 'TEAM1');
     const leftQuarter = quarters.filter(match => leftSemi.some(next => next.id === match.nextMatchId));
 
-    return <div className="min-w-0 max-w-full text-foreground">
+    return <div className="relative isolate min-w-0 max-w-full text-foreground">
         <div className="overflow-x-auto p-4 sm:p-6" role="region" aria-label="Sơ đồ nhánh đấu" tabIndex={0}>
             <div ref={bracketRef} className={cn('relative mx-auto flex justify-center',
                 rounds.length > 1 && 'min-h-[420px] w-max min-w-full')}>
@@ -117,7 +118,7 @@ function MatchCard({ match, isFinal, onSelect }) {
     const awayWin = isFinished && (match.winnerTeamId != null && match.winnerTeamId === match.team2Id);
 
     // Court and scheduled time
-    const courtName = match.courtName || (match.courtId ? `Sân #${match.courtId}` : null);
+    const courtName = match.courtName || (match.courtId ? 'Chưa cập nhật tên sân' : null);
     const timeDisplay = match.scheduledStartAt
         ? new Date(match.scheduledStartAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
         : null;
@@ -126,7 +127,7 @@ function MatchCard({ match, isFinal, onSelect }) {
         <div
             onClick={onSelect}
             className={cn(
-                "bg-card border border-border rounded-lg shadow-md overflow-hidden flex flex-col relative z-20",
+                "bg-card border border-border rounded-lg shadow-md overflow-hidden flex flex-col relative z-[1]",
                 onSelect && "cursor-pointer transition-all hover:scale-[1.02] hover:shadow-xl",
                 isFinal && "ring-2 ring-warning shadow-amber-500/20",
                 isLive && "ring-2 ring-destructive"
@@ -211,4 +212,9 @@ function TeamRow({ name, logoUrl, score, isWinner }) {
             </span>
         </div>
     );
+}
+
+// Preserve management's verified structure reads while accepting the new competition presentation model.
+export function Bracket(props) {
+    return props.tournamentId != null ? <VerifiedManagementBracket {...props}/> : <CompetitionBracket {...props}/>;
 }

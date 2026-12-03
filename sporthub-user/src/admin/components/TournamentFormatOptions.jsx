@@ -27,7 +27,7 @@ export default function TournamentFormatOptions({ options, option, maxTeams, act
   // Changing capacity/preview scope only collapses presentation, never mutates form values.
   useEffect(() => setExpanded(null), [maxTeams, actualCount]);
 
-  return <fieldset className="grid min-w-0 gap-3">
+  return <fieldset className="tmd-format-options grid min-w-0 gap-3">
     <legend className="mb-1 text-sm font-semibold">Cấu hình thể thức theo số đội thực tế</legend>
     <p className="text-xs leading-relaxed text-muted-foreground">Chọn mục để xem hoặc chỉnh. Số đội thực tế quyết định thể thức, sức chứa chỉ là giới hạn.</p>
     <div className="grid min-w-0 items-start gap-2 sm:grid-cols-2">

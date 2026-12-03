@@ -244,6 +244,11 @@ class J2eeBookingHttpIntegrationTest {
         assertEquals(409, request(HttpMethod.POST, "/reviews", fixture.bookerToken(), review).getStatusCode().value());
         var rating = request(HttpMethod.GET, "/courts/" + fixture.courtId() + "/rating", null, null);
         assertEquals(5.0, rating.getBody().asDouble());
+        var community = request(HttpMethod.GET, "/reviews/public/latest", null, null);
+        assertEquals(200, community.getStatusCode().value());
+        assertTrue(java.util.stream.StreamSupport.stream(community.getBody().spliterator(), false)
+                .anyMatch(row -> "J2EE isolated HTTP check".equals(row.path("comment").asText())
+                        && row.path("courtName").isTextual() && !row.has("userId")));
         var dashboard = request(HttpMethod.GET, "/owner/dashboard", fixture.ownerToken(), null);
         assertEquals(200, dashboard.getStatusCode().value());
         assertEquals(1, dashboard.getBody().get("completedBookingCount").asInt());

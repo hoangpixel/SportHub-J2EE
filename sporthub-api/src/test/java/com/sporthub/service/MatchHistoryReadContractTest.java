@@ -38,11 +38,11 @@ class MatchHistoryReadContractTest {
         when(users.findByUsername("player")).thenReturn(Optional.of(u));var row=mock(MatchHistoryProjection.class);
         when(row.getResult()).thenReturn("WIN");when(row.getMatchId()).thenReturn(1L);when(row.getRanked()).thenReturn(false);
         when(row.getRatingBefore()).thenReturn(null);when(row.getRatingChange()).thenReturn(null);when(row.getRatingAfter()).thenReturn(null);
-        when(row.getPlayedAtText()).thenReturn("2026-12-01T08:11:18.442438");when(row.getSeasonId()).thenReturn(2L);
+        when(row.getPlayedAtText()).thenReturn("2026-12-01T08:11:18.442438");when(row.getSeasonId()).thenReturn(2L);when(row.getSeasonName()).thenReturn("Mùa giao hữu tháng 12");when(row.getMatchName()).thenReturn("Sao Mai – Bình Minh");
         when(repo.findV12MatchHistoryByUserId(eq(2L),isNull(),isNull(),any())).thenReturn(new PageImpl<>(List.of(row)));
         var service=new MatchHistoryService(repo,users);ReflectionTestUtils.setField(service,"forwardHistory",true);
         var actual=service.getMyMatchHistory("player",0,10).getContent().getFirst();assertEquals("2026-12-01T08:11:18.442438",actual.getPlayedAt().toString());
-        assertFalse(actual.getRanked());assertNull(actual.getRatingChange());assertEquals(2L,actual.getSeasonId());
+        assertFalse(actual.getRanked());assertNull(actual.getRatingChange());assertEquals(2L,actual.getSeasonId());assertEquals("Mùa giao hữu tháng 12",actual.getSeasonName());assertEquals("Sao Mai – Bình Minh",actual.getMatchName());
         verify(repo,never()).findMatchHistoryByUserId(any(),any(),any(),any());
     }
 }

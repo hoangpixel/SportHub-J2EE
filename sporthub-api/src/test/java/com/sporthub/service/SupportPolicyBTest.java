@@ -14,16 +14,21 @@ import org.junit.jupiter.api.*;
 class SupportPolicyBTest {
   SupportContactGrantRepository grants;
   PermissionRepository permissions;
+  ContractScope contracts;
   SupportAccessPolicy policy;
   User customer, staff, owner, admin;
   SupportConversation generic, scoped;
   Venue venue;
   @BeforeEach void setup() {
     grants=mock(SupportContactGrantRepository.class); permissions=mock(PermissionRepository.class);
-    policy=new SupportAccessPolicy(grants, permissions);
+    contracts=mock(ContractScope.class);
+    policy=new SupportAccessPolicy(grants, permissions, contracts);
     customer=user(1L,"USER"); staff=user(2L,"STAFF"); owner=user(3L,"OWNER"); admin=user(4L,"ADMIN");
     generic=conversation(10L); scoped=conversation(11L);
     venue=new Venue(); venue.setId(20L); venue.setOwner(owner); scoped.setVenue(venue);
+    when(contracts.entitled(owner.getId())).thenReturn(true);
+    when(contracts.staffVenues(staff.getId())).thenReturn(List.of(venue.getId()));
+    when(contracts.staffContractIds(staff.getId())).thenReturn(List.of(100L));
   }
   User user(Long id, String... roles) {
     var u=new User(); u.setId(id); u.setUsername("fixture"+id); u.setEmail("fixture"+id+"@example.invalid");
@@ -40,7 +45,8 @@ class SupportPolicyBTest {
   }
   SupportContactGrant grant(User u, Venue v) {
     var g=new SupportContactGrant(); g.setOperator(u); g.setCustomer(customer); g.setVenue(v);
-    when(grants.findByOperator_IdAndCustomer_Id(u.getId(), customer.getId())).thenReturn(Optional.of(g)); return g;
+    if (u == staff && v != null) g.setStaffContractId(100L);
+    when(grants.findByOperator_IdAndCustomer_Id(u.getId(), customer.getId())).thenReturn(java.util.List.of(g)); return g;
   }
   @Test void activeAdminIsGlobalAndInactiveAdminIsDenied() {
     assertTrue(policy.view(admin,generic)); assertTrue(policy.view(admin,scoped));
@@ -65,7 +71,7 @@ class SupportPolicyBTest {
     var otherVenue=new Venue(); otherVenue.setId(21L); grant(staff,otherVenue); assertFalse(policy.view(staff,scoped));
     grant(staff,venue); var tournament=new Tournament(); tournament.setId(30L); scoped.setTournament(tournament);
     assertFalse(policy.view(staff,scoped)); scoped.setTournament(null); scoped.setAssignedStaff(staff);
-    when(grants.findByOperator_IdAndCustomer_Id(staff.getId(),customer.getId())).thenReturn(Optional.empty());
+    when(grants.findByOperator_IdAndCustomer_Id(staff.getId(),customer.getId())).thenReturn(java.util.List.of());
     assertFalse(policy.view(staff,scoped)); assertFalse(policy.reply(staff,scoped));
   }
   @Test void ownerNeedsPermissionGrantAndOwnershipAndNeverGetsGenericByOwnerRole() {
@@ -73,6 +79,15 @@ class SupportPolicyBTest {
     assertTrue(policy.view(owner,scoped)); assertTrue(policy.manage(owner,scoped));
     venue.setOwner(admin); assertFalse(policy.view(owner,scoped)); venue.setOwner(owner);
     allow(owner,"VIEW_SUPPORT","MANAGE_GENERAL_SUPPORT"); assertFalse(policy.view(owner,generic));
+  }
+  @Test void venueGrantDoesNotReviveWhenStaffReturnsUnderAnotherContract() {
+    allow(staff,"MANAGE_SUPPORT","MANAGE_GENERAL_SUPPORT");
+    grant(staff,venue);
+    when(contracts.hasEmploymentHistory(staff.getId())).thenReturn(true);
+    assertFalse(policy.reply(staff,generic));
+    assertFalse(policy.reply(staff,scoped));
+    when(contracts.staffContractIds(staff.getId())).thenReturn(List.of(101L));
+    assertFalse(policy.reply(staff,scoped));
   }
   @Test void multiRoleRequiresStaffPlusExplicitGeneralCapability() {
     var both=user(5L,"OWNER","STAFF"); allow(both,"VIEW_SUPPORT"); assertFalse(policy.view(both,generic));
@@ -101,7 +116,7 @@ class SupportPolicyBTest {
     when(messages.findFirstMessageId(11L)).thenReturn(49L);
     var scopedEvent=new SupportEmailNotificationEvent(SupportEmailNotificationEvent.Kind.CUSTOMER_MESSAGE_RECEIVED,11L,50L);
     assertEquals(3,resolver.resolve(scopedEvent).size());
-    when(grants.findByOperator_IdAndCustomer_Id(staff.getId(),customer.getId())).thenReturn(Optional.empty());
+    when(grants.findByOperator_IdAndCustomer_Id(staff.getId(),customer.getId())).thenReturn(java.util.List.of());
     assertEquals(2,resolver.resolve(scopedEvent).size());
   }
 

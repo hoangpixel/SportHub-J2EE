@@ -44,4 +44,7 @@ public class VenueStaffAssignment {
 
     @Column(name = "revoked_at")
     private LocalDateTime revokedAt;
+
+    @Column(name = "staff_contract_id")
+    private Long staffContractId;
 }

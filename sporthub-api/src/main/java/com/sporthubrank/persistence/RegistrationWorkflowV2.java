@@ -72,7 +72,13 @@ public final class RegistrationWorkflowV2 {
             List<Long> selected=ownerCommand||command.operation().equals("APPROVE")?SeasonRegistrationPolicy.nominees(ownerCommand?command.memberUserIds():hint,tournament.getMinPlayersPerTeam()==null?1:tournament.getMinPlayersPerTeam(),tournament.getMaxPlayersPerTeam()==null?100:tournament.getMaxPlayersPerTeam()):hint;
             List<FrozenPlayer> frozen=List.of();String rosterDigest=null;
             if(ownerCommand||decision.capturesRoster()){
-                var members=loadMembers(scope,team,selected,now,Boolean.TRUE.equals(tournament.getRanked())&&decision.capturesRoster(),active);
+                boolean ratingLimits = tournament.getMinRatingPoints()!=null || tournament.getMaxRatingPoints()!=null;
+                var members=loadMembers(scope,team,selected,now,Boolean.TRUE.equals(tournament.getRanked())&&(decision.capturesRoster()||ratingLimits),active);
+                if (ratingLimits) for (var member : members) {
+                    require(member.rank()!=null,"EXISTING_RANK_REQUIRED");
+                    com.sporthub.domain.tournament.TournamentRegistrationEligibility.requireRatingWithin(
+                        tournament.getMinRatingPoints(),tournament.getMaxRatingPoints(),member.rank().ratingPoints());
+                }
                 if(decision.capturesRoster())frozen=SeasonRegistrationPolicy.capture(Boolean.TRUE.equals(tournament.getRanked()),active,scope.sport().getId(),selected,members,now);
             }
             if(submitting){
@@ -115,6 +121,9 @@ public final class RegistrationWorkflowV2 {
             require("UPCOMING".equals(tournament.getStatus())&&"ACTIVE".equals(current.getStatus())&&scope.user(owner).getStatus()==UserStatus.ACTIVE,"TOURNAMENT_TEAM_NOT_ELIGIBLE");
             var active=SeasonRegistrationPolicy.active(scope.sport().getId(),scope.seasons().stream().map(RankSeasonEntity::snapshot).toList());require(active.id()==request.n("season_id"),"BOUND_SEASON_NOT_ACTIVE");SeasonRegistrationPolicy.coverage(scope.sport().getId(),active,tournament.getStartDate(),tournament.getEndDate());
             Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);var frozen=SeasonRegistrationPolicy.capture(request.bool("is_ranked"),active,scope.sport().getId(),selected,loadMembers(scope,team,selected,now,request.bool("is_ranked"),active),now);
+            for (var player : frozen) if (player.ranked())
+                com.sporthub.domain.tournament.TournamentRegistrationEligibility.requireRatingWithin(
+                    tournament.getMinRatingPoints(),tournament.getMaxRatingPoints(),player.rating());
             return new ApprovalPreview(Long.toString(id),Long.toString(request.n("version")),Long.toString(active.id()),request.bool("is_ranked"),now,frozen,false);
         });
     }

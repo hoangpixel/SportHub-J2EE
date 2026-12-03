@@ -71,7 +71,7 @@ public final class JpaMatchCourtBookingPolicy implements MatchSchedulePolicy {
             need(!overlap(localStart,localEnd,d.atTime(start),d.atTime(end)),"COURT_BOOKING_CONFLICT");
         }
         // Demo Sport/Court gate serializes writers. Do not lock other Matches in reverse lifecycle order.
-        List<Object[]> others=rows("SELECT m.id,DATE_FORMAT(m.scheduled_start_at,'%Y-%m-%d %H:%i:%s.%f'),DATE_FORMAT(m.scheduled_end_at,'%Y-%m-%d %H:%i:%s.%f'),t.break_duration_minutes,m.status FROM matches m JOIN tournaments t ON t.id=m.tournament_id WHERE m.court_id=:court AND m.id<>:match AND (m.scheduled_start_at IS NULL OR m.scheduled_end_at IS NULL OR (m.scheduled_start_at<:last AND m.scheduled_end_at>:first))","court",r.courtId(),"match",match.getId(),"first",r.startAt().minusDays(1),"last",occupiedEnd.plusDays(1));
+        List<Object[]> others=rows("SELECT m.id,DATE_FORMAT(m.scheduled_start_at,'%Y-%m-%d %H:%i:%s.%f'),DATE_FORMAT(m.scheduled_end_at,'%Y-%m-%d %H:%i:%s.%f'),t.break_duration_minutes,m.status FROM matches m JOIN tournaments t ON t.id=m.tournament_id WHERE m.court_id=:court AND m.id<>:match AND NOT (t.status='CANCELLED' AND m.status IN ('CREATED','SCHEDULED')) AND (m.scheduled_start_at IS NULL OR m.scheduled_end_at IS NULL OR (m.scheduled_start_at<:last AND m.scheduled_end_at>:first))","court",r.courtId(),"match",match.getId(),"first",r.startAt().minusDays(1),"last",occupiedEnd.plusDays(1));
         for(Object[] other:others) {
             LocalDateTime start=datetime(other[1]),end=datetime(other[2]);long gap=nonnegative(other[3],"OTHER_MATCH_BREAK_UNKNOWN");
             need(start!=null&&end!=null&&end.isAfter(start)&&gap<=1440,"OTHER_MATCH_SCHEDULE_UNKNOWN");

@@ -47,7 +47,22 @@ class VenueGeocodingServiceTest {
     void setUp() {
         client = mock(RestTemplate.class);
         clock = new MutableClock();
-        service = new VenueGeocodingService(client, mapper, "https://provider.example", clock);
+        service = new VenueGeocodingService(client, mapper, "https://provider.example", "pk.test", clock);
+    }
+
+    @Test
+    void missingMapboxTokenFailsWithoutCallingProvider() {
+        var unconfigured = new VenueGeocodingService(client, mapper, "https://provider.example", "", clock);
+        assertThrows(VenueGeocoderUnavailableException.class, () -> unconfigured.search("Street"));
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    void mapboxFullAddressIsPreferredOverShortName() throws Exception {
+        var location = VenueGeocodingService.parse(mapper.readTree("""
+            {"features":[{"geometry":{"coordinates":[106.7,10.77]},"properties":{"name":"Street","full_address":"123 Street, Ho Chi Minh City, Vietnam"}}]}
+            """));
+        assertEquals("123 Street, Ho Chi Minh City, Vietnam", location.displayName());
     }
 
     @Test
@@ -169,12 +184,12 @@ class VenueGeocodingServiceTest {
         server.expect(request -> {
             URI uri = request.getURI();
             assertEquals("provider.example", uri.getHost());
-            assertEquals("/api/", uri.getPath());
-            assertEquals("q=" + query + "&limit=1&countrycode=VN",
+            assertEquals("/search/geocode/v6/forward", uri.getPath());
+            assertEquals("q=" + query + "&limit=1&country=vn&language=vi&access_token=pk.test",
                     URLDecoder.decode(uri.getRawQuery(), StandardCharsets.UTF_8));
             assertTrue(uri.getRawQuery().contains("%26"));
         }).andRespond(withSuccess(RESULT, MediaType.APPLICATION_JSON));
-        var adapter = new VenueGeocodingService(restTemplate, mapper, "https://provider.example/", clock);
+        var adapter = new VenueGeocodingService(restTemplate, mapper, "https://provider.example/", "pk.test", clock);
         assertNotNull(adapter.search(query));
         server.verify();
     }
@@ -184,12 +199,12 @@ class VenueGeocodingServiceTest {
         var server = new AtomicReference<MockRestServiceServer>();
         var builder = new RestTemplateBuilder().additionalCustomizers(restTemplate -> {
             server.set(MockRestServiceServer.createServer(restTemplate));
-            server.get().expect(requestTo("https://provider.example/api/?q=Street&limit=1&countrycode=VN"))
+            server.get().expect(requestTo("https://provider.example/search/geocode/v6/forward?q=Street&limit=1&country=vn&language=vi&access_token=pk.test"))
                     .andExpect(header(HttpHeaders.USER_AGENT, "SportHub/1.0 (venue-location)"))
                     .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
                     .andRespond(withSuccess(RESULT, MediaType.APPLICATION_JSON));
         });
-        assertNotNull(new VenueGeocodingService(builder, mapper, "https://provider.example").search("Street"));
+        assertNotNull(new VenueGeocodingService(builder, mapper, "https://provider.example", "pk.test").search("Street"));
         server.get().verify();
     }
 

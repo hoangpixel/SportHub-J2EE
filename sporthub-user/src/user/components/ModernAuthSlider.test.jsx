@@ -137,3 +137,17 @@ it('keeps registration-success email prefill across the real auth route remount 
   expect(screen.getByLabelText('Mật khẩu đăng nhập').value).toBe('');
   expect(screen.getByTestId('auth-route').textContent).not.toContain('Synthetic-password');
 });
+
+it('returns password login to the exact shared Open Play session',async()=>{
+  vi.spyOn(authService,'login').mockResolvedValue({roles:['USER']});
+  render(<MemoryRouter initialEntries={[{pathname:'/login',state:{from:{pathname:'/open-play/9'}}}]}><Routes><Route path="/login" element={<UserLoginPage/>}/><Route path="/open-play/:id" element={<h1>Shared Open Play destination</h1>}/></Routes></MemoryRouter>);
+  await userEvent.type(screen.getByLabelText('Tài khoản hoặc email'),'fixture@example.invalid');
+  await userEvent.type(screen.getByLabelText('Mật khẩu đăng nhập'),'Synthetic-password');
+  await userEvent.click(within(screen.getByLabelText('Mật khẩu đăng nhập').closest('form')).getByRole('button',{name:'Sign In'}));
+  expect(await screen.findByRole('heading',{name:'Shared Open Play destination'})).toBeTruthy();
+});
+it('passes the Open Play return route into the existing Google login completion',async()=>{
+  render(<MemoryRouter initialEntries={[{pathname:'/login',state:{from:{pathname:'/open-play/9'}}}]}><UserLoginPage/></MemoryRouter>);
+  await userEvent.click(screen.getByRole('button',{name:'Google API sign in'}));
+  await waitFor(()=>expect(finishLogin).toHaveBeenCalledWith({accessToken:'provider-session'},expect.any(Function),'/open-play/9'));
+});

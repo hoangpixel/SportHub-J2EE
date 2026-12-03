@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { configuredGeneratorPrices, initialGeneratorForm } from './price-defaults.mjs';
+import { configuredGeneratorPrices, courtEditorRates, initialGeneratorForm } from './price-defaults.mjs';
 
 const date = '2026-11-20';
 const court = { pricePerHour: 123123123, peakPricePerHour: null, peakStartTime: '17:00:00', peakEndTime: '21:00:00' };
@@ -10,6 +10,15 @@ const prices = [
   { status: 'ACTIVE', dayOfWeek: null, slotStartTime: '05:00:00', slotEndTime: '05:30:00', price: 130000 },
   { status: 'ACTIVE', dayOfWeek: null, slotStartTime: '17:00:00', slotEndTime: '17:30:00', price: 150000 },
 ];
+
+test('court editor uses saved rates per 30 minutes and leaves mixed rates blank', () => {
+  const hourlySlot = { ...prices[0], slotEndTime: '06:00:00', price: 260000 };
+  const futureSlot = { ...prices[0], price: 200000, effectiveFrom: '2026-12-01' };
+  assert.deepEqual(courtEditorRates(court, [...prices, hourlySlot, futureSlot], date),
+    { normal: '130000', peak: '150000' });
+  assert.deepEqual(courtEditorRates(court, [...prices, { ...hourlySlot, dayOfWeek: 7, price: 300000 }], date),
+    { normal: '', peak: '150000' });
+});
 
 test('reopening uses saved 30-minute normal and peak prices, not the unrelated hourly hints or sport duration', () => {
   const form = initialGeneratorForm(court, 90, prices, date);

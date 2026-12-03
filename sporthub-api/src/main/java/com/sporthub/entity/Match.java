@@ -87,6 +87,31 @@ public class Match {
     @Column(name = "next_match_slot", length = 20)
     private String nextMatchSlot;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "loser_next_match_id")
+    private Match loserNextMatch;
+
+    @Column(name = "loser_next_match_slot", length = 20)
+    private String loserNextMatchSlot;
+
+    @Column(name = "is_third_place", nullable = false)
+    private boolean thirdPlace;
+
+    @Column(name = "competitive_score", columnDefinition = "TEXT")
+    private String competitiveScore;
+
+    @Column(name = "result_kind", length = 30)
+    private String resultKind;
+
+    @Column(name = "result_reason", length = 500)
+    private String resultReason;
+
+    @Column(name = "forfeiting_team_id")
+    private Long forfeitingTeamId;
+
+    @Column(name = "rating_policy", length = 50)
+    private String ratingPolicy;
+
     @Column(length = 30)
     private String status = "SCHEDULED";
 

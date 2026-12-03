@@ -1,6 +1,22 @@
 # Chạy SportHub J2EE trên MySQL riêng của thành viên
 
-> Startup hiện hành V15 (02/12/2026): xem [README](../README.md#startup-development-v15-hiện-hành--02122026) và [Batch integration guide](BATCH_INTEGRATION_GUIDE.md). `SporthubApiApplication.main` mặc định chọn V1–V15, Team runtime và Batch trong dev; không cần các cờ chọn migration/runtime trong ví dụ lịch sử bên dưới. `.env.example` hiện là mẫu tối thiểu. Schema V14 được verify rồi nâng V15; V15 chỉ validate; schema partial/drift bị từ chối. Những chỉ dẫn V13/V14 bên dưới mô tả mode explicit cũ, không phải mặc định hiện tại.
+## Backend tích hợp Venue và Court với Flyway V15
+
+Bản tích hợp dùng một lịch sử `flyway_schema_history`, gồm V1–V14 của nhánh feat/net và V15 bổ sung schema cho các chức năng Venue, hợp đồng và các projection tương thích. Chọn schema dev riêng có tên `sporthub_dev_<tên>` trong `.env` để chạy bản này.
+
+```dotenv
+DB_URL=jdbc:mysql://localhost:3306/sporthub_dev_member?connectionTimeZone=%2B00%3A00&forceConnectionTimeZoneToSession=true&useSSL=false&allowPublicKeyRetrieval=true
+DB_AUTO_MIGRATE_V11=false
+DB_AUTO_MIGRATE_V13=false
+DB_AUTO_MIGRATE_V15=true
+TEAM_RANK_RUNTIME_ENABLED=true
+```
+
+V15 hỗ trợ schema rỗng, schema hoàn tất V14 với checksum hợp lệ, hoặc schema đã hoàn tất V15. Schema V6 cần một schema dev mới để kiểm thử bản tích hợp. Dữ liệu ở schema cũ vẫn được giữ. Các kiểm tra schema và guard Season, Rank, Tournament, Match vẫn áp dụng khi bật runtime.
+
+Nếu bật `DEMO_ACCOUNTS_ENABLED=true`, điền `DEVELOPMENT_DEMO_SHARED_PASSWORD` bằng mật khẩu demo riêng đạt policy. Sau đó chạy `mvn spring-boot:run` trong `sporthub-api`. Biến `DEMO_DEFAULT_PASSWORD` thuộc cấu hình demo cũ.
+
+Phần V13/V14 bên dưới mô tả chế độ tương thích của nhánh feat/net. Với bản tích hợp, dùng bộ cờ V15 ở trên.
 
 ## Chuẩn bị một lần
 
@@ -100,3 +116,16 @@ Ngày Tournament là ngày UTC có giao với `[Season.startAt, Season.endAt)`. 
 Sau khi verify V14: tạo Season Pickleball mới → activate vào giờ thực hợp lệ → Rank/enrollment → Tournament RANKED trong ngày → đăng ký/duyệt roster/đóng đăng ký → START giải → SCHEDULE/START Match qua workflow sân thật → attestation/kết quả trước endAt → hoàn tất Tournament. Lịch phải nằm chính xác trong khoảng Season, giờ sân và không xung đột. RESULT mới ngoài Season bị từ chối; retry đã commit vẫn xác thực receipt gốc và không settlement lại.
 
 Chờ đồng hồ thật đến endAt rồi Close → Terminal Preview → Finalize/Reset, với đủ kết quả, quyền FINALIZE_RANK_SEASONS, snapshots/audit và không còn Tournament cần Season. Không backdate, sửa đồng hồ hoặc Season2. V14 không tự tạo Season hay reset. Lỗi DDL/partial: dừng, giữ evidence; không repair/clean/retry.
+
+## Spring Batch on the Venue branch
+
+The original `db/batch/V15__shared_spring_batch.sql` remains unchanged.
+Standalone Batch uses V1–V14 plus Batch V15. Existing Venue databases use Venue
+V15 through Tournament Images V22, followed by the additive V23 Batch migration.
+V23 contains byte-identical Batch DDL. The two V15 files are never selected together.
+A verified V22 database advances by one migration; complete V23 only validates.
+Do not renumber installed migrations or repair migration history.
+Normal dev startup with DB_AUTO_MIGRATE_V15=true and TEAM_RANK_RUNTIME_ENABLED=true
+enables shared Batch and targets V23. Explicit sporthub.batch.enabled=false retains V22.
+All checksum, scope, metadata and trigger checks remain active.
+See [Batch integration guide](BATCH_INTEGRATION_GUIDE.md).

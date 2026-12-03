@@ -28,6 +28,7 @@ public class VenueService {
 
     private final VenueRepository venueRepository;
     private final UserRepository userRepository;
+    private final ContractScope contracts;
 
     @Transactional(readOnly = true)
     public Page<VenueResponse> searchVenues(
@@ -56,6 +57,16 @@ public class VenueService {
     }
 
     @Transactional(readOnly = true)
+    public VenueResponse getOwnedVenue(Long actorId, Long venueId) {
+        Venue venue = venueRepository.findById(venueId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy cơ sở"));
+        if (!VenueManagementAccess.canManage(actorId, venue.getOwner().getId())) {
+            throw new ForbiddenException("Bạn không có quyền quản lý cơ sở này");
+        }
+        return toVenueResponse(venue);
+    }
+
+    @Transactional(readOnly = true)
     public Page<VenueResponse> getVenuesByOwner(
             Long ownerId, int page, int size) {
 
@@ -71,13 +82,15 @@ public class VenueService {
         arbitrateDemo();
 
         validateHours(request);
-        User owner = userRepository.findById(ownerId)
+        User owner = userRepository.findById(resolveOwnerId(ownerId, request.getOwnerId()))
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
                                 "Không tìm thấy user có id = " + ownerId
                         )
                 );
 
+        validateSelectedOwner(owner, request.getOwnerId());
+        contracts.requireVenueCapacity(owner.getId(), null);
         Venue venue = new Venue();
 
         venue.setOwner(owner);
@@ -116,6 +129,15 @@ public class VenueService {
             throw new ForbiddenException(
                     "Bạn không có quyền sửa venue này"
             );
+        }
+
+        if (request.getOwnerId() != null) {
+            Long selectedId = resolveOwnerId(ownerId, request.getOwnerId());
+            User selected = userRepository.findById(selectedId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Owner"));
+            validateSelectedOwner(selected, selectedId);
+            if (!selectedId.equals(venue.getOwner().getId())) contracts.requireVenueCapacity(selectedId, venueId);
+            venue.setOwner(selected);
         }
 
         venue.setName(request.getName());
@@ -169,6 +191,22 @@ public class VenueService {
         return toVenueResponse(venueRepository.save(venue));
     }
 
+    private Long resolveOwnerId(Long actor, Long selected) {
+        if (selected == null) return actor;
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        boolean admin = authentication != null && authentication.isAuthenticated()
+                && authentication.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        if (!admin && !actor.equals(selected)) throw new ForbiddenException("Chỉ Admin được chọn chủ sở hữu khác");
+        return selected;
+    }
+
+    private void validateSelectedOwner(User owner, Long selected) {
+        if (selected != null && (owner.getStatus() != com.sporthub.enums.UserStatus.ACTIVE
+                || owner.getUserRoles().stream().noneMatch(r -> "OWNER".equals(r.getRole().getName())))) {
+            throw new IllegalArgumentException("Chủ sở hữu phải là tài khoản Owner đang hoạt động");
+        }
+    }
+
     private void validateHours(VenueRequest request) {
         if ((request.getOpenTime() == null) != (request.getCloseTime() == null)
                 || (request.getOpenTime() != null
@@ -200,4 +238,29 @@ public class VenueService {
                 venue.getUpdatedAt()
         );
     }
+    @Transactional(readOnly = true)
+    public Page<VenueResponse> searchOwnedVenues(Long ownerId, String keyword, String status, Long sportId,
+            int page, int size, String sortBy, String direction) {
+        return venueRepository.searchOwned(ownerId, keyword, status, sportId,
+                CatalogPageRequest.of(page, size, sortBy, direction, SORT_FIELDS)).map(this::toVenueResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<VenueResponse> searchAssignedVenues(Long staffId, String keyword, String status, Long sportId,
+            int page, int size) {
+        Pageable pageable = CatalogPageRequest.of(page, size, "id", "desc", SORT_FIELDS);
+        var venueIds = contracts.staffVenues(staffId);
+        return venueIds.isEmpty() ? Page.empty(pageable)
+                : venueRepository.searchAssigned(venueIds, keyword, status, sportId, pageable)
+                    .map(this::toVenueResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public VenueResponse getAssignedVenue(Long staffId, Long venueId) {
+        if (!contracts.staffVenues(staffId).contains(venueId)) {
+            throw new ForbiddenException("Cơ sở không nằm trong phân công đang hiệu lực.");
+        }
+        return getVenueById(venueId);
+    }
+
 }

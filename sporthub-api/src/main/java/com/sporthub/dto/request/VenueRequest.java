@@ -12,6 +12,8 @@ import java.time.LocalTime;
 @Getter
 @Setter
 public class VenueRequest {
+    @jakarta.validation.constraints.Positive
+    private Long ownerId;
 
     @NotBlank(message = "Tên venue không được để trống")
     @Size(max = 200)

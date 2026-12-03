@@ -25,7 +25,7 @@ class AdminRankPermissionTest {
         for(var name:List.of("ADMIN","OWNER","STAFF","USER")) { account(name); when(grants.findPermissionsByUsername("operator")).thenReturn(List.of()); assertFalse(allowed(),name); }
         assertFalse(Permissions.ALL.contains(Permissions.VIEW_USER_SPORT_RANKS));
         assertFalse(Permissions.ADMIN_EFFECTIVE.contains(Permissions.VIEW_USER_SPORT_RANKS));
-        assertEquals(46,Permissions.ADMIN_EFFECTIVE.size()); assertEquals(47,Permissions.CATALOG.size());
+        assertEquals(47,Permissions.ADMIN_EFFECTIVE.size()); assertEquals(48,Permissions.CATALOG.size());
     }
     @Test void explicitGrantAndRevocationAreResolvedForEveryRole() {
         for(var name:List.of("ADMIN","OWNER","STAFF","USER")) {

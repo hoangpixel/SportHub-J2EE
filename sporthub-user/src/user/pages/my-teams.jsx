@@ -8,7 +8,7 @@ import {uploadTeamLogo} from '@/services/teamLogoService';
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, ArrowLeft, Edit } from 'lucide-react';
+import { Plus, ArrowLeft, Edit, Search, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -132,12 +132,15 @@ export default function UserMyTeamsPage() {
       </div>}
       <section className="space-y-6" aria-label="Danh sách đội sở hữu">
         {!listing ? <p role="status">Đang tải danh sách đội…</p> : listing.error ? <p role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{teamApiError(listing.error)}</p> : <>
-          <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3" role="group" aria-label="Bộ lọc đội">
-            <div className="min-w-0 space-y-2"><label htmlFor="my-team-search" className="block text-sm font-semibold">Tìm kiếm đội</label><Input id="my-team-search" aria-label="Tìm tên đội trên trang" className="h-11 w-full px-3" placeholder="Tìm theo tên đội…" maxLength={150} value={query} onChange={event => setQuery(event.target.value)} /></div>
-            <SearchableSelect compact label="Lọc môn trên trang" value={sportFilter} onChange={setSportFilter} options={[{value:'',label:'Tất cả môn thể thao'},...[...new Map(listing.data.content.map(item=>[item.sportId,item])).values()].map(item=>({value:item.sportId,label:item.sportName}))]}/>
-            <SearchableSelect compact label="Lọc trạng thái trên trang" value={statusFilter} onChange={setStatusFilter} options={[{value:'',label:'Tất cả trạng thái'},...[...new Set(listing.data.content.map(item=>item.status))].map(status=>({value:status,label:statusText(status)}))]}/>
+          <div className="rounded-2xl border border-border bg-card p-4 sm:p-5" aria-label="Bộ lọc đội của tôi">
+          <div className="mb-4 flex items-center gap-2 text-xs font-semibold text-muted-foreground"><SlidersHorizontal className="size-4" aria-hidden="true"/>Tìm đội của bạn</div>
+          <div className="grid items-end gap-4 md:grid-cols-3 lg:grid-cols-3" role="group" aria-label="Bộ lọc đội">
+            <div className="min-w-0 space-y-2"><label htmlFor="my-team-search" className="block text-xs font-semibold text-muted-foreground">Tìm kiếm đội</label><div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true"/><Input id="my-team-search" aria-label="Tìm tên đội trên trang" className="h-11 w-full rounded-xl pl-10 text-sm" placeholder="Nhập tên đội cần tìm…" maxLength={150} value={query} onChange={event => setQuery(event.target.value)} /></div></div>
+            <div className="min-w-0 space-y-2"><span className="block text-xs font-semibold text-muted-foreground" aria-hidden="true">Môn thể thao</span><SearchableSelect compact hideLabel label="Lọc môn trên trang" value={sportFilter} onChange={setSportFilter} options={[{value:'',label:'Tất cả môn thể thao'},...[...new Map(listing.data.content.map(item=>[item.sportId,item])).values()].map(item=>({value:item.sportId,label:item.sportName}))]}/></div>
+            <div className="min-w-0 space-y-2"><span className="block text-xs font-semibold text-muted-foreground" aria-hidden="true">Trạng thái</span><SearchableSelect compact hideLabel label="Lọc trạng thái trên trang" value={statusFilter} onChange={setStatusFilter} options={[{value:'',label:'Tất cả trạng thái'},...[...new Set(listing.data.content.map(item=>item.status))].map(status=>({value:status,label:statusText(status)}))]}/></div>
           </div>
-          <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><p>Bộ lọc áp dụng cho trang đang xem.</p><p>{listing.data.totalElements} đội sở hữu</p></div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground"><p>Bộ lọc áp dụng cho trang đang xem.</p><span className="rounded-full bg-muted px-3 py-1 font-medium">{listing.data.totalElements} đội sở hữu</span></div>
+          </div>
           <TeamMembersPanel unified teamQuery={query} ownedTotal={listing.data.totalElements} ownedCards={visibleTeams.map(item => <Card key={item.id} className="h-full rounded-2xl transition-shadow hover:shadow-md"><CardContent className="flex h-full flex-col gap-4 p-6 text-center">
             <div className="flex justify-center"><TeamLogo team={item} /></div>
             <div><h2 className="break-words font-bold">{item.name}</h2><p className="mt-1 text-xs text-muted-foreground">{item.sportName} · {statusText(item.status)}</p></div>

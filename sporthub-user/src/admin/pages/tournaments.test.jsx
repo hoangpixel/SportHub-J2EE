@@ -1,7 +1,9 @@
+vi.mock('@/services/authz',()=>({hasPermission:vi.fn(()=>true),getAuthClaims:()=>({userId:'1',isAuthenticated:true})}));
 vi.mock('@/services/seasonRegistrationV2',()=>({capabilities:async()=>({available:false,protocol:'SEASON_REGISTRATION_V2',reason:'NOT_READY'})}));
 vi.mock('@/services/tournamentRegistrationService',()=>({registrationCapabilities:async()=>({submitAvailable:false,approveAvailable:false,inventoryAvailable:false}),registrationInventory:vi.fn(),approveRegistration:vi.fn(),registrationError:()=> 'Đăng ký chưa khả dụng',registrationUnknown:()=>false}));
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {hasPermission} from '@/services/authz';
 import TournamentsPage from './tournaments';
 import * as api from '@/services/tournamentManagementService';
 import { getSports } from '@/services/sportService';
@@ -58,7 +60,7 @@ const listing = (total = 1, page = 0) => ({
   totalPages: Math.ceil(total / 5)
 });
 beforeEach(() => {
-  vi.resetAllMocks();
+  vi.resetAllMocks();hasPermission.mockReturnValue(true);
   locationApi.getTournamentVenues.mockResolvedValue([{id:41,name:'Real venue',status:'ACTIVE'}]);locationApi.getTournamentCourts.mockResolvedValue([{id:61,venueId:41,sportId:1,name:'Real court',status:'AVAILABLE'}]);locationApi.getLocationCapabilities.mockResolvedValue({venueSupported:true,defaultCourtSupported:false});
   api.listTournaments.mockResolvedValue(listing());
   api.getTournament.mockResolvedValue(row);
@@ -433,4 +435,16 @@ it('nullable limits remain empty with documented defaults and are sent as null w
  expect(within(d).getByLabelText('Số vận động viên tối thiểu mỗi đội').placeholder).toBe('Mặc định 1');
  expect(within(d).getByLabelText('Số vận động viên tối đa mỗi đội').value).toBe('');
  fireEvent.submit(d.querySelector('form'));await waitFor(()=>expect(api.updateTournament).toHaveBeenCalledWith(7,expect.objectContaining({minPlayersPerTeam:null,maxPlayersPerTeam:null}),1,expect.any(String)));
+});
+
+it('links tournament management directly to the filtered match operations page',async()=>{
+ render(<TournamentsPage/>);const link=await screen.findByRole('link',{name:'Điều hành Server Cup'});expect(link.getAttribute('href')).toBe('/admin/matches?tournamentId=7');
+});
+
+it('view-only tournament access hides create/image and disables edit/cancel',async()=>{
+ hasPermission.mockImplementation(permissions=>permissions.includes('VIEW_TOURNAMENTS'));
+ render(<TournamentsPage/>);await screen.findByText('Server Cup');
+ expect(screen.queryByRole('button',{name:'Tạo giải đấu'})).toBeNull();expect(screen.queryByRole('button',{name:'Ảnh Server Cup'})).toBeNull();
+ expect(screen.getByRole('button',{name:'Sửa Server Cup'}).disabled).toBe(true);expect(screen.getByRole('button',{name:'Hủy Server Cup'}).disabled).toBe(true);
+ expect(screen.getByRole('button',{name:'Xem Server Cup'})).toBeTruthy();expect(api.createTournament).not.toHaveBeenCalled();expect(api.updateTournament).not.toHaveBeenCalled();
 });

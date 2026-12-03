@@ -14,7 +14,7 @@ public final class BatchSchemaVerifier {
     public static void verifyInstalled(Environment env,javax.sql.DataSource ds){
         require(enabled(env)&&DevelopmentV13Bootstrap.runtime(env));
         DevelopmentV13Bootstrap.verifyInstalled(env,ds);
-        require(new org.springframework.jdbc.core.JdbcTemplate(ds).queryForObject("SELECT COUNT(*) FROM flyway_schema_history",Long.class)==15L);
+        require(new org.springframework.jdbc.core.JdbcTemplate(ds).queryForObject("SELECT COUNT(*) FROM flyway_schema_history",Long.class)==DevelopmentV13Bootstrap.targetVersion(env));
     }
     public static byte[] source(){try(var in=BatchSchemaVerifier.class.getResourceAsStream("/db/batch/"+SCRIPT)){
         require(in!=null);byte[] bytes=in.readAllBytes();require(SHA.equals(MembershipMigrationManifest.sha(bytes)));return bytes;

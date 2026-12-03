@@ -77,7 +77,7 @@ function PaymentManagement({ token }) {
   const refresh = () => { setSelected(null); setState({ loading: true }); setRevision((value) => value + 1); };
   const changePage = (value) => { setSelected(null); setState({ loading: true }); setPage(value); };
   return <>
-    <PageHeader title="Thanh toán" description="Theo dõi giao dịch và khoản hoàn trong phạm vi được cấp quyền">
+    <PageHeader title="Thanh toán" description="Giao dịch payOS và doanh thu theo phạm vi được cấp quyền">
       <Button variant="outline" className="bg-card" disabled={state.loading} onClick={refresh}>Tải lại dữ liệu</Button>
     </PageHeader>
     {state.access?.unsupported ? <p role="status" className="rounded-lg border bg-card p-5">Thanh toán cho Staff chưa được hỗ trợ: backend chưa có API theo phạm vi nhân viên. Không thể xem danh sách Owner/Admin.</p>
@@ -90,9 +90,9 @@ function PaymentManagement({ token }) {
         </section>
         {state.error && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{paymentError(state.error)}</p>
           {state.error.response?.status === 401 && <Link to="/login" state={{ from: location }} className="text-sm text-primary">Đăng nhập lại</Link>}</div>}
-        <section className="grid min-w-0 gap-4 lg:grid-cols-3">
-          <Card className="min-w-0 lg:col-span-2">
-            <CardHeader><CardTitle>Giao dịch gần đây</CardTitle><CardDescription>{state.access?.scope === 'owner' ? 'Booking có tất cả sân thuộc bạn' : 'Giao dịch trong phạm vi API quản trị'} · dữ liệu chỉ đọc</CardDescription>
+        <section className="min-w-0">
+          <Card className="min-w-0">
+            <CardHeader><CardTitle>Danh sách giao dịch</CardTitle><CardDescription>{state.access?.scope === 'owner' ? 'Booking có tất cả sân thuộc bạn' : 'Giao dịch trong phạm vi API quản trị'} · dữ liệu chỉ đọc</CardDescription>
               <div className="flex min-w-0 flex-wrap gap-2 pt-2">
                 <div className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input aria-label="Tìm giao dịch" placeholder="ID, booking, mã giao dịch/hoàn..." value={query} onChange={(event) => setQuery(event.target.value)} className="min-w-0 pl-8" /></div>
@@ -100,7 +100,7 @@ function PaymentManagement({ token }) {
                   <option value="all">Tất cả trạng thái</option>{Object.entries(paymentStates).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
                 </select>
               </div>
-              <p className="text-xs text-muted-foreground">Tìm kiếm, bộ lọc, tổng tiền và tỷ trọng chỉ áp dụng cho trang hiện tại. API hiện chỉ hỗ trợ phân trang; không phải báo cáo doanh thu toàn hệ thống hay theo kỳ.</p>
+              <p className="text-xs text-muted-foreground">Tìm kiếm, bộ lọc và tổng tiền áp dụng cho trang đang xem.</p>
             </CardHeader>
             <CardContent className="min-w-0 p-0"><Table>
               <TableHeader><TableRow><TableHead className="pl-4">Mã GD</TableHead><TableHead>Booking ID</TableHead><TableHead>Phương thức</TableHead><TableHead className="text-right">Tiền gốc</TableHead><TableHead className="text-right">Đã hoàn</TableHead><TableHead className="text-right">Tiền ròng</TableHead><TableHead>Trạng thái</TableHead><TableHead className="pr-4 text-right">Thanh toán lúc</TableHead></TableRow></TableHeader>
@@ -116,17 +116,6 @@ function PaymentManagement({ token }) {
                 {!state.loading && !state.error && visible.length === 0 && <TableRow><TableCell colSpan={8} className="p-8 text-center text-muted-foreground">{rows.length ? 'Không có giao dịch phù hợp trong trang này.' : 'Chưa có thanh toán trong trang/phạm vi này.'}</TableCell></TableRow>}
               </TableBody>
             </Table></CardContent>
-          </Card>
-          <Card className="min-w-0"><CardHeader><CardTitle>Phương thức thanh toán</CardTitle><CardDescription>Số giao dịch trong trang vừa tải, gồm mọi trạng thái</CardDescription></CardHeader>
-            <CardContent className="space-y-4">
-              {state.loading ? <p className="text-sm text-muted-foreground">Đang tải...</p> : !state.result ? <p className="text-sm text-muted-foreground">Chưa có dữ liệu.</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có giao dịch.</p> :
-                <ul className="divide-y">{[...new Set(rows.map((row) => row.method))].map((method) => {
-                  const count = rows.filter((row) => row.method === method).length;
-                  return <li key={method} className="flex justify-between gap-2 py-2.5 text-sm"><span>{paymentMethods[method] || method}<span className="block text-xs text-muted-foreground">{method}</span></span><span className="shrink-0 font-mono">{count}/{rows.length} · {(count / rows.length * 100).toFixed(0)}%</span></li>;
-                })}</ul>}
-              <p className="text-xs text-muted-foreground">Tên phương thức là dữ liệu đã lưu, không xác nhận có tích hợp ngân hàng/ví thật. Giao dịch có nhãn MOCK là mô phỏng.</p>
-              <p className="text-xs text-muted-foreground">Chưa có chức năng bật/tắt phương thức, xác nhận hoặc hoàn tiền thủ công, tạo/sửa giao dịch và xuất đối soát.</p>
-            </CardContent>
           </Card>
         </section>
         <div className="flex flex-wrap items-center gap-3 text-sm">

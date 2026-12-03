@@ -1,8 +1,9 @@
+import { rankTierLabel } from '@/services/rank-appearance';
 import {EloValue} from '@/components/shared/rank-tier';
 import {ProfileRankView} from './profile-rank-view';
 import {SeasonPicker} from '@/components/shared/season-picker';
 import {SportPicker} from '@/components/shared/sport-picker';
-import {RankEmblem} from '@/components/shared/rank-emblem';
+import {RankEmblem, RankPreview} from '@/components/shared/rank-emblem';
 import PlayerPreview from '@/components/shared/player-preview';
 import {useSportSeason} from '@/components/shared/use-sport-season';
 import {seasonService} from '@/services/seasonService';
@@ -13,7 +14,7 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Ci
 import { getSports } from '@/services/sportService';
 import { getMyRank, getLeaderboard } from '@/services/rankService';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
+import { Badge, badgeVariants } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -36,9 +37,10 @@ const numberFormat = new Intl.NumberFormat('vi-VN');
 const formatNumber = value => typeof value === 'number' && Number.isFinite(value) ? numberFormat.format(value) : '—';
 
 function TierBadge({ tier, className }) {
-  return <Badge variant="outline" className={cn('h-auto min-h-6 max-w-full px-2 py-0.5 text-[11px] font-semibold tracking-wide', tierStyles[tier], className)}>
-    <RankEmblem tier={tier} size="sm" decorative/><span className="truncate">{tier || 'Chưa có hạng'}</span>
-  </Badge>;
+  return <RankPreview tier={tier} className={cn(badgeVariants({variant:'outline'}), 'h-auto min-h-6 max-w-full px-2 py-0.5 text-[11px] font-semibold tracking-wide', tierStyles[tier], className)}>
+    <RankEmblem tier={tier} size="sm" decorative enablePreview={false}/>
+    <span className="truncate">{tier ? rankTierLabel(tier) : 'Chưa có hạng'}</span>
+  </RankPreview>;
 }
 
 function RankSummary({ rank, full }) {
@@ -57,7 +59,7 @@ function RankSummary({ rank, full }) {
         </div>
         <div className="flex items-center gap-4">
           <RankEmblem tier={rank.rankTier} size="hero"/>
-          <div className="min-w-0">{full&&<p className="mb-1 text-sm font-semibold">{rank.rankTier||'Chưa có hạng'}</p>}<p className={cn('break-all font-bold tracking-tight tabular-nums', full ? 'text-4xl' : 'text-3xl')}>{formatNumber(rank.ratingPoints)}</p><p className="mt-1 text-xs text-muted-foreground">{full?'Rating Points · Rank hiện tại, thống kê tích lũy':'Rating Points'}</p></div>
+          <div className="min-w-0">{full&&<p className="mb-1 text-sm font-semibold">{rank.rankTier ? rankTierLabel(rank.rankTier) : 'Chưa có hạng'}</p>}<p className={cn('break-all font-bold tracking-tight tabular-nums', full ? 'text-4xl' : 'text-3xl')}>{formatNumber(rank.ratingPoints)}</p><p className="mt-1 text-xs text-muted-foreground">{full?'Rating Points · Rank hiện tại, thống kê tích lũy':'Rating Points'}</p></div>
         </div>
       </div>
       <dl className={cn('grid gap-3', stats.length === 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2')}>

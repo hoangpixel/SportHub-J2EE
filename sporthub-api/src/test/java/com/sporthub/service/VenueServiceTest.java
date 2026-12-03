@@ -44,6 +44,7 @@ class VenueServiceTest {
 
     @Mock
     private UserRepository userRepository;
+    @Mock private ContractScope contracts;
 
     @InjectMocks
     private VenueService service;
@@ -56,6 +57,12 @@ class VenueServiceTest {
         venue.setOwner(owner);
         when(venueRepository.findById(10L)).thenReturn(Optional.of(venue));
         return venue;
+    }
+
+    @Test
+    void ownerCannotReadAnotherOwnersManagementDetail() {
+        existingVenue();
+        assertThrows(ForbiddenException.class, () -> service.getOwnedVenue(8L, 10L));
     }
 
     @Test

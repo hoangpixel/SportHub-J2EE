@@ -35,10 +35,41 @@ public class MatchLifecycleService {
     }
 
     @Transactional(readOnly = true)
+    @PreAuthorize("hasAuthority('VIEW_MATCHES') or hasAuthority('MANAGE_MATCHES')")
+    public Page<MatchDto> filteredList(Long tournamentId,String status,java.time.LocalDate day,String keyword,int page,int size){
+        String state=status==null||status.isBlank()?null:status.strip().toUpperCase(Locale.ROOT);
+        if(state!=null&&!Set.of("CREATED","SCHEDULED","IN_PROGRESS","COMPLETED","CANCELLED").contains(state))throw new IllegalArgumentException("Trạng thái trận đấu không hợp lệ.");
+        if(keyword!=null&&keyword.length()>150)throw new IllegalArgumentException("Tên đội tìm kiếm quá dài.");
+        String term=keyword==null||keyword.isBlank()?null:"%"+keyword.strip().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";
+        var paging=PageRequest.of(Math.max(0,page),Math.min(100,Math.max(1,size)));
+        var zone=java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+        var today=java.time.LocalDate.now(zone);
+        var todayStart=java.time.LocalDateTime.ofInstant(today.atStartOfDay(zone).toInstant(),java.time.ZoneOffset.UTC);
+        var todayEnd=java.time.LocalDateTime.ofInstant(today.plusDays(1).atStartOfDay(zone).toInstant(),java.time.ZoneOffset.UTC);
+        return matches.searchManagement(tournamentId,state,day==null?null:day.atStartOfDay(),day==null?null:day.plusDays(1).atStartOfDay(),term,todayStart,todayEnd,paging).map(this::dto);
+    }
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAuthority('VIEW_MATCHES') or hasAuthority('MANAGE_MATCHES')")
+    public List<MatchTournamentOption> tournamentOptions(){return matches.tournamentOptions().stream().map(row->new MatchTournamentOption(((Number)row[0]).longValue(),(String)row[1])).toList();}
+    public record MatchTournamentOption(long id,String name){}
+
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
     public List<Long> roster(Long teamId) {
         required(TournamentTeam.class, teamId); return rosters.rosterUserIds(teamId);
     }
+
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAuthority('MANAGE_MATCHES')")
+    public List<RosterPlayer> rosterPlayers(Long teamId){
+        // Names enrich the approved roster; current team membership never determines eligibility.
+        return roster(teamId).stream().map(id->{
+            User user=required(User.class,id);
+            String full=user.getProfile()==null?null:user.getProfile().getFullName();
+            return new RosterPlayer(id.toString(),full==null||full.isBlank()?user.getUsername():full.strip());
+        }).toList();
+    }
+    public record RosterPlayer(String userId,String fullName){}
 
     @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.transaction.PlatformTransactionManager transactionManager;
@@ -91,6 +122,7 @@ public class MatchLifecycleService {
     }
     private java.util.function.Supplier<MatchDto> startLocked(Long id, java.time.Instant occurred) {
         Match m = locked(id);
+        if ("CANCELLED".equals(m.getTournament().getStatus())||"COMPLETED".equals(m.getTournament().getStatus())) throw new ConflictException("TOURNAMENT_NOT_ONGOING");
         if (!"SCHEDULED".equals(m.getStatus())) throw new ConflictException("Match must be SCHEDULED");
         teams(m);
         requireTrustedRoster(m.getTeam1TournamentTeam());
@@ -227,7 +259,7 @@ public class MatchLifecycleService {
         boolean grant=active&&!em.createNativeQuery("SELECT p.id FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=:actor AND BINARY p.code=:permission FOR SHARE").setParameter("actor",actor).setParameter("permission",permission).getResultList().isEmpty();
         if(!grant)throw new SecurityException("PERSISTED_LIFECYCLE_PERMISSION_REQUIRED");
     }
-    private void requirePersistedMatchActor(long actor,String username){
+    void requirePersistedMatchActor(long actor,String username){
         boolean active=!em.createNativeQuery("SELECT id FROM users WHERE id=:actor AND username=:name AND BINARY status='ACTIVE'").setParameter("actor",actor).setParameter("name",username).getResultList().isEmpty();
         boolean grant=active&&!em.createNativeQuery("SELECT p.id FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=:actor AND BINARY p.code='MANAGE_MATCHES' FOR SHARE").setParameter("actor",actor).getResultList().isEmpty();
         if(!grant)throw new SecurityException("PERSISTED_MATCH_PERMISSION_REQUIRED");
@@ -370,6 +402,7 @@ public class MatchLifecycleService {
         m.setCourt(required(Court.class,r.courtId()));m.setScheduledStartAt(r.startAt());m.setScheduledEndAt(r.endAt());m.setStatus("SCHEDULED");return dto(m);
     }
     private void validateSchedule(Match m,MatchScheduleRequest r){
+        if (m.getTournament()!=null && ("CANCELLED".equals(m.getTournament().getStatus())||"COMPLETED".equals(m.getTournament().getStatus()))) throw new ConflictException("TOURNAMENT_NOT_ONGOING");
         if (!Set.of("CREATED", "SCHEDULED").contains(m.getStatus())) throw new ConflictException("Cannot reschedule started match");
         if (r.startAt() == null || r.endAt() == null || !r.endAt().isAfter(r.startAt())) throw new IllegalArgumentException("Invalid schedule range");
         MatchSchedulePolicy policy = scheduling.getIfAvailable();
@@ -389,12 +422,12 @@ public class MatchLifecycleService {
         if (id == null) throw new IllegalArgumentException("Missing " + type.getSimpleName() + " ID");
         T value = em.find(type, id); if (value == null) throw new ResourceNotFoundException(type.getSimpleName() + " not found"); return value;
     }
-    private MatchDto dto(Match m) {
+    MatchDto dto(Match m) {
         var a = m.getTeam1TournamentTeam(); var b = m.getTeam2TournamentTeam();
         return new MatchDto(m.getId(), m.getTournament().getId(), m.getTournament().getName(), m.getRound().getId(), m.getRound().getName(),
             a == null ? null : a.getId(), a == null ? null : a.getTeam().getName(), b == null ? null : b.getId(), b == null ? null : b.getTeam().getName(),
             m.getTeam1Score(), m.getTeam2Score(), m.getWinnerTournamentTeam() == null ? null : m.getWinnerTournamentTeam().getId(),
-            m.getNextMatch() == null ? null : m.getNextMatch().getId(), m.getNextMatchSlot(), m.getStatus(), m.getScheduledStartAt(), m.getScheduledEndAt(),
+            m.getNextMatch() == null ? null : m.getNextMatch().getId(), m.getNextMatchSlot(), TournamentOperationsService.effectiveMatchStatus(m.getTournament().getStatus(),m.getStatus()), m.getScheduledStartAt(), m.getScheduledEndAt(),
             m.getActualStartAt(), m.getActualEndAt(), m.getResultEnteredBy() == null ? null : m.getResultEnteredBy().getId(), m.getResultEnteredAt(), m.getRatingProcessedAt(),
             m.getMatchNumber(), m.getCourt() == null ? null : m.getCourt().getId());
     }

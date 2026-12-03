@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 it('renders persisted values without mutation controls or invented membership/history', async () => {
   render(<AdminRanksPage/>); await screen.findByText('Real Player');
-  expect(screen.getByText('-351')).toBeTruthy(); expect(within(screen.getByRole('table')).getByText('IRON')).toBeTruthy();
+  expect(screen.getByText('-351')).toBeTruthy(); expect(within(screen.getByRole('table')).getByText('Sắt')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Tạo Rank|Reset|Xóa|Chỉnh Elo/ })).toBeNull();
   expect(screen.queryByRole('navigation', { name: 'Phân trang Rank' })).toBeNull();
   expect(screen.getByRole('table').parentElement.className).toContain('overflow-x-auto');
@@ -24,7 +24,7 @@ it('applies search, sport and Tier together and resets page', async () => {
   render(<AdminRanksPage/>); await screen.findByText('Real Player'); await screen.findByRole('option', { name: 'Tennis' });
   fireEvent.change(screen.getByLabelText('Tìm tài khoản'), { target: { value: 'play' } });
   fireEvent.change(screen.getByLabelText('Môn thể thao'), { target: { value: '2' } });
-  fireEvent.change(screen.getByLabelText('Tier'), { target: { value: 'IRON' } });
+  fireEvent.change(screen.getByLabelText('Bậc'), { target: { value: 'IRON' } });
   fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));
   await waitFor(() => expect(api.getAdminRanks).toHaveBeenLastCalledWith({ keyword: 'play', sportId: '2', tier: 'IRON', page: 0, size: 20 }));
 });
@@ -51,13 +51,13 @@ it('loading then truly empty listing never becomes synthetic 0 Elo', async () =>
 it.each([401, 403, 503, 500])('shows safe %s error and no cached ranks, reload can recover', async status => {
   api.getAdminRanks.mockRejectedValueOnce({ response: { status } }); render(<AdminRanksPage/>);
   await screen.findByRole('alert'); expect(screen.queryByText('Real Player')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Tải lại' })); await screen.findByText('Real Player');
+  fireEvent.click(screen.getByRole('button', { name: 'Thử lại' })); await screen.findByText('Real Player');
 });
 it('missing detail is 404 feedback, never invented 0/IRON or cached list detail', async () => {
   api.getAdminRank.mockRejectedValue({ response: { status: 404 } }); render(<AdminRanksPage/>);
   fireEvent.click(await screen.findByRole('button', { name: 'Xem Rank của player' }));
   const modal = await screen.findByRole('dialog'); await within(modal).findByText(/Không tìm thấy Rank đã lưu/);
-  expect(within(modal).queryByText('Real Player')).toBeNull(); expect(within(modal).queryByText('IRON')).toBeNull();
+  expect(within(modal).queryByText('Real Player')).toBeNull(); expect(within(modal).queryByText('Sắt')).toBeNull();
 });
 it('late pre-filter GET cannot replace latest successful query', async () => {
   const old = deferred(); api.getAdminRanks.mockReturnValueOnce(old.promise).mockResolvedValue(page([{ ...rank, username: 'latest', fullName: 'Latest Player' }]));

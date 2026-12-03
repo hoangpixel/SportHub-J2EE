@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CalendarClock, CheckCircle2, Hourglass, XCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { PageHeader, StatCard } from '@/components/shared';
 import { BookingsTable } from '@/admin/components/bookings/bookings-table';
 import { BookingManagementError } from '@/admin/components/bookings/booking-error';
@@ -31,7 +32,9 @@ function BookingManagement() {
   const rows = state.rows || [];
   const count = (status) => state.rows ? String(rows.filter((row) => row.status === status).length) : '—';
   return <>
-    <PageHeader title="Đặt sân" description="Quản lý booking trong phạm vi được cấp quyền" />
+    <PageHeader title="Quản lý đặt sân" description="Theo dõi lượt đặt, giữ chỗ và trạng thái sử dụng sân">
+      {state.access?.scope && <Link to="/admin/venue-bookings" className="rounded-lg border bg-card px-3 py-2 text-sm font-medium hover:bg-muted">Lượt đặt theo cơ sở</Link>}
+    </PageHeader>
     {state.access?.canCreateForCustomer && <CreateForCustomer onCreated={refresh} />}
     {state.access?.denied ? <p role="alert" className="text-destructive">Tài khoản chưa có vai trò và quyền phù hợp để quản lý Booking.</p> : <>
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

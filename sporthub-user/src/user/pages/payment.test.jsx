@@ -16,6 +16,13 @@ function NavigablePayment() {
 }
 const switchable = () => render(<MemoryRouter initialEntries={['/payment?bookingId=7']}><NavigablePayment /></MemoryRouter>);
 describe('payOS booking checkout',()=>{
+  it('opens one QR automatically when redirected from booking confirmation', async () => {
+    render(<MemoryRouter initialEntries={[{ pathname: '/payment', search: '?bookingId=7', state: { createQr: true } }]}>
+      <UserPaymentPage />
+    </MemoryRouter>);
+    await screen.findByRole('link', { name: 'Mở trang thanh toán payOS' });
+    expect(bookingApi.pay).toHaveBeenCalledExactlyOnceWith(7);
+  });
   it('ignores a payment response after navigating to another booking', async () => {
     let resolvePayment;
     bookingApi.pay.mockImplementationOnce(() => new Promise(resolve => { resolvePayment = resolve; }));

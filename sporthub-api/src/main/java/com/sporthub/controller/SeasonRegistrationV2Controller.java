@@ -21,6 +21,8 @@ public class SeasonRegistrationV2Controller {
     public SeasonRegistrationV2Controller(ObjectProvider<SeasonWorkflowV2> seasons,ObjectProvider<RegistrationWorkflowV2> registrations){this.seasons=seasons;this.registrations=registrations;}
     @org.springframework.beans.factory.annotation.Autowired
     private ObjectProvider<com.sporthub.config.WorkflowRuntimeReady> readiness;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ObjectProvider<com.sporthub.service.RegistrationDisplayNames> displayNames;
     public record Capabilities(boolean available,String protocol,String reason) {}
     @GetMapping("/capabilities") public ResponseEntity<Capabilities> capabilities(Authentication auth){actor(auth);
         // Candidate source and bean presence cannot certify MySQL acceptance or rollout approval.
@@ -34,7 +36,7 @@ public class SeasonRegistrationV2Controller {
     @PostMapping("/sports/{sportId}/seasons/{seasonId}/{action:activate|close}") public SeasonWorkflowV2.Receipt transition(Authentication auth,@PathVariable long sportId,@PathVariable long seasonId,@PathVariable String action,@RequestBody JsonNode body){
         long actor=actor(auth);positive(sportId);positive(seasonId);fields(body,"commandId","expectedVersion");var command=new SeasonWorkflowV2.ActionCommand(text(body,"commandId"),intValue(body,"expectedVersion"));var writer=seasonWriter();return action.equals("activate")?writer.activate(actor,sportId,seasonId,command):writer.close(actor,sportId,seasonId,command);
     }
-    @GetMapping("/tournaments/{tournamentId}/registrations") public RegistrationWorkflowV2.Inventory inventory(Authentication auth,@PathVariable long tournamentId,@RequestParam(required=false)String status,@RequestParam(defaultValue="0")int page,@RequestParam(defaultValue="20")int size){long actor=actor(auth);positive(tournamentId);return registrationWriter().inventory(actor,tournamentId,status,page,size);}
+    @GetMapping("/tournaments/{tournamentId}/registrations") public com.sporthub.service.RegistrationDisplayNames.Inventory inventory(Authentication auth,@PathVariable long tournamentId,@RequestParam(required=false)String status,@RequestParam(defaultValue="0")int page,@RequestParam(defaultValue="20")int size){long actor=actor(auth);positive(tournamentId);var inventory=registrationWriter().inventory(actor,tournamentId,status,page,size);return displayNames.getObject().enrich(inventory);}
     @GetMapping("/tournaments/{tournamentId}/registrations/own") public RegistrationWorkflowV2.OwnRegistration own(Authentication auth,@PathVariable long tournamentId,@RequestParam long teamId){long actor=actor(auth);positive(tournamentId);positive(teamId);return registrationWriter().own(actor,tournamentId,teamId);}
     @GetMapping("/tournaments/{tournamentId}/registration-preparation") public ResponseEntity<RegistrationWorkflowV2.Preparation> preparation(Authentication auth,@PathVariable long tournamentId,@RequestParam long teamId){long actor=actor(auth);positive(tournamentId);positive(teamId);return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(registrationWriter().prepare(actor,tournamentId,teamId));}
     @GetMapping("/tournaments/{tournamentId}/registrations/{registrationId}/approval-preview") public RegistrationWorkflowV2.ApprovalPreview preview(Authentication auth,@PathVariable long tournamentId,@PathVariable long registrationId){long actor=actor(auth);positive(tournamentId);positive(registrationId);return registrationWriter().preview(actor,tournamentId,registrationId);}

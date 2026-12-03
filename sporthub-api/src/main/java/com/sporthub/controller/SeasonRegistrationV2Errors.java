@@ -27,7 +27,11 @@ public class SeasonRegistrationV2Errors {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> missing() { return error(404, "WORKFLOW_NOT_FOUND"); }
     @ExceptionHandler(ConflictException.class)
-    public ResponseEntity<ErrorResponse> conflict() { return error(409, "WORKFLOW_CONFLICT"); }
+    public ResponseEntity<ErrorResponse> conflict(ConflictException failure) {
+        if ("PLAYER_OUTSIDE_RATING_BOUNDS".equals(failure.getMessage()))
+            return error(409, "PLAYER_OUTSIDE_RATING_BOUNDS");
+        return error(409, "WORKFLOW_CONFLICT");
+    }
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> unavailable(ResponseStatusException failure) {
         return failure.getStatusCode().value() == 503 ? error(503, "WORKFLOW_RUNTIME_NOT_READY") : internal();

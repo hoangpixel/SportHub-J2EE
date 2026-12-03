@@ -113,7 +113,7 @@ export function PreviewProjection({ data:p, sportName, onPage, refresh, loading,
       {!p.items.length && <p>Chưa có người chơi trong trang này.</p>}
       <SeasonPager total={p.total} page={p.page} size={p.size} label="Phân trang kết quả xem trước" noun="người chơi" onPage={onPage}/>
     </>}
-    <div className="flex flex-wrap items-center gap-3"><Button variant="outline" onClick={refresh}>Tải lại bản xem trước</Button><p className="text-sm text-muted-foreground">Thời điểm xem trước: {localDate(p.capturedAtUtc)}</p></div>
+    <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-muted-foreground">Thời điểm xem trước: {localDate(p.capturedAtUtc)}</p></div>
     <details className="rounded-lg border p-3 text-sm"><summary className="cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-ring">Thông tin kỹ thuật</summary><dl className="mt-3 space-y-2 [overflow-wrap:anywhere]"><dt>Mã xác minh dữ liệu</dt><dd className="font-mono">{p.evidenceFingerprint}</dd><dt>Chính sách</dt><dd>{p.policyId}</dd></dl></details>
   </div>;
 }

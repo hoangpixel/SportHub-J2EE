@@ -36,7 +36,8 @@ export function mapManagedReview(dto) {
     throw new Error('ManagedReviewResponse không đúng contract.');
   }
   return { id: dto.id, bookingId: dto.bookingId, courtId: dto.courtId, userId: dto.userId, username: dto.username,
-    rating: dto.rating, comment: dto.comment, status: dto.status, createdAt: dto.createdAt, updatedAt: dto.updatedAt };
+    rating: dto.rating, comment: dto.comment, status: dto.status, createdAt: dto.createdAt, updatedAt: dto.updatedAt,
+    venueId: dto.venueId, venueName: dto.venueName, courtName: dto.courtName, bookingCode: dto.bookingCode };
 }
 
 export function mapReviewPage(dto) {

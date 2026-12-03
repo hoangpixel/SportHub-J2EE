@@ -12,12 +12,13 @@ vi.mock("sweetalert2", () => ({
   default: { fire: vi.fn().mockResolvedValue({}) },
 }));
 vi.mock("./profile", () => ({ ProfileSidebar: () => <aside>Hồ sơ</aside> }));
-const mount = () =>
+const mount = () => {
   render(
     <MemoryRouter>
       <UserChangePasswordPage />
     </MemoryRouter>,
   );
+};
 beforeEach(() => {
   axiosClient.get
     .mockReset()
@@ -41,6 +42,7 @@ describe("Password setup for a Google-only account", () => {
     const user = userEvent.setup();
     mount();
     await fill(user);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByLabelText("Mật khẩu hiện tại")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Cập nhật mật khẩu" }));
     await waitFor(() =>
@@ -76,9 +78,7 @@ describe("Password setup for a Google-only account", () => {
     await fill(user, "FirstPassword123!", "AnotherPassword123!");
     await user.click(screen.getByRole("button", { name: "Cập nhật mật khẩu" }));
     expect(axiosClient.put).not.toHaveBeenCalled();
-    expect(Swal.fire).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Chưa khớp mật khẩu" }),
-    );
+    expect((await screen.findByRole('alert')).textContent).toContain('Mật khẩu xác nhận không khớp');
   });
   it("refreshes password presence if a first password was set in another session", async () => {
     axiosClient.get

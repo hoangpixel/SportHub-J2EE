@@ -83,6 +83,8 @@ public class ReviewManagementService {
         return new ManagedReviewResponse(review.getId(), review.getBooking().getId(),
                 review.getCourt().getId(), review.getUser().getId(), review.getUser().getUsername(),
                 review.getRating(), review.getComment(), review.getStatus(),
-                review.getCreatedAt(), review.getUpdatedAt());
+                review.getCreatedAt(), review.getUpdatedAt(), review.getCourt().getVenue().getId(),
+                review.getCourt().getVenue().getName(), review.getCourt().getName(),
+                review.getBooking().getBookingCode());
     }
 }

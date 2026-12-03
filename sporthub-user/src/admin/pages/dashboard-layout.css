@@ -1,0 +1,136 @@
+/* Keep the existing dashboard components; scope sizing fixes to this page. */
+.dashboard-page{min-width:0}
+.dashboard-page .league-hero{grid-template-columns:210px minmax(0,1fr);align-items:center;gap:24px;min-height:0;padding:28px 4.5%;background:radial-gradient(ellipse at 0% 100%,#b9d98d40,transparent 52%),linear-gradient(115deg,#f8fcf4 0%,#eef7e5 52%,#e3f0d4 100%);border-bottom:1px solid #d5e5c6}
+html:not(.dark) .dashboard-page .hero-copy h1{color:#244b22 !important}
+html:not(.dark) .dashboard-page .hero-copy .eyebrow{color:#5f7c4e !important}
+html:not(.dark) .dashboard-page .league-ball{background:linear-gradient(145deg,#f7fcee,#d9edbf);color:#4d7c0f;border-color:#b6d492;box-shadow:0 10px 26px #5b8c2820}
+html:not(.dark) .dashboard-page .league-plus{color:#65a30d}
+html:not(.dark) .dashboard-page .hero-copy .subpage-heading-mark{background:#65a30d;box-shadow:0 0 0 4px #65a30d12}
+html:not(.dark) .dashboard-page .hero-match-grid>p{color:#456338}
+html:not(.dark) .dashboard-page .league-hero .match-card{border-color:#d7e5cd;box-shadow:0 5px 18px #3e69230d}
+.dashboard-page .hero-copy{justify-content:center;min-width:0}
+.dashboard-page .hero-copy h1{line-height:1.4;margin-bottom:0}
+.dashboard-page .hero-match-grid{grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px;min-width:0}
+.dashboard-page .match-card{min-height:220px;padding:16px;gap:12px;overflow:hidden;justify-content:flex-start}
+.dashboard-page .match-meta{gap:8px;line-height:1.5;min-height:16px}
+.dashboard-page .match-meta>span:last-child{min-width:0;overflow-wrap:anywhere}
+.dashboard-page .match-teams{margin-top:auto;align-items:start;line-height:1.5;gap:7px 12px}
+.dashboard-page .match-teams>span{min-width:0;overflow-wrap:anywhere}
+.dashboard-page .team-badges{display:flex;gap:10px;align-items:center}
+.dashboard-page .match-scoreline{min-height:40px;gap:12px}
+.dashboard-page .dashboard-venue-card .match-image{height:110px;flex-shrink:0;margin:0;object-fit:cover}
+.dashboard-page .dashboard-venue-card .match-teams{grid-template-columns:minmax(0,1fr);gap:5px}
+.dashboard-page .dashboard-venue-card .match-teams>span:first-child{font-size:14px;font-weight:700;line-height:1.45}
+.dashboard-page .dashboard-venue-card .match-teams>span:last-child{font-size:11px;font-weight:400;line-height:1.65;color:var(--muted-foreground)}
+.dashboard-page .dashboard-venue-placeholder{display:grid;place-items:center;background:var(--muted);color:var(--muted-foreground)}
+.dashboard-page .dashboard-empty-match{justify-content:center;align-items:flex-start;line-height:1.8}
+.dashboard-page .sports-workspace{grid-template-columns:minmax(0,1fr) 260px;align-items:stretch;overflow:hidden}
+.dashboard-page .workspace-tabs{justify-content:flex-start;gap:6px;align-items:stretch;padding:10px 14px;overflow-x:auto;min-width:0}
+.dashboard-page .workspace-tab{flex:1 0 78px;min-height:76px;padding:8px 10px;border-radius:9px;justify-content:center;gap:8px;white-space:nowrap}
+.dashboard-page .workspace-tab>svg,.dashboard-page .workspace-tab>div.relative{width:18px;height:18px;margin:6px}
+.dashboard-page .live-button-icon{width:30px;height:30px}
+.dashboard-page .live-button-dot{top:9px}
+.dashboard-page .games-panel{padding:22px;overflow:visible;min-width:0}
+.dashboard-page .panel-heading{min-width:0;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.dashboard-page .panel-heading h2{font-size:22px;line-height:1.4}
+.dashboard-page .heading-actions{display:flex;flex-shrink:0;align-items:center;flex-wrap:wrap}
+.dashboard-page .date-button,.dashboard-page .filter-button{min-height:34px;white-space:nowrap;font-size:10px;padding:8px 10px}
+.dashboard-page .game-filter-tabs{gap:20px;margin-top:15px;flex-wrap:wrap}
+.dashboard-page .game-filter-tabs button{font-size:11px;white-space:nowrap}
+.dashboard-page .dashboard-list-head,.dashboard-page .game-row{display:grid;grid-template-columns:116px minmax(150px,1fr) 110px 112px 16px;column-gap:14px;align-items:center;min-width:0}
+.dashboard-page .dashboard-list-head{margin-top:17px;padding:10px 12px;font-size:10px;line-height:1.5}
+.dashboard-page .dashboard-list-head>span{margin-left:0!important}
+.dashboard-page .dashboard-list-head>span:nth-child(3){text-align:right}
+.dashboard-page .dashboard-list-head>span:nth-child(4){text-align:center}
+.dashboard-page .games-list{min-width:0;gap:6px;padding-top:8px}
+.dashboard-page .game-row{padding:14px 12px;border:1px solid transparent;min-height:86px;transition:background .15s,border-color .15s}
+.dashboard-page .game-row:hover{transform:none;border-color:var(--border);box-shadow:none}
+.dashboard-page .game-time{gap:6px;min-width:0}
+.dashboard-page .game-time strong{font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dashboard-page .game-time small,.dashboard-page .game-teams small{font-size:10px;line-height:1.5}
+.dashboard-page .game-time i{position:static;align-self:flex-start;font-size:8px;padding:1px 5px}
+.dashboard-page .game-row>.game-teams{display:flex}
+.dashboard-page .game-teams{min-width:0;gap:4px;line-height:1.5}
+.dashboard-page .game-teams strong{font-size:12px;overflow-wrap:anywhere}
+.dashboard-page .game-teams span{font-size:10px;overflow-wrap:anywhere}
+.dashboard-page .game-score{gap:5px;font-size:11px;line-height:1.5;min-width:0}
+.dashboard-page .game-row>.odd-pill{display:inline-flex;justify-content:center;align-items:center;min-height:29px;padding:5px 8px;font-size:10px;line-height:1.5;white-space:normal;margin:0;min-width:0}
+.dashboard-page .game-row>svg{display:block;width:15px;height:15px}
+.dashboard-page .game-row.dashboard-live-row{grid-template-columns:116px minmax(150px,1fr) 112px}
+.dashboard-page .standings-panel{padding:24px 18px;min-width:0}
+.dashboard-page .standings-title{align-items:center;min-height:64px}
+.dashboard-page .standings-title>div:first-child{display:block;min-width:0}
+.dashboard-page .standings-title small{font-size:9px;line-height:1.6;letter-spacing:.06em}
+.dashboard-page .standings-title h2{font-size:22px;line-height:1.45;margin-top:5px}
+.dashboard-page .club-grid{gap:20px 10px;margin-top:20px;align-items:start}
+.dashboard-page .club-grid>p{grid-column:1/-1}
+.dashboard-page .club-item{min-width:0;gap:9px}
+.dashboard-page .club-avatar{width:44px;height:44px;flex-shrink:0;font-size:11px}
+.dashboard-page .club-item>span{font-size:10px;line-height:1.5;min-height:45px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.dashboard-page .gallery-strip{gap:12px;min-height:68px;flex-wrap:wrap;padding:14px 22px}
+.dashboard-page .gallery-strip>span{font-size:9px;line-height:1.6;margin-right:auto}
+.dashboard-page .dashboard-gallery-venue{display:flex;align-items:center;justify-content:center;min-width:58px;max-width:88px;min-height:36px;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.dashboard-page .dashboard-gallery-venue img{width:64px;height:36px;border-radius:0}
+.dashboard-page .dashboard-gallery-venue>span{font-size:9px;padding:4px 6px;line-height:1.5;text-align:center}
+.dashboard-page .mini-stats{align-items:stretch}
+.dashboard-page .mini-stats>div{padding:18px 20px;min-height:92px;gap:6px;justify-content:center;min-width:0}
+.dashboard-page .mini-stats span{line-height:1.6}
+.dashboard-page .dashboard-analytics{min-width:0}
+.dashboard-page .dashboard-analytics h2{line-height:1.5}
+.dashboard-page .dashboard-analytics .dashboard-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dashboard-page .dashboard-kpi-grid>div{min-width:0}
+.dashboard-page .dashboard-kpi-grid [data-slot=card-content]{min-height:145px;justify-content:space-between}
+.dashboard-page .dashboard-kpi-grid .text-xl{font-size:clamp(16px,1.4vw,22px);line-height:1.5;overflow-wrap:anywhere}
+.dashboard-page .dashboard-kpi-grid .items-baseline{align-items:flex-start;gap:8px;flex-wrap:wrap}
+.dashboard-page .dashboard-analytics-primary{grid-template-columns:minmax(0,1.7fr) minmax(215px,1fr);gap:18px}
+.dashboard-page .dashboard-analytics-primary>.lg\:col-span-2{grid-column:auto}
+.dashboard-page .dashboard-analytics-secondary{gap:18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.dashboard-page .dashboard-analytics [data-slot=card]{min-width:0}
+.dashboard-page .dashboard-analytics [data-slot=card-title]{line-height:1.6}
+.dashboard-page .dashboard-analytics [data-slot=card-description]{line-height:1.7}
+@media(min-width:1700px){.dashboard-page .dashboard-analytics .dashboard-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1350px){.dashboard-page .sports-workspace{grid-template-columns:minmax(0,1fr) 230px}.dashboard-page .dashboard-list-head,.dashboard-page .game-row{grid-template-columns:98px minmax(120px,1fr) 85px 100px 14px;column-gap:10px}.dashboard-page .games-panel{padding:20px 16px}.dashboard-page .dashboard-analytics-primary{grid-template-columns:minmax(0,1fr)}.dashboard-page .dashboard-analytics-secondary{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1100px){.dashboard-page .league-hero{grid-template-columns:180px minmax(0,1fr);padding:24px 3%;gap:18px}.dashboard-page .hero-match-grid{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}.dashboard-page .sports-workspace{grid-template-columns:minmax(0,1fr)}.dashboard-page .standings-panel{border-left:0;border-top:1px solid var(--border);padding:20px 24px}.dashboard-page .club-grid{grid-template-columns:repeat(auto-fit,minmax(75px,1fr));gap:16px;margin-top:16px}.dashboard-page .standings-title{min-height:0}.dashboard-page .club-item>span{min-height:30px}.dashboard-page .dashboard-analytics-primary{grid-template-columns:minmax(0,1.6fr) minmax(215px,1fr)}.dashboard-page .dashboard-analytics-secondary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.dashboard-page .league-hero{display:grid;grid-template-columns:minmax(0,1fr);padding:22px 16px;gap:20px}.dashboard-page .hero-copy{align-items:flex-start;text-align:left;flex-direction:row;gap:16px}.dashboard-page .league-ball{margin:0;width:64px;height:64px;flex-shrink:0}.dashboard-page .hero-copy h1{font-size:20px}.dashboard-page .hero-match-grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.dashboard-page .match-card{min-height:205px}.dashboard-page .sports-workspace{display:grid;margin:0}.dashboard-page .workspace-tabs{gap:3px;padding:8px 10px}.dashboard-page .workspace-tab{flex-basis:78px}.dashboard-page .games-panel{overflow:visible;padding:18px 14px}.dashboard-page .panel-heading{min-width:0}.dashboard-page .heading-actions{display:flex}.dashboard-page .dashboard-list-head{min-width:0}.dashboard-page .games-list{min-width:0}.dashboard-page .dashboard-analytics-primary,.dashboard-page .dashboard-analytics-secondary{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.dashboard-page .hero-match-grid{grid-template-columns:minmax(0,1fr)}.dashboard-page .dashboard-venue-card{min-height:0;display:grid;grid-template-columns:105px minmax(0,1fr);column-gap:14px;row-gap:7px}.dashboard-page .dashboard-venue-card .match-image{grid-row:1/3;height:100%;min-height:105px}.dashboard-page .dashboard-venue-card .match-teams{margin:0}.dashboard-page .dashboard-list-head{display:none}.dashboard-page .game-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'time status' 'teams teams' 'sport sport';gap:10px;padding:14px 10px;border-color:var(--border)}.dashboard-page .game-row .game-time{grid-area:time}.dashboard-page .game-row .game-teams{grid-area:teams}.dashboard-page .game-row .game-score{grid-area:sport;display:flex;flex-direction:row;justify-content:space-between;text-align:left}.dashboard-page .game-row>.odd-pill{grid-area:status;max-width:125px;display:inline-flex}.dashboard-page .game-row>svg{display:none}.dashboard-page .game-row.dashboard-live-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'time status' 'teams teams'}.dashboard-page .game-row.dashboard-live-row>.odd-pill{grid-area:status}.dashboard-page .game-time i{display:none}.dashboard-page .mini-stats>div{padding:14px 16px}.dashboard-page .gallery-strip{padding:14px}.dashboard-page .dashboard-analytics .dashboard-kpi-grid{grid-template-columns:minmax(0,1fr)}.dashboard-page .dashboard-kpi-grid [data-slot=card-content]{min-height:125px}.dashboard-page .hero-copy .admin-accent-title{min-width:0}}
+
+.dashboard-page .game-row>.dashboard-booking-status{gap:6px;min-height:35px;padding:7px 8px;border-width:1px;border-style:solid;border-radius:9px;font-size:11px;font-weight:750;line-height:1.4;box-shadow:0 2px 4px #00000006}
+.dashboard-booking-status>svg{flex-shrink:0;width:14px;height:14px}
+.dashboard-booking-status>span{min-width:0}
+.dashboard-page .dashboard-status-pending{background:#fff3d6;border-color:#e9b949;color:#815400}
+.dashboard-page .dashboard-status-confirmed{background:#e2f4e9;border-color:#85cba3;color:#18603b}
+.dashboard-page .dashboard-status-paid{background:#e3efff;border-color:#91b8ef;color:#1c509c}
+.dashboard-page .dashboard-status-completed{background:#ede8fa;border-color:#baa5e6;color:#633c98}
+.dashboard-page .dashboard-status-cancelled{background:#ffe7e7;border-color:#edaaaa;color:#a52929}
+.dashboard-page .dashboard-status-expired{background:#edf0f3;border-color:#bcc5cf;color:#536171}
+html.dark .dashboard-page .dashboard-status-pending{background:#453313;border-color:#927230;color:#ffda85}
+html.dark .dashboard-page .dashboard-status-confirmed{background:#173c2a;border-color:#337c54;color:#9de1b8}
+html.dark .dashboard-page .dashboard-status-paid{background:#192f50;border-color:#406caa;color:#afceff}
+html.dark .dashboard-page .dashboard-status-completed{background:#342543;border-color:#765296;color:#dec3ff}
+html.dark .dashboard-page .dashboard-status-cancelled{background:#482526;border-color:#9a5053;color:#ffb6b6}
+html.dark .dashboard-page .dashboard-status-expired{background:#2c333c;border-color:#596575;color:#cbd5e1}
+
+/* Featured venue cards: one image, one consistent content area. */
+.dashboard-page .dashboard-venue-card{display:flex;flex-direction:column;gap:0;padding:0;border-radius:15px;min-height:265px;border:1px solid color-mix(in srgb,var(--border) 85%,transparent);box-shadow:0 8px 24px #00000012;isolation:isolate;transition:box-shadow .22s ease,border-color .22s ease}
+.dashboard-page .dashboard-venue-card:hover{border-color:color-mix(in srgb,var(--primary) 50%,var(--border));box-shadow:0 14px 30px #00000026;transform:translateY(-4px)}
+.dashboard-page .dashboard-venue-card:focus-visible{outline:3px solid var(--primary);outline-offset:4px}
+.dashboard-venue-media{position:relative;width:100%;height:145px;flex-shrink:0;overflow:hidden;background:var(--muted)}
+.dashboard-venue-media>img{width:100%;height:100%;object-fit:cover;transition:transform .4s ease}
+.dashboard-venue-card:hover .dashboard-venue-media>img{transform:scale(1.045)}
+.dashboard-venue-shade{position:absolute;inset:0;background:linear-gradient(180deg,#00000018 0%,transparent 35%,#08231ac7 100%);pointer-events:none}
+.dashboard-venue-active{position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #ffffff80;border-radius:7px;background:#fffffff0;color:#195b3b;font-size:10px;line-height:1.4;font-weight:700;box-shadow:0 2px 9px #00000015}
+.dashboard-venue-active>span{width:6px;height:6px;border-radius:50%;background:#239256;box-shadow:0 0 0 3px #23925615}
+.dashboard-venue-category{position:absolute;bottom:12px;left:16px;display:flex;align-items:center;gap:6px;color:#f6fff9;font-size:10px;font-weight:650;letter-spacing:.035em}
+.dashboard-venue-content{display:flex;flex:1;flex-direction:column;gap:9px;min-width:0;padding:15px 16px 13px;background:var(--card);border-top:2px solid color-mix(in srgb,var(--primary) 65%,transparent)}
+.dashboard-venue-content h2{font-size:15px;line-height:1.45;font-weight:750;letter-spacing:-.02em;color:var(--foreground);margin:0;overflow-wrap:anywhere}
+.dashboard-venue-address{display:flex;align-items:flex-start;gap:6px;color:var(--muted-foreground);font-size:11px;line-height:1.65;min-height:36px;margin:0}
+.dashboard-venue-address>svg{margin-top:2px;flex-shrink:0;color:var(--primary);opacity:.8}
+.dashboard-venue-address>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.dashboard-venue-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid var(--border);font-size:10px;line-height:1.5}
+.dashboard-venue-footer>span{display:flex;align-items:center;gap:5px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+.dashboard-venue-footer>strong{color:var(--primary);font-weight:700;background:color-mix(in srgb,var(--primary) 8%,transparent);padding:4px 8px;border-radius:6px}
+.dashboard-venue-image-fallback{height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;background:linear-gradient(135deg,#173f30,#398261);color:#e2f8e9}
+.dashboard-venue-image-fallback>span{font-size:11px;opacity:.75}
+@media(max-width:1100px){.dashboard-venue-media{height:130px}.dashboard-venue-content{padding:13px}.dashboard-venue-content h2{font-size:14px}}
+@media(max-width:600px){.dashboard-page .dashboard-venue-card{display:flex;grid-template-columns:none;min-height:0}.dashboard-venue-media{height:160px}.dashboard-venue-content{padding:15px 16px}.dashboard-venue-address{min-height:0}.dashboard-venue-content h2{font-size:16px}}
+@media(prefers-reduced-motion:reduce){.dashboard-page .dashboard-venue-card,.dashboard-venue-media>img{transition:none}.dashboard-page .dashboard-venue-card:hover{transform:none}.dashboard-venue-card:hover .dashboard-venue-media>img{transform:none}}

@@ -3,7 +3,7 @@ import {formatOptions} from './tournamentFormats';
 const root = '/admin/tournaments';
 const positive = n => Number.isSafeInteger(n) && n > 0;
 export function tournamentInput(input) {
-  const keys = ['name', 'description', 'sportId', 'registrationStart', 'registrationEnd', 'startDate', 'endDate', 'maxTeams', 'bracketType', 'options', 'ranked', 'minPlayersPerTeam', 'maxPlayersPerTeam', 'breakDurationMinutes', 'location'];
+  const keys = ['name', 'description', 'sportId', 'registrationStart', 'registrationEnd', 'startDate', 'endDate', 'maxTeams', 'bracketType', 'options', 'ranked', 'minPlayersPerTeam', 'maxPlayersPerTeam', 'minRatingPoints', 'maxRatingPoints', 'breakDurationMinutes', 'location'];
   const result=Object.fromEntries(keys.map(k => [k, input[k]]));
   if(input.location)result.location={venueId:input.location.venueId??null,defaultCourtId:input.location.defaultCourtId??null};
   if(input.options)result.options=formatOptions(input.options,Number(input.maxTeams));
@@ -24,7 +24,9 @@ export async function listTournaments(params) {
   return data;
 }
 export async function getTournament(id) {
-  return view((await api.get(root + '/' + id)).data);
+  const result=view((await api.get(root + '/' + id)).data);
+  if(String(result.id)!==String(id))throw new Error('INVALID_SERVER_RESPONSE');
+  return result;
 }
 function receipt(data) {
   view(data);

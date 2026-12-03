@@ -1,3 +1,4 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useRef, useState } from "react";
 import axiosClient from "@/config/axiosClient";
 let scriptPromise;
@@ -100,9 +101,9 @@ export default function GoogleSignIn({
         <p className="text-xs text-muted-foreground">Đang xác minh Google...</p>
       )}
       {error && (
-        <p role="alert" className="text-xs text-destructive">
+        <SweetNotice>
           {error}
-        </p>
+        </SweetNotice>
       )}
     </div>
   );

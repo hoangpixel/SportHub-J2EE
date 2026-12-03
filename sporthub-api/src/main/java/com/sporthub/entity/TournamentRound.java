@@ -35,6 +35,9 @@ public class TournamentRound {
     @Column(length = 100)
     private String name;
 
+    @Column(name = "group_name", length = 30)
+    private String groupName;
+
     @Column(name = "match_duration_minutes")
     private Integer matchDurationMinutes;
 

@@ -15,11 +15,11 @@ import org.springframework.core.env.StandardEnvironment;
 
 @SpringBootApplication(exclude=org.springframework.boot.autoconfigure.batch.BatchAutoConfiguration.class)
 public class SporthubApiApplication {
-    private static final Set<String> DEV_KEYS = Set.of("DB_URL", "DB_USERNAME", "DB_PASSWORD",
+    private static final Set<String> DEV_KEYS = Set.of("DB_URL", "DB_USERNAME", "DB_PASSWORD", "FRONTEND_ORIGIN",
         "JWT_SECRET", "JWT_EXPIRATION", "AZURE_STORAGE_CONNECTION_STRING", "AZURE_STORAGE_CONTAINER",
         "PAYOS_ENABLED", "PAYOS_CLIENT_ID", "PAYOS_API_KEY", "PAYOS_CHECKSUM_KEY", "PAYOS_RETURN_URL", "PAYOS_CANCEL_URL",
-        "GOOGLE_CLIENT_ID", "MAIL_USERNAME", "MAIL_APP_PASSWORD", "PASSWORD_RESET_HMAC_SECRET",
-        "PASSWORD_RESET_ENABLED", "SUPPORT_EMAIL_ENABLED", "DEMO_ACCOUNTS_ENABLED", "DEMO_DEFAULT_PASSWORD", "DEVELOPMENT_DEMO_SHARED_PASSWORD", "DB_AUTO_MIGRATE_V11", "DB_AUTO_MIGRATE_V13", "TEAM_RANK_RUNTIME_ENABLED", "LOCAL_V11_WORKFLOW_ENABLED");
+        "GOOGLE_CLIENT_ID", "MAPBOX_ACCESS_TOKEN", "MAIL_USERNAME", "MAIL_APP_PASSWORD", "PASSWORD_RESET_HMAC_SECRET",
+        "PASSWORD_RESET_ENABLED", "SUPPORT_EMAIL_ENABLED", "DEMO_ACCOUNTS_ENABLED", "DEMO_DEFAULT_PASSWORD", "DEVELOPMENT_DEMO_SHARED_PASSWORD", "DB_AUTO_MIGRATE_V11", "DB_AUTO_MIGRATE_V13", "DB_AUTO_MIGRATE_V15", "TEAM_RANK_RUNTIME_ENABLED", "LOCAL_V11_WORKFLOW_ENABLED");
 
     public static void main(String[] args) {
         var early = new StandardEnvironment();
@@ -45,6 +45,12 @@ public class SporthubApiApplication {
         if(com.sporthub.config.RankDemoMode.enabled(early)||flag.apply("sporthub.development.v12-application")
             ||flag.apply("sporthub.development.v12-startup-test")||flag.apply("LOCAL_V12_STARTUP_TEST")
             ||flag.apply("sporthub.development.auto-migrate-v11")||flag.apply("DB_AUTO_MIGRATE_V11"))return Map.copyOf(defaults);
+        if(flag.apply("sporthub.development.auto-migrate-v15")||flag.apply("DB_AUTO_MIGRATE_V15")){
+            boolean runtime=early.getProperty("sporthub.development.team-rank-runtime",Boolean.class,
+                early.getProperty("TEAM_RANK_RUNTIME_ENABLED",Boolean.class,Boolean.parseBoolean(String.valueOf(dotenv.getOrDefault("TEAM_RANK_RUNTIME_ENABLED",false)))));
+            if(runtime)defaults.put("sporthub.batch.enabled",true);
+            return Map.copyOf(defaults);
+        }
         boolean latest=early.getProperty("sporthub.development.auto-migrate-v13",Boolean.class,
             early.getProperty("DB_AUTO_MIGRATE_V13",Boolean.class,Boolean.parseBoolean(String.valueOf(dotenv.getOrDefault("DB_AUTO_MIGRATE_V13",true)))));
         if(!latest)return Map.copyOf(defaults);

@@ -4,7 +4,10 @@ import com.sporthub.dto.request.CourtRequest;
 import com.sporthub.dto.response.CourtResponse;
 import com.sporthub.dto.response.CourtSummaryDto;
 import com.sporthub.entity.Court;
+import com.sporthub.entity.CourtPrice;
+import com.sporthub.entity.CourtSchedule;
 import com.sporthub.entity.Sport;
+import com.sporthub.entity.TimeSlot;
 import com.sporthub.entity.Venue;
 import com.sporthub.exception.ForbiddenException;
 import com.sporthub.exception.ResourceNotFoundException;
@@ -12,6 +15,7 @@ import com.sporthub.repository.CourtRepository;
 import com.sporthub.repository.CourtPriceRepository;
 import com.sporthub.repository.CourtScheduleRepository;
 import com.sporthub.repository.SportRepository;
+import com.sporthub.repository.TimeSlotRepository;
 import com.sporthub.repository.VenueRepository;
 import com.sporthub.security.VenueManagementAccess;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.Set;
@@ -42,6 +47,7 @@ public class CourtService {
     private final SportRepository sportRepository;
     private final CourtScheduleRepository scheduleRepository;
     private final CourtPriceRepository priceRepository;
+    private final TimeSlotRepository timeSlotRepository;
 
     @Transactional(readOnly = true)
     public Page<CourtResponse> searchCourts(
@@ -133,21 +139,33 @@ public class CourtService {
                         )
                 );
 
+        var open = venue.getOpenTime();
+        var close = venue.getCloseTime();
+        if (open == null || close == null || !open.isBefore(close)) {
+            throw new IllegalArgumentException("Hãy cấu hình giờ mở và giờ đóng hợp lệ cho cơ sở trước khi tạo sân.");
+        }
+
         Court court = new Court();
 
         court.setVenue(venue);
+        if (request.getStatus() != null) applyStatus(court, request.getStatus());
         court.setSport(sport);
         court.setName(request.getName());
         court.setDescription(request.getDescription());
         court.setImageUrl(request.getImageUrl());
         court.setCourtType(request.getCourtType());
         court.setCapacity(request.getCapacity());
+        if(request.getOpenPlayEnabled()!=null)court.setOpenPlayEnabled(request.getOpenPlayEnabled());
+        if(request.getOpenPlayMaxCapacity()!=null)court.setOpenPlayMaxCapacity(request.getOpenPlayMaxCapacity());
+        if(request.getOpenPlayCloseBeforeMinutes()!=null)court.setOpenPlayCloseBeforeMinutes(request.getOpenPlayCloseBeforeMinutes());
         court.setPricePerHour(request.getPricePerHour());
         court.setPeakPricePerHour(request.getPeakPricePerHour());
         court.setPeakStartTime(request.getPeakStartTime());
         court.setPeakEndTime(request.getPeakEndTime());
 
         court = courtRepository.save(court);
+        initializeWeeklySchedule(court, open, close);
+        initializeSlotPrices(court);
 
         return toCourtResponse(court);
     }
@@ -204,33 +222,74 @@ public class CourtService {
         court.setImageUrl(request.getImageUrl());
         court.setCourtType(request.getCourtType());
         court.setCapacity(request.getCapacity());
+        if(request.getOpenPlayEnabled()!=null)court.setOpenPlayEnabled(request.getOpenPlayEnabled());
+        if(request.getOpenPlayMaxCapacity()!=null)court.setOpenPlayMaxCapacity(request.getOpenPlayMaxCapacity());
+        if(request.getOpenPlayCloseBeforeMinutes()!=null)court.setOpenPlayCloseBeforeMinutes(request.getOpenPlayCloseBeforeMinutes());
+        if (request.getStatus() != null) applyStatus(court, request.getStatus());
         boolean pricingChanged = PRICE_COMPARATOR.compare(court.getPricePerHour(), request.getPricePerHour()) != 0
                 || PRICE_COMPARATOR.compare(court.getPeakPricePerHour(), request.getPeakPricePerHour()) != 0
                 || !Objects.equals(court.getPeakStartTime(), request.getPeakStartTime())
                 || !Objects.equals(court.getPeakEndTime(), request.getPeakEndTime());
-        court.setPricePerHour(request.getPricePerHour());
-        court.setPeakPricePerHour(request.getPeakPricePerHour());
-        court.setPeakStartTime(request.getPeakStartTime());
-        court.setPeakEndTime(request.getPeakEndTime());
+        if (!Boolean.FALSE.equals(request.getApplyPricing())) {
+            court.setPricePerHour(request.getPricePerHour());
+            court.setPeakPricePerHour(request.getPeakPricePerHour());
+            court.setPeakStartTime(request.getPeakStartTime());
+            court.setPeakEndTime(request.getPeakEndTime());
 
-        if (pricingChanged) {
-            updateSlotPrices(court);
+            var prices = priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(courtId);
+            if (prices.isEmpty()) {
+                initializeSlotPrices(court);
+            } else if (pricingChanged || Boolean.TRUE.equals(request.getApplyPricing())) {
+                for (var price : prices) {
+                    price.setPrice(slotPrice(court, price.getTimeSlot()));
+                }
+            }
         }
         court = courtRepository.save(court);
 
         return toCourtResponse(court);
     }
 
-    private void updateSlotPrices(Court court) {
-        for (var price : priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId())) {
-            var slot = price.getTimeSlot();
-            var start = slot.getStartTime();
-            boolean peak = !start.isBefore(court.getPeakStartTime()) && start.isBefore(court.getPeakEndTime());
-            var hourlyRate = peak ? court.getPeakPricePerHour() : court.getPricePerHour();
-            long seconds = Duration.between(start, slot.getEndTime()).toSeconds();
-            price.setPrice(hourlyRate.multiply(BigDecimal.valueOf(seconds))
-                    .divide(BigDecimal.valueOf(3600), 2, RoundingMode.HALF_UP));
+    private void initializeWeeklySchedule(Court court, LocalTime open, LocalTime close) {
+        for (int day = 1; day <= 7; day++) {
+            var schedule = new CourtSchedule();
+            schedule.setCourt(court);
+            schedule.setDayOfWeek(day);
+            schedule.setOpenTime(open);
+            schedule.setCloseTime(close);
+            schedule.setIsActive(true);
+            court.getSchedules().add(scheduleRepository.save(schedule));
         }
+    }
+
+    private void initializeSlotPrices(Court court) {
+        var open = court.getVenue().getOpenTime();
+        var close = court.getVenue().getCloseTime();
+        if (open == null || close == null || !open.isBefore(close)) return;
+        var prices = timeSlotRepository.findAll().stream()
+                .filter(slot -> "ACTIVE".equals(slot.getStatus())
+                        && !slot.getStartTime().isBefore(open) && !slot.getEndTime().isAfter(close))
+                .filter(slot -> court.getSchedules().stream().anyMatch(schedule ->
+                        Boolean.TRUE.equals(schedule.getIsActive())
+                                && !slot.getStartTime().isBefore(schedule.getOpenTime())
+                                && !slot.getEndTime().isAfter(schedule.getCloseTime())))
+                .map(slot -> {
+                    var price = new CourtPrice();
+                    price.setCourt(court);
+                    price.setTimeSlot(slot);
+                    price.setPrice(slotPrice(court, slot));
+                    return price;
+                }).toList();
+        priceRepository.saveAll(prices);
+    }
+
+    private BigDecimal slotPrice(Court court, TimeSlot slot) {
+        var start = slot.getStartTime();
+        boolean peak = !start.isBefore(court.getPeakStartTime()) && start.isBefore(court.getPeakEndTime());
+        var hourlyRate = peak ? court.getPeakPricePerHour() : court.getPricePerHour();
+        long seconds = Duration.between(start, slot.getEndTime()).toSeconds();
+        return hourlyRate.multiply(BigDecimal.valueOf(seconds))
+                .divide(BigDecimal.valueOf(3600), 2, RoundingMode.HALF_UP);
     }
 
     @Transactional
@@ -254,16 +313,20 @@ public class CourtService {
 
     @Transactional
     public CourtResponse updateStatus(Long ownerId, Long id, String status) {
-        if (status == null || !Set.of("AVAILABLE", "MAINTENANCE", "INACTIVE").contains(status)) {
-            throw new IllegalArgumentException("Court status must be AVAILABLE, MAINTENANCE or INACTIVE");
-        }
         Court court = courtRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Court not found: " + id));
         if (!VenueManagementAccess.canManage(ownerId, court.getVenue().getOwner().getId())) {
             throw new ForbiddenException("Only the venue owner can change court status");
         }
-        court.setStatus(status);
+        applyStatus(court, status);
         return toCourtResponse(courtRepository.save(court));
+    }
+
+    private void applyStatus(Court court, String status) {
+        if (status == null || !Set.of("AVAILABLE", "MAINTENANCE", "INACTIVE").contains(status)) {
+            throw new IllegalArgumentException("Trạng thái sân không hợp lệ.");
+        }
+        court.setStatus(status);
     }
 
     private CourtResponse toCourtResponse(Court court) {
@@ -285,7 +348,8 @@ public class CourtService {
                 court.getPeakEndTime(),
                 court.getStatus(),
                 court.getCreatedAt(),
-                court.getUpdatedAt()
+                court.getUpdatedAt(),
+                court.isOpenPlayEnabled(),court.getOpenPlayMaxCapacity(),court.getOpenPlayCloseBeforeMinutes()
         );
     }
 

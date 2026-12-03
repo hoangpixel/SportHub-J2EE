@@ -8,6 +8,7 @@ const privateConfig = () => ({ headers: { Authorization: `Bearer ${localStorage.
 const data = (response) => response.data;
 
 export const reviewApi = {
+  latest: (signal) => client.get('/reviews/public/latest', { signal }).then(data),
   courts: (params) => client.get('/courts', { params }).then(data),
   court: (id) => client.get(`/courts/${id}`).then(data),
   publicReviews: (id, page = 0) => client.get(`/courts/${id}/reviews`, { params: { page, size: 10 } }).then(data),

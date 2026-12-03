@@ -1,3 +1,5 @@
+vi.mock('@/services/authz',()=>({hasPermission:vi.fn(()=>true),getAuthClaims:()=>({userId:'1',isAuthenticated:true})}));
+vi.mock('./tournaments/bracket',()=>({Bracket:({structure})=><table><tbody>{structure.fixtures.map(f=><tr key={f.id}><td>#{f.id}</td></tr>)}<tr><td>{structure.groups[0]?.name}</td></tr></tbody></table>}));
 vi.mock('@/services/tournamentStartService',()=>({competitionCapabilities:vi.fn(),startReadiness:vi.fn(),startBlocker:code=>({REGISTRATION_CLOSURE_REQUIRED:'Cần bằng chứng đóng đăng ký hợp lệ.',ALREADY_STARTED:'Giải đã được khởi tạo; hãy xem cấu trúc đã lưu.'})[code]||'Chưa đủ điều kiện.',getStructure:vi.fn(),startTournament:vi.fn(),unknownStart:vi.fn(),startError:()=> 'Safe error'}));
 import * as api from '@/services/tournamentStartService';
 import {savedStart} from '@/test/fixtures/tournamentStart';

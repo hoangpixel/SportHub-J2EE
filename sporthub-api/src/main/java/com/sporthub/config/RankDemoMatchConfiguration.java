@@ -20,7 +20,7 @@ public class RankDemoMatchConfiguration {
     @Bean TournamentUnrankedSchemaVerifier.Ready demoResultReady(Environment env,MatchLifecycleService matches,JpaTransactionManager manager,DataSource ds){
         return TournamentUnrankedSchemaVerifier.verifyUnit(env,matches.seasonPersistenceContext(),manager,ds);
     }
-    @Bean MatchSchedulePolicy demoMatchSchedule(MatchLifecycleService matches,JpaTransactionManager manager,RankDemoCourtGate gate){return new JpaMatchCourtBookingPolicy(matches.seasonPersistenceContext(),manager,gate);}
+    @Bean @Primary MatchSchedulePolicy demoMatchSchedule(MatchLifecycleService matches,JpaTransactionManager manager,RankDemoCourtGate gate){return new JpaMatchCourtBookingPolicy(matches.seasonPersistenceContext(),manager,gate);}
     @Bean TournamentResultV2Access demoResultAccess(MatchLifecycleService matches,WorkflowRosterReader rosters,TournamentUnrankedSchemaVerifier.Ready ready,JpaMatchSeasonCoordinator coordinator){return new TournamentResultV2Access(matches.seasonPersistenceContext(),matches,rosters,ready);}
     @Bean JpaTournamentMatchLifecycle demoMatchLifecycle(MatchLifecycleService matches,WorkflowRosterReader rosters,TournamentUnrankedSchemaVerifier.Ready ready,JpaMatchSeasonCoordinator coordinator){return new JpaTournamentMatchLifecycle(matches.seasonPersistenceContext(),matches,rosters,ready);}
 }

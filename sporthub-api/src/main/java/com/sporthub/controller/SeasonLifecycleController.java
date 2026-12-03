@@ -45,6 +45,9 @@ public class SeasonLifecycleController {
         authorization.require(actor,grant); // Completes BEFORE any sport()/Season query or writer call.
         return writer;
     }
+    void requireManager(Authentication auth) {
+        writer(actor(auth), Grant.MANAGE_RANK_SEASONS);
+    }
     private ResponseStatusException unavailable() {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"SEASON_RUNTIME_NOT_READY");
     }

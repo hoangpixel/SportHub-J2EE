@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import com.sporthub.entity.TimeSlot;
 import java.util.List;
 
 public interface BookingDetailRepository extends JpaRepository<BookingDetail, Long> {
@@ -43,4 +44,6 @@ public interface BookingDetailRepository extends JpaRepository<BookingDetail, Lo
                      @Param("holdCutoff") LocalDateTime holdCutoff,
                      @Param("today") LocalDate today, @Param("currentTime") LocalTime currentTime);
     List<BookingDetail> findByBookingId(Long bookingId);
+    @Query("select d.timeSlot from BookingDetail d where d.court.id = :courtId and d.bookingDate = :date and upper(d.booking.status) not in ('CANCELLED', 'CANCELED', 'EXPIRED', 'REJECTED')")
+    List<TimeSlot> findOccupiedSlots(@Param("courtId") Long courtId, @Param("date") LocalDate date);
 }

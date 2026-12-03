@@ -58,19 +58,17 @@ it('demo notice never represents status labels as real eligibility or permission
   expect(screen.getByRole('note').textContent).toContain('không chứng minh quyền');
 });
 
-it('admin tournament details cannot approve or record through its read-only result view', async () => {
-  discoverTournament.mockRejectedValue({response:{status:503}});
+it('admin tournament details never substitute demo entries when the server record is unavailable', async () => {
+  tournamentApi.getTournament.mockRejectedValue({response:{status:404}});
   const post=vi.spyOn(client,'post');
   render(<MemoryRouter initialEntries={['/admin/tournaments/1']}><Routes>
     <Route path="/admin/tournaments/:id" element={<AdminTournamentDetail />} />
   </Routes></MemoryRouter>);
-  await screen.findByRole('alert');
-  expect(discoverTournament).toHaveBeenCalledWith('1');
-  expect(post).not.toHaveBeenCalled();
+  expect((await screen.findByRole('alert')).textContent).toBe('Không tải được giải');
+  expect(tournamentApi.getTournament).toHaveBeenCalledWith(1);
   expect(screen.queryByRole('note')).toBeNull();
-  for (const button of screen.queryAllByRole('button').filter(button => /Duyệt đội|Cập nhật tỷ số|Chỉnh sửa/.test(button.textContent))) {
-    expect(button.disabled).toBe(true);
-  }
+  expect(screen.queryByRole('button',{name:/Duyệt đội|Cập nhật tỷ số/})).toBeNull();
+  expect(post).not.toHaveBeenCalled();
 });
 
 // Keep page contract tests offline; Membership is covered by its own focused tests.

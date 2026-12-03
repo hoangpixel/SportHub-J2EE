@@ -12,9 +12,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Candidate preparation only. No alternate Flyway selector, runtime readiness or SQL execution. */
 class BookingSharedMigrationCandidateTest {
-    static final String SCRIPT = "V22__booking_payment_voucher_review_payos.sql";
+    static final String SCRIPT = "V24__booking_payment_voucher_review_payos.sql";
     static String source() throws Exception {
-        try (var in = new ClassPathResource("db/booking-integration-candidate/" + SCRIPT).getInputStream()) {
+        try (var in = new ClassPathResource("db/booking/" + SCRIPT).getInputStream()) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
@@ -31,9 +31,9 @@ class BookingSharedMigrationCandidateTest {
     @Test void completeMysqlScriptParsesAndPreflightsBeforeBusinessDdl() throws Exception {
         var sql = statements();
         assertEquals(12, sql.size());
-        assertTrue(sql.get(0).contains("CREATE PROCEDURE sporthub_booking_v22_preflight"));
-        assertTrue(sql.get(1).startsWith("CALL sporthub_booking_v22_preflight"));
-        assertTrue(sql.get(2).startsWith("DROP PROCEDURE sporthub_booking_v22_preflight"));
+        assertTrue(sql.get(0).contains("CREATE PROCEDURE sporthub_booking_v24_preflight"));
+        assertTrue(sql.get(1).startsWith("CALL sporthub_booking_v24_preflight"));
+        assertTrue(sql.get(2).startsWith("DROP PROCEDURE sporthub_booking_v24_preflight"));
         assertTrue(sql.get(0).contains("creation time requires explicit reconciliation"));
         assertFalse(source().contains("IF NOT EXISTS"), "Do not silently accept an unknown schema");
         for (String statement : sql) {

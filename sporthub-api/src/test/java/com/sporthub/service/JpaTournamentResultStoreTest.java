@@ -21,6 +21,7 @@ class JpaTournamentResultStoreTest {
         var values=new HashMap<String,Object>();values.putAll(Map.of("status","CREATED","tournament_id",4L,"round_id",12L,"match_number",1,"tournament_team1_id",901L,"tournament_team2_id",902L));
         var row=store.readUnadmitted(4,9,proof,new JpaTournamentResultStore.Row(values));
         assertEquals("CREATED",row.status());assertEquals("1",row.version());assertEquals("GROUP",row.stage());assertNull(row.lastCommandId());assertNull(row.attestationCommandId());
+        tournamentStatus="CANCELLED";var stopped=store.readUnadmitted(4,9,proof,new JpaTournamentResultStore.Row(values));assertEquals("CANCELLED",stopped.status());assertEquals("1",stopped.version());assertEquals("CREATED",values.get("status"));
         verify(em,never()).createNativeQuery(anyString());verify(em,never()).persist(any());
         values.put("court_id",22L);assertThrows(RuntimeException.class,()->store.readUnadmitted(4,9,proof,new JpaTournamentResultStore.Row(values)));values.remove("court_id");
         values.put("tournament_team1_id",999L);assertThrows(RuntimeException.class,()->store.readUnadmitted(4,9,proof,new JpaTournamentResultStore.Row(values)));values.put("tournament_team1_id",901L);
@@ -52,9 +53,19 @@ class JpaTournamentResultStoreTest {
             assertEquals("2026-12-01T07:35:45.180295Z",ReflectionTestUtils.invokeMethod(store,"utc",row,"started_at"));
         }finally{TimeZone.setDefault(previous);}
     }
+    @Test void stoppedCompetitionProjectsOnlyPendingStatusAndRetainsAuthoritativeScore(){
+        tournamentStatus="CANCELLED";
+        var pending=new TournamentResultWorkflow.MatchRow("9",1,1,null,false,"901","902",null,null,null,null,"SCHEDULED","2",ID,false);
+        var completed=new TournamentResultWorkflow.MatchRow("10",2,1,null,false,"903","904",5,2,"903","904","COMPLETED","4",ID,false);
+        var original=new TournamentResultWorkflow.View("TOURNAMENT_MATCH_V2","4",START,GEN,List.of(),List.of(pending,completed));
+        TournamentResultWorkflow.View projected=ReflectionTestUtils.invokeMethod(store,"competitionProjection",4L,original);
+        assertEquals("CANCELLED",projected.matches().getFirst().matchStatus());assertFalse(projected.matches().getFirst().canRecord());
+        assertEquals(completed,projected.matches().get(1));assertEquals("SCHEDULED",original.matches().getFirst().matchStatus());verify(em,never()).flush();
+    }
     static final String ID="00000000-0000-4000-8000-000000000001",START="00000000-0000-4000-8000-000000000002",GEN="A".repeat(64);
     EntityManager em;EntityManagerFactory emf;MatchLifecycleService lifecycle;JpaTransactionManager manager;WorkflowRosterReader rosters;JpaTournamentResultStore store;
     final List<Map<String,Object>> commands=new ArrayList<>();final Map<String,Map<String,Object>> receipts=new HashMap<>();
+    String tournamentStatus="ONGOING";
     final ObjectMapper mapper=new ObjectMapper();
     @BeforeEach void setup(){
         em=mock(EntityManager.class);emf=mock(EntityManagerFactory.class);manager=mock(JpaTransactionManager.class);lifecycle=mock(MatchLifecycleService.class);rosters=mock(WorkflowRosterReader.class);
@@ -62,7 +73,8 @@ class JpaTournamentResultStoreTest {
         store=new JpaTournamentResultStore(em,lifecycle,rosters,null,null);
         when(em.createNativeQuery(anyString(),eq(Tuple.class))).thenAnswer(call->{String sql=call.getArgument(0);Map<String,Object> params=new HashMap<>();Query q=mock(Query.class);when(q.setParameter(anyString(),any())).thenAnswer(c->{params.put(c.getArgument(0),c.getArgument(1));return q;});when(q.getResultList()).thenAnswer(c->{
             List<Map<String,Object>> rows;
-            if(sql.contains("FROM tournament_match_commands"))rows=commands.stream().filter(x->params.containsKey("c")?Objects.equals(params.get("c"),x.get("command_id")):params.containsKey("id")?Objects.equals(params.get("id"),x.get("command_id")):true).toList();
+            if(sql.equals("SELECT status FROM tournaments WHERE id=:t"))rows=List.of(Map.of("status",tournamentStatus));
+            else if(sql.contains("FROM tournament_match_commands"))rows=commands.stream().filter(x->params.containsKey("c")?Objects.equals(params.get("c"),x.get("command_id")):params.containsKey("id")?Objects.equals(params.get("id"),x.get("command_id")):true).toList();
             else if(sql.contains("FROM tournament_match_receipts"))rows=receipts.containsKey(params.get("c"))?List.of(receipts.get(params.get("c"))):List.of();
             else if(sql.contains("FROM tournament_match_states"))rows=List.of(state(1,null));
             else if(sql.contains("FROM tournament_match_actual_players"))rows=List.of(Map.of("user_id",params.get("s").equals("TEAM1")?7L:8L));
@@ -107,6 +119,54 @@ class JpaTournamentResultStoreTest {
     }
     @Test void occupiedAssignmentCannotWriteTargetOrReceipt()throws Exception{
         assertThrows(RuntimeException.class,()->assignment(new com.sporthub.domain.tournament.TournamentResultEngine.Pair(777L,null),new com.sporthub.domain.tournament.TournamentResultEngine.Pair(901L,null),false));assertTrue(receipts.isEmpty());
+    }
+    private List<String> admitOriginalProgression(Map<String,Object> physical, Map<Integer,Long> fixtures) throws Exception {
+        var writes = new ArrayList<String>();
+        var admitted = new java.util.concurrent.atomic.AtomicBoolean();
+        when(em.createNativeQuery(anyString(),eq(Tuple.class))).thenAnswer(call -> {
+            String sql = call.getArgument(0);
+            Query query = mock(Query.class);
+            when(query.setParameter(anyString(),any())).thenReturn(query);
+            when(query.getResultList()).thenAnswer(ignored -> {
+                List<Map<String,Object>> rows;
+                if (sql.contains("FROM tournament_match_states")) {
+                    var state = state(1,null); state.put("match_id",50L);
+                    rows = admitted.get() ? List.of(state) : List.of();
+                } else if (sql.contains("FROM matches")) rows = List.of(physical);
+                else rows = List.of();
+                return rows.stream().map(this::tuple).toList();
+            });
+            return query;
+        });
+        when(em.createNativeQuery(anyString())).thenAnswer(call -> {
+            String sql = call.getArgument(0); Query query = mock(Query.class);
+            when(query.setParameter(anyString(),any())).thenReturn(query);
+            when(query.executeUpdate()).thenAnswer(ignored -> { writes.add(sql); admitted.set(true); return 1; });
+            return query;
+        });
+        var scope = new Scope(99,4,9,1,2,5,START,GEN,null,901,902);
+        var before = new TournamentResultWorkflow.Frame(4,START,GEN,null,fixtures,List.of(),Map.of(),Map.of(),Map.of(),Map.of(),Set.of());
+        var target = new TournamentResultEngine.FixtureState(2,50,2,null,false,new TournamentResultEngine.Pair(901L,null),null,null,null);
+        var type = Class.forName("com.sporthub.service.JpaTournamentResultStore$Prepared");
+        var constructor = type.getDeclaredConstructors()[0]; constructor.setAccessible(true);
+        Object prepared = constructor.newInstance(scope,input(),"A".repeat(64),null,java.time.Instant.EPOCH,before);
+        var result = ReflectionTestUtils.invokeMethod(store,"assignmentState",prepared,target);
+        assertNotNull(result);
+        return writes;
+    }
+    @Test void firstProgressionAdmitsPristineOriginalFixtureWithoutInventingACommand() throws Exception {
+        var writes = admitOriginalProgression(Map.of("id",50L,"tournament_id",4L,"status","CREATED"),Map.of(2,50L));
+        assertEquals(1,writes.size());
+        assertTrue(writes.getFirst().startsWith("INSERT INTO tournament_match_states"));
+        assertTrue(writes.getFirst().contains("1,NULL"));
+    }
+    @Test void progressionAdmissionRejectsForeignFixture() {
+        assertThrows(RuntimeException.class,() -> admitOriginalProgression(Map.of("id",50L,"tournament_id",4L,"status","CREATED"),Map.of(2,51L)));
+        verify(em,never()).createNativeQuery(startsWith("INSERT INTO"));
+    }
+    @Test void progressionAdmissionRejectsStartedLegacyTarget() {
+        assertThrows(RuntimeException.class,() -> admitOriginalProgression(Map.of("id",50L,"tournament_id",4L,"status","IN_PROGRESS"),Map.of(2,50L)));
+        verify(em,never()).createNativeQuery(startsWith("INSERT INTO"));
     }
     @Test void actualV2WorkflowDispatchDoesNotFallBackToV1(){var v2=mock(TournamentResultWorkflow.V2Store.class);var receipt=new TournamentResultWorkflow.Receipt(PROTOCOL,ID,"A".repeat(64),"4","9",START,GEN,"4");when(v2.record(99,4,9,input())).thenReturn(receipt);assertSame(receipt,new TournamentResultWorkflow(v2).recordActual(99,4,9,input()));verify(v2).requireVerifiedStorage();verify(v2,never()).write(anyLong(),anyLong(),any());}
     @Test void noInstalledVerifierCannotTouchRowsOrClaimAvailability(){clearInvocations(em);assertThrows(com.sporthub.exception.ConflictException.class,()->store.record(99,4,9,input()));verifyNoInteractions(em);verify(lifecycle,never()).completeResultCoordinated(any(),any(),anyString(),any());}

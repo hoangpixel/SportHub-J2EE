@@ -30,6 +30,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+  @org.springframework.beans.factory.annotation.Value("${FRONTEND_ORIGIN:http://localhost:5173}")
+  private String frontendOrigin;
+
   private final CustomUserDetailsService userDetailsService;
   private final PasswordEncoder passwordEncoder;
   private final JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -85,15 +88,33 @@ public class SecurityConfig {
                     .permitAll()
 
                     .requestMatchers(HttpMethod.POST, "/api/payments/payos/webhook").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/reviews/public/latest").permitAll()
                     // Public GET endpoints
                     .requestMatchers(
                         HttpMethod.GET,
+                        "/api/ranks/leaderboard",
+                        "/api/ranks/users/{userId:[0-9]+}",
+                        "/api/ranks/users/{userId:[0-9]+}/sports/{sportId:[0-9]+}",
+                        "/api/ranks/sports/{sportId:[0-9]+}/leaderboard",
+                        "/api/user-sport-ranks/leaderboard",
+                        "/api/user-sport-ranks/users/{userId:[0-9]+}",
+                        "/api/user-sport-ranks/users/{userId:[0-9]+}/sports/{sportId:[0-9]+}",
+                        "/api/user-sport-ranks/sports/{sportId:[0-9]+}/leaderboard",
                         "/api/sports",
                         "/api/sports/**",
                         "/api/venues",
                         "/api/venues/**",
                         "/api/courts",
                         "/api/courts/**",
+                        "/api/tournaments",
+                        "/api/tournaments/{id}",
+                        "/api/tournaments/{id}/bracket",
+                        "/api/tournaments/{id}/standings",
+                        "/api/season-rankings/sports/{sportId}/seasons",
+                        "/api/season-rankings/sports/{sportId}/current",
+                        "/api/season-rankings/seasons/{id}/leaderboard",
+                        "/api/open-play",
+                        "/api/open-play/{id}",
                         "/api/time-slots")
                     .permitAll()
                     .requestMatchers("/ws-support", "/ws-support/**")
@@ -136,7 +157,7 @@ public class SecurityConfig {
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
 
-    configuration.setAllowedOrigins(java.util.stream.Stream.of(System.getenv().getOrDefault("FRONTEND_ORIGIN", "http://localhost:5173"), "http://127.0.0.1:5173").distinct().toList());
+    configuration.setAllowedOrigins(java.util.stream.Stream.of(frontendOrigin, "http://127.0.0.1:5173").distinct().toList());
 
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 

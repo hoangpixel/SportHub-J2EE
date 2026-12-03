@@ -35,26 +35,42 @@ public class OwnerCourtController {
     private final CourtScheduleService scheduleService;
     private final CourtPriceService priceService;
     private final AuthHelper authHelper;
+    private final com.sporthub.service.ContractScope contracts;
+
+    private Long operatingOwner() {
+        Long actor = authHelper.getCurrentUserId();
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (authentication.getAuthorities().stream().noneMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
+            contracts.requireOwner(actor);
+        }
+        return actor;
+    }
 
     @PutMapping("/venues/{id}/status")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_OWN_VENUE)")
     public ResponseEntity<VenueResponse> updateVenueStatus(@PathVariable Long id,
             @Valid @RequestBody CatalogStatusRequest request) {
-        return ResponseEntity.ok(venueService.updateStatus(authHelper.getCurrentUserId(), id, request.getStatus()));
+        return ResponseEntity.ok(venueService.updateStatus(operatingOwner(), id, request.getStatus()));
     }
 
     @PutMapping("/courts/{id}/status")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)")
     public ResponseEntity<CourtResponse> updateCourtStatus(@PathVariable Long id,
             @Valid @RequestBody CatalogStatusRequest request) {
-        return ResponseEntity.ok(courtService.updateStatus(authHelper.getCurrentUserId(), id, request.getStatus()));
+        return ResponseEntity.ok(courtService.updateStatus(operatingOwner(), id, request.getStatus()));
     }
 
     @PostMapping("/courts/{id}/auto-generate-prices")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)")
     public ResponseEntity<List<CourtPriceResponse>> generatePrices(@PathVariable Long id,
             @Valid @RequestBody GenerateCourtPricesRequest request) {
-        return ResponseEntity.ok(priceService.generatePrices(authHelper.getCurrentUserId(), id, request));
+        return ResponseEntity.ok(priceService.generatePrices(operatingOwner(), id, request));
+    }
+
+    @GetMapping("/venues/{id}")
+    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    public ResponseEntity<VenueResponse> getOwnedVenue(@PathVariable Long id) {
+        return ResponseEntity.ok(venueService.getOwnedVenue(authHelper.getCurrentUserId(), id));
     }
 
     @GetMapping("/venues")
@@ -62,6 +78,11 @@ public class OwnerCourtController {
         "hasAuthority(T(com.sporthub.constant.Permissions).CREATE_VENUE)"
     )
     public ResponseEntity<Page<VenueResponse>> getMyVenues(
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long sportId,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction,
 
             @RequestParam(defaultValue = "0")
             int page,
@@ -72,7 +93,7 @@ public class OwnerCourtController {
         Long ownerId = authHelper.getCurrentUserId();
 
         return ResponseEntity.ok(
-                venueService.getVenuesByOwner(ownerId, page, size)
+                venueService.searchOwnedVenues(ownerId, keyword, status, sportId, page, size, sortBy, direction)
         );
     }
 
@@ -83,7 +104,7 @@ public class OwnerCourtController {
     public ResponseEntity<VenueResponse> createVenue(
             @Valid @RequestBody VenueRequest request) {
 
-        Long ownerId = authHelper.getCurrentUserId();
+        Long ownerId = operatingOwner();
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -98,7 +119,7 @@ public class OwnerCourtController {
             @PathVariable Long id,
             @Valid @RequestBody VenueRequest request) {
 
-        Long ownerId = authHelper.getCurrentUserId();
+        Long ownerId = operatingOwner();
 
         return ResponseEntity.ok(
                 venueService.updateVenue(ownerId, id, request)
@@ -108,7 +129,7 @@ public class OwnerCourtController {
     @DeleteMapping("/venues/{id}")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).DELETE_OWN_VENUE)")
     public ResponseEntity<Void> deleteVenue(@PathVariable Long id) {
-        venueService.deleteVenue(authHelper.getCurrentUserId(), id);
+        venueService.deleteVenue(operatingOwner(), id);
         return ResponseEntity.noContent().build();
     }
 
@@ -159,7 +180,7 @@ public class OwnerCourtController {
     public ResponseEntity<CourtResponse> createCourt(
             @Valid @RequestBody CourtRequest request) {
 
-        Long ownerId = authHelper.getCurrentUserId();
+        Long ownerId = operatingOwner();
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -174,7 +195,7 @@ public class OwnerCourtController {
             @PathVariable Long id,
             @Valid @RequestBody CourtRequest request) {
 
-        Long ownerId = authHelper.getCurrentUserId();
+        Long ownerId = operatingOwner();
 
         return ResponseEntity.ok(
                 courtService.updateCourt(ownerId, id, request)
@@ -185,13 +206,13 @@ public class OwnerCourtController {
     @DeleteMapping("/courts/{id}")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)")
     public ResponseEntity<Void> deleteCourt(@PathVariable Long id) {
-        courtService.deleteCourt(authHelper.getCurrentUserId(), id);
+        courtService.deleteCourt(operatingOwner(), id);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/courts/{id}/schedule")
     @PreAuthorize(
-        "hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)"
+        "hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS) and @contractScope.courtReadable(authentication, #id)"
     )
     public ResponseEntity<List<CourtScheduleResponse>> getSchedule(
             @PathVariable Long id) {
@@ -209,7 +230,7 @@ public class OwnerCourtController {
             @PathVariable Long id,
             @RequestBody List<@Valid CourtScheduleRequest> requests) {
 
-        Long ownerId = authHelper.getCurrentUserId();
+        Long ownerId = operatingOwner();
 
         return ResponseEntity.ok(
                 scheduleService.updateSchedules(ownerId, id, requests)
@@ -218,7 +239,7 @@ public class OwnerCourtController {
 
     @GetMapping("/courts/{id}/prices")
     @PreAuthorize(
-        "hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)"
+        "hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS) and @contractScope.courtReadable(authentication, #id)"
     )
     public ResponseEntity<List<CourtPriceResponse>> getPrices(
             @PathVariable Long id) {
@@ -236,7 +257,7 @@ public class OwnerCourtController {
             @PathVariable Long id,
             @RequestBody List<@Valid CourtPriceRequest> requests) {
 
-        Long ownerId = authHelper.getCurrentUserId();
+        Long ownerId = operatingOwner();
 
         return ResponseEntity.ok(
                 priceService.updatePrices(ownerId, id, requests)

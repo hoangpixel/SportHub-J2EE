@@ -16,6 +16,16 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     Page<Review> findByUserId(Long userId, Pageable pageable);
     Page<Review> findByCourtVenueOwnerId(Long ownerId, Pageable pageable);
 
+    @Query("""
+            select new com.sporthub.dto.response.CommunityReviewResponse(
+                r.id, r.user.username, r.rating, r.comment, r.court.name, r.court.venue.name)
+            from Review r
+            where r.status = 'VISIBLE' and r.court.status = 'AVAILABLE'
+                  and r.court.venue.status = 'ACTIVE'
+            order by r.createdAt desc, r.id desc
+            """)
+    java.util.List<com.sporthub.dto.response.CommunityReviewResponse> findCommunityReviews(Pageable pageable);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select review from Review review where review.id = :id")
     Optional<Review> lockById(@Param("id") Long id);

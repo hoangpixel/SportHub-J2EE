@@ -31,7 +31,7 @@ public class SafeFlywayConfiguration {
         return config->{
             if (BookingParityMigration.enabled(env)) { BookingParityMigration.customize(env, config); return; }
             RuntimeMigrationSelection.customize(env,config);
-            String target=DevelopmentV13Bootstrap.enabled(env)?Integer.toString(DevelopmentV13Bootstrap.target(env)):RankTerminalSchemaVerifier.enabled(env)?"13":LocalV12Application.enabled(env)||LocalV12StartupTest.enabled(env)?"12":DevelopmentAutoMigration.enabled(env)||FreshLineageInstallationGate.requested(env)?"11":RuntimeMigrationSelection.acceptedTen(env)?"10":PortableDevelopmentGuard.active(env)?("7".equals(env.getProperty("spring.flyway.target"))?"7":"6"):deployV5(env)||env.getProperty("sporthub.team.membership.rollout-approved",Boolean.class,false)?"5":"4";
+            String target=DevelopmentV13Bootstrap.enabled(env)?Integer.toString(DevelopmentV13Bootstrap.targetVersion(env)):RankTerminalSchemaVerifier.enabled(env)?"13":LocalV12Application.enabled(env)||LocalV12StartupTest.enabled(env)?"12":DevelopmentAutoMigration.enabled(env)||FreshLineageInstallationGate.requested(env)?"11":RuntimeMigrationSelection.acceptedTen(env)?"10":PortableDevelopmentGuard.active(env)?("7".equals(env.getProperty("spring.flyway.target"))?"7":"6"):deployV5(env)||env.getProperty("sporthub.team.membership.rollout-approved",Boolean.class,false)?"5":"4";
             if(env.containsProperty("spring.flyway.target")&&!target.equals(env.getProperty("spring.flyway.target")))
                 throw new IllegalStateException("Flyway target conflicts with approved migration scope");
             config.target(target);

@@ -23,6 +23,25 @@
 # Forward terminal sources are hashed as raw LF bytes, including on fresh Windows clones.
 /sporthub-api/src/main/resources/db/season-time/V14__season_tournament_time_window.sql text eol=lf
 /sporthub-api/src/main/resources/db/batch/V15__shared_spring_batch.sql text eol=lf
-/sporthub-api/src/main/resources/db/booking-integration-candidate/V22__booking_payment_voucher_review_payos.sql text eol=lf
+/sporthub-api/src/main/resources/db/booking/V24__booking_payment_voucher_review_payos.sql text eol=lf
 /sporthub-api/src/main/resources/db/rank-terminal/V13__rank_season_terminal_workflow.sql text eol=lf
 /docs/database/drafts/rank-terminal/V13__rank_season_terminal_workflow.READY-FOR-REVIEW.sql text eol=lf
+/sporthub-api/src/main/resources/db/venue-operations/V15__venue_operations.sql text eol=lf
+
+# Open Play forward migration is pinned as raw LF bytes.
+/sporthub-api/src/main/resources/db/venue-operations/V16__open_play_booking_flow.sql text eol=lf
+
+/sporthub-api/src/main/resources/db/venue-operations/V20__contract_payments.sql text eol=lf
+
+/sporthub-api/src/main/resources/db/venue-operations/V21__staff_salary_receipts.sql text eol=lf
+
+# Preserve the exact already-installed V17 bytes; later migrations use canonical LF.
+/sporthub-api/src/main/resources/db/venue-operations/V17__open_play_management.sql -text
+/sporthub-api/src/main/resources/db/venue-operations/V18__tournament_operations.sql text eol=lf
+/sporthub-api/src/main/resources/db/venue-operations/V19__open_play_direct_guests.sql text eol=lf
+
+/sporthub-api/src/main/resources/db/review/tournament-management/V7__tournament_default_courts.sql -text
+
+/sporthub-api/src/main/resources/db/venue-operations/V22__tournament_images.sql -text
+
+/sporthub-api/src/main/resources/db/venue-operations/V23__shared_spring_batch.sql text eol=lf

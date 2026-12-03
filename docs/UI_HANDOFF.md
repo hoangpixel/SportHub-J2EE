@@ -245,3 +245,10 @@ Dependency versions are in `sporthub-user/package.json` and frozen resolutions i
 - Uploaded but unused logo blobs may remain; there is no safe owned-blob deletion contract. WEBP validation is structural, not a full codec decode.
 - Season read integration does not activate unavailable legacy Season writers, Match/Result/Court writers or reset a Season.
 - Prior Result/Elo/History demonstrations are distinct from this checkpoint. Complete live Reset Rank acceptance remains outstanding; never claim production readiness.
+
+
+## Integration on feat/venue-court-schedule (2026-12-03)
+
+The merge retains the current Admin tournament management route, Registration/START actions, tournament operation controls and the separate Match management workflow. The Results tab also presents the new authorized competition projection; detailed existing standings remain available below it. The Bracket component accepts both existing verified management structure reads and the new competition presentation model. Venue/Court, Open Play, contract payments and V15–V21 migration verification are preserved.
+
+Verification: 111 backend tests and 81 focused frontend tests passed. Frontend build passed. The full frontend suite still has the previously identified 18 failures in TournamentDetailUX, SeasonWorkflowV2 and TournamentManagementPresentation (outdated display expectations); no validation guards were relaxed to address them.

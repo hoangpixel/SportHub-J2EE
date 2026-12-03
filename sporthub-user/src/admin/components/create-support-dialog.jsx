@@ -1,10 +1,16 @@
+import SweetNotice from '@/components/shared/sweet-notice';
 import SupportCustomerSelect from "./support-customer-select";
 import { useEffect, useRef, useState } from "react";
 import { createStaffSupportConversation } from "@/services/supportService";
+import api from "@/config/axiosClient";
+import { hasRole } from "@/services/authz";
 export default function CreateSupportDialog({ onClose, onCreated }) {
   const ref = useRef(null);
   const returnFocus = useRef(document.activeElement);
   const [customer, setCustomer] = useState(null);
+  const [venues, setVenues] = useState([]);
+  const [venueId, setVenueId] = useState("");
+  const [loadingVenues, setLoadingVenues] = useState(false);
   const [topic, setTopic] = useState("Đặt sân"),
     [title, setTitle] = useState(""),
     [text, setText] = useState(""),
@@ -18,6 +24,19 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
         trigger.focus({ preventScroll: true });
     };
   }, []);
+  useEffect(() => {
+    if (!customer?.id || !hasRole(["ROLE_STAFF"]) || hasRole(["ROLE_ADMIN", "ROLE_OWNER"])) return;
+    const request = new AbortController();
+    setLoadingVenues(true);
+    api.get(`/staff/support/conversations/customers/${customer.id}/venues`, { signal: request.signal }).then(({ data }) => {
+      if (!request.signal.aborted) setVenues(data);
+    }).catch(() => {
+      if (!request.signal.aborted) setError("Không tải được cơ sở hợp lệ của khách.");
+    }).finally(() => {
+      if (!request.signal.aborted) setLoadingVenues(false);
+    });
+    return () => request.abort();
+  }, [customer?.id]);
   const dismiss = () => {
     if (busy) return;
     ref.current.close();
@@ -25,9 +44,13 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
   };
   const submit = async (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || loadingVenues) return;
     if (!customer || !text.trim()) {
       setError("Chọn khách hàng và nhập nội dung tin nhắn.");
+      return;
+    }
+    if (venues.length > 1 && !venueId) {
+      setError("Chọn cơ sở cho cuộc hội thoại.");
       return;
     }
     setBusy(true);
@@ -35,6 +58,7 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
     try {
       const { data } = await createStaffSupportConversation({
         customerUserId: customer.id,
+        ...(venueId ? { venueId: Number(venueId) } : {}),
         subject: title.trim() ? topic + " · " + title.trim() : topic,
         initialMessage: text.trim(),
       });
@@ -62,10 +86,24 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
         </h2>
         <SupportCustomerSelect
           value={customer}
-          onChange={setCustomer}
+          onChange={(next) => {
+            setVenueId("");
+            setVenues([]);
+            setLoadingVenues(false);
+            setError("");
+            setCustomer(next);
+          }}
           disabled={busy}
           portalContainer={ref}
         />
+        {venues.length > 1 && <label className="block text-sm font-semibold">
+          Cơ sở
+          <select className="mt-1 block w-full rounded-lg border border-input bg-background p-2"
+            value={venueId} onChange={(event) => setVenueId(event.target.value)}>
+            <option value="">Chọn cơ sở</option>
+            {venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+          </select>
+        </label>}
         <label className="block text-sm font-semibold">
           Chủ đề
           <select
@@ -101,9 +139,9 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
           />
         </label>
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <SweetNotice>
             {error}
-          </p>
+          </SweetNotice>
         )}
         <div className="flex justify-end gap-3">
           <button
@@ -115,7 +153,7 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
             Hủy
           </button>
           <button
-            disabled={busy || !customer || !text.trim()}
+            disabled={busy || loadingVenues || !customer || !text.trim() || (venues.length > 1 && !venueId)}
             className="rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground hover:brightness-95 focus-visible:outline-2 disabled:opacity-50"
           >
             {busy ? "Đang tạo..." : "Tạo & gửi tin nhắn"}

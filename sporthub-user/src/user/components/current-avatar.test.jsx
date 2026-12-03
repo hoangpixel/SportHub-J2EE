@@ -12,6 +12,7 @@ vi.mock('./rank-panel', () => ({ default: () => null }));
 vi.mock('./support-widget', () => ({ default: () => null }));
 vi.mock('./user-footer', () => ({ UserFooter: () => null }));
 vi.mock('@/services/toast', () => ({ showToast: vi.fn(), showErrorAlert: vi.fn() }));
+vi.mock('@/components/shared/sweet-notice', () => ({ default: ({ children }) => <div role="alert">{children}</div> }));
 const google = { id: 1, username: 'alice', fullName: 'Alice Sport', avatarUrl: 'https://lh3.googleusercontent.com/google', roles: ['USER'] };
 const custom = { ...google, avatarUrl: 'https://fixture.blob.core.windows.net/avatar.png' };
 beforeEach(() => { vi.resetAllMocks(); localStorage.setItem('accessToken', 'fixture'); userService.getProfile.mockResolvedValue(google); });
@@ -32,10 +33,10 @@ it('synchronizes a successful upload even if saving the other profile fields fai
   vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:preview', revokeObjectURL: vi.fn() });
   const { container } = mount(); await screen.findByRole('heading', { name: 'Alice Sport' });
   fireEvent.change(container.querySelector('input[type=file]'), { target: { files: [new File(['image'], 'avatar.png', { type: 'image/png' })] } });
-  fireEvent.submit(container.querySelector('form'));
+  fireEvent.submit(document.querySelector('form'));
   await waitFor(() => expect(userService.updateAvatar).toHaveBeenCalled());
   await waitFor(() => expect(JSON.parse(localStorage.getItem('user')).avatarUrl).toBe(custom.avatarUrl));
-  expect(screen.getAllByRole('img', { name: 'Ảnh đại diện của Alice Sport' })[0].querySelector('img').getAttribute('src')).toBe(custom.avatarUrl);
+  expect(screen.getAllByRole('img', { name: 'Ảnh đại diện của Alice Sport', hidden: true })[0].querySelector('img').getAttribute('src')).toBe(custom.avatarUrl);
   vi.unstubAllGlobals();
 });
 

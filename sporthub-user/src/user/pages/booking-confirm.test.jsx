@@ -27,7 +27,7 @@ test('uses server quote and requires an explicit second confirmation after price
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Tạo booking và thanh toán' }));
   const confirm = await screen.findByRole('button', { name: 'Xác nhận báo giá mới' });
-  expect(screen.getByText('Tổng dự kiến: 120000đ')).toBeTruthy();expect(bookingApi.create).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Tổng tiền dự kiến').textContent).toBe('120000đ');expect(bookingApi.create).toHaveBeenCalledTimes(1);
   fireEvent.click(confirm);await screen.findByText('Payment destination');
   const [oldBody,newBody] = bookingApi.create.mock.calls.map(call => call[0]);
   expect(newBody.requestId).toBe(oldBody.requestId);expect(newBody.revision).toBe(next.revision);expect(newBody.expectedTotal).toBe(120000);
@@ -44,8 +44,8 @@ test('lost response and reload replay exactly the frozen body without obtaining 
 });
 test('an unavailable voucher cannot be silently removed and paid without user action', async () => {
   bookingApi.bookingQuote.mockResolvedValueOnce(quote).mockResolvedValueOnce({ ...quote, voucherCode: 'EXPIRED', voucherValid: false, message: 'Voucher expired' }).mockResolvedValueOnce(quote);
-  mount();await screen.findByText('Tổng dự kiến: 100000đ');
-  fireEvent.change(screen.getByLabelText('Mã ưu đãi (không bắt buộc)'), { target: { value: 'EXPIRED' } });
+  mount();expect((await screen.findByLabelText('Tổng tiền dự kiến')).textContent).toBe('100000đ');
+  fireEvent.change(screen.getByLabelText('Mã giảm giá'), { target: { value: 'EXPIRED' } });
   fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));await screen.findByText('Voucher expired');
   expect(screen.getByRole('button', { name: 'Tạo booking và thanh toán' }).disabled).toBe(true);
   expect(bookingApi.create).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button', { name: 'Bỏ mã' }));

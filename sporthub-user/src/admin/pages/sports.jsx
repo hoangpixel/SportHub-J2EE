@@ -391,7 +391,7 @@ export default function SportsPage() {
 
         <Card>
           <CardContent className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
+            <span className="flex size-10 items-center justify-center rounded-lg bg-success/10 text-success-ink">
               <Volleyball className="size-5" />
             </span>
 
@@ -647,7 +647,7 @@ export default function SportsPage() {
       <div className="space-y-1.5">
         <Label htmlFor="sport-name">
           Tên môn thể thao
-          <span className="ml-1 text-red-500">*</span>
+          <span className="ml-1 text-destructive">*</span>
         </Label>
 
         <Input
@@ -687,7 +687,7 @@ export default function SportsPage() {
       <div className="space-y-1.5">
         <Label htmlFor="sport-duration">
           Thời lượng trận mặc định (phút)
-          <span className="ml-1 text-red-500">*</span>
+          <span className="ml-1 text-destructive">*</span>
         </Label>
 
         <Input

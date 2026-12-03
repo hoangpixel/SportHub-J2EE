@@ -1,17 +1,20 @@
 import { paymentSessionToken, subscribePaymentSession } from '@/services/payment-session';
 import { canOpenSupport } from '@/services/supportAccess';
 import UserAvatar from '@/components/auth/UserAvatar';
+import { OwnerOperationsProvider } from '@/components/shared/owner-operations';
 import useCurrentUserProfile from '@/hooks/use-current-user-profile';
 ﻿import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import {
   Activity,
+  ArrowUpRight,
   BarChart3,
   CalendarDays,
   Check,
   ChevronDown,
   CircleDollarSign,
+  FileSignature,
   Gamepad2,
   Goal,
   Home,
@@ -30,6 +33,7 @@ import {
   Trophy,
   User,
   Users,
+  Handshake,
   Volleyball,
   X,
   Zap,
@@ -60,11 +64,14 @@ const operations = [
   { title: 'Mùa xếp hạng', href: '/admin/rank-seasons', icon: Trophy, permissions: ['MANAGE_RANK_SEASONS'], strictPermission: true },
   { title: 'Cơ sở & Sân', href: '/admin/venues', icon: Goal, permissions: ['VIEW_VENUES'] },
   { title: 'Lịch sân', href: '/admin/schedule', icon: CalendarDays, permissions: ['VIEW_COURTS'] },
+  { title: 'Open Play', href: '/admin/open-play', icon: Handshake, permissions: ['VIEW_VENUES'] },
   { title: 'Đặt sân', href: '/admin/bookings', icon: Ticket, permissions: ['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS', 'VIEW_OWN_BOOKINGS'] },
   { title: 'Môn thể thao', href: '/admin/sports', icon: Volleyball, permissions: ['VIEW_SPORTS'] },
   { title: 'Tin nhắn', href: '/admin/messages', icon: MessageCircle, permissions: ['VIEW_SUPPORT', 'MANAGE_SUPPORT'] },
-  { title: 'Giải đấu', href: '/admin/tournaments', icon: Trophy, permissions: ['VIEW_TOURNAMENTS'] },
+  { title: 'Giải đấu', href: '/admin/tournaments', icon: Trophy, permissions: ['VIEW_TOURNAMENTS','MANAGE_TOURNAMENTS'] },
+  { title: 'Quản lý trận đấu', href: '/admin/matches', icon: Gamepad2, permissions: ['VIEW_MATCHES','MANAGE_MATCHES'] },
   { title: 'Đội thể thao', href: '/admin/teams', icon: Users, permissions: ['VIEW_TEAMS'] },
+  { title: 'Hợp đồng', href: '/admin/contracts', icon: FileSignature },
   { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign, permissions: ['VIEW_PAYMENTS'] },
   { title: 'Mã giảm giá', href: '/admin/vouchers', icon: Ticket, permissions: ['VIEW_VOUCHERS'] },
   { title: 'Người dùng', href: '/admin/users', icon: Shield, permissions: ['VIEW_USERS'] },
@@ -124,7 +131,7 @@ const topNav = [
     label: 'GIẢI ĐẤU',
     href: '/admin/tournaments',
     permissions: [
-      'VIEW_TOURNAMENTS',
+      'VIEW_TOURNAMENTS','MANAGE_TOURNAMENTS',
     ],
   },
 
@@ -328,7 +335,11 @@ export function AdminShell({ children }) {
 
   const visibleOperations =
     operations.filter((item) =>
-      item.href === '/admin/messages' ? canOpenSupport(supportProfile) : hasAnyPermission(
+      item.href === '/admin/contracts' ? ['ROLE_ADMIN','ROLE_OWNER','ROLE_STAFF','ADMIN','OWNER','STAFF'].some(hasRole)
+        : item.href === '/admin/matches' ? ['ROLE_ADMIN','ROLE_OWNER','ROLE_STAFF','ADMIN','OWNER','STAFF'].some(hasRole) && hasAnyPermission(item.permissions)
+        : item.href === '/admin/open-play' ? ['ROLE_ADMIN','ROLE_OWNER','ROLE_STAFF','ADMIN','OWNER','STAFF'].some(hasRole) && hasAnyPermission(item.permissions)
+        : item.href === '/admin/users' ? hasRole('ROLE_ADMIN') && hasAnyPermission(item.permissions)
+        : item.href === '/admin/messages' ? canOpenSupport(supportProfile) : hasAnyPermission(
         item.permissions
       )
     );
@@ -720,7 +731,7 @@ export function AdminShell({ children }) {
           {/* ========================================= */}
 
           <nav
-            className={cn('top-nav hidden lg:flex', venueModule && 'venue-hide-top-nav')}
+            className="top-nav hidden lg:flex"
             aria-label="Danh mục"
           >
             {visibleTopNav.map(
@@ -765,7 +776,6 @@ export function AdminShell({ children }) {
           {/* ========================================= */}
 
           <div className="ml-auto flex items-center gap-2">
-            {venueModule && <Link to="/" className="hidden rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground sm:block">Xem trang người dùng ↗</Link>}
 
             {/* DARK MODE */}
 
@@ -982,6 +992,14 @@ export function AdminShell({ children }) {
                       Hồ sơ cá nhân
                     </button>
 
+                    <Link
+                      to="/"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors hover:bg-accent"
+                    >
+                      <ArrowUpRight className="size-4" aria-hidden="true" />
+                      Giao diện người dùng
+                    </Link>
+
                     {/* LOGOUT */}
 
                     <button
@@ -1012,7 +1030,7 @@ export function AdminShell({ children }) {
           children
         ) : (
           <main className="flex min-h-[calc(100vh-70px)] w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
-            {children}
+            <OwnerOperationsProvider>{children}</OwnerOperationsProvider>
           </main>
         )}
 

@@ -15,6 +15,10 @@ import lombok.Setter;
 @Setter
 public class CourtRequest {
 
+    @jakarta.validation.constraints.Pattern(regexp = "AVAILABLE|MAINTENANCE|INACTIVE",
+            message = "Trạng thái sân không hợp lệ")
+    private String status;
+
     @NotNull(message = "venueId không được để trống")
     @Schema(example = "1")
     private Long venueId;
@@ -42,6 +46,11 @@ public class CourtRequest {
     @Schema(example = "4")
     @Min(1)
     private Integer capacity;
+    private Boolean openPlayEnabled;
+    @Min(2) @jakarta.validation.constraints.Max(100)
+    private Integer openPlayMaxCapacity;
+    @Min(0) @jakarta.validation.constraints.Max(10080)
+    private Integer openPlayCloseBeforeMinutes;
 
     @NotNull(message = "Giá giờ thường không được để trống")
     @DecimalMin(value = "0.00", message = "Giá giờ thường phải >= 0")
@@ -54,6 +63,9 @@ public class CourtRequest {
     @Digits(integer = 10, fraction = 2, message = "Giá giờ cao điểm tối đa 10 chữ số nguyên và 2 chữ số thập phân")
     @Schema(example = "150000.00")
     private BigDecimal peakPricePerHour;
+
+    @Schema(description = "Áp dụng giá vào bảng giá sân khi cập nhật. Bỏ trống để tự phát hiện thay đổi.")
+    private Boolean applyPricing;
 
     @NotNull(message = "Vui lòng nhập giờ bắt đầu cao điểm")
     private java.time.LocalTime peakStartTime = java.time.LocalTime.of(17, 0);

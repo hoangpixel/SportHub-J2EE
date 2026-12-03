@@ -22,10 +22,15 @@ export function validateMatch(data,t,m){
  return data;
 }
 export async function readMatch(t,m){return validateMatch((await api.get(root(t,m)+'/result-v2',options)).data,t,m);}
-export async function readCompetition(t,m){const data=validateResults((await api.get(root(t,m)+'/competition-results-v2',options)).data);if(data.tournamentId!==serverId(t)||!data.matches.some(row=>row.matchId===serverId(m)))reject();return data;}
+export async function readCompetition(t,m){const data=validateResults((await api.get(root(t,m)+'/competition-results-v2',{...options,timeout:120000})).data);if(data.tournamentId!==serverId(t)||!data.matches.some(row=>row.matchId===serverId(m)))reject();return data;}
 export async function frozenPlayers(entry){
  const {data}=await api.get('/staff/matches/roster/'+serverId(entry),options);
  if(!Array.isArray(data)||!data.length||data.length>100)reject();const ids=data.map(serverId);if(new Set(ids).size!==ids.length)reject();return ids;
+}
+export async function frozenPlayerDetails(entry){
+ const {data}=await api.get('/staff/matches/roster/'+serverId(entry)+'/players',options);
+ if(!Array.isArray(data)||!data.length||data.length>100)reject();
+ const seen=new Set();return data.map(p=>{const userId=serverId(p.userId);if(seen.has(userId)||typeof p.fullName!=='string'||!p.fullName.trim())reject();seen.add(userId);return {userId,fullName:p.fullName.trim()};});
 }
 function command(c){if(!uuid(c?.commandId))throw Error('INVALID_V2_UUID');const v=serverId(c.expectedVersion);if(BigInt(v)>=MAX)throw Error('INVALID_V2_VERSION');return v;}
 function integer(n,min,max){if(!Number.isInteger(n)||n<min||n>max)throw Error('INVALID_EXPLICIT_INTEGER');return n;}
@@ -47,3 +52,21 @@ export async function record(t,m,c,view,homeRoster,awayRoster){
 }
 export function unknownOutcome(e){return !e?.response||e.response.status>=500;}
 export function errorMessage(e){return ({400:'Dữ liệu chưa hợp lệ. Kiểm tra hai đội và người chơi đã chọn.',401:'Vui lòng đăng nhập lại.',403:'Máy chủ từ chối quyền hoặc phạm vi quản lý trận.',404:'Không tìm thấy trận đấu đã lưu.',409:'Phiên bản, đội hình hoặc bằng chứng đã thay đổi. Hãy tải lại dữ liệu.',503:'Chức năng kết quả trận đấu hiện chưa khả dụng. Không thể ghi dữ liệu.'})[e?.response?.status]||'Kết quả chưa rõ. Không gửi lại; tải lại để đối chiếu lệnh gốc.';}
+
+// Read failures must not be presented as invalid user score input.
+export function operatorError(e,phase='read'){
+ const status=e?.response?.status;
+ if(phase==='roster'){
+  if(status===400)return 'Không tải được đội hình hoặc họ tên cầu thủ do máy chủ từ chối yêu cầu. Bạn chưa nhập sai tỷ số. Hãy tải lại trận đấu; nếu vẫn lỗi, kiểm tra phiên bản backend.';
+  if(['OVERLAPPING_FROZEN_ROSTERS','ROSTER_NAMES_CHANGED'].includes(e?.message))return 'Đội hình hai đội chưa khớp dữ liệu đã chốt. Không thể ghi kết quả; hãy kiểm tra đội hình trong giải đấu.';
+  return 'Không tải được đội hình đã chốt. '+errorMessage(e);
+ }
+ if(phase==='read'){
+  if(status===400)return 'Không tải được thông tin trận đấu: máy chủ từ chối yêu cầu đọc. Hãy đóng và mở lại đúng trận; đây chưa phải lỗi nhập tỷ số.';
+  if(status===409)return 'Trạng thái hoặc bằng chứng trận vừa thay đổi. Bấm Tải lại trận đấu để lấy dữ liệu mới; chưa gửi thao tác ghi nào.';
+  if(!e?.response)return 'Chưa tải được trận đấu. Kiểm tra kết nối rồi bấm Tải lại trận đấu.';
+ }
+ if(phase==='standings')return 'Chưa tải được bảng xếp hạng. '+errorMessage(e);
+ if(status===400)return phase==='attest'?'Chưa lưu được xác nhận tinh thần thể thao. Nhập số nguyên từ 0 trở xuống cho cả hai đội và đánh dấu xác nhận.':'Chưa lưu được tỷ số. Kiểm tra số nguyên không âm, cầu thủ thực tế của cả hai đội và kết quả thắng/thua nếu là loại trực tiếp.';
+ return errorMessage(e);
+}

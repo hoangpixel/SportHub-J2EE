@@ -22,8 +22,8 @@ export default function TournamentMatchLifecyclePanel({view,userId,metadata,canS
  },[key,view]);
  useEffect(()=>{let active=true;setCap(null);setError('');
   lifecycle.capabilities(view.tournamentId,view.matchId).then(c=>{if(active)setCap(c);}).catch(e=>{if(active)setError(errorMessage(e));});
-  Promise.all([getTournament(view.tournamentId),getTournamentVenues()]).then(([t,v])=>{if(!active)return;setTournament(t);setVenues(t.location?.venueId?v.filter(x=>x.id===t.location.venueId):v);setVenue(t.location?.venueId?String(t.location.venueId):'');}).catch(e=>{if(active)setError(errorMessage(e));});return()=>{active=false;};
- },[view.tournamentId,view.matchId]);
+  if(canSchedule&&view.status==='CREATED')Promise.all([getTournament(view.tournamentId),getTournamentVenues()]).then(([t,v])=>{if(!active)return;setTournament(t);setVenues(t.location?.venueId?v.filter(x=>x.id===t.location.venueId):v);setVenue(t.location?.venueId?String(t.location.venueId):'');}).catch(e=>{if(active)setError(errorMessage(e));});return()=>{active=false;};
+ },[view.tournamentId,view.matchId,view.status,canSchedule]);
  useEffect(()=>{const n=++courtTicket.current;setCourts([]);setCourt('');if(!venue||!tournament)return;
   getTournamentCourts(venue,tournament.sportId).then(rows=>{if(alive.current&&n===courtTicket.current)setCourts(rows);}).catch(e=>{if(alive.current&&n===courtTicket.current)setError(errorMessage(e));});
  },[venue,tournament]);
@@ -66,7 +66,7 @@ export default function TournamentMatchLifecyclePanel({view,userId,metadata,canS
  return <section aria-label="Lịch và bắt đầu trận đấu" className="grid gap-3 rounded-lg border p-3">
   <h4 className="font-semibold">Lịch và bắt đầu trận đấu</h4>
   <p>{view.status==='CREATED'?'Trận mới được tạo. Cần chọn sân và xếp lịch trước khi bắt đầu trận; chưa thể nhập kết quả.':'Trận đã lên lịch. Kiểm tra lịch và sân, sau đó bắt đầu trận trước khi xác nhận tinh thần thể thao và nhập tỷ số.'}</p>
-  {view.status==='SCHEDULED'&&<p>Sân đã lưu: {metadata?.courtId?'#'+metadata.courtId:'tải lại danh sách trận để xem'}. {metadata?.scheduledStartAt&&metadata?.scheduledEndAt&&<>Giờ Việt Nam: {vietnamDate(metadata.scheduledStartAt.endsWith('Z')?metadata.scheduledStartAt:metadata.scheduledStartAt+'Z')} – {vietnamDate(metadata.scheduledEndAt.endsWith('Z')?metadata.scheduledEndAt:metadata.scheduledEndAt+'Z')}.</>}</p>}
+  {view.status==='SCHEDULED'&&<p>Sân đã lưu: {metadata?.courtId?(courts.find(c=>String(c.id)===String(metadata.courtId))?.name||'Chưa tải được tên sân'):'Chưa cập nhật sân'}. {metadata?.scheduledStartAt&&metadata?.scheduledEndAt&&<>Giờ Việt Nam: {vietnamDate(metadata.scheduledStartAt.endsWith('Z')?metadata.scheduledStartAt:metadata.scheduledStartAt+'Z')} – {vietnamDate(metadata.scheduledEndAt.endsWith('Z')?metadata.scheduledEndAt:metadata.scheduledEndAt+'Z')}.</>}</p>}
   {error&&<p role="alert">{error}</p>}
   {notice&&<p role="status">{notice}</p>}
   {pending&&<><p role="status">Lệnh xếp lịch/bắt đầu cần được đối chiếu. Không gửi lại POST. Nút dưới đây chỉ đọc trạng thái lệnh gốc trên máy chủ.</p>{stored?.storageKey===legacyKey&&<p>Dấu lệnh cũ chưa gắn nguồn dữ liệu; không suy ra kết quả từ Match có cùng ID ở database khác.</p>}<Button variant="outline" disabled={busy||!stored||!cap?.context} onClick={reconcile}>Đối chiếu lệnh đã gửi</Button></>}

@@ -36,6 +36,11 @@ public class ReviewController {
         return reviewService.createReview(request);
     }
 
+    @GetMapping("/reviews/public/latest")
+    public java.util.List<com.sporthub.dto.response.CommunityReviewResponse> latest() {
+        return reviewService.getCommunityReviews();
+    }
+
     @GetMapping("/courts/{courtId}/reviews")
     public Page<ReviewResponse> byCourt(@PathVariable Long courtId,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {

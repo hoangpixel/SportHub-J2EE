@@ -1,12 +1,39 @@
-import {Link,useParams} from 'react-router-dom';
-import {useSeasonRead} from '@/components/shared/season-ui';
-import {discoverTournament} from '@/services/tournamentDiscoveryService';
-import {userTournamentError} from '@/services/userTournamentRegistration';
-import TournamentResultsView from '@/components/tournaments/TournamentResultsView';
-import {buttonVariants,Button} from '@/components/ui/button';
-export default function TournamentDetailPage(){
- const {id}=useParams(),read=useSeasonRead(()=>discoverTournament(id),[id]);
- return <section className="min-w-0 space-y-6"><Link className={buttonVariants({variant:'outline'})} to="/admin/tournaments">Quản lý giải đấu</Link>
- {read.loading?<p role="status">Đang tải giải đấu…</p>:read.error||!read.data?<div role="alert">{read.error?userTournamentError(read.error):'Chưa xác minh được giải đấu.'}<Button variant="outline" onClick={read.retry}>Thử tải lại</Button></div>:<><header><h1 className="text-2xl font-bold">{read.data.name}</h1><p className="text-sm text-muted-foreground">{read.data.sportName} · #{read.data.id}</p></header><TournamentResultsView tournament={read.data}/></>}
- </section>;
+import {useEffect, useState} from 'react';
+import {Link, useParams} from 'react-router-dom';
+import {Button} from '@/components/ui/button';
+import {PageHeader} from '@/components/shared';
+import TournamentManagementDetail from '@/admin/components/TournamentManagementDetail';
+import {getTournament, tournamentError} from '@/services/tournamentManagementService';
+
+const statusNames={UPCOMING:'Sắp diễn ra',ONGOING:'Đang diễn ra',COMPLETED:'Hoàn tất',CANCELLED:'Đã hủy'};
+
+export default function TournamentDetailPage() {
+  const {id}=useParams();
+  const [row,setRow]=useState(null);
+  const [error,setError]=useState('');
+  const [loading,setLoading]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [revision,setRevision]=useState(0);
+  useEffect(() => {
+    let active=true;
+    setRow(null);setError('');setLoading(true);
+    const number=Number(id);
+    if (!/^[1-9][0-9]*$/.test(id??'')||!Number.isSafeInteger(number)) {
+      setError('Mã giải đấu không hợp lệ.');setLoading(false);
+      return () => {active=false;};
+    }
+    getTournament(number).then(value => {if(active)setRow(value);})
+      .catch(failure => {if(active)setError(tournamentError(failure));})
+      .finally(() => {if(active)setLoading(false);});
+    return () => {active=false;};
+  },[id,revision]);
+  return <div className="min-w-0 space-y-5">
+    <PageHeader title={row?.name||'Chi tiết giải đấu'}>
+      <Link to="/admin/tournaments" className="text-sm font-medium text-primary underline">Danh sách giải đấu</Link>
+
+    </PageHeader>
+    {loading&&<p role="status">Đang tải giải đấu…</p>}
+    {error&&<p role="alert">{error}</p>}
+    {row&&<TournamentManagementDetail key={row.id} row={row} statusNames={statusNames} onBusyChange={setBusy}/>}
+  </div>;
 }

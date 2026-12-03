@@ -55,7 +55,15 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
     void requireSchema(){if(schema==null)throw new ConflictException("V11_INSTALLED_SCHEMA_VERIFIER_UNAVAILABLE");if(readSnapshot){CompetitionReadSnapshot.require(em,manager);schema.requireReadSnapshot(em,manager);}else schema.require(em,manager);}
     @Override public <T>T write(long actor,long tournament,Function<TournamentResultWorkflow.Locked,T> action){throw new ConflictException("EXPLICIT_ACTUAL_PLAYER_V2_COMMAND_REQUIRED");}
     @Override public <T>T read(long actor,long tournament,Function<TournamentResultWorkflow.Locked,T> action){throw new ConflictException("V2_AUTHENTICATED_READ_COMPOSITION_UNAVAILABLE");}
+    public TournamentResultWorkflow.View verifyCurrentStructure(long tournament,long actor,String username) {
+        if (tournament<=0) throw new IllegalArgumentException("INVALID_TOURNAMENT");
+        requireVerifiedStorage();
+        requireOwner();
+        lifecycle.requirePersistedMatchActor(actor,username);
+        return TournamentResultWorkflow.view(frame(tournament));
+    }
     /** Minimal authenticated V2 Match identity read, separate from unavailable V1 tournament read. */
+    private String effectiveStatus(long tournament,String status){return TournamentOperationsService.effectiveMatchStatus(one("SELECT status FROM tournaments WHERE id=:t","t",tournament).s("status"),status);}
     public record MatchRead(String tournamentId,String matchId,String version,String status,String stage,String homeEntryId,String awayEntryId,String lastCommandId,String attestationCommandId){}
     public MatchRead readActualMatch(String authenticatedUsername,long tournament,long match){
         if(tournament<=0||match<=0)throw new IllegalArgumentException("INVALID_MATCH_SCOPE");requireVerifiedStorage();
@@ -69,7 +77,7 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
             if(state.nullable("last_command_id")!=null){var last=one("SELECT * FROM tournament_match_commands WHERE command_id=:c","c",state.s("last_command_id"));need(Objects.equals(last.num("team1_entry_id"),physical.num("tournament_team1_id"))&&Objects.equals(last.num("team2_entry_id"),physical.num("tournament_team2_id")),"READ_SIDE_HISTORY_MISMATCH");if(last.s("operation").equals("RESULT"))verifyStoredFairPlay(last);}
             var reports=rows("SELECT command_id,expected_match_version FROM tournament_fair_play_reports WHERE tournament_id=:t AND match_id=:m","t",tournament,"m",match);need(reports.size()<=1,"DUPLICATE_FAIR_PLAY_REPORT");String report=null;
             if(!reports.isEmpty()){var r=reports.getFirst();var fact=fairPlay.historical(tournament,match,r.s("command_id"),r.n("expected_match_version"));need(fact!=null&&r.s("command_id").equals(fact.sourceCommandId()),"READ_ATTESTATION_MISMATCH");report=r.s("command_id");}
-            return new MatchRead(Long.toString(tournament),Long.toString(match),Long.toString(state.n("version")),physical.s("status"),fixture.group()==null?"KNOCKOUT":"GROUP",physical.nullable("tournament_team1_id"),physical.nullable("tournament_team2_id"),state.nullable("last_command_id"),report);
+            return new MatchRead(Long.toString(tournament),Long.toString(match),Long.toString(state.n("version")),effectiveStatus(tournament,physical.s("status")),fixture.group()==null?"KNOCKOUT":"GROUP",physical.nullable("tournament_team1_id"),physical.nullable("tournament_team2_id"),state.nullable("last_command_id"),report);
         });
     }
     /** Read-only initial admission version, not a persisted state/command or receipt. */
@@ -82,11 +90,16 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
             &&Objects.equals(physical.num("tournament_team2_id"),planned.away().kind().equals("Entrant")?planned.away().reference():null),"INITIAL_SLOT_IDENTITY_MISMATCH");
         for(String sql:List.of("SELECT command_id FROM tournament_match_commands WHERE match_id=:m","SELECT id FROM match_participants WHERE match_id=:m","SELECT command_id FROM tournament_fair_play_reports WHERE match_id=:m"))
             need(rows(sql,"m",match).isEmpty(),"UNADMITTED_MATCH_HAS_HISTORY");
-        return new MatchRead(Long.toString(tournament),Long.toString(match),"1","CREATED",fixture.group()==null?"KNOCKOUT":"GROUP",physical.nullable("tournament_team1_id"),physical.nullable("tournament_team2_id"),null,null);
+        return new MatchRead(Long.toString(tournament),Long.toString(match),"1",effectiveStatus(tournament,"CREATED"),fixture.group()==null?"KNOCKOUT":"GROUP",physical.nullable("tournament_team1_id"),physical.nullable("tournament_team2_id"),null,null);
+    }
+    private TournamentResultWorkflow.View competitionProjection(long tournament,TournamentResultWorkflow.View view){
+        String status=one("SELECT status FROM tournaments WHERE id=:t","t",tournament).s("status");
+        if(!"CANCELLED".equals(status))return view;
+        return new TournamentResultWorkflow.View(view.protocol(),view.tournamentId(),view.startCommandId(),view.generationFingerprint(),view.groups(),view.matches().stream().map(m->new TournamentResultWorkflow.MatchRow(m.matchId(),m.fixture(),m.round(),m.group(),m.bronze(),m.homeEntryId(),m.awayEntryId(),m.homeScore(),m.awayScore(),m.winnerEntryId(),m.loserEntryId(),TournamentOperationsService.effectiveMatchStatus(status,m.matchStatus()),m.version(),m.lastCommandId(),false)).toList());
     }
     public TournamentResultWorkflow.View readCompetition(String username,long tournament,long match){
         if(tournament<=0||match<=0)throw new IllegalArgumentException("INVALID_MATCH_SCOPE");requireVerifiedStorage();
-        return lifecycle.readResultEvidence(match,username,()->{requireOwner();var f=frame(tournament);need(f.matchIds().containsValue(match),"ORIGINAL_FIXTURE_REQUIRED");return TournamentResultWorkflow.view(f);});
+        return lifecycle.readResultEvidence(match,username,()->{requireOwner();var f=frame(tournament);need(f.matchIds().containsValue(match),"ORIGINAL_FIXTURE_REQUIRED");return competitionProjection(tournament,TournamentResultWorkflow.view(f));});
     }
     @Override public TournamentResultWorkflow.Receipt record(long actor,long tournament,long match,TournamentMatchResultCommand command){
         if(actor<=0||tournament<=0||match<=0||command==null)throw new IllegalArgumentException("INVALID_RESULT_SCOPE");
@@ -269,8 +282,27 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
             assign(p,target,old);
         }
     }
+    private Row assignmentState(Prepared p, FixtureState target) {
+        var existing = rows("SELECT * FROM tournament_match_states WHERE match_id=:m FOR UPDATE", "m", target.matchId());
+        if (!existing.isEmpty()) return only(existing);
+        need(p.before.tournament()==p.scope.tournament()
+            && p.before.startCommandId().equals(p.scope.startCommand())
+            && p.before.generationFingerprint().equals(p.scope.generation())
+            && Objects.equals(p.before.matchIds().get(target.fixture()),target.matchId()), "ORIGINAL_PROGRESSION_FIXTURE_REQUIRED");
+        var physical = one("SELECT * FROM matches WHERE id=:m FOR UPDATE", "m", target.matchId());
+        need(physical.n("tournament_id")==p.scope.tournament(), "PROGRESSION_TARGET_SCOPE_MISMATCH");
+        requirePristineUnadmitted(physical);
+        need(rows("SELECT command_id FROM tournament_match_commands WHERE match_id=:m", "m", target.matchId()).isEmpty()
+            && rows("SELECT id FROM match_participants WHERE match_id=:m", "m", target.matchId()).isEmpty()
+            && rows("SELECT command_id FROM tournament_fair_play_reports WHERE match_id=:m", "m", target.matchId()).isEmpty(),
+            "UNADMITTED_MATCH_HAS_HISTORY");
+        update("INSERT INTO tournament_match_states(match_id,tournament_id,fixture_number,sport_id,season_id,start_command_id,generation_fingerprint,version,last_command_id) VALUES(:m,:t,:f,:sport,:season,:start,:gen,1,NULL)",
+            "m",target.matchId(),"t",p.scope.tournament(),"f",target.fixture(),"sport",p.scope.sport(),
+            "season",p.scope.season(),"start",p.scope.startCommand(),"gen",p.scope.generation());
+        return one("SELECT * FROM tournament_match_states WHERE match_id=:m FOR UPDATE", "m", target.matchId());
+    }
     private void assign(Prepared p,FixtureState target,Pair old){
-        var state=one("SELECT * FROM tournament_match_states WHERE match_id=:m FOR UPDATE","m",target.matchId());
+        var state=assignmentState(p,target);
         String command=UUID.randomUUID().toString();long version=state.n("version");var wanted=target.participants();
         var fields=Arrays.asList(PROTOCOL,"ASSIGN",command,Long.toString(p.scope.actor()),Long.toString(p.scope.tournament()),Long.toString(target.matchId()),Integer.toString(target.fixture()),Long.toString(p.scope.sport()),Long.toString(p.scope.season()),p.scope.startCommand(),p.scope.generation(),Long.toString(version),state.nullable("last_command_id"),p.command.commandId(),str(wanted.home()),str(wanted.away()),null,null,null,null,null,null,null,List.of(),List.of());
         String canonical=json(fields),proof=json(List.of("ASSIGN_EVIDENCE_V2",canonical,p.command.commandId()));String fingerprint=digest(canonical);
@@ -314,7 +346,7 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
                 need(rows("SELECT command_id FROM tournament_match_commands WHERE match_id=:m","m",match).isEmpty()
                     &&rows("SELECT id FROM match_participants WHERE match_id=:m","m",match).isEmpty()
                     &&rows("SELECT command_id FROM tournament_fair_play_reports WHERE match_id=:m","m",match).isEmpty(),"UNADMITTED_MATCH_HAS_HISTORY");
-                // START creates fixtures; SCHEDULE admits each fixture independently. No receipt/state is invented here.
+                // START creates fixtures. SCHEDULE or a verified parent RESULT admits a fixture when it first changes.
                 identities.put(f.number(),match);occupied.put(f.number(),new Pair(m.num("tournament_team1_id"),m.num("tournament_team2_id")));
                 versions.put(f.number(),1L);statuses.put(f.number(),"CREATED");continue;
             }

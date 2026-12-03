@@ -39,4 +39,13 @@ class WorkflowMatchRosterBoundaryTest {
         match.setStatus("SCHEDULED");assertThrows(ConflictException.class,()->service.start(8L));assertThrows(ConflictException.class,()->service.complete(8L,new MatchResultRequest(2,1,List.of(7L),List.of(8L)),"actor"));
         verifyNoInteractions(reader);verify(manager,never()).getTransaction(any());
     }
+    @Test void displayNamesEnrichOnlyTheApprovedRosterWithoutReadingCurrentMembers(){
+        var roster=mock(TournamentRosterGateway.class);when(roster.rosterUserIds(901L)).thenReturn(List.of(7L,8L));
+        var named=new MatchLifecycleService(matches,null,null,null,null,roster,em,null);
+        when(em.find(TournamentTeam.class,901L)).thenReturn(new TournamentTeam());
+        var first=new User();first.setUsername("account7");var profile=new UserProfile();profile.setFullName("Nguyễn Minh An");first.setProfile(profile);
+        var second=new User();second.setUsername("minhbao");when(em.find(User.class,7L)).thenReturn(first);when(em.find(User.class,8L)).thenReturn(second);
+        var result=named.rosterPlayers(901L);assertEquals(List.of(new MatchLifecycleService.RosterPlayer("7","Nguyễn Minh An"),new MatchLifecycleService.RosterPlayer("8","minhbao")),result);
+        verify(roster).rosterUserIds(901L);verifyNoInteractions(matches);
+    }
 }

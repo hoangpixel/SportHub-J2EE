@@ -45,6 +45,12 @@ public class Court {
     private String courtType;
 
     private Integer capacity;
+    @Column(name="open_play_enabled",nullable=false)
+    private boolean openPlayEnabled=true;
+    @Column(name="open_play_max_capacity",nullable=false)
+    private int openPlayMaxCapacity=100;
+    @Column(name="open_play_close_before_minutes",nullable=false)
+    private int openPlayCloseBeforeMinutes=0;
 
     @Column(name = "price_per_hour", nullable = false, precision = 12, scale = 2)
     private BigDecimal pricePerHour = BigDecimal.ZERO;

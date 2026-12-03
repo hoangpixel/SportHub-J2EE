@@ -24,7 +24,7 @@ public class BatchController {
     @GetMapping("/jobs/{id}") public Object job(Authentication a,@PathVariable long id){return service.detail(a.getName(),id);}
     @GetMapping("/jobs/{id}/download") public ResponseEntity<byte[]> download(Authentication a,@PathVariable long id){return csv(service.download(a.getName(),id),"export.csv");}
     @GetMapping("/jobs/{id}/errors") public Object errors(Authentication a,@PathVariable long id){var detail=service.detail(a.getName(),id);return Map.of("errors",detail.get("errors"),"rows",detail.get("rows"));}
-    private ResponseEntity<byte[]> csv(byte[] bytes,String filename){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+filename+"\"").contentType(MediaType.parseMediaType("text/csv;charset=UTF-8")).body(bytes);}
+    private ResponseEntity<byte[]> csv(byte[] bytes,String filename){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+filename+"\"").contentType(MediaType.parseMediaType("text/csv;charset=UTF-8")).body(BatchCsv.forExcel(bytes));}
     @ExceptionHandler(SecurityException.class) public ResponseEntity<?> forbidden(){return ResponseEntity.status(403).body(Map.of("code","BATCH_FORBIDDEN"));}
     @ExceptionHandler(IllegalArgumentException.class) public ResponseEntity<?> invalid(){return ResponseEntity.badRequest().body(Map.of("code","BATCH_INPUT_INVALID"));}
     @ExceptionHandler({org.springframework.web.bind.MethodArgumentNotValidException.class,org.springframework.http.converter.HttpMessageNotReadableException.class,jakarta.validation.ConstraintViolationException.class}) public ResponseEntity<?> malformed(){return invalid();}

@@ -23,13 +23,17 @@ it('shows persisted unranked players without inventing rating settlement',async(
   getMyMatchHistory.mockResolvedValue({data:page([{...row,ranked:false,seasonId:2,homePlayers:'user02',awayPlayers:'user03',ratingBefore:null,ratingAfter:null,ratingChange:null}])});
   mount(<PersonalMatchHistory />);
   expect((await screen.findAllByText(/Không tính Elo/)).length).toBeGreaterThan(0);
-  expect(screen.getAllByText('user02').length).toBeGreaterThan(0);expect(screen.getAllByText('user03').length).toBeGreaterThan(0);
+  expect(screen.queryByText('user02')).toBeNull();
+  fireEvent.click(screen.getAllByRole('button',{name:/Chi tiết hai đội:/})[0]);
+  expect(await screen.findByRole('heading',{name:'Người chơi phía chủ nhà'})).toBeTruthy();expect(screen.getByText('user02')).toBeTruthy();expect(screen.getByText('user03')).toBeTruthy();
 });
 it('shows signed recorded delta with explicit ranked mode and season',async()=>{
-  getMyMatchHistory.mockResolvedValue({data:page([{...row,ranked:true,seasonId:2,homePlayers:'rankdemo02',awayPlayers:'rankdemo03'}])});
+  getMyMatchHistory.mockResolvedValue({data:page([{...row,ranked:true,seasonId:2,seasonName:'Mùa Pickleball mùa đông',matchName:'Sao Mai – Bình Minh',homePlayers:'rankdemo02',awayPlayers:'rankdemo03'}])});
   mount(<PersonalMatchHistory />);
   expect((await screen.findAllByText((_,el)=>el.tagName==='P'&&el.textContent==='Thay đổi Elo: -16')).length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/Mùa #2/).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole('button',{name:/Chi tiết trận đấu:.*Mùa Pickleball mùa đông.*Sao Mai – Bình Minh/s}).length).toBeGreaterThan(0);
+  fireEvent.click(screen.getAllByRole('button',{name:/Chi tiết trận đấu:/})[0]);
+  expect(await screen.findByText('Mùa Pickleball mùa đông')).toBeTruthy();expect(screen.getByText('Sao Mai – Bình Minh')).toBeTruthy();expect(screen.getByText('28/11/2026')).toBeTruthy();expect(screen.getByText('08:30')).toBeTruthy();
 });
 
 it('adapts only the Java zero-based Spring Page and preserves signed stored values', async () => {
@@ -53,7 +57,10 @@ it('renders server history while refusing to label a participant delta as verifi
   expect(screen.getAllByText('-17').length).toBeGreaterThan(0);
   expect(screen.queryByText('-16')).toBeNull();
   expect(screen.getByText('Chưa có dữ liệu thay đổi Elo.')).toBeTruthy();
-  expect(screen.getAllByText(/2026-11-28 08:30:00.123456/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText('28/11/2026 · 08:30').length).toBeGreaterThan(0);
+  expect(screen.queryByText(/Môn #undefined/)).toBeNull();
+  fireEvent.click(screen.getAllByRole('button',{name:'Thời gian thi đấu: 2026-11-28 08:30:00.123456'})[0]);
+  expect(await screen.findByText('2026-11-28 08:30:00.123456')).toBeTruthy();
 });
 
 it('filter/page controls use Java preconditions and hide stale datasets during requests', async () => {

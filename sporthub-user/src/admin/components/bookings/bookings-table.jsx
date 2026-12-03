@@ -40,27 +40,26 @@ export function BookingsTable({ rows, result, loading, error, access, page, onPa
         <Button variant="outline" disabled={loading} onClick={onRefresh}>Tải lại danh sách</Button>
       </div>
     </div>
-    <p className="text-xs text-muted-foreground">Tìm kiếm, bộ lọc và các số đếm chỉ áp dụng cho trang hiện tại. API hiện hỗ trợ phân trang, chưa hỗ trợ tìm kiếm/lọc toàn bộ. Không có API tạo hộ khách, xác nhận thủ công, check-in hoặc xuất phiếu.</p>
+    <p className="text-xs text-muted-foreground">{visible.length} lượt đặt trong trang đang xem</p>
     <Card><CardContent className="min-w-0 p-0">
       <Table>
         <TableHeader><TableRow>
           <TableHead className="pl-4">Mã phiếu</TableHead><TableHead>Người đặt</TableHead><TableHead>Sân / slot</TableHead><TableHead>Ngày chơi</TableHead>
-          <TableHead className="text-right">Sau voucher</TableHead><TableHead>Thanh toán</TableHead><TableHead>Trạng thái</TableHead><TableHead className="pr-4 text-right">Tạo lúc</TableHead>
+          <TableHead className="text-right">Sau voucher</TableHead><TableHead>Trạng thái</TableHead><TableHead className="pr-4 text-right">Tạo lúc</TableHead>
         </TableRow></TableHeader>
         <TableBody>
-          {loading ? <TableRow><TableCell colSpan={8} className="p-8 text-center"><p role="status">Đang tải booking...</p></TableCell></TableRow>
-            : error ? <TableRow><TableCell colSpan={8} className="p-8 text-center">Không tải được danh sách. Hãy thử tải lại.</TableCell></TableRow>
+          {loading ? <TableRow><TableCell colSpan={7} className="p-8 text-center"><p role="status">Đang tải booking...</p></TableCell></TableRow>
+            : error ? <TableRow><TableCell colSpan={7} className="p-8 text-center">Không tải được danh sách. Hãy thử tải lại.</TableCell></TableRow>
               : visible.map((booking) => <TableRow key={booking.id} className="cursor-pointer" onClick={() => setSelection({ id: booking.id, scope: access.scope })}>
                 <TableCell className="pl-4 font-mono font-semibold"><button className="text-left underline-offset-4 hover:underline" onClick={(event) => { event.stopPropagation(); setSelection({ id: booking.id, scope: access.scope }); }} aria-label={'Xem booking ' + booking.code}>{booking.code}</button></TableCell>
                 <TableCell><div className="flex items-center gap-2"><Avatar className="size-7"><AvatarFallback className="bg-accent text-[10px] text-accent-foreground">#{booking.userId}</AvatarFallback></Avatar><span>User #{booking.userId}</span></div></TableCell>
                 <TableCell><div className="space-y-1">{booking.slots.map((slot, index) => <div key={index}><span className="font-medium">{slot.courtName}</span><p className="font-mono text-xs text-muted-foreground">{slot.startTime}–{slot.endTime}</p></div>)}</div></TableCell>
                 <TableCell className="font-mono">{booking.date}</TableCell>
                 <TableCell className="text-right font-mono"><span className="font-semibold">{bookingMoney(booking.total)}</span><p className="text-xs text-muted-foreground">Giảm: {bookingMoney(booking.discount)}</p></TableCell>
-                <TableCell className="text-xs text-muted-foreground">DTO chưa cung cấp</TableCell>
                 <TableCell><StateBadge status={booking.status} /></TableCell>
                 <TableCell className="pr-4 text-right font-mono text-xs text-muted-foreground">{bookingTimestamp(booking.createdAt)}</TableCell>
               </TableRow>)}
-          {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">{rows.length ? 'Không có phiếu phù hợp trong trang này.' : 'Chưa có booking trong trang/phạm vi này.'}</TableCell></TableRow>}
+          {!loading && !error && visible.length === 0 && <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">{rows.length ? 'Không có phiếu phù hợp trong trang này.' : 'Chưa có booking trong trang/phạm vi này.'}</TableCell></TableRow>}
         </TableBody>
       </Table>
     </CardContent></Card>

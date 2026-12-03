@@ -75,6 +75,11 @@ public class ReviewService {
         return reviewRepository.venueRating(venueId);
     }
 
+    @Transactional(readOnly = true)
+    public java.util.List<com.sporthub.dto.response.CommunityReviewResponse> getCommunityReviews() {
+        return reviewRepository.findCommunityReviews(org.springframework.data.domain.PageRequest.of(0, 12));
+    }
+
     private ReviewResponse toResponse(Review review) {
         return new ReviewResponse(review.getId(), review.getBooking().getId(), review.getCourt().getId(),
                 review.getUser().getId(), review.getUser().getUsername(), review.getRating(),

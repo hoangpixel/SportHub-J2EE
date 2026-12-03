@@ -45,10 +45,8 @@ public class LocalV11WorkflowConfiguration {
         return AccountSeasonEnrollment.verifiedForward(em,nine,Clock.systemUTC(),facts->verifyAccountHistory(env,eleven,twelve,facts));
     }
     static void verifyAccountHistory(Environment env,java.util.Map<String,byte[]> eleven,byte[] twelve,java.util.List<SeasonRegistrationCandidate.Applied> facts){
-        if(BatchSchemaVerifier.enabled(env)){
-            WorkflowSchemaModel.require(DevelopmentV13Bootstrap.runtime(env));
-            BatchSchemaVerifier.history(eleven,twelve,facts);
-        }
+        if(DevelopmentV13Bootstrap.venue(env)){if(BatchSchemaVerifier.enabled(env)){if(facts.size()==24)BookingSchemaMigration.history(eleven,twelve,facts);else VenueBatchMigration.history(eleven,twelve,facts);}else VenueMigration.history(eleven,twelve,facts);}
+        else if(BatchSchemaVerifier.enabled(env)){WorkflowSchemaModel.require(DevelopmentV13Bootstrap.runtime(env));BatchSchemaVerifier.history(eleven,twelve,facts);}
         else if(DevelopmentV13Bootstrap.runtime(env))SeasonTimeSchemaVerifier.history(eleven,twelve,facts);
         else if(RankTerminalSchemaVerifier.enabled(env))RankTerminalSchemaVerifier.history(eleven,twelve,facts);
         else TournamentUnrankedSchemaVerifier.history(eleven,twelve,facts);

@@ -30,6 +30,7 @@ public class VenueGeocodingService {
     private final RestTemplate client;
     private final ObjectMapper objectMapper;
     private final String baseUrl;
+    private final String accessToken;
     private final Clock clock;
     private final LinkedHashMap<String, CachedLocation> cache = new LinkedHashMap<>(16, 0.75f, true);
     private final ReentrantLock requestGate = new ReentrantLock();
@@ -37,13 +38,14 @@ public class VenueGeocodingService {
 
     @Autowired
     public VenueGeocodingService(RestTemplateBuilder builder, ObjectMapper objectMapper,
-            @Value("${venue-geocoding.base-url:https://photon.komoot.io}") String baseUrl) {
+            @Value("${venue-geocoding.base-url:https://api.mapbox.com}") String baseUrl,
+            @Value("${mapbox.access-token:}") String accessToken) {
         this(builder.setConnectTimeout(Duration.ofSeconds(8)).setReadTimeout(Duration.ofSeconds(8))
                 .defaultHeader(HttpHeaders.USER_AGENT, "SportHub/1.0 (venue-location)").build(),
-                objectMapper, baseUrl, Clock.systemUTC());
+                objectMapper, baseUrl, accessToken, Clock.systemUTC());
     }
 
-    VenueGeocodingService(RestTemplate client, ObjectMapper objectMapper, String baseUrl, Clock clock) {
+    VenueGeocodingService(RestTemplate client, ObjectMapper objectMapper, String baseUrl, String accessToken, Clock clock) {
         URI endpoint = URI.create(baseUrl);
         if (!"https".equalsIgnoreCase(endpoint.getScheme()) && !"http".equalsIgnoreCase(endpoint.getScheme())
                 || endpoint.getHost() == null || endpoint.getUserInfo() != null
@@ -53,10 +55,12 @@ public class VenueGeocodingService {
         this.client = client;
         this.objectMapper = objectMapper;
         this.baseUrl = baseUrl.replaceAll("/+$", "");
+        this.accessToken = accessToken == null ? "" : accessToken.trim();
         this.clock = clock;
     }
 
     public VenueGeocodeLocation search(String query) {
+        if (accessToken.isBlank()) throw new VenueGeocoderUnavailableException(new IllegalStateException("Chưa cấu hình Mapbox."));
         String key = query.toUpperCase(Locale.ROOT);
         CachedLocation cached = cached(key);
         if (cached != null) return cached.location();
@@ -67,14 +71,16 @@ public class VenueGeocodingService {
             Instant now = clock.instant();
             if (now.isBefore(nextRequest)) throw new VenueGeocoderBusyException();
             nextRequest = now.plusMillis(1100);
-            URI uri = UriComponentsBuilder.fromUriString(baseUrl + "/api/")
-                    .queryParam("q", "{query}").queryParam("limit", 1).queryParam("countrycode", "VN")
-                    .encode().buildAndExpand(query).toUri();
+            URI uri = UriComponentsBuilder.fromUriString(baseUrl + "/search/geocode/v6/forward")
+                    .queryParam("q", "{query}").queryParam("limit", 1).queryParam("country", "vn")
+                    .queryParam("language", "vi").queryParam("access_token", "{token}")
+                    .encode().buildAndExpand(query, accessToken).toUri();
             VenueGeocodeLocation location;
             try {
                 location = parse(objectMapper.readTree(client.getForObject(uri, String.class)));
             } catch (RestClientException | JsonProcessingException | IllegalArgumentException failure) {
-                throw new VenueGeocoderUnavailableException(failure);
+                // Provider exceptions can contain the request URL including its token.
+                throw new VenueGeocoderUnavailableException(new IllegalStateException("Không thể tra cứu địa chỉ Mapbox."));
             }
             synchronized (cache) {
                 cache.put(key, new CachedLocation(location, clock.instant().plus(
@@ -116,7 +122,8 @@ public class VenueGeocodingService {
                 || longitude.abs().compareTo(BigDecimal.valueOf(180)) > 0) {
             throw new IllegalArgumentException("Tọa độ tìm địa chỉ không hợp lệ.");
         }
-        JsonNode name = feature.path("properties").path("name");
+        JsonNode properties = feature.path("properties");
+        JsonNode name = properties.has("full_address") ? properties.path("full_address") : properties.path("name");
         return new VenueGeocodeLocation(latitude, longitude, name.isTextual() ? name.textValue() : "");
     }
 
