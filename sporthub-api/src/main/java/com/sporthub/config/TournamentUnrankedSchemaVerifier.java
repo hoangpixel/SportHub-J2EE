@@ -84,9 +84,11 @@ public final class TournamentUnrankedSchemaVerifier {
         require(charset.size()==1&&"utf8mb4".equals(WorkflowSchemaVerifier.text(charset.getFirst(),"charset"))&&"utf8mb4_0900_ai_ci".equals(WorkflowSchemaVerifier.text(charset.getFirst(),"collation")));
         var rows=query.apply("SELECT installed_rank,version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank");
         var facts=rows.stream().map(r->new SeasonRegistrationCandidate.Applied((int)WorkflowSchemaVerifier.number(r,"installed_rank"),WorkflowSchemaVerifier.text(r,"version"),WorkflowSchemaVerifier.text(r,"script"),(int)WorkflowSchemaVerifier.number(r,"checksum"),WorkflowSchemaVerifier.number(r,"success")==1,WorkflowSchemaVerifier.text(r,"type"))).toList();
-        if(venue){require(seasonTime);if(batch){if(facts.size()>=24)BookingAttendanceMigration.history(eleven,bytes,facts);else VenueBatchMigration.history(eleven,bytes,facts);}else VenueMigration.history(eleven,bytes,facts);}else if(batch)BatchSchemaVerifier.history(eleven,bytes,facts);else if(seasonTime)SeasonTimeSchemaVerifier.history(eleven,bytes,facts);else if(terminal==null)history(eleven,bytes,facts);else RankTerminalSchemaVerifier.history(eleven,bytes,facts);
+        if(venue){require(seasonTime);if(batch){if(facts.size()>=24)RecurringBookingRequestMigration.history(eleven,bytes,facts);else VenueBatchMigration.history(eleven,bytes,facts);}else VenueMigration.history(eleven,bytes,facts);}else if(batch)BatchSchemaVerifier.history(eleven,bytes,facts);else if(seasonTime)SeasonTimeSchemaVerifier.history(eleven,bytes,facts);else if(terminal==null)history(eleven,bytes,facts);else RankTerminalSchemaVerifier.history(eleven,bytes,facts);
         if(venue&&batch&&facts.size()>=24)BookingSchemaMigration.extend(expected);
-        if(venue&&batch&&facts.size()==25)BookingAttendanceMigration.extend(expected);
+        if(venue&&batch&&facts.size()>=25)BookingAttendanceMigration.extend(expected);
+        if(venue&&batch&&facts.size()>=RecurringBookingMigration.VERSION)RecurringBookingMigration.extend(expected);
+        if(venue&&batch&&facts.size()==RecurringBookingRequestMigration.VERSION)RecurringBookingRequestMigration.extend(expected);
         TournamentResultSchemaVerifier.verifyObjects(query,expected,target.schema());
         var names=new HashSet<>(expected.allTriggers);names.add("tr_unranked_mode_guard");if(extension!=null)extension.triggers.forEach(t->names.add(t.name()));
         if(venue&&facts.size()>=18)names.addAll(TournamentOperationsMigration.TRIGGERS);
@@ -96,7 +98,9 @@ public final class TournamentUnrankedSchemaVerifier {
         Set<String> tables=new HashSet<>();for(byte[] b:eleven.values()){String s=new String(b,StandardCharsets.UTF_8).replace("`","");Pattern.compile("(?i)CREATE TABLE (?:IF NOT EXISTS )?(\\w+)\\s*\\(").matcher(s).results().forEach(m->tables.add(m.group(1)));Pattern.compile("(?i)CREATE SQL SECURITY DEFINER VIEW (\\w+)").matcher(s).results().forEach(m->tables.add(m.group(1)));}tables.add("flyway_schema_history");if(extension!=null)tables.addAll(extension.tables.keySet());
         if(venue)tables.addAll(VenueMigration.TABLES);
         if(venue&&batch&&facts.size()>=24)tables.addAll(BookingSchemaMigration.TABLES);
-        if(venue&&batch&&facts.size()==25)tables.add(BookingAttendanceMigration.TABLE);
+        if(venue&&batch&&facts.size()>=25)tables.add(BookingAttendanceMigration.TABLE);
+        if(venue&&batch&&facts.size()>=RecurringBookingMigration.VERSION)tables.add(RecurringBookingMigration.TABLE);
+        if(venue&&batch&&facts.size()==RecurringBookingRequestMigration.VERSION)tables.add(RecurringBookingRequestMigration.TABLE);
         if(venue&&facts.size()>=18)tables.add(TournamentOperationsMigration.TABLE);
         if(venue&&facts.size()>=19)tables.add(OpenPlayDirectGuestsMigration.TABLE);
         if(venue&&facts.size()>=20)tables.add("contract_receiving_accounts");

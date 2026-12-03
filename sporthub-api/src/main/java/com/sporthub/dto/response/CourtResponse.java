@@ -30,4 +30,5 @@ public class CourtResponse {
     private boolean openPlayEnabled;
     private int openPlayMaxCapacity;
     private int openPlayCloseBeforeMinutes;
+    private boolean recurringEnabled;
 }

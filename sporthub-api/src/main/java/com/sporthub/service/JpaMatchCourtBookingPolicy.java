@@ -61,9 +61,8 @@ public final class JpaMatchCourtBookingPolicy implements MatchSchedulePolicy {
             Object[] season=one("SELECT b.sport_id,s.status,DATE_FORMAT(s.start_at,'%Y-%m-%d %H:%i:%s.%f'),DATE_FORMAT(s.end_at,'%Y-%m-%d %H:%i:%s.%f') FROM tournament_season_bindings b JOIN rank_seasons s ON s.id=b.season_id AND s.sport_id=b.sport_id WHERE b.tournament_id=:t","t",number(p[0]));
             need(number(season[0]).equals(number(p[1]))&&"ACTIVE".equals(season[1])&&!r.startAt().isBefore(datetime(season[2]))&&!r.endAt().isAfter(datetime(season[3])),"SEASON_SCHEDULE_CONFLICT");
         }
-        // No authoritative cancellation/expiry policy or booking writer exists in this tree.
-        // Keep ALL persisted bookings blocking, including CANCELLED/unknown labels.
-        List<Object[]> bookings=rows("SELECT d.booking_date,DATE_FORMAT(s.start_time,'%H:%i:%s.%f'),DATE_FORMAT(s.end_time,'%H:%i:%s.%f'),b.status,b.booking_date FROM booking_details d JOIN bookings b ON b.id=d.booking_id JOIN time_slots s ON s.id=d.time_slot_id WHERE d.court_id=:court AND d.booking_date BETWEEN :first AND :last","court",r.courtId(),"first",localStart.toLocalDate().minusDays(1),"last",localEnd.toLocalDate().plusDays(1));
+        // Preserve fail-closed behavior for single bookings. Recurring holds have an explicit lifecycle.
+        List<Object[]> bookings=rows("SELECT d.booking_date,DATE_FORMAT(s.start_time,'%H:%i:%s.%f'),DATE_FORMAT(s.end_time,'%H:%i:%s.%f'),b.status,b.booking_date FROM booking_details d JOIN bookings b ON b.id=d.booking_id JOIN time_slots s ON s.id=d.time_slot_id WHERE d.court_id=:court AND (b.booking_group_id IS NULL OR b.status NOT IN ('CANCELLED','EXPIRED')) AND d.booking_date BETWEEN :first AND :last","court",r.courtId(),"first",localStart.toLocalDate().minusDays(1),"last",localEnd.toLocalDate().plusDays(1));
         for(Object[] b:bookings) {
             need(date(b[0]).equals(date(b[4])),"BOOKING_DATE_AUTHORITY_MISMATCH");
             LocalDate d=date(b[0]);LocalTime start=time(b[1]),end=time(b[2]);

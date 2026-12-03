@@ -20,6 +20,17 @@ import java.util.List;
 @Setter
 @NoArgsConstructor
 public class Court {
+    @Column(nullable = false)
+    private boolean recurringEnabled;
+    @Column(nullable = false)
+    private int recurringDiscountOne;
+    @Column(nullable = false)
+    private int recurringDiscountTwo;
+    @Column(nullable = false)
+    private int recurringDiscountThree;
+    @Column(nullable = false)
+    private int recurringMinSessions = 4;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

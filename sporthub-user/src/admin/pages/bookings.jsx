@@ -7,7 +7,11 @@ import { BookingManagementError } from '@/admin/components/bookings/booking-erro
 import { adminBookingApi, bookingAccess, mapManagedBooking } from '@/services/adminBookingService';
 import CreateForCustomer from '@/admin/components/bookings/create-for-customer';
 
+import { Button } from '@/components/ui/button';
+import { RecurringGroups } from '@/components/shared/recurring-groups';
+
 function BookingManagement() {
+  const [recurring, setRecurring] = useState(false);
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState({ loading: true });
@@ -35,6 +39,9 @@ function BookingManagement() {
     <PageHeader title="Quản lý đặt sân" description="Theo dõi lượt đặt, giữ chỗ và trạng thái sử dụng sân">
       {state.access?.scope && <Link to="/admin/bookings" className="rounded-lg border bg-card px-3 py-2 text-sm font-medium hover:bg-muted">Lượt đặt theo cơ sở</Link>}
     </PageHeader>
+    {state.access?.scope === 'admin' && <Button type="button" variant="outline" aria-expanded={recurring}
+      onClick={() => setRecurring(value => !value)}>Nhóm đặt sân cố định</Button>}
+    {recurring && state.access?.scope === 'admin' ? <RecurringGroups scope="admin" /> : <>
     {state.access?.canCreateForCustomer && <CreateForCustomer onCreated={refresh} />}
     {state.access?.denied ? <p role="alert" className="text-destructive">Tài khoản chưa có vai trò và quyền phù hợp để quản lý Booking.</p> : <>
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -47,6 +54,7 @@ function BookingManagement() {
         <BookingsTable rows={rows} result={state.result} loading={state.loading} error={state.error}
           access={state.access} page={page} onPage={setPage} onRefresh={refresh} />
       </>}
+    </>}
   </>;
 }
 

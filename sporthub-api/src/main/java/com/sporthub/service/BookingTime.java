@@ -49,8 +49,12 @@ public class BookingTime {
     }
 
     public LocalDateTime expiresAt(Booking booking) {
-        LocalDateTime holdEnd = booking.getCreatedAt().plusMinutes(holdMinutes);
-        LocalDateTime start = startsAt(booking);
+        if (booking.getBookingGroup() != null) return booking.getBookingGroup().getExpiresAt();
+        return expiresAt(booking.getCreatedAt(), startsAt(booking));
+    }
+
+    LocalDateTime expiresAt(LocalDateTime createdAt, LocalDateTime start) {
+        LocalDateTime holdEnd = createdAt.plusMinutes(holdMinutes);
         return holdEnd.isBefore(start) ? holdEnd : start;
     }
 }

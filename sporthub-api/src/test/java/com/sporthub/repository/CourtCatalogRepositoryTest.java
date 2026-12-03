@@ -30,7 +30,8 @@ import static org.junit.jupiter.api.Assertions.*;
         "spring.jpa.hibernate.ddl-auto=create-drop"
 })
 @Import({CourtCatalogRepository.class, CourtPriceService.class, TimeSlotService.class,
-        VenueService.class, CourtService.class, CourtScheduleService.class, AvailabilityService.class, CourtCatalogService.class})
+        VenueService.class, CourtService.class, CourtScheduleService.class, AvailabilityService.class, BookingTime.class,
+        CourtCatalogService.class})
 class CourtCatalogRepositoryTest {
     @org.springframework.boot.test.mock.mockito.MockBean
     private ContractScope contractScope;

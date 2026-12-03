@@ -12,13 +12,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.*;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 
 @Service @RequiredArgsConstructor
 public class PayosPaymentService {
+    private static final ZoneId BOOKING_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final String EVENT_NAMESPACE = "sporthub-payos-event-v1";
     private final PayosGateway gateway;
     private final BookingService bookings;
     private final BookingRepository bookingRepository;
+    private final RecurringBookingService groups;
+    private final RecurringBookingNotifications notifications;
     private final PaymentRepository payments;
     private final PayosWebhookEventRepository events;
     private final BookingTime time;
@@ -27,15 +33,16 @@ public class PayosPaymentService {
     private final SecureRandom random = new SecureRandom();
 
     public record Receipt(Long id, Long bookingId, PaymentStatus status, BigDecimal amount, Long orderCode,
-                          String checkoutUrl, String qrCode, LocalDateTime expiresAt, String reconciliationReason) {}
+                          String checkoutUrl, String qrCode, LocalDateTime expiresAt, String reconciliationReason,
+                          Long bookingGroupId) {}
 
     public Receipt start(Long bookingId) {
         gateway.requireEnabled();
-        var tx = new TransactionTemplate(transactionManager);
-        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
-        // Commit the stable order before the network request. Lost responses always recover this order.
+        var tx = paymentTransaction();
+        // Commit the stable order before the network request so retries use the same local intent.
         tx.executeWithoutResult(status -> {
             Booking booking = bookings.lockBooking(bookingId); bookings.requireBooker(booking);
+            BookingService.requireSingleBooking(booking);
             requirePayable(booking);
             Payment existing = payments.findByBookingId(bookingId).orElse(null);
             if (existing != null) {
@@ -61,31 +68,175 @@ public class PayosPaymentService {
         });
         return tx.execute(status -> {
             Booking booking = bookings.lockBooking(bookingId); bookings.requireBooker(booking);
+            BookingService.requireSingleBooking(booking);
             Payment payment = payments.findByBookingId(bookingId).orElseThrow();
             // A webhook may have completed the same payment while the client retried.
             if (payment.getStatus() == PaymentStatus.COMPLETED) return receipt(payment);
             requirePayable(booking);
             if (payment.getReconciliationReason() != null) throw new ConflictException("Giao dịch cần đối soát; không chuyển thêm tiền");
             if (payment.getPaymentLinkId() == null) {
-                long expiry = payment.getProviderExpiresAt().atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toEpochSecond();
+                long expiry = payment.getProviderExpiresAt().atZone(BOOKING_ZONE).toEpochSecond();
                 JsonNode link = gateway.create(payment.getOrderCode(), payment.getAmount().longValueExact(), expiry, bookingId);
-                String id = link.path("paymentLinkId").asText(), url = link.path("checkoutUrl").asText();
-                if (!link.path("orderCode").isIntegralNumber() || link.path("orderCode").longValue() != payment.getOrderCode()
-                        || link.path("amount").decimalValue().compareTo(payment.getAmount()) != 0 || !id.matches("[a-zA-Z0-9-]{1,100}")
-                        || !url.equals("https://pay.payos.vn/web/" + id))
-                    throw new ConflictException("Link payOS không khớp giao dịch; cần đối soát");
-                payment.setPaymentLinkId(id); payment.setCheckoutUrl(url); payment.setQrCode(link.path("qrCode").asText(null));
-                payment.setUpdatedAt(time.now()); payments.save(payment);
+                bindLink(payment, link);
             }
             return receipt(payment);
         });
     }
+
+    private void bindLink(Payment payment, JsonNode link) {
+        String id = link.path("paymentLinkId").asText(), url = link.path("checkoutUrl").asText();
+        if (!sameOrder(link, payment.getOrderCode()) || !sameAmount(link.path("amount"), payment.getAmount())
+                || !id.matches("[a-zA-Z0-9-]{1,100}") || !url.equals("https://pay.payos.vn/web/" + id))
+            throw new ConflictException("Link payOS không khớp giao dịch; cần đối soát");
+        payment.setPaymentLinkId(id);
+        payment.setCheckoutUrl(url);
+        payment.setQrCode(link.path("qrCode").asText(null));
+        payment.setUpdatedAt(time.now());
+        payments.save(payment);
+    }
+
+    public Receipt startGroup(Long groupId) {
+        gateway.requireEnabled();
+        var tx = paymentTransaction();
+        Receipt intent = tx.execute(status -> {
+            BookingGroup group = groups.lock(groupId);
+            groups.requireBooker(group);
+            Payment existing = payments.findByBookingGroupId(groupId).orElse(null);
+            if (existing != null && existing.getStatus() == PaymentStatus.COMPLETED) return receipt(existing);
+            requirePayable(group);
+            if (existing != null) {
+                if (existing.getReconciliationReason() != null)
+                    throw new ConflictException("Giao dịch cần đối soát; không chuyển thêm tiền");
+                return receipt(existing);
+            }
+            Payment payment = new Payment();
+            payment.setBookingGroup(group);
+            payment.setUser(group.getUser());
+            payment.setPaymentMethod(PaymentMethod.BANK_TRANSFER);
+            payment.setAmount(group.getTotalAmount());
+            payment.setStatus(PaymentStatus.PENDING);
+            payment.setOrderCode(1_000_000_000_000_000L + random.nextLong(1_000_000_000_000_000L));
+            payment.setProviderExpiresAt(group.getExpiresAt());
+            var venue = group.getCourt().getVenue();
+            payment.setRevenueOwnerId(venue.getOwner().getId());
+            payment.setRevenueVenueId(venue.getId());
+            payment.setCreatedAt(time.now());
+            payment.setUpdatedAt(time.now());
+            return receipt(payments.saveAndFlush(payment));
+        });
+        if (intent.checkoutUrl() != null || intent.status() == PaymentStatus.COMPLETED) return intent;
+        long expiry = intent.expiresAt().atZone(BOOKING_ZONE).toEpochSecond();
+        // The intent is durable and the court and group are unlocked during the provider request.
+        JsonNode link = gateway.createForGroup(intent.orderCode(), intent.amount().longValueExact(), expiry, groupId);
+        Receipt result = tx.execute(status -> {
+            BookingGroup group = groups.lock(groupId);
+            groups.requireBooker(group);
+            Payment payment = payments.findByBookingGroupId(groupId).orElseThrow();
+            if (payment.getPaymentLinkId() == null) bindLink(payment, link);
+            // Persist the link even after cancellation so an incoming transfer can still be reconciled.
+            if (group.getStatus() == BookingStatus.CONFIRMED || (group.getStatus() == BookingStatus.PENDING
+                    && time.now().isBefore(group.getExpiresAt()))) return receipt(payment);
+            return null;
+        });
+        if (result == null) throw new ConflictException("Nhóm đặt sân không còn trong hạn thanh toán");
+        return result;
+    }
+
+    public Receipt getGroup(Long groupId) {
+        return paymentTransaction().execute(status -> {
+            BookingGroup group = groups.lock(groupId);
+            groups.requireBooker(group);
+            return payments.findByBookingGroupId(groupId).map(this::receipt).orElse(null);
+        });
+    }
+
+    private Target lockTarget(Payment payment) {
+        return payment.getBookingGroup() != null
+                ? new Target(null, groups.lock(payment.getBookingGroup().getId()))
+                : new Target(bookings.lockBooking(payment.getBooking().getId()), null);
+    }
+
+    private record Target(Booking booking, BookingGroup group) {}
+
     public Receipt get(Long bookingId) {
         return new TransactionTemplate(transactionManager).execute(status -> {
             Booking booking = bookings.lockBooking(bookingId); bookings.requireBooker(booking);
+            BookingService.requireSingleBooking(booking);
             return payments.findByBookingId(bookingId).map(this::receipt).orElse(null);
         });
     }
+
+    void reconcile(long paymentId, LocalDateTime cutoff) {
+        Payment intent = payments.findById(paymentId).orElse(null);
+        if (intent == null || !canReconcile(intent, cutoff)) return;
+        long order = intent.getOrderCode();
+        String linkId = intent.getPaymentLinkId();
+
+        // Only look up a link already bound to a payment in this database. No locks during network I/O.
+        JsonNode link = gateway.lookup(linkId);
+        JsonNode transfers = link.path("transactions");
+        if (!sameOrder(link, order) || !linkId.equals(link.path("id").textValue())
+                || !sameAmount(link.path("amount"), intent.getAmount())
+                || !transfers.isArray() || transfers.size() != 1) return;
+
+        JsonNode transfer = transfers.get(0);
+        JsonNode transferAmount = transfer.path("amount");
+        String reference = transfer.path("reference").textValue();
+        LocalDateTime paidAt = providerPaidAt(transfer.path("transactionDateTime").textValue());
+        if (!transferAmount.isIntegralNumber() || transferAmount.decimalValue().signum() <= 0
+                || transferAmount.decimalValue().precision() > 12 || !validReference(reference)
+                || paidAt == null || paidAt.isBefore(intent.getCreatedAt().truncatedTo(ChronoUnit.SECONDS))
+                || paidAt.isAfter(time.now().plusSeconds(5))) return;
+
+        BigDecimal received = transferAmount.decimalValue();
+        if (!sameAmount(link.path("amountPaid"), received)) return;
+        if (received.compareTo(intent.getAmount()) == 0) {
+            if (!"PAID".equals(link.path("status").textValue())
+                    || !sameAmount(link.path("amountRemaining"), BigDecimal.ZERO)) return;
+        } else if (intent.getBookingGroup() == null) {
+            return;
+        }
+
+        paymentTransaction().executeWithoutResult(status -> {
+            Target target = lockTarget(intent);
+            Payment payment = payments.findById(paymentId).orElse(null);
+            if (payment == null || !canReconcile(payment, cutoff) || !Objects.equals(payment.getOrderCode(), order)
+                    || !linkId.equals(payment.getPaymentLinkId()) || payment.getAmount().compareTo(intent.getAmount()) != 0) return;
+            String eventId = PayosGateway.sign("lookup:" + order + ":" + linkId + ":" + reference, EVENT_NAMESPACE);
+            applyReceipt(target, payment, eventId, reference, received, null, paidAt);
+        });
+    }
+
+    private static boolean canReconcile(Payment payment, LocalDateTime cutoff) {
+        return payment.getStatus() == PaymentStatus.PENDING && payment.getReconciliationReason() == null
+                && payment.getOrderCode() != null && payment.getPaymentLinkId() != null
+                && payment.getProviderExpiresAt() != null
+                && !payment.getProviderExpiresAt().isBefore(payment.getBookingGroup() == null ? cutoff : cutoff.minusDays(1));
+    }
+
+    private static boolean sameOrder(JsonNode link, long expected) {
+        JsonNode order = link.path("orderCode");
+        return order.isIntegralNumber() && order.canConvertToLong() && order.longValue() == expected;
+    }
+
+    private static boolean sameAmount(JsonNode amount, BigDecimal expected) {
+        return amount.isIntegralNumber() && amount.decimalValue().compareTo(expected) == 0;
+    }
+
+    private static boolean validReference(String reference) {
+        return reference != null && !reference.isBlank() && reference.length() <= 100;
+    }
+
+    private static LocalDateTime providerPaidAt(String value) {
+        if (value == null) return null;
+        try {
+            return OffsetDateTime.parse(value).atZoneSameInstant(BOOKING_ZONE).toLocalDateTime();
+        } catch (DateTimeParseException noOffset) {
+            try { return LocalDateTime.parse(value.replace(' ', 'T')); }
+            catch (DateTimeParseException invalid) { return null; }
+        }
+    }
+
     public void webhook(JsonNode envelope) {
         JsonNode data = gateway.verify(envelope);
         if (!data.path("orderCode").isIntegralNumber() || !data.path("orderCode").canConvertToLong()
@@ -95,53 +246,124 @@ public class PayosPaymentService {
         // Unknown orders include .NET orders and the provider's registration probe. Never mutate another system.
         Payment found = payments.findByOrderCode(order).orElse(null);
         if (found == null) return;
-        var tx = new TransactionTemplate(transactionManager);
-        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
-        tx.executeWithoutResult(status -> {
-            Booking booking = bookings.lockBooking(found.getBooking().getId());
-            Payment payment = payments.findByOrderCode(order).orElseThrow();
-            String eventId = PayosGateway.sign(PayosGateway.canonical(data), "sporthub-payos-event-v1");
-            if (events.existsById(eventId)) return;
+        paymentTransaction().executeWithoutResult(status -> {
+            Target target = lockTarget(found);
+            Payment payment = payments.findByOrderCode(order).orElse(null);
+            // A shared payOS channel can deliver callbacks for another database.
+            String linkId = data.path("paymentLinkId").textValue();
+            if (payment == null || linkId == null || !linkId.equals(payment.getPaymentLinkId())) return;
+            String eventId = PayosGateway.sign(PayosGateway.canonical(data), EVENT_NAMESPACE);
             String reference = data.path("reference").asText();
             BigDecimal amount = data.path("amount").decimalValue();
             String reason = null;
-            boolean receipt = false;
-            if (!Objects.equals(payment.getPaymentLinkId(), data.path("paymentLinkId").asText())) reason = "LINK_MISMATCH";
-            else if (!"00".equals(data.path("code").asText()) || !"VND".equals(data.path("currency").asText())) reason = "PROVIDER_NOT_SUCCESS";
-            else if (reference.isBlank() || reference.length() > 100 || amount.signum() <= 0 || amount.precision() > 12) reason = "INVALID_RECEIPT";
-            else if (events.existsByPaymentIdAndReference(payment.getId(), reference)) reason = "REFERENCE_REPLAY";
-            else {
-                receipt = true;
-                payment.setReceivedAmount(payment.getReceivedAmount().add(amount));
-                if (amount.compareTo(payment.getAmount()) != 0 || payment.getReceivedAmount().compareTo(payment.getAmount()) != 0) reason = "AMOUNT_MISMATCH";
-                else if (payment.getStatus() != PaymentStatus.PENDING) reason = "EXTRA_TRANSFER";
-                else if (payment.getReconciliationReason() != null) reason = "RECONCILIATION_REQUIRED";
-                else if (booking.getStatus() != BookingStatus.PENDING || !time.now().isBefore(payment.getProviderExpiresAt())) reason = "LATE_OR_CANCELLED";
-                else {
-                    try { bookings.lockCourtsForPayment(booking); vouchers.lockForPayment(booking); }
-                    catch (ConflictException | ResourceNotFoundException conflict) { reason = "COURT_OR_VOUCHER_UNAVAILABLE"; }
-                    if (reason == null && !time.now().isBefore(time.expiresAt(booking))) reason = "LATE_OR_CANCELLED";
-                    if (reason == null) {
-                        payment.setStatus(PaymentStatus.COMPLETED); payment.setPaidAt(time.now());
-                        payment.setTransactionCode("PAYOS-" + order); booking.setStatus(BookingStatus.CONFIRMED);
-                        booking.setUpdatedAt(time.now()); bookingRepository.save(booking);
-                    }
-                }
-            }
-            // Keep a confirmed payment confirmed; additional receipts are recorded for reconciliation.
-            if (reason != null && !reason.equals("REFERENCE_REPLAY")) payment.setReconciliationReason(reason);
-            payment.setUpdatedAt(time.now()); payments.save(payment);
-            PayosWebhookEvent event = new PayosWebhookEvent(); event.setId(eventId); event.setPaymentId(payment.getId());
-            event.setOrderCode(order); event.setAmount(amount); event.setReference(receipt ? reference : null);
-            event.setOutcome(reason == null ? "CONFIRMED" : reason); event.setReceivedAt(time.now()); events.save(event);
+            if (!"00".equals(data.path("code").asText()) || !"VND".equals(data.path("currency").asText())) reason = "PROVIDER_NOT_SUCCESS";
+            else if (!validReference(reference) || amount.signum() <= 0 || amount.precision() > 12) reason = "INVALID_RECEIPT";
+            LocalDateTime paidAt = target.group() == null ? null : providerPaidAt(data.path("transactionDateTime").textValue());
+            if (target.group() != null && reason == null && (paidAt == null
+                    || paidAt.isBefore(payment.getCreatedAt().truncatedTo(ChronoUnit.SECONDS))
+                    || paidAt.isAfter(time.now().plusSeconds(5)))) reason = "INVALID_RECEIPT";
+            applyReceipt(target, payment, eventId, reference, amount, reason, paidAt);
         });
+    }
+
+    // Both paths hold the same booking or group row lock. A bank reference is applied at most once per payment.
+    private void applyReceipt(Target target, Payment payment, String eventId, String reference,
+                              BigDecimal amount, String reason, LocalDateTime providerPaidAt) {
+        if (events.existsById(eventId)) return;
+        boolean receipt = reason == null;
+        if (receipt) {
+            if (events.existsByPaymentIdAndReference(payment.getId(), reference)) return;
+            payment.setReceivedAmount(payment.getReceivedAmount().add(amount));
+            reason = resolveReceipt(target, payment, amount, providerPaidAt);
+        }
+
+        if (reason != null) payment.setReconciliationReason(reason);
+        payment.setUpdatedAt(time.now());
+        payments.save(payment);
+        PayosWebhookEvent event = new PayosWebhookEvent();
+        event.setId(eventId);
+        event.setPaymentId(payment.getId());
+        event.setOrderCode(payment.getOrderCode());
+        event.setAmount(amount);
+        event.setReference(receipt ? reference : null);
+        event.setOutcome(reason == null ? "CONFIRMED" : reason);
+        event.setReceivedAt(time.now());
+        events.save(event);
+    }
+
+    private String resolveReceipt(Target target, Payment payment, BigDecimal amount, LocalDateTime providerPaidAt) {
+        if (amount.compareTo(payment.getAmount()) != 0 || payment.getReceivedAmount().compareTo(payment.getAmount()) != 0)
+            return "AMOUNT_MISMATCH";
+        if (payment.getStatus() != PaymentStatus.PENDING) return "EXTRA_TRANSFER";
+        if (payment.getReconciliationReason() != null) return "RECONCILIATION_REQUIRED";
+        if (target.group() != null) return confirmGroup(target.group(), payment, providerPaidAt);
+        Booking booking = target.booking();
+        if (booking.getStatus() != BookingStatus.PENDING || !time.now().isBefore(payment.getProviderExpiresAt())
+                || (providerPaidAt != null && !providerPaidAt.isBefore(payment.getProviderExpiresAt()))) return "LATE_OR_CANCELLED";
+        try {
+            bookings.lockCourtsForPayment(booking);
+            vouchers.lockForPayment(booking);
+        } catch (ConflictException | ResourceNotFoundException conflict) {
+            return "COURT_OR_VOUCHER_UNAVAILABLE";
+        }
+        LocalDateTime now = time.now();
+        if (!now.isBefore(time.expiresAt(booking))) return "LATE_OR_CANCELLED";
+
+        complete(payment, now);
+        booking.setStatus(BookingStatus.CONFIRMED);
+        booking.setUpdatedAt(now);
+        bookingRepository.save(booking);
+        return null;
+    }
+
+    private String confirmGroup(BookingGroup group, Payment payment, LocalDateTime providerPaidAt) {
+        if (group.getStatus() != BookingStatus.PENDING || providerPaidAt == null
+                || !providerPaidAt.isBefore(group.getExpiresAt()) || !time.now().isBefore(group.getExpiresAt()))
+            return "LATE_OR_CANCELLED";
+        groups.lockCourt(group.getCourt().getId());
+        var children = groups.sessions(group);
+        if (children.size() < 2 || children.stream().anyMatch(booking -> booking.getStatus() != BookingStatus.PENDING
+                || booking.getDetails().isEmpty())) return "RECONCILIATION_REQUIRED";
+        try {
+            children.forEach(bookings::lockCourtsForPayment);
+        } catch (ConflictException | ResourceNotFoundException conflict) {
+            return "COURT_OR_VOUCHER_UNAVAILABLE";
+        }
+        LocalDateTime now = time.now();
+        if (!now.isBefore(group.getExpiresAt())) return "LATE_OR_CANCELLED";
+        complete(payment, now);
+        group.setStatus(BookingStatus.CONFIRMED);
+        notifications.send(group.getUser().getEmail(), "Đã xác nhận thanh toán đặt sân cố định", group.getId());
+        children.forEach(booking -> {
+            booking.setStatus(BookingStatus.CONFIRMED);
+            booking.setUpdatedAt(now);
+        });
+        return null;
+    }
+
+    private void complete(Payment payment, LocalDateTime now) {
+        payment.setStatus(PaymentStatus.COMPLETED);
+        payment.setPaidAt(now);
+        payment.setTransactionCode("PAYOS-" + payment.getOrderCode());
+    }
+
+    private void requirePayable(BookingGroup group) {
+        if (group.getStatus() != BookingStatus.PENDING || !time.now().isBefore(group.getExpiresAt()))
+            throw new ConflictException("Nhóm đặt sân không còn trong hạn thanh toán");
+    }
+
+    private TransactionTemplate paymentTransaction() {
+        var tx = new TransactionTemplate(transactionManager);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return tx;
     }
     private void requirePayable(Booking booking) {
         if (booking.getStatus() != BookingStatus.PENDING || !time.now().isBefore(time.expiresAt(booking)))
             throw new ConflictException("Booking không còn trong hạn thanh toán");
     }
     private Receipt receipt(Payment p) {
-        return new Receipt(p.getId(), p.getBooking().getId(), p.getStatus(), p.getAmount(), p.getOrderCode(),
-                p.getCheckoutUrl(), p.getQrCode(), p.getProviderExpiresAt(), p.getReconciliationReason());
+        return new Receipt(p.getId(), p.getBooking() == null ? null : p.getBooking().getId(), p.getStatus(), p.getAmount(),
+                p.getOrderCode(), p.getCheckoutUrl(), p.getQrCode(), p.getProviderExpiresAt(), p.getReconciliationReason(),
+                p.getBookingGroup() == null ? null : p.getBookingGroup().getId());
     }
 }

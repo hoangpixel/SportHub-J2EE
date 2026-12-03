@@ -94,13 +94,19 @@ public class BookingRevenueService {
         // One row per booking before SUM: multiple slots must not multiply a payment.
         // Historical multi-court rows without allocations remain visibly unallocated.
         String sql = """
-                SELECT b.court_id,c.name,p.revenue_venue_id,v.name,COUNT(*),SUM(p.amount),SUM(p.refunded_amount)
+                SELECT c.id,c.name,p.revenue_venue_id,v.name,
+                    SUM(CASE WHEN g.id IS NULL THEN 1 ELSE allocated.sessions END),
+                    SUM(CASE WHEN g.id IS NULL THEN p.amount ELSE allocated.amount END),
+                    SUM(p.refunded_amount)
                 FROM payments p
                 LEFT JOIN (SELECT booking_id,CASE WHEN COUNT(DISTINCT court_id)=1 THEN MIN(court_id) ELSE NULL END AS court_id
                            FROM booking_details GROUP BY booking_id) b ON b.booking_id=p.booking_id
-                LEFT JOIN courts c ON c.id=b.court_id
+                LEFT JOIN booking_groups g ON g.id=p.booking_group_id
+                LEFT JOIN (SELECT booking_group_id,COUNT(*) AS sessions,SUM(total_amount) AS amount
+                           FROM bookings WHERE booking_group_id IS NOT NULL GROUP BY booking_group_id) allocated ON allocated.booking_group_id=g.id
+                LEFT JOIN courts c ON c.id=COALESCE(b.court_id,g.court_id)
                 LEFT JOIN venues v ON v.id=p.revenue_venue_id
-                """ + where + " GROUP BY b.court_id,c.name,p.revenue_venue_id,v.name ORDER BY SUM(p.amount-p.refunded_amount) DESC,p.revenue_venue_id,b.court_id";
+                """ + where + " GROUP BY c.id,c.name,p.revenue_venue_id,v.name ORDER BY SUM(p.amount-p.refunded_amount) DESC,p.revenue_venue_id,c.id";
         var query = em.createNativeQuery(sql);
         params.forEach(query::setParameter);
         @SuppressWarnings("unchecked") List<Object[]> rows = query.setMaxResults(limit).getResultList();
@@ -117,7 +123,7 @@ public class BookingRevenueService {
         if(limit<1||limit>100) throw new IllegalArgumentException("Limit must be 1–100");
         summary(scope,from,to,venueId); // Identical role, assignment and historical venue authorization.
         var params=new HashMap<String,Object>();
-        String where=" where p.booking=d.booking and snapshotVenue.id=p.revenueVenueId and p.orderCode is not null and p.paidAt is not null and d.booking.status='COMPLETED' and p.status in ('COMPLETED','PARTIALLY_REFUNDED','REFUNDED')";
+        String where=" where (p.booking=d.booking or (p.bookingGroup.id is not null and p.bookingGroup.id=d.booking.bookingGroup.id)) and snapshotVenue.id=p.revenueVenueId and p.orderCode is not null and p.paidAt is not null and d.booking.status='COMPLETED' and p.status in ('COMPLETED','PARTIALLY_REFUNDED','REFUNDED')";
         if(scope.equals("owner")){where+=" and p.revenueOwnerId=:actor";params.put("actor",auth.getCurrentUserId());}
         if(scope.equals("staff")){where+=" and p.revenueVenueId in :venues";params.put("venues",assignments.findActiveVenueIdsByUserId(auth.getCurrentUserId()));}
         if(venueId!=null){where+=" and p.revenueVenueId=:venue";params.put("venue",venueId);}

@@ -32,6 +32,10 @@ public class Booking {
     @JoinColumn(name = "voucher_id")
     private Voucher voucher;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "booking_group_id")
+    private BookingGroup bookingGroup;
+
     @Column(name = "booking_code", nullable = false, unique = true, length = 50)
     private String bookingCode;
 

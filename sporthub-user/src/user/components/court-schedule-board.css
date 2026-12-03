@@ -1,13 +1,16 @@
+.court-booking-layout,
 .user-court-schedule {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+}
+.court-booking-layout {
   width: 100%;
   max-width: 1360px;
   margin-inline: auto;
-  padding: 1.5rem 2rem 2rem;
+  padding: 1rem 2rem 3.5rem;
 }
-.user-court-schedule nav a:hover { color: var(--primary); text-decoration: underline; }
+.court-booking-breadcrumbs a:hover { color: var(--primary); text-decoration: underline; }
 .court-booking-header {
   display: flex;
   flex-wrap: wrap;
@@ -15,6 +18,8 @@
   justify-content: space-between;
   gap: 1.25rem;
   padding: clamp(1.25rem, 4vw, 2.5rem);
+}
+.court-booking-hero {
   border-radius: 1.5rem;
   background: radial-gradient(ellipse at right, #3f604a, transparent 80%), var(--brand-forest);
   color: white;
@@ -286,7 +291,7 @@ body:has(.court-booking-page) [data-slot="support-launcher"] { bottom: 6rem; }
 
 @media (max-width: 639px) {
   body:has(.court-booking-page) [data-slot="support-launcher"] { bottom: 9.75rem; }
-  .user-court-schedule { padding: 1rem 1rem 1.5rem; }
+  .court-booking-layout { padding: 1rem 1rem 3rem; }
   .court-booking-options, .court-booking-grid-heading, .court-booking-grid-tools { padding: .85rem; }
   .court-booking-controls { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
   .booking-start-options { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .4rem; scrollbar-width: thin; }

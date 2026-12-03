@@ -16,5 +16,5 @@ public record BookingResponse(Long id, String bookingCode, Long userId, LocalDat
                               LocalDateTime expiresAt, LocalDateTime createdAt,
                               List<BookingDetailResponse> details, Long cancelledBy,
                               LocalDateTime cancelledAt, CancellationSource cancellationSource,
-                              String cancellationReason, Long createdBy) {
+                              String cancellationReason, Long createdBy, Long bookingGroupId) {
 }

@@ -184,7 +184,7 @@ function BookingSheet({ selection, openerRef, onClose, onRefresh }) {
         <Button variant="outline" disabled={busy || state.loading} onClick={() => { setRetry((value) => value + 1); onRefresh(); }}>Kiểm tra lại trạng thái</Button>
         {booking && <>
           <section className="rounded-lg border p-3 space-y-2">
-            <h3 className="font-mono font-semibold break-all">{booking.code}</h3><StateBadge status={booking.status} />
+            <h3 className="font-mono font-semibold break-all">{booking.code}</h3>{booking.bookingGroupId && <span className="text-sm">Nhóm #{booking.bookingGroupId}</span>}<StateBadge status={booking.status} />
             <p>User #{booking.userId} · {booking.type}</p>
             <p className="text-xs text-muted-foreground">DTO không cung cấp tên, số điện thoại hay email người đặt.</p>
             <p className="text-xs">Tạo: {bookingTimestamp(booking.createdAt)}</p>
