@@ -87,7 +87,7 @@ export default function ImageCropper({ file, onCrop, onCancel }) {
         <Crop className="size-5 text-primary" />
         <h3 className="font-semibold">Căn chỉnh ảnh (Kéo thả)</h3>
       </div>
-      <div 
+      <div
         ref={containerRef}
         className="relative w-full aspect-video overflow-hidden rounded-md bg-black/10 cursor-move"
         onMouseDown={handleMouseDown}

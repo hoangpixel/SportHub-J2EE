@@ -216,7 +216,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
         <div className="auth-form-container auth-sign-up">
           <form onSubmit={handleSignUpSubmit} noValidate>
             <h1>Create Account</h1>
-            
+
             <div className="w-full my-3">{isActive && <GoogleSignIn onSuccess={data => finishLogin(data, navigate, location.state?.from?.pathname)} />}</div>
 
             <span className="auth-subtext">or use your email for registration</span>

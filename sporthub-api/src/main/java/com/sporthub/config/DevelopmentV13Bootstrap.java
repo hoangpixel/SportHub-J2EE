@@ -20,7 +20,7 @@ public final class DevelopmentV13Bootstrap {
     public static boolean runtime(Environment env){return enabled(env)&&env.getProperty("sporthub.development.team-rank-runtime",Boolean.class,env.getProperty("TEAM_RANK_RUNTIME_ENABLED",Boolean.class,false));}
     static TournamentResultSchemaVerifier.Target runtimeTarget(Environment env,DataSource ds){var query=new JdbcTemplate(ds);return installedTarget(query,identity(env,ds,query),sources(env));}
     static boolean venue(Environment env){return env.getProperty("sporthub.development.auto-migrate-v15",Boolean.class,env.getProperty("DB_AUTO_MIGRATE_V15",Boolean.class,false));}
-    static int targetVersion(Environment env){return venue(env)?(BatchSchemaVerifier.enabled(env)?23:22):(BatchSchemaVerifier.enabled(env)?15:14);}
+    static int targetVersion(Environment env){return venue(env)?(BatchSchemaVerifier.enabled(env)?24:22):(BatchSchemaVerifier.enabled(env)?15:14);}
     static int target(Environment env){return targetVersion(env);}
     public static boolean enabled(Environment env){return legacy(env)||venue(env);}
     private static boolean legacy(Environment env){return env.getProperty(ENABLED,Boolean.class,env.getProperty("DB_AUTO_MIGRATE_V13",Boolean.class,false));}
@@ -29,7 +29,7 @@ public final class DevelopmentV13Bootstrap {
             &&!LocalV12Application.enabled(env)&&!FreshLineageInstallationGate.requested(env)
             &&!env.containsProperty(RuntimeMigrationSelection.LINEAGE)&&!env.containsProperty(V12RolloutPreparation.OPERATION),"MODE_CONFLICT");
         var target=PortableDevelopmentGuard.configured(env);
-        require((venue(env)?DevelopmentAutoMigration.allowedSchema(target.schema()):validSchema(target.schema())),"DEDICATED_DEVELOPMENT_SCHEMA_REQUIRED");
+        require((venue(env)?(DevelopmentAutoMigration.allowedSchema(target.schema())||"nhom14".equals(target.schema())||target.schema().matches("sporthub_j2ee_test_shared_[a-z0-9]{8}")):validSchema(target.schema())),"DEDICATED_DEVELOPMENT_SCHEMA_REQUIRED");
         require(!"root".equalsIgnoreCase(env.getProperty("spring.datasource.username"))||target.port()==3306,"ROOT_REQUIRES_LOCAL_PORT_3306");
         require(!env.containsProperty("spring.flyway.target")||Integer.toString(targetVersion(env)).equals(env.getProperty("spring.flyway.target")),"TARGET_MUST_BE_"+targetVersion(env));
         require("never".equals(env.getProperty("spring.sql.init.mode")),"SQL_INIT_FORBIDDEN");
@@ -56,10 +56,17 @@ public final class DevelopmentV13Bootstrap {
         all.put(ContractPaymentsMigration.SCRIPT,ContractPaymentsMigration.source());
         all.put(SalaryReceiptMigration.SCRIPT,SalaryReceiptMigration.source());
         all.put(TournamentImageMigration.SCRIPT,TournamentImageMigration.source());
-        if(BatchSchemaVerifier.enabled(env))all.put(VenueBatchMigration.SCRIPT,VenueBatchMigration.source());
+        if(BatchSchemaVerifier.enabled(env)){all.put(VenueBatchMigration.SCRIPT,VenueBatchMigration.source());all.put(BookingSchemaMigration.SCRIPT,BookingSchemaMigration.source());}
         return Collections.unmodifiableMap(all);
     }
     static void history(Map<String,byte[]> sources,List<SeasonRegistrationCandidate.Applied> rows){
+        if(sources.containsKey(BookingSchemaMigration.SCRIPT)){
+            require(rows.isEmpty()||rows.size()>=14&&rows.size()<=24,"PARTIAL_HISTORY_STOP_WITHOUT_RETRY");
+            var prefix=new LinkedHashMap<>(sources);
+            require(Arrays.equals(prefix.remove(BookingSchemaMigration.SCRIPT),BookingSchemaMigration.source()),"BOOKING_V24_SOURCE_CHANGED");
+            history(prefix,rows.subList(0,Math.min(23,rows.size())));
+            if(rows.size()==24)BookingSchemaMigration.last(rows.getLast());return;
+        }
         if(sources.containsKey(VenueBatchMigration.SCRIPT)){
             require(rows.isEmpty()||rows.size()>=14&&rows.size()<=23,"PARTIAL_HISTORY_STOP_WITHOUT_RETRY");
             var prefix=new LinkedHashMap<>(sources);
@@ -182,7 +189,7 @@ public final class DevelopmentV13Bootstrap {
         var rows=DevelopmentAutoMigration.history(query);history(sources,rows);require(!rows.isEmpty(),"COMPLETE_INSTALLED_HISTORY_REQUIRED");
         target=installedTarget(query,target,sources);
         TournamentUnrankedSchemaVerifier.verifyForward(query::queryForList,RuntimeMigrationSelection.sources(),sources.get(TournamentUnrankedSchemaVerifier.SCRIPT),target,
-            new String(sources.get(RankTerminalSchemaVerifier.SCRIPT),StandardCharsets.UTF_8),rows.size()>=14,venue(env)&&rows.size()>=15,!venue(env)&&rows.size()==15||venue(env)&&rows.size()==23);
+            new String(sources.get(RankTerminalSchemaVerifier.SCRIPT),StandardCharsets.UTF_8),rows.size()>=14,venue(env)&&rows.size()>=15,!venue(env)&&rows.size()==15||venue(env)&&rows.size()>=23);
         if(venue(env)&&rows.size()>=15)VenueOperationsSchemaVerifier.verify(query);
         if(venue(env)&&rows.size()>=16)OpenPlayMigration.verify(query);
         if(venue(env)&&rows.size()>=17)OpenPlayManagementMigration.verify(query);
@@ -228,7 +235,7 @@ public final class DevelopmentV13Bootstrap {
         return validateIfComplete(flyway,installed,14);
     }
     static boolean validateIfComplete(Flyway flyway,int installed,int target){
-        require(installed==target-1||installed==target||(target==16||target==17||target==18||target==19||target==20||target==21||target==22||target==23)&&installed>=14&&installed<target,"COMPLETE_INSTALLED_HISTORY_REQUIRED");
+        require(installed==target-1||installed==target||(target==16||target==17||target==18||target==19||target==20||target==21||target==22||target==23||target==24)&&installed>=14&&installed<target,"COMPLETE_INSTALLED_HISTORY_REQUIRED");
         if(installed<target)return false;
         flyway.validate();
         return true;
@@ -271,6 +278,10 @@ public final class DevelopmentV13Bootstrap {
             if(next==21){
                 TournamentUnrankedSchemaVerifier.verifyForward(query::queryForList,RuntimeMigrationSelection.sources(),RuntimeMigrationSelection.repositorySources().get(TournamentUnrankedSchemaVerifier.SCRIPT),target,new String(RankTerminalSchemaVerifier.source(),StandardCharsets.UTF_8),true,true);
                 VenueOperationsSchemaVerifier.verify(query);OpenPlayMigration.verify(query);OpenPlayManagementMigration.verify(query);TournamentOperationsMigration.verify(query);OpenPlayDirectGuestsMigration.verify(query);ContractPaymentsMigration.verify(query);
+            }
+            if(next==24){
+                TournamentUnrankedSchemaVerifier.verifyForward(query::queryForList,RuntimeMigrationSelection.sources(),RuntimeMigrationSelection.repositorySources().get(TournamentUnrankedSchemaVerifier.SCRIPT),target,new String(RankTerminalSchemaVerifier.source(),StandardCharsets.UTF_8),true,true,true);
+                VenueOperationsSchemaVerifier.verify(query);OpenPlayMigration.verify(query);OpenPlayManagementMigration.verify(query);TournamentOperationsMigration.verify(query);OpenPlayDirectGuestsMigration.verify(query);ContractPaymentsMigration.verify(query);SalaryReceiptMigration.verify(query);TournamentImageMigration.verify(query);
             }
             if(next==23){
                 TournamentUnrankedSchemaVerifier.verifyForward(query::queryForList,RuntimeMigrationSelection.sources(),RuntimeMigrationSelection.repositorySources().get(TournamentUnrankedSchemaVerifier.SCRIPT),target,new String(RankTerminalSchemaVerifier.source(),StandardCharsets.UTF_8),true,true);

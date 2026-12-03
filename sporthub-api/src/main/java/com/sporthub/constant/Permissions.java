@@ -45,14 +45,12 @@ public final class Permissions {
     public static final String VIEW_VENUES = "VIEW_VENUES";
     public static final String CREATE_VENUE = "CREATE_VENUE";
     public static final String UPDATE_OWN_VENUE = "UPDATE_OWN_VENUE";
-    public static final String DELETE_OWN_VENUE = "DELETE_OWN_VENUE";
 
     // ==============================
     // COURT
     // ==============================
     public static final String VIEW_COURTS = "VIEW_COURTS";
     public static final String MANAGE_OWN_COURTS = "MANAGE_OWN_COURTS";
-    public static final String OPERATE_COURTS = "OPERATE_COURTS";
 
     // ==============================
     // BOOKING
@@ -117,7 +115,11 @@ public final class Permissions {
     // ==============================
     // LEGACY BOOTSTRAP PERMISSIONS (unchanged; not the full effective ADMIN catalog)
     // ==============================
+    public static final String DELETE_OWN_VENUE = "DELETE_OWN_VENUE";
+    public static final String OPERATE_COURTS = "OPERATE_COURTS";
     public static final List<String> ALL = List.of(
+            OPERATE_COURTS,
+            DELETE_OWN_VENUE,
 
             // Dashboard
             VIEW_ADMIN_DASHBOARD,
@@ -146,12 +148,10 @@ public final class Permissions {
             VIEW_VENUES,
             CREATE_VENUE,
             UPDATE_OWN_VENUE,
-            DELETE_OWN_VENUE,
 
             // Court
             VIEW_COURTS,
             MANAGE_OWN_COURTS,
-            OPERATE_COURTS,
 
             // Booking
             CREATE_BOOKING,

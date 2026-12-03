@@ -175,10 +175,10 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
         <DialogContent className="venue-dialog venue-dialog-wide">
           <DialogHeader><DialogTitle>Căn chỉnh ảnh sân</DialogTitle><DialogDescription>Chọn vùng ảnh muốn hiển thị.</DialogDescription></DialogHeader>
           <div className="venue-dialog-scroll">
-          <ImageCropper 
-            file={croppingFile} 
-            onCrop={(cropped, preview) => { setImageFile(cropped); setImagePreview(preview); setCroppingFile(null); }} 
-            onCancel={() => { setCroppingFile(null); if (imageInput.current) imageInput.current.value = ''; }} 
+          <ImageCropper
+            file={croppingFile}
+            onCrop={(cropped, preview) => { setImageFile(cropped); setImagePreview(preview); setCroppingFile(null); }}
+            onCancel={() => { setCroppingFile(null); if (imageInput.current) imageInput.current.value = ''; }}
           />
           </div>
         </DialogContent>

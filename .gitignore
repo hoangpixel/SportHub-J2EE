@@ -1,4 +1,5 @@
 # Temp patch/fix scripts
+!/docs/PAYOS_SETUP.md
 fix-*.js
 patch-*.js
 patch.js
@@ -23,5 +24,15 @@ Thumbs.db
 *.ipr
 .audit-local/
 
+/docs/audits/
+/docs/requirements/*.docx
+/docs/evidence/integration-dat/
+
+/J2EE_BASELINE_AUDIT.md
+/J2EE_P0_MIGRATION_AUDIT.md
+*.log
+*.sql.bak
+*.dump
+*.docx
 # Local Node tooling and test caches
 /node_modules/

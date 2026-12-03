@@ -30,6 +30,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+  @org.springframework.beans.factory.annotation.Value("${FRONTEND_ORIGIN:http://localhost:5173}")
+  private String frontendOrigin;
+
   private final CustomUserDetailsService userDetailsService;
   private final PasswordEncoder passwordEncoder;
   private final JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -71,6 +74,21 @@ public class SecurityConfig {
                     .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                     .permitAll()
 
+                    // Rank reads marked AllowAnonymous in .NET checkpoint 5e9a1c6c.
+                    // Exact GET shapes only; /me, mutations and administrative routes stay protected.
+                    .requestMatchers(HttpMethod.GET,
+                        "/api/ranks/leaderboard",
+                        "/api/ranks/users/{userId:[0-9]+}",
+                        "/api/ranks/users/{userId:[0-9]+}/sports/{sportId:[0-9]+}",
+                        "/api/ranks/sports/{sportId:[0-9]+}/leaderboard",
+                        "/api/user-sport-ranks/leaderboard",
+                        "/api/user-sport-ranks/users/{userId:[0-9]+}",
+                        "/api/user-sport-ranks/users/{userId:[0-9]+}/sports/{sportId:[0-9]+}",
+                        "/api/user-sport-ranks/sports/{sportId:[0-9]+}/leaderboard")
+                    .permitAll()
+
+                    .requestMatchers(HttpMethod.POST, "/api/payments/payos/webhook").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/reviews/public/latest").permitAll()
                     // Public GET endpoints
                     .requestMatchers(
                         HttpMethod.GET,
@@ -139,12 +157,7 @@ public class SecurityConfig {
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
 
-    configuration.setAllowedOrigins(
-        List.of(System.getenv().getOrDefault(
-            "FRONTEND_ORIGIN",
-            "http://localhost:5173"
-        ))
-    );
+    configuration.setAllowedOrigins(java.util.stream.Stream.of(frontendOrigin, "http://127.0.0.1:5173").distinct().toList());
 
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 

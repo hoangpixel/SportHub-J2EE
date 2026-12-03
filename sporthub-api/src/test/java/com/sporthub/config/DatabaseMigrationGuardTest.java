@@ -55,6 +55,15 @@ class DatabaseMigrationGuardTest {
     var ds=mock(DataSource.class);var e=env("jdbc:mysql://localhost/db","prod");
     assertThrows(IllegalStateException.class,()->new FreshE2eGuard(ds,e).verify());verifyNoInteractions(ds);
   }
+  @Test void wrongLiveMigrationServerIsRejectedBeforeAnyFlywayCall() throws Exception {
+    String url="jdbc:mysql://localhost/verified";
+    var e=env(url,"migrate").withProperty("sporthub.migration.enabled","true")
+        .withProperty("sporthub.migration.schema","verified")
+        .withProperty("sporthub.migration.server-uuid","11111111-1111-1111-1111-111111111111");
+    var ds=database(url,"verified");
+    var ex=assertThrows(IllegalStateException.class,()->new FreshE2eGuard(ds,e).verify());
+    assertEquals("Migration target identity differs from explicit expectation.",ex.getMessage());
+  }
   @Test void defaultProfileDoesNotImplicitlyAuthorizeMigration() {
     var ds=mock(DataSource.class);var e=env("jdbc:mysql://localhost/db","default");
     assertThrows(IllegalStateException.class,()->new FreshE2eGuard(ds,e).verify());verifyNoInteractions(ds);

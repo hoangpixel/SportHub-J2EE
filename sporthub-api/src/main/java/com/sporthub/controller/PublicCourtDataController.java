@@ -46,7 +46,7 @@ public class PublicCourtDataController {
         );
     }
 
-    @GetMapping("/courts/{id}/availability")
+    @GetMapping(value = "/courts/{id}/availability", params = "!date")
     public ResponseEntity<List<AvailableSlotResponse>> getAvailability(
             @PathVariable Long id,
 
@@ -55,7 +55,7 @@ public class PublicCourtDataController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
 
         return ResponseEntity.ok(
-                availabilityService.getAvailableSlots(id, dayOfWeek, date)
+                availabilityService.getAvailableSlots(id, dayOfWeek)
         );
     }
 

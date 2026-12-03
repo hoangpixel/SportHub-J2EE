@@ -5,17 +5,22 @@ import { cacheCurrentUserProfile } from '@/services/currentUserProfile';
 export default function useCurrentUserProfile(token) {
   const [profile, setProfile] = useState(null);
   useEffect(() => {
-    if (!token) { setProfile(null); return; }
+    setProfile(null);
+    if (!token) return;
     let active = true, revision = 0;
     const update = event => {
-      if (event.detail) { revision++; setProfile(event.detail); }
+      if (event.detail && token === localStorage.getItem('accessToken')) {
+        revision++; setProfile({ token, data: event.detail });
+      }
     };
     window.addEventListener('userProfileUpdated', update);
     const requestRevision = revision;
     userService.getProfile().then(data => {
-      if (active && revision === requestRevision) { cacheCurrentUserProfile(data); setProfile(data); }
+      if (active && revision === requestRevision && token === localStorage.getItem('accessToken')) {
+        cacheCurrentUserProfile(data); setProfile({ token, data });
+      }
     }).catch(() => { /* Keep initials/current published profile if the request fails. */ });
     return () => { active = false; window.removeEventListener('userProfileUpdated', update); };
   }, [token]);
-  return profile;
+  return profile?.token === token ? profile.data : null;
 }

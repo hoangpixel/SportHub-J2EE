@@ -15,9 +15,10 @@ import org.springframework.core.env.StandardEnvironment;
 
 @SpringBootApplication(exclude=org.springframework.boot.autoconfigure.batch.BatchAutoConfiguration.class)
 public class SporthubApiApplication {
-    private static final Set<String> DEV_KEYS = Set.of("DB_URL", "DB_USERNAME", "DB_PASSWORD",
+    private static final Set<String> DEV_KEYS = Set.of("DB_URL", "DB_USERNAME", "DB_PASSWORD", "FRONTEND_ORIGIN",
         "JWT_SECRET", "JWT_EXPIRATION", "AZURE_STORAGE_CONNECTION_STRING", "AZURE_STORAGE_CONTAINER",
-        "GOOGLE_CLIENT_ID", "MAIL_USERNAME", "MAIL_APP_PASSWORD", "PASSWORD_RESET_HMAC_SECRET",
+        "PAYOS_ENABLED", "PAYOS_CLIENT_ID", "PAYOS_API_KEY", "PAYOS_CHECKSUM_KEY", "PAYOS_RETURN_URL", "PAYOS_CANCEL_URL",
+        "GOOGLE_CLIENT_ID", "MAPBOX_ACCESS_TOKEN", "MAIL_USERNAME", "MAIL_APP_PASSWORD", "PASSWORD_RESET_HMAC_SECRET",
         "PASSWORD_RESET_ENABLED", "SUPPORT_EMAIL_ENABLED", "DEMO_ACCOUNTS_ENABLED", "DEMO_DEFAULT_PASSWORD", "DEVELOPMENT_DEMO_SHARED_PASSWORD", "DB_AUTO_MIGRATE_V11", "DB_AUTO_MIGRATE_V13", "DB_AUTO_MIGRATE_V15", "TEAM_RANK_RUNTIME_ENABLED", "LOCAL_V11_WORKFLOW_ENABLED");
 
     public static void main(String[] args) {
@@ -68,12 +69,20 @@ public class SporthubApiApplication {
         if (!freshInstallInputs(early).isEmpty()) return Map.of(); // Before even checking .env existence.
         String profiles = early.getProperty("spring.profiles.active");
         if (profiles == null || profiles.isBlank()) profiles = early.getProperty("spring.profiles.default", "dev");
-        // No dotenv for owner migration paths, mixed profiles or production.
-        if (!"dev".equals(profiles.strip()) || early.containsProperty("sporthub.team.membership.migration-consent")
+        // Only the explicitly identified, dedicated local Booking migration may read credential defaults.
+        boolean bookingMigration = "migrate".equals(profiles.strip())
+            && early.getProperty("sporthub.booking.parity-migration", Boolean.class, false)
+            && early.getProperty("sporthub.migration.schema", "").matches("(?:sporthub_j2ee_test_parity_|sporthub_dev_booking_)[a-z0-9_]+")
+            && early.containsProperty("sporthub.migration.server-uuid");
+        if ((!Set.of("dev", "runtime").contains(profiles.strip()) && !bookingMigration) || early.containsProperty("sporthub.team.membership.migration-consent")
             || early.containsProperty("spring.profiles.include") || early.containsProperty("spring.profiles.group.dev")
             || early.containsProperty("spring.profiles.group.dev[0]")) return Map.of();
         var defaults = new HashMap<String, Object>();
-        source.get().forEach((key, value) -> { if (DEV_KEYS.contains(key) && value != null) defaults.put(key, value); });
+        var developmentSwitches = Set.of("DEMO_ACCOUNTS_ENABLED", "DEMO_DEFAULT_PASSWORD", "DEVELOPMENT_DEMO_SHARED_PASSWORD",
+            "DB_AUTO_MIGRATE_V11", "DB_AUTO_MIGRATE_V13", "TEAM_RANK_RUNTIME_ENABLED", "LOCAL_V11_WORKFLOW_ENABLED");
+        boolean development = "dev".equals(profiles.strip());
+        source.get().forEach((key, value) -> { if (DEV_KEYS.contains(key) && value != null
+            && (development || !developmentSwitches.contains(key))) defaults.put(key, value); });
         return Map.copyOf(defaults);
     }
 

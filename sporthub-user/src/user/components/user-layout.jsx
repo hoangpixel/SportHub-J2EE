@@ -1,5 +1,6 @@
+import { paymentSessionToken, subscribePaymentSession } from '@/services/payment-session';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
 import {
   Search, Bell, User, Menu, X, Moon, Sun, ChevronDown, Send,
   LogOut, Shield, KeyRound, CalendarDays, Users, Trophy
@@ -38,7 +39,7 @@ export function UserLayout({ children }) {
 
 
   // 1. Lấy thông tin xác thực từ token và auth claims
-  const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+  const token = useSyncExternalStore(subscribePaymentSession, paymentSessionToken);
   const { roles, username: authUsername, email: authEmail, isAuthenticated } = getAuthClaims();
   let username = authUsername;
   let email = authEmail;

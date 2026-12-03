@@ -1,3 +1,4 @@
+import { CommunityReviews } from '../components/community-reviews';
 import { Link, useNavigate } from 'react-router-dom';
 import { VenueAreaMapResource } from '@/user/components/venue-area-map-resource';
 import { useState, useEffect } from 'react';
@@ -6,7 +7,6 @@ import {
   MapPin,
   Calendar,
   ArrowRight,
-  Star,
   Users,
   Trophy,
   ShieldCheck,
@@ -139,7 +139,7 @@ export default function UserHomePage() {
     },
     {
       icon: Users,
-      title: 'Ghép kèo Open Play tức thì',
+      title: 'Open Play đang thử nghiệm',
       desc: 'Không lo thiếu người thi đấu. Dễ dàng tìm bạn cùng trình độ hoặc gia nhập các trận giao lưu đang mở ngay tại quận của bạn.',
     },
     {
@@ -154,36 +154,6 @@ export default function UserHomePage() {
     },
   ];
 
-  // Đánh giá chân thực từ cộng đồng người chơi
-  const userTestimonials = [
-    {
-      name: 'Trần Minh Quân',
-      role: 'Chơi cầu lông 3 buổi/tuần tại Tân Bình',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      sport: 'Cầu lông',
-      rating: 5,
-      content:
-        'Nhóm mình cố định thứ 3 - 5 - 7. Từ ngày book qua SportHub không còn cảnh nhắn tin gọi điện hỏi chủ sân lúc 5h chiều nữa. Xem slot trống bấm 1 cái là có mã check-in.',
-    },
-    {
-      name: 'Lê Hoàng Yến',
-      role: 'Người chơi Pickleball Quận 7',
-      avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-      sport: 'Pickleball',
-      rating: 5,
-      content:
-        'Sân mới, hình ảnh thực tế và giá tiền hiển thị rõ ràng từng giờ. Thích nhất là tính năng Open Play, cuối tuần rảnh lên tìm kèo đánh đôi là có bạn chơi ngay trong 10 phút.',
-    },
-    {
-      name: 'Nguyễn Thành Nam',
-      role: 'Đội trưởng FC Sài Gòn Night',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-      sport: 'Bóng đá',
-      rating: 5,
-      content:
-        'Đá bóng khuya sau giờ làm ở công ty rất tiện. Quét mã VietQR chuyển khoản là xong, chủ sân tự nhận thông báo trên máy tính quầy lễ tân không cần đối soát phức tạp.',
-    },
-  ];
 
   // Các câu hỏi người chơi thực tế quan tâm
   const faqs = [
@@ -193,7 +163,7 @@ export default function UserHomePage() {
     },
     {
       q: 'Tôi muốn đặt lịch cố định hàng tuần (lịch cứng) được không?',
-      a: 'Hoàn toàn được! Bạn có thể chọn chức năng "Đặt lịch định kỳ" khi chọn khung giờ hoặc liên hệ trực tiếp hotline để được giữ khung giờ quen thuộc theo tháng với giá ưu đãi.',
+      a: 'Đặt lịch định kỳ chưa được mở trên phiên bản hiện tại. Bạn có thể đặt từng ngày từ lịch sân, kiểm tra giá và khung giờ còn trống cho từng lượt.',
     },
     {
       q: 'Đến sân thi đấu thì check-in nhận sân như thế nào?',
@@ -201,7 +171,7 @@ export default function UserHomePage() {
     },
     {
       q: 'Tôi không có đủ người, làm sao để tham gia chơi thể thao?',
-      a: 'Bạn chỉ cần bấm vào mục "Tìm kèo" (Open Play). Tại đây có rất nhiều hội nhóm đang cần ghép thêm 1-2 người chơi cùng môn và trình độ quanh khu vực bạn ở.',
+      a: 'Mục Open Play hiện là bản demo, chưa lưu lượt tham gia hoặc rời kèo. Hãy dùng đặt sân riêng nếu bạn cần giữ khung giờ thật.',
     },
   ];
 
@@ -552,7 +522,7 @@ export default function UserHomePage() {
                     className="size-full object-cover transition-transform duration-500 group-hover:scale-110"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
-                  
+
                   <div className="absolute top-3 left-3 size-8 rounded-full bg-black/60 backdrop-blur-md border border-white/20 flex items-center justify-center text-sm shadow-xs transition-transform duration-300 group-hover:scale-110">
                     <Activity className="size-4" />
                   </div>
@@ -740,55 +710,7 @@ export default function UserHomePage() {
         </div>
       </section>
 
-      {/* 10. ĐÁNH GIÁ TỪ NGƯỜI CHƠI THẬT (Testimonials with Staggered Fade Up) */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <ScrollReveal animation="fade-up" duration={600}>
-          <div className="max-w-2xl mb-8">
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-              Chia sẻ từ người chơi thể thao
-            </h2>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-              Hàng nghìn hội viên đặt sân và ghép kèo mỗi tuần trên toàn hệ thống
-            </p>
-          </div>
-        </ScrollReveal>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {userTestimonials.map((review, idx) => (
-            <ScrollReveal
-              key={review.name}
-              animation="fade-up"
-              delay={idx * 130}
-              duration={600}
-            >
-              <Card className="rounded-2xl border-border bg-card p-6 shadow-xs hover:border-foreground/30 hover:shadow-sm transition-all h-full flex flex-col justify-between hover:-translate-y-1">
-                <div className="space-y-3">
-                  <div className="flex items-center gap-1 text-amber-500">
-                    {[...Array(review.rating)].map((_, i) => (
-                      <Star key={i} className="size-4 fill-amber-400 text-amber-400" />
-                    ))}
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed italic">
-                    "{review.content}"
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-3 pt-4 border-t border-border mt-4">
-                  <img
-                    src={review.avatar}
-                    alt={review.name}
-                    className="size-10 rounded-full object-cover border border-border"
-                  />
-                  <div className="text-xs">
-                    <h4 className="font-bold text-foreground">{review.name}</h4>
-                    <p className="text-[11px] text-muted-foreground">{review.role}</p>
-                  </div>
-                </div>
-              </Card>
-            </ScrollReveal>
-          ))}
-        </div>
-      </section>
+      <CommunityReviews />
 
       {/* 11. CÂU HỎI THƯỜNG GẶP (FAQ with Typewriter Text for each question) */}
       <section className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
@@ -880,7 +802,7 @@ export default function UserHomePage() {
                 Sẵn sàng cho trận đấu tiếp theo của bạn?
               </h2>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                Khám phá ngay cụm sân thể thao gần bạn nhất hoặc tham gia các kèo Open Play tối nay.
+                Khám phá cụm sân gần bạn, kiểm tra giá theo ngày và đặt sân trực tiếp.
               </p>
               <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
                 <Link
@@ -895,7 +817,7 @@ export default function UserHomePage() {
                   className="inline-flex items-center justify-center gap-2 h-10 px-6 rounded-full font-bold bg-muted text-foreground hover:bg-muted/80 border border-border transition-all text-xs cursor-pointer hover:scale-105 active:scale-95"
                 >
                   <Users className="size-4 shrink-0" />
-                  <span>Ghép kèo Open Play</span>
+                  <span>Xem demo Open Play</span>
                 </Link>
               </div>
             </ScrollReveal>

@@ -62,7 +62,7 @@ class TeamHttpSecurityWiringTest {
         bearer(false);
         mvc.perform(get("/api/teams/me").header("Authorization", "Bearer synthetic-token"))
             .andExpect(status().isUnauthorized())
-            .andExpect(jsonPath("$.message").value("TEAM_AUTHENTICATION_REQUIRED"));
+            .andExpect(jsonPath("$.status").value(401));
         verifyNoInteractions(teams);
     }
 

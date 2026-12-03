@@ -1,7 +1,7 @@
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import {render,screen,fireEvent,waitFor,cleanup,within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
-import Page from './bookings';
+import Page from './venue-bookings';
 import api from '@/config/axiosClient';
 vi.mock('@/config/axiosClient',()=>({default:{get:vi.fn()}}));
 vi.mock('@/services/authz',()=>({hasRole:()=>true}));

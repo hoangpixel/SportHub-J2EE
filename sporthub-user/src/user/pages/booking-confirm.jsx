@@ -1,59 +1,169 @@
-import SweetNotice from '@/components/shared/sweet-notice';
-import CrudFormDialog from '@/components/shared/crud-form-dialog';
-import { useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, CalendarDays, ClipboardList, TicketPercent, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { reserveCourt } from '@/services/courtService';
+import { BookingPanel, BookingCard, BookingError } from '@/user/components/booking-ui';
+import { bookingApi, money, apiError, readBookingDraft } from '@/services/bookingService';
+import { paymentSessionToken, subscribePaymentSession } from '@/services/payment-session';
 
 export default function UserBookingConfirmPage() {
-  const { state } = useLocation();
   const navigate = useNavigate();
-  const requestId = useRef(crypto.randomUUID());
-  const [note, setNote] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const token = useSyncExternalStore(subscribePaymentSession, paymentSessionToken);
+  const [draft, setDraft] = useState(() => {
+    const value = readBookingDraft();
+    return value ? { ...value, requestId: value.requestId || crypto.randomUUID() } : null;
+  });
+  const [profile, setProfile] = useState(null);
+  const [voucher, setVoucher] = useState(draft?.attempt?.body?.voucherCode || '');
+  const [quote, setQuote] = useState(draft?.attempt?.quote || null);
+  const [attempt, setAttempt] = useState(draft?.attempt || null);
+  const [note, setNote] = useState(draft?.note || draft?.attempt?.body?.note || '');
   const [error, setError] = useState('');
-  const [receipt, setReceipt] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [quoting, setQuoting] = useState(false);
+  const [changed, setChanged] = useState(false);
+  const requestInFlight = useRef(false);
+  const quoteVersion = useRef(0);
+  const owner = useRef(draft?.attempt?.ownerId);
+  const base = () => ({ courtId: draft.courtId, bookingDate: draft.bookingDate,
+    timeSlotIds: draft.slots.map(slot => slot.timeSlotId), bookingType: 'PRIVATE' });
+  const persist = (pending, extra = {}) => sessionStorage.setItem('bookingDraft',
+    JSON.stringify({ ...draft, note, ...extra, attempt: pending }));
 
-  if (!state?.courtId || !state?.date || !state?.selectedSlots?.length) {
-    return <main className="mx-auto max-w-xl space-y-4 px-4 py-16 text-center">
-      <h1 className="text-2xl font-bold">Chưa có khung giờ được chọn</h1>
-      <p>Chọn sân và thời gian trước khi xác nhận.</p>
-      <Button onClick={() => navigate('/venues')}>Tìm sân</Button>
-    </main>;
-  }
-
-  const submit = async (event) => {
-    event.preventDefault();
-    setSubmitting(true);
-    setError('');
+  const loadQuote = async (code = '') => {
+    const version = ++quoteVersion.current;
+    setQuoting(true); setQuote(null); setError('');
     try {
-      const { data } = await reserveCourt(state.courtId, {
-        date: state.date,
-        timeSlotIds: state.selectedSlots.map((slot) => slot.timeSlotId),
-        note: note.trim() || null,
-        requestId: requestId.current,
-        expectedTotal: state.total,
-      });
-      setReceipt(data);
-    } catch (failure) {
-      setError(failure.response?.data?.message || 'Không thể xác nhận đặt sân. Vui lòng thử lại.');
-    } finally {
-      setSubmitting(false);
-    }
+      const result = await bookingApi.bookingQuote({ ...base(), ...(code.trim() ? { voucherCode: code.trim() } : {}) });
+      if (version === quoteVersion.current && token === paymentSessionToken()) {
+        setQuote(result); setChanged(false);
+        if (!result.voucherValid) setError(result.message || 'Voucher không còn áp dụng.');
+      }
+    } catch (failure) { if (version === quoteVersion.current) setError(apiError(failure)); }
+    finally { if (version === quoteVersion.current) setQuoting(false); }
   };
 
-  return <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
-    <Link to={`/court-booking/${state.courtId}`} className="text-sm underline">Quay lại chọn giờ</Link>
-    <header><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Xác nhận đặt sân</p><h1 className="mt-2 text-3xl font-bold">{receipt ? 'Đã ghi nhận yêu cầu' : 'Kiểm tra thông tin đặt sân'}</h1></header>
-    <Card><CardContent className="space-y-5 p-6">
-      <div className="flex items-center gap-4"><img src={state.court.imageUrl || '/placeholder.svg'} alt="" className="size-16 rounded-lg object-cover" /><div><h2 className="font-semibold">{state.court.name}</h2><p className="text-sm text-muted-foreground">{state.venue.name} · {state.venue.address}</p></div></div>
-      <p>Ngày: <strong>{state.date}</strong></p>
-      <ul className="divide-y">{state.selectedSlots.map((slot) => <li key={slot.timeSlotId} className="flex justify-between py-2 text-sm"><span>{slot.startTime.slice(0, 5)}–{slot.endTime.slice(0, 5)}</span><span>{Number(slot.price).toLocaleString('vi-VN')} đ</span></li>)}</ul>
-      <p className="text-right text-lg font-bold">Tổng: {Number(state.total).toLocaleString('vi-VN')} đ</p>
-      {!receipt ? <CrudFormDialog title="Xác nhận đặt sân" busy={submitting} error={error} className="space-y-4" onSubmit={submit}><div className="space-y-2"><Label htmlFor="booking-note">Ghi chú (không bắt buộc)</Label><Input id="booking-note" maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></div>{error && <SweetNotice>{error}</SweetNotice>}<Button type="submit" disabled={submitting}>{submitting ? 'Đang xác nhận…' : 'Xác nhận đặt sân'}</Button></CrudFormDialog> : <div role="status" className="space-y-3 rounded-lg bg-muted p-4"><p>Mã đặt sân: <strong>{receipt.bookingCode}</strong></p><p>Trạng thái: {receipt.status} · Tổng tiền {Number(receipt.totalAmount).toLocaleString('vi-VN')} đ</p><Button onClick={() => navigate('/my-bookings')}>Xem lịch đặt</Button></div>}
-    </CardContent></Card>
-  </main>;
+  useEffect(() => {
+    let active = true;
+    setProfile(null);
+    if (!draft?.slots?.length) return;
+    bookingApi.profile().then(data => {
+      if (!active || token !== paymentSessionToken()) return;
+      if (owner.current != null && owner.current !== data.id) {
+        sessionStorage.removeItem('bookingDraft'); setAttempt(null); setDraft(null); return;
+      }
+      owner.current = data.id;
+      setProfile(data);
+      if (!draft.attempt) loadQuote();
+    }).catch(failure => { if (active) setError(apiError(failure)); });
+    return () => { active = false; quoteVersion.current++; };
+  }, [token]);
+
+  const createBooking = async () => {
+    if (requestInFlight.current || !profile || !draft || quoting || (!attempt && !quote?.voucherValid)) return;
+    if (attempt && attempt.ownerId !== profile.id) return;
+    const originalToken = token;
+    const pending = attempt || { ownerId: profile.id, quote, body: { ...base(), note,
+      requestId: draft.requestId, expectedTotal: quote.totalAmount, revision: quote.revision,
+      ...(quote.voucherCode ? { voucherCode: quote.voucherCode } : {}) } };
+    // Save BEFORE sending. A lost response/reload must replay this exact body and identity.
+    persist(pending); setAttempt(pending);
+    requestInFlight.current = true; setBusy(true); setError('');
+    try {
+      const booking = await bookingApi.create(pending.body);
+      if (originalToken !== paymentSessionToken()) return;
+      sessionStorage.removeItem('bookingDraft');
+      navigate('/payment?bookingId=' + booking.id, { replace: true, state: { createQr: true } });
+    } catch (failure) {
+      if (originalToken !== paymentSessionToken()) return;
+      const conflict = failure.response?.data;
+      if (conflict?.code === 'QUOTE_CHANGED' && conflict.currentQuote) {
+        setAttempt(null); persist(null);
+        setQuote(conflict.currentQuote); setChanged(true);
+        setError(conflict.currentQuote.voucherValid
+          ? 'Báo giá đã thay đổi. Hãy kiểm tra từng khung giờ và xác nhận lại.'
+          : (conflict.currentQuote.message || 'Voucher không còn áp dụng. Bỏ mã hoặc kiểm tra lại.'));
+      } else if (failure.response && failure.response.status < 500) {
+        // A definite rejected response permits correcting the draft; a network failure remains replay-only.
+        setAttempt(null); persist(null); setQuote(null); setError(apiError(failure));
+      } else setError('Chưa xác định yêu cầu đã được lưu hay chưa. Thử lại đúng yêu cầu để lấy đơn đã tạo.');
+    } finally { requestInFlight.current = false; setBusy(false); }
+  };
+
+  if (!draft?.slots?.length) return <BookingPanel title="Xác nhận đặt sân"><p>Chưa có lựa chọn hoặc booking đã được tạo.</p><Link to="/my-bookings">Xem lịch đặt</Link><br /><Link to="/venues">Chọn sân</Link></BookingPanel>;
+  const frozen = busy || Boolean(attempt);
+  const selectedSlots = quote?.slots ?? draft.slots;
+  const bookingLink = '/court-booking/' + draft.courtId + '?date=' + encodeURIComponent(draft.bookingDate);
+  return <BookingPanel title="Xác nhận đặt sân">
+    {!attempt && <Link to={bookingLink} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+      <ArrowLeft size={16} /> Chọn lại lịch
+    </Link>}
+    <BookingError message={error} />
+    {attempt && <p role="status" className="rounded-xl border bg-card p-3 text-sm">Đang giữ nguyên yêu cầu trước để thử lại an toàn.</p>}
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="min-w-0 space-y-4">
+        <BookingCard>
+          <h2 className="flex items-center gap-2 font-bold"><UserRound size={17} />Thông tin người đặt</h2>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <div><dt className="text-muted-foreground">Người đặt</dt><dd className="mt-1 break-words font-semibold">{profile?.fullName || profile?.username || 'Đang tải tài khoản...'}</dd></div>
+            <div><dt className="text-muted-foreground">Số điện thoại</dt><dd className="mt-1 break-words font-semibold">{profile?.phone || 'Chưa cập nhật số điện thoại'}</dd></div>
+          </dl>
+          <div className="space-y-2 border-t pt-4">
+            <label htmlFor="booking-note" className="block text-sm font-medium">Ghi chú</label>
+            <textarea id="booking-note" value={note} maxLength={500} disabled={frozen}
+              placeholder="Ghi chú cho cơ sở (không bắt buộc)"
+              onChange={event => { setNote(event.target.value); persist(null, { note: event.target.value }); }}
+              className="min-h-20 w-full rounded-xl border border-border bg-background p-3 text-sm" />
+          </div>
+        </BookingCard>
+        <BookingCard>
+          <h2 className="flex items-center gap-2 font-bold"><ClipboardList size={17} />Chi tiết đặt sân</h2>
+          <div className="overflow-x-auto rounded-xl border">
+            <table className="w-full min-w-72 text-left text-sm">
+              <thead className="bg-muted text-xs text-muted-foreground"><tr><th className="p-3">Sân</th><th className="p-3">Khung giờ</th><th className="p-3 text-right">Đơn giá</th></tr></thead>
+              <tbody>{selectedSlots.map(slot => <tr key={slot.timeSlotId} className="border-t">
+                <td className="p-3 font-semibold">{draft.courtName}</td>
+                <td className="whitespace-nowrap p-3 tabular-nums">{slot.startTime?.slice(0, 5)} – {slot.endTime?.slice(0, 5)}</td>
+                <td className="p-3 text-right tabular-nums">{quote ? money(slot.price) : '—'}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </BookingCard>
+      </div>
+      <aside className="min-w-0 lg:sticky lg:top-24">
+        <BookingCard>
+          <h2 className="text-lg font-bold">Tóm tắt đơn hàng</h2>
+          <div className="space-y-1 rounded-xl border bg-muted/30 p-3 text-sm">
+            <p className="font-semibold">{draft.courtName}</p>
+            <p className="text-muted-foreground">{draft.venueName}</p>
+            <p className="flex flex-wrap items-center gap-2 pt-1"><CalendarDays size={15} />{draft.bookingDate.split('-').reverse().join('/')} · {selectedSlots.length} khung giờ</p>
+          </div>
+          <div className="space-y-2 border-t pt-4">
+            <label htmlFor="voucher" className="flex items-center gap-2 text-sm font-semibold"><TicketPercent size={16} />Mã giảm giá</label>
+            <div className="flex flex-wrap gap-2"><Input id="voucher" value={voucher} disabled={frozen} maxLength={50}
+              className="min-w-24 flex-1" placeholder="Nhập mã voucher" onChange={event => setVoucher(event.target.value)} />
+              <Button variant="outline" disabled={frozen || quoting || !voucher.trim() || !profile}
+                onClick={() => loadQuote(voucher)}>{quoting ? 'Đang kiểm tra...' : 'Áp dụng'}</Button>
+              {(voucher || quote?.voucherCode) && <Button variant="ghost" disabled={frozen || quoting}
+                onClick={() => { setVoucher(''); loadQuote(''); }}>Bỏ mã</Button>}
+            </div>
+            {quoting && <p role="status" className="text-xs text-muted-foreground">Đang lấy báo giá từ server...</p>}
+            {quote?.voucherCode && quote.voucherValid && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">Đã áp dụng {quote.voucherCode}</p>}
+          </div>
+          {quote && <div className="space-y-2 border-t pt-4 text-sm">
+            <p className="flex justify-between"><span>Tạm tính</span><strong>{money(quote.subtotal)}</strong></p>
+            <p className="flex justify-between"><span>Giảm giá</span><strong>{money(quote.discountAmount)}</strong></p>
+            <p className="flex flex-wrap justify-between gap-2 border-t pt-3 text-lg font-bold">
+              <span>Tổng dự kiến</span><strong aria-label="Tổng tiền dự kiến">{money(quote.totalAmount)}</strong>
+            </p>
+          </div>}
+          {!quote && !quoting && <Button variant="outline" disabled={frozen || !profile} onClick={() => loadQuote(voucher)}>Lấy lại báo giá</Button>}
+          <Button disabled={busy || quoting || !profile || (!attempt && !quote?.voucherValid)} className="w-full rounded-full" onClick={createBooking}>
+            {busy ? 'Đang tạo booking...' : attempt ? 'Thử lại yêu cầu' : changed ? 'Xác nhận báo giá mới' : 'Tạo booking và thanh toán'}
+          </Button>
+        </BookingCard>
+      </aside>
+    </div>
+  </BookingPanel>;
 }

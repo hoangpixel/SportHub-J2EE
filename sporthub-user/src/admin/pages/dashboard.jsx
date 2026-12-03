@@ -13,7 +13,7 @@ import { AnalyticsView } from '@/admin/components/dashboard/analytics-view';
 import { VenueDashboardMap } from '@/admin/components/venue-dashboard-map';
 import './dashboard-layout.css';
 
-export default function DashboardPage() {
+function OperationsDashboard() {
     const [tab, setTab] = useState('Tất cả');
     const [workspaceTab, setWorkspaceTab] = useState('bookings'); // 'bookings' | 'analytics' | 'messages' | 'tournaments' | 'venues'
     const [liveMode, setLiveMode] = useState(false);
@@ -35,7 +35,7 @@ export default function DashboardPage() {
         <div className="hero-copy motion-reveal motion-delay-1">
           <div className="league-ball"><Trophy className="size-12" strokeWidth={1.6}/><span className="league-plus">+</span></div>
           <div className="admin-accent-title"><span className="subpage-heading-mark" aria-hidden="true"/><div><p className="eyebrow">SPORTHUB ADMIN</p><h1>Quản lý Sân &amp; Giải đấu</h1></div></div>
-          
+
         </div>
         <div className="hero-match-grid motion-reveal motion-delay-2">
           {loading?<article className="match-card dashboard-empty-match p-4" role="status">Đang tải trận đấu…</article>:error?<article className="match-card dashboard-empty-match p-4"><p role="alert">{error}</p><Button variant="outline" size="sm" onClick={()=>setRevision(n=>n+1)}>Thử lại</Button></article>:liveMatches.length?liveMatches.slice(0,2).map(match=><LiveMatchCard key={match.id} match={match}/>):<article className="match-card dashboard-empty-match p-4"><div className="match-meta">TRẬN ĐẤU</div><p className="text-sm">{data?.canViewMatches?'Hiện chưa có trận đang thi đấu.':'Bạn chưa có quyền xem điều hành trận đấu.'}</p></article>}
@@ -274,3 +274,5 @@ function BookingRow({row,pending}) {
  const tone=({PENDING:'pending',CONFIRMED:'confirmed',PAID:'paid',COMPLETED:'completed',CANCELLED:'cancelled',EXPIRED:'expired'})[row.status]||'expired';
  return <Link to={`/admin/bookings?venueId=${row.venueId}&bookingId=${row.bookingId}`} className="game-row motion-reveal-row"><div className="game-time"><strong>{row.ranges?.map(r=>r.start.slice(0,5)+'–'+r.end.slice(0,5)).join(', ')||'—'}</strong><small>{dashboardDate(row.day)}</small></div><div className="game-teams"><small>{row.venueName}</small><strong>{row.courtName}</strong><span>{row.customerName} · {row.bookingCode}</span></div><div className="game-score"><strong className={pending?'live-text':''}>{row.sportName}</strong><span>{row.slotCount} khung giờ</span></div><span className={'odd-pill dashboard-booking-status dashboard-status-'+tone}><Icon size={14} aria-hidden="true"/><span>{status[row.status]||row.status}</span></span><BarChart3 className="size-4 text-primary"/></Link>;
 }
+
+export default function DashboardPage(){return <><nav className="flex gap-4 p-4"><Link to="/admin/booking-revenue">Doanh thu payOS theo sân</Link><Link to="/admin/venue-bookings">Lượt đặt theo cơ sở</Link></nav><OperationsDashboard /></>;}

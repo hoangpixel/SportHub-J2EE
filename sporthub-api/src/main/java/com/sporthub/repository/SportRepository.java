@@ -11,6 +11,10 @@ import java.util.Optional;
 public interface SportRepository
         extends JpaRepository<Sport, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select s from Sport s where s.id = :id")
+    Optional<Sport> findLockedById(@org.springframework.data.repository.query.Param("id") Long id);
+
     Optional<Sport> findByNameIgnoreCase(String name);
 
     boolean existsByNameIgnoreCase(String name);
@@ -18,7 +22,4 @@ public interface SportRepository
         String name,
         Pageable pageable
     );
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @org.springframework.data.jpa.repository.Query("select s from Sport s where s.id = :id")
-    Optional<Sport> findLockedById(@org.springframework.data.repository.query.Param("id") Long id);
 }

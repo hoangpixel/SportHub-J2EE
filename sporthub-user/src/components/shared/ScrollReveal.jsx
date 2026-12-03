@@ -242,8 +242,8 @@ export function AnimatedCounter({
     return () => cancelAnimationFrame(raf);
   }, [hasTriggered, isInstant, to, duration, delay]);
 
-  const display = decimals > 0 
-    ? value.toFixed(decimals).replace('.', ',') 
+  const display = decimals > 0
+    ? value.toFixed(decimals).replace('.', ',')
     : Math.round(value).toLocaleString('vi-VN');
 
   return (

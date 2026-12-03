@@ -16,4 +16,7 @@ public interface TournamentRepository extends JpaRepository<Tournament, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Tournament t where t.id = :id")
     Optional<Tournament> findForUpdate(@Param("id") long id);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select tournament from Tournament tournament where tournament.id = :id")
+    Optional<Tournament> lockForRegistration(@Param("id") Long id);
 }

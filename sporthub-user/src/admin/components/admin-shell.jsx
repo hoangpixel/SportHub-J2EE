@@ -1,9 +1,10 @@
+import { paymentSessionToken, subscribePaymentSession } from '@/services/payment-session';
 import { canOpenSupport } from '@/services/supportAccess';
 import UserAvatar from '@/components/auth/UserAvatar';
 import { OwnerOperationsProvider } from '@/components/shared/owner-operations';
 import useCurrentUserProfile from '@/hooks/use-current-user-profile';
 ﻿import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import {
   Activity,
@@ -241,10 +242,7 @@ export function AdminShell({ children }) {
   // JWT
   // ====================================================
 
-  const token =
-    localStorage.getItem(
-      'accessToken'
-    );
+  const token = useSyncExternalStore(subscribePaymentSession, paymentSessionToken);
   const adminProfile = useCurrentUserProfile(token);
   // Support navigation uses current server claims, never merged localStorage claims.
   const [supportProfile, setSupportProfile] = useState(null);

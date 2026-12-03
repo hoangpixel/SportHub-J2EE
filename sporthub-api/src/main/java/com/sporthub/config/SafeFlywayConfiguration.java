@@ -29,6 +29,7 @@ public class SafeFlywayConfiguration {
     /** Dev selects V6, protected legacy paths stay V4/V5. Guard owns explicit upgrade consent. */
     @Bean FlywayConfigurationCustomizer membershipMigrationTarget(Environment env){
         return config->{
+            if (BookingParityMigration.enabled(env)) { BookingParityMigration.customize(env, config); return; }
             RuntimeMigrationSelection.customize(env,config);
             String target=DevelopmentV13Bootstrap.enabled(env)?Integer.toString(DevelopmentV13Bootstrap.targetVersion(env)):RankTerminalSchemaVerifier.enabled(env)?"13":LocalV12Application.enabled(env)||LocalV12StartupTest.enabled(env)?"12":DevelopmentAutoMigration.enabled(env)||FreshLineageInstallationGate.requested(env)?"11":RuntimeMigrationSelection.acceptedTen(env)?"10":PortableDevelopmentGuard.active(env)?("7".equals(env.getProperty("spring.flyway.target"))?"7":"6"):deployV5(env)||env.getProperty("sporthub.team.membership.rollout-approved",Boolean.class,false)?"5":"4";
             if(env.containsProperty("spring.flyway.target")&&!target.equals(env.getProperty("spring.flyway.target")))
@@ -37,11 +38,12 @@ public class SafeFlywayConfiguration {
         };
     }
     @Bean static org.springframework.beans.factory.config.BeanFactoryPostProcessor localTargetConfiguration(Environment env){
-        return beans->{RuntimeMigrationSelection.acceptedTen(env);if(PortableDevelopmentGuard.active(env)){PortableDevelopmentGuard.configured(env);return;}if(LocalDevelopmentTargetGuard.isLocal(env))LocalDevelopmentTargetGuard.configured(env);deployV5(env);};
+        return beans->{if (BookingParityMigration.enabled(env)) { BookingParityMigration.configured(env); return; } RuntimeMigrationSelection.acceptedTen(env);if(PortableDevelopmentGuard.active(env)){PortableDevelopmentGuard.configured(env);return;}if(LocalDevelopmentTargetGuard.isLocal(env))LocalDevelopmentTargetGuard.configured(env);deployV5(env);};
     }
-    @Bean FlywayMigrationStrategy safeMigrationStrategy(FreshE2eGuard guard,DataSource dataSource,Environment env){
+    @Bean public FlywayMigrationStrategy safeMigrationStrategy(FreshE2eGuard guard,DataSource dataSource,Environment env){
         var freshAttempted=new java.util.concurrent.atomic.AtomicBoolean();
         return flyway->{
+            if (BookingParityMigration.enabled(env)) { BookingParityMigration.execute(env, dataSource, guard, flyway); return; }
             RuntimeMigrationSelection.requireSelection(env,flyway.getConfiguration());
             if(DevelopmentV13Bootstrap.enabled(env)){DevelopmentV13Bootstrap.execute(env,dataSource,flyway,freshAttempted);return;}
             if(LocalV12Application.enabled(env)){LocalV12Application.validate(env,dataSource,flyway);return;}

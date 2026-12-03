@@ -13,6 +13,7 @@ import java.time.LocalTime;
 @org.springframework.context.annotation.Profile({"dev", "local-e2e"})
 @Component
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="sporthub.development.v12-startup-test",havingValue="false",matchIfMissing=true)
+@org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("${sporthub.seed.enabled:false}")
 @org.springframework.context.annotation.Conditional(LocalV12SeederDisabled.class)
 @Order(3)
 @RequiredArgsConstructor

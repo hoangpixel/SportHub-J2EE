@@ -656,6 +656,9 @@ class SupportServiceIntegrationTest {
       booking.setBookingDate(java.time.LocalDate.now());
       booking.setSubtotal(java.math.BigDecimal.ZERO);
       booking.setTotalAmount(java.math.BigDecimal.ZERO);
+      var createdAt = booking.getBookingDate().atStartOfDay();
+      booking.setCreatedAt(createdAt);
+      booking.setUpdatedAt(createdAt);
       entityManager.persist(booking);
       var ids = new ArrayList<Long>();
       for (String name : List.of("Venue A", "Venue B")) {
@@ -675,6 +678,7 @@ class SupportServiceIntegrationTest {
         detail.setCourt(court);
         detail.setTimeSlot(slot);
         detail.setUnitPrice(java.math.BigDecimal.ZERO);
+        detail.setCreatedAt(createdAt);
         entityManager.persist(detail);
         ids.add(venue.getId());
       }

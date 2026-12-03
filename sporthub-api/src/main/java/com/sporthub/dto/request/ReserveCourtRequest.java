@@ -21,4 +21,6 @@ public class ReserveCourtRequest {
     @Size(max = 500) private String note;
     @NotNull private UUID requestId;
     @NotNull @DecimalMin("0") @DecimalMax("9999999999") private BigDecimal expectedTotal;
+    @jakarta.validation.constraints.Pattern(regexp = "[a-f0-9]{64}") private String revision;
+    @Size(max = 50) private String voucherCode;
 }

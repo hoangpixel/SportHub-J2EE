@@ -149,6 +149,10 @@
                     <!-- Tests declare synthetic targets/profiles themselves. Never inherit a developer's
                          live datasource, credentials, migration opt-in or Spring JSON from the shell. -->
                     <excludedEnvironmentVariables>
+                        <excludedEnvironmentVariable>PAYOS_ENABLED</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>PAYOS_CLIENT_ID</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>PAYOS_API_KEY</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>PAYOS_CHECKSUM_KEY</excludedEnvironmentVariable>
                         <excludedEnvironmentVariable>SPORTHUB_BATCH_ENABLED</excludedEnvironmentVariable>
                         <excludedEnvironmentVariable>DB_URL</excludedEnvironmentVariable>
                         <excludedEnvironmentVariable>DB_USERNAME</excludedEnvironmentVariable>

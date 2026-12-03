@@ -65,6 +65,7 @@ public interface UserRepository
             """)
     List<User> findActivePeopleByRole(@Param("roleName") String roleName, @Param("keyword") String keyword,
             Pageable pageable);
+   Optional<User> findByUsernameIgnoreCaseOrEmailIgnoreCase(String username, String email);
 
     @Query("""
         select distinct user from User user

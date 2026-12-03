@@ -22,7 +22,7 @@ class DefaultDevelopmentProfileTest {
           "synthetic-owner-environment", active == null ? Map.of() : Map.of("SPRING_PROFILES_ACTIVE", active)));
       new ConfigDataApplicationContextInitializer().initialize(ctx);
     }).withUserConfiguration(ProfileProbe.class)
-      .withPropertyValues("spring.datasource.url=jdbc:mysql://localhost:3306/sporthub_dev_profile",
+      .withPropertyValues("spring.config.location=file:src/main/resources/application.properties", "spring.datasource.url=jdbc:mysql://localhost:3306/sporthub_dev_profile",
           "spring.jpa.hibernate.ddl-auto=validate", "spring.flyway.enabled=true", "spring.datasource.username=ci_runtime", "spring.datasource.password=synthetic-only");
   }
   @Test void defaultDevActivatesProfileAndAllowsSeedGuardWithoutExplicitActiveProfile() {

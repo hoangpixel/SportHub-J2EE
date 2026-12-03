@@ -12,7 +12,7 @@ import org.springframework.test.context.ActiveProfiles;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** H2-only: no application main, MySQL, mail or synthetic user accounts. */
-@DataJpaTest(properties={"spring.flyway.enabled=false",
+@DataJpaTest(properties={"spring.flyway.enabled=false", "sporthub.seed.enabled=true",
     "spring.jpa.hibernate.ddl-auto=create-drop"})
 @ActiveProfiles("dev")
 @Import({DatabaseSeeder.class, RoleSeeder.class, PermissionSeeder.class, DevelopmentSeeder.class, TimeSlotSeeder.class})

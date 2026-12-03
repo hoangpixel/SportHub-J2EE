@@ -7,13 +7,21 @@ import UserMyBookingsPage from './my-bookings';
 import OpenPlayDetailPage from './open-play-detail';
 import {openPlayApi,openPlayAvailability} from '@/services/open-play';
 import {isAuthenticated} from '@/services/authz';
+import {bookingApi} from '@/services/bookingService';
 vi.mock('@/services/authz',()=>({isAuthenticated:vi.fn(()=>true)}));
+vi.mock('@/services/bookingService',async original=>({...await original(),bookingApi:{mine:vi.fn()}}));
+vi.mock('@/services/reviewService',()=>({reviewApi:{profile:async()=>({id:1})},reviewedBookingIds:async()=>new Set(),reviewError:()=>''}));
 vi.mock('@/services/open-play',async original=>({...await original(),openPlayApi:{get:vi.fn(),list:vi.fn(),myBookings:vi.fn(),publish:vi.fn(),join:vi.fn(),leave:vi.fn()}}));
 const session=(patch={})=>({id:9,title:'Cầu lông tối',sportName:'Cầu lông',level:'ANY',venueName:'SportHub',courtName:'Sân 1',address:'HCM',host:'Huy',capacity:4,existingGroupSize:2,joinedAccounts:0,participants:2,remainingSlots:2,status:'OPEN',canJoin:true,canLeave:true,hostViewer:false,joined:false,feePerPersonVnd:50000,startAt:'2099-12-02T18:00:00',endAt:'2099-12-02T19:00:00',joinDeadline:'2099-12-02T17:30:00',...patch});
 const booking=(patch={})=>({id:10,bookingCode:'SH10',status:'CONFIRMED',courtName:'Sân 1',venueName:'SportHub',sportName:'Cầu lông',startAt:'2099-12-02T18:00:00',endAt:'2099-12-02T19:00:00',defaultJoinDeadline:'2099-12-02T17:30:00',totalAmount:100000,openPlayEligible:true,openPlayId:null,openPlayMaxCapacity:8,...patch});
+const bookingPage=(rows)=>({content:rows.map(row=>({...row,details:[],bookingDate:'2099-12-02'})),last:true});
 function Where(){const location=useLocation();return <pre data-testid="location">{JSON.stringify(location)}</pre>;}
 function wrapper(node){return render(<MemoryRouter initialEntries={['/my-bookings']}><Routes><Route path="/my-bookings" element={node}/><Route path="/open-play/:id" element={<Where/>}/><Route path="/login" element={<Where/>}/></Routes></MemoryRouter>);}
-beforeEach(()=>{vi.clearAllMocks();isAuthenticated.mockReturnValue(true);});afterEach(cleanup);
+beforeEach(()=>{
+  vi.clearAllMocks();
+  isAuthenticated.mockReturnValue(true);
+  bookingApi.mine.mockResolvedValue(bookingPage([booking()]));
+});afterEach(cleanup);
 it('uses backend remaining slots through full and reopened states',async()=>{
   function Stateful(){const [s,set]=useState(session());return <OpenPlayCard detail session={s} onChanged={set}/>;}
   openPlayApi.join.mockResolvedValue(session({participants:4,remainingSlots:0,joinedAccounts:2,status:'FULL',joined:true,canJoin:false}));
@@ -32,7 +40,8 @@ it('prefills a booking without asking for its code and publishes group and VND f
   expect((await screen.findByTestId('location')).textContent).toContain('/open-play/9');
 });
 it('links an existing session and hides publishing for pending payments',async()=>{
-  openPlayApi.myBookings.mockResolvedValue([booking({openPlayId:9}),booking({id:11,bookingCode:'SH11',status:'PENDING',openPlayEligible:false,openPlayReason:'Chờ thanh toán'})]);
+  const rows=[booking({openPlayId:9}),booking({id:11,bookingCode:'SH11',status:'PENDING',openPlayEligible:false,openPlayReason:'Chờ thanh toán'})];
+  openPlayApi.myBookings.mockResolvedValue(rows);bookingApi.mine.mockResolvedValue(bookingPage(rows));
   wrapper(<UserMyBookingsPage/>);expect((await screen.findByRole('link',{name:'Xem kèo'})).getAttribute('href')).toBe('/open-play/9');expect(screen.queryByRole('button',{name:'Tìm thêm người'})).toBeNull();
 });
 it('sends guests to login with the exact public session return route',async()=>{

@@ -203,7 +203,7 @@ export const FormModal = ({
                         onChange={(e) => handleChange(field.name, e.target.value)}
                         className="pr-10"
                       />
-                      <label 
+                      <label
                         className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-7 w-8 cursor-pointer items-center justify-center rounded-sm bg-muted/50 text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
                         title="Tải ảnh từ máy lên"
                       >
@@ -250,8 +250,3 @@ export const FormModal = ({
     </Dialog>
   );
 };
-
-
-
-
-

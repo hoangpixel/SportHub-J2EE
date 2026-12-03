@@ -59,9 +59,11 @@ public class Court {
     private BigDecimal peakPricePerHour;
 
     @Column(name = "peak_start_time")
+    @org.hibernate.annotations.Type(CivilTimeType.class)
     private java.time.LocalTime peakStartTime = java.time.LocalTime.of(17, 0);
 
     @Column(name = "peak_end_time")
+    @org.hibernate.annotations.Type(CivilTimeType.class)
     private java.time.LocalTime peakEndTime = java.time.LocalTime.of(21, 0);
 
     @Column(length = 30)

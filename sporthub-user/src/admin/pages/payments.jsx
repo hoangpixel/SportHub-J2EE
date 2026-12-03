@@ -1,16 +1,134 @@
-import {useEffect,useState} from 'react';
-import {Link} from 'react-router-dom';
-import api from '@/config/axiosClient';
-import {PageHeader,StatusBadge} from '@/components/shared';
-import SweetNotice from '@/components/shared/sweet-notice';
-import {Button} from '@/components/ui/button';
-import {contractDate,useContractList} from '@/admin/components/contract-forms';
-import {contractMoney,SalaryReceiptBadge} from '@/admin/components/contract-payment-details';
-export default function PaymentsPage(){
- const [rows,setRows]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
- useEffect(()=>{const refresh=()=>setRevision(x=>x+1);window.addEventListener('focus',refresh);window.addEventListener('salary-receipt-changed',refresh);const timer=setInterval(refresh,30000);return()=>{window.removeEventListener('focus',refresh);window.removeEventListener('salary-receipt-changed',refresh);clearInterval(timer);};},[]);
- useEffect(()=>{const c=new AbortController();api.get('/contracts/payment-history',{signal:c.signal}).then(r=>{setRows([...r.data.platform.map(x=>({...x,key:'p'+x.id,type:'Phí nền tảng',reference:x.provider_ref,person:x.owner_username,document:`Hóa đơn #${x.invoice_id}`})),...r.data.salary.map(x=>({...x,key:'s'+x.id,type:'Trả lương',reference:x.external_ref,person:x.staff_username,document:`Kỳ lương #${x.payroll_period_id}`}))].sort((a,b)=>String(b.verified_at).localeCompare(String(a.verified_at))));setError('');}).catch(e=>{if(!c.signal.aborted)setError(e.response?.data?.message||'Không tải được lịch sử thanh toán.');}).finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();},[revision]);
- const list=useContractList(rows,x=>[x.person,x.reference,x.document,x.owner_username,x.type,x.plan_name].join(' '),x=>x.type,undefined,'loại giao dịch');
- const totals=new Map();rows.forEach(x=>totals.set(x.currency,(totals.get(x.currency)||0)+Number(x.amount)));
- return <div className="space-y-4"><PageHeader title="Lịch sử thanh toán" description="Các khoản phí nền tảng và tiền lương đã đối soát trong phạm vi tài khoản."><Button variant="outline" render={<Link to="/admin/contracts"/>}>Hợp đồng & đối soát</Button></PageHeader>{error&&<SweetNotice>{error}</SweetNotice>}<section className="grid gap-4 sm:grid-cols-2"><div className="rounded-xl border bg-card p-5"><p className="text-sm text-muted-foreground">Giao dịch đã ghi nhận</p><p className="mt-2 text-3xl font-bold">{rows.length.toLocaleString('vi-VN')}</p></div><div className="rounded-xl border bg-card p-5"><p className="text-sm text-muted-foreground">Tổng tiền theo loại tiền</p>{[...totals].map(([currency,amount])=><p key={currency} className="mt-2 text-2xl font-bold">{contractMoney(amount,currency)}</p>)}{!totals.size&&<p className="mt-2">Chưa có giao dịch</p>}</div></section>{list.controls}{loading?<p role="status">Đang tải lịch sử…</p>:!rows.length?<p className="rounded-xl border p-6 text-center text-muted-foreground">Chưa có giao dịch đã xác nhận.</p>:<div className="overflow-x-auto rounded-xl border bg-card"><table className="w-full text-left text-sm"><thead className="bg-muted/50"><tr>{['Loại giao dịch','Người nhận / Chủ sân','Chứng từ','Số tiền','Mã đối soát','Người ghi nhận trả','Staff nhận tiền','Thời điểm'].map(x=><th className="whitespace-nowrap p-3" key={x}>{x}</th>)}</tr></thead><tbody>{list.items.map(x=><tr key={x.key} className="border-t"><td className="p-3"><StatusBadge tone={x.type==='Trả lương'?'info':'success'}>{x.type}</StatusBadge></td><td className="p-3 font-medium">{x.person}</td><td className="p-3">{x.document}<p className="text-xs text-muted-foreground">{x.plan_name}</p></td><td className="whitespace-nowrap p-3 font-semibold">{contractMoney(x.amount,x.currency)}</td><td className="max-w-60 break-all p-3">{x.reference}</td><td className="p-3">{x.verified_by_username}</td><td className="min-w-44 p-3">{x.type==='Trả lương'?<><SalaryReceiptBadge status={x.receipt_status}/>{x.receipt_at&&<p className="mt-1 text-xs text-muted-foreground">{contractDate(x.receipt_at)}</p>}{x.receipt_note&&<p className="mt-1 max-w-64 whitespace-pre-wrap break-words text-xs text-destructive">{x.receipt_note}</p>}</>:'—'}</td><td className="whitespace-nowrap p-3">{contractDate(x.verified_at)}</td></tr>)}</tbody></table></div>}{list.pagination}</div>;
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Banknote, RotateCcw, Search, Wallet, Receipt } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { PageHeader, StatCard, StatusBadge } from '@/components/shared';
+import { adminPaymentApi, mapPaymentPage, paymentAccess, paymentError, paymentMethods, paymentMoney, paymentState, paymentStates, paymentTimestamp, paymentTotals, paymentSessionToken, subscribePaymentSession } from '@/services/adminPaymentService';
+
+function PaymentBadge({ status }) {
+  const meta = paymentState(status);
+  return <StatusBadge tone={meta.tone}>{meta.label} · {status}</StatusBadge>;
+}
+
+function PaymentDetail({ payment, onClose }) {
+  const fields = [
+    ['Payment ID', '#' + payment.id], ['Booking ID', '#' + payment.bookingId],
+    ['Phương thức', (paymentMethods[payment.method] || payment.method) + ' · ' + payment.method],
+    ['Mã giao dịch', payment.transactionCode || '—'], ['Thời điểm thanh toán', paymentTimestamp(payment.paidAt)],
+    ['Số tiền giao dịch gốc', paymentMoney(payment.amount)], ['Đã hoàn', paymentMoney(payment.refunded)],
+    ['Giá trị ròng', paymentMoney(payment.net)], ['Thời điểm hoàn', paymentTimestamp(payment.refundedAt)],
+    ['Mã hoàn tiền', payment.refundTransactionCode || '—'],
+    ['Mã đơn payOS', payment.orderCode || '—'],
+    ['Tiền đã nhận qua webhook', payment.received == null ? '—' : paymentMoney(payment.received)],
+    ['Yêu cầu hoàn chờ xử lý', payment.refundRequested == null ? '—' : paymentMoney(payment.refundRequested)],
+    ['Đối soát', payment.reconciliationReason || 'Không có cảnh báo'],
+  ];
+  return <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <SheetContent className="flex flex-col overflow-y-auto data-[side=right]:w-full sm:max-w-md">
+      <SheetHeader><SheetTitle>Chi tiết thanh toán #{payment.id}</SheetTitle>
+        <SheetDescription>Dữ liệu từ danh sách vừa tải · giờ Asia/Ho_Chi_Minh (UTC+07)</SheetDescription></SheetHeader>
+      <div className="min-w-0 space-y-5 px-4 pb-6">
+        <PaymentBadge status={payment.status} />
+        <p className="text-sm">{payment.mock ? 'Giao dịch MOCK · mô phỏng, không phải chuyển tiền thật.' : 'Giao dịch không được API đánh dấu MOCK.'}</p>
+        <dl className="divide-y rounded-lg border px-3">{fields.map(([label, value]) => <div key={label} className="space-y-1 py-2.5">
+          <dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-all font-mono text-sm">{value}</dd>
+        </div>)}</dl>
+        <p className="text-xs text-muted-foreground">Tiền ròng = tiền gốc − tiền đã hoàn. Với PENDING/FAILED, giá trị giao dịch không được tính là tiền đã thu.</p>
+        <p className="text-xs text-muted-foreground">API chưa cung cấp User ID, thông tin khách, tên sân hoặc chi tiết booking trong dữ liệu thanh toán. Chưa có API chi tiết giao dịch riêng; dùng “Tải lại dữ liệu” để lấy trạng thái mới.</p>
+        <p className="text-sm text-muted-foreground">Khoản hoàn phát sinh từ hủy Booking và được hiển thị theo kết quả đã lưu. Trang này chỉ xem, không hoàn tiền hoặc xác nhận thủ công.</p>
+      </div>
+    </SheetContent>
+  </Sheet>;
+}
+
+function PaymentManagement({ token }) {
+  const location = useLocation();
+  const [page, setPage] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [state, setState] = useState({ loading: true });
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [selected, setSelected] = useState(null);
+  useEffect(() => {
+    let active = true;
+    setState({ loading: true }); setSelected(null);
+    async function load() {
+      try {
+        const access = paymentAccess(await adminPaymentApi.profile(token));
+        if (!active || token !== paymentSessionToken()) return;
+        if (!access.scope) { setState({ access }); return; }
+        const result = mapPaymentPage(await adminPaymentApi.list(access.scope, page, token));
+        if (active && token === paymentSessionToken()) setState({ access, result });
+      } catch (error) { if (active && token === paymentSessionToken()) setState({ error }); }
+    }
+    load();
+    return () => { active = false; };
+  }, [page, revision, token]);
+  const rows = state.result?.rows || [];
+  const totals = paymentTotals(rows);
+  const normalized = query.trim().toLocaleLowerCase('vi-VN');
+  const visible = rows.filter((payment) => (filter === 'all' || payment.status === filter) &&
+    [payment.id, payment.bookingId, payment.transactionCode, payment.refundTransactionCode, payment.method].some((value) => String(value ?? '').toLocaleLowerCase('vi-VN').includes(normalized)));
+  const selection = rows.find((payment) => payment.id === selected);
+  const refresh = () => { setSelected(null); setState({ loading: true }); setRevision((value) => value + 1); };
+  const changePage = (value) => { setSelected(null); setState({ loading: true }); setPage(value); };
+  return <>
+    <PageHeader title="Thanh toán" description="Giao dịch payOS và doanh thu theo phạm vi được cấp quyền">
+      <Button variant="outline" className="bg-card" disabled={state.loading} onClick={refresh}>Tải lại dữ liệu</Button>
+    </PageHeader>
+    {state.access?.unsupported ? <p role="status" className="rounded-lg border bg-card p-5">Thanh toán cho Staff chưa được hỗ trợ: backend chưa có API theo phạm vi nhân viên. Không thể xem danh sách Owner/Admin.</p>
+      : state.access?.denied ? <p role="alert" className="text-sm text-destructive">Tài khoản chưa có vai trò và quyền VIEW_PAYMENTS phù hợp.</p> : <>
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Tổng tiền trang hiện tại">
+          <StatCard label="Tiền đã thu gốc" value={state.result ? paymentMoney(totals.amount) : '—'} hint="Chỉ giao dịch đã thu, trong trang này" icon={Wallet} />
+          <StatCard label="Giao dịch đã thu" value={state.result ? String(totals.count) : '—'} hint="Gồm đã hoàn toàn phần/một phần" icon={Banknote} />
+          <StatCard label="Tiền đã hoàn" value={state.result ? paymentMoney(totals.refunded) : '—'} hint="Trong trang dữ liệu hiện tại" icon={RotateCcw} />
+          <StatCard label="Tiền ròng" value={state.result ? paymentMoney(totals.net) : '—'} hint="Tiền đã thu gốc trừ tiền hoàn, trong trang" icon={Receipt} />
+        </section>
+        {state.error && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{paymentError(state.error)}</p>
+          {state.error.response?.status === 401 && <Link to="/login" state={{ from: location }} className="text-sm text-primary">Đăng nhập lại</Link>}</div>}
+        <section className="min-w-0">
+          <Card className="min-w-0">
+            <CardHeader><CardTitle>Danh sách giao dịch</CardTitle><CardDescription>{state.access?.scope === 'owner' ? 'Booking có tất cả sân thuộc bạn' : 'Giao dịch trong phạm vi API quản trị'} · dữ liệu chỉ đọc</CardDescription>
+              <div className="flex min-w-0 flex-wrap gap-2 pt-2">
+                <div className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input aria-label="Tìm giao dịch" placeholder="ID, booking, mã giao dịch/hoàn..." value={query} onChange={(event) => setQuery(event.target.value)} className="min-w-0 pl-8" /></div>
+                <select aria-label="Lọc trạng thái thanh toán" value={filter} onChange={(event) => setFilter(event.target.value)} className="h-9 max-w-full rounded-md border bg-background px-2 text-sm">
+                  <option value="all">Tất cả trạng thái</option>{Object.entries(paymentStates).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
+                </select>
+              </div>
+              <p className="text-xs text-muted-foreground">Tìm kiếm, bộ lọc và tổng tiền áp dụng cho trang đang xem.</p>
+            </CardHeader>
+            <CardContent className="min-w-0 p-0"><Table>
+              <TableHeader><TableRow><TableHead className="pl-4">Mã GD</TableHead><TableHead>Booking ID</TableHead><TableHead>Phương thức</TableHead><TableHead className="text-right">Tiền gốc</TableHead><TableHead className="text-right">Đã hoàn</TableHead><TableHead className="text-right">Tiền ròng</TableHead><TableHead>Trạng thái</TableHead><TableHead className="pr-4 text-right">Thanh toán lúc</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {state.loading ? <TableRow><TableCell colSpan={8} className="p-8 text-center"><p role="status">Đang tải thanh toán...</p></TableCell></TableRow>
+                  : state.error ? <TableRow><TableCell colSpan={8} className="p-8 text-center">Không tải được thanh toán. Dùng “Tải lại dữ liệu” để thử lại.</TableCell></TableRow>
+                    : visible.map((payment) => <TableRow key={payment.id} className="cursor-pointer" onClick={() => setSelected(payment.id)}>
+                      <TableCell className="pl-4 font-mono"><button className="font-semibold hover:underline" aria-label={'Xem thanh toán ' + payment.id} onClick={(event) => { event.stopPropagation(); setSelected(payment.id); }}>#{payment.id}</button><p className="max-w-44 truncate text-[11px] text-muted-foreground" title={payment.transactionCode}>{payment.transactionCode || '—'}</p>{payment.mock && <span className="text-[10px] text-muted-foreground">MOCK</span>}</TableCell>
+                      <TableCell className="font-mono">#{payment.bookingId}</TableCell><TableCell>{paymentMethods[payment.method] || payment.method}</TableCell>
+                      <TableCell className="text-right font-mono">{paymentMoney(payment.amount)}</TableCell><TableCell className="text-right font-mono">{paymentMoney(payment.refunded)}</TableCell><TableCell className="text-right font-mono font-semibold">{paymentMoney(payment.net)}</TableCell>
+                      <TableCell><PaymentBadge status={payment.status} /></TableCell><TableCell className="pr-4 text-right font-mono text-xs text-muted-foreground">{paymentTimestamp(payment.paidAt)}</TableCell>
+                    </TableRow>)}
+                {!state.loading && !state.error && visible.length === 0 && <TableRow><TableCell colSpan={8} className="p-8 text-center text-muted-foreground">{rows.length ? 'Không có giao dịch phù hợp trong trang này.' : 'Chưa có thanh toán trong trang/phạm vi này.'}</TableCell></TableRow>}
+              </TableBody>
+            </Table></CardContent>
+          </Card>
+        </section>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <Button variant="outline" disabled={state.loading || page === 0} onClick={() => changePage(page - 1)}>Trang trước</Button>
+          <span>Trang {page + 1}/{Math.max(state.result?.totalPages || 0, 1)} · {state.result ? state.result.totalElements + ' giao dịch trong phạm vi' : 'Chưa có dữ liệu tổng'}</span>
+          <Button variant="outline" disabled={state.loading || !state.result || state.result.last || page + 1 >= state.result.totalPages} onClick={() => changePage(page + 1)}>Trang sau</Button>
+        </div>
+        {selection && <PaymentDetail payment={selection} onClose={() => setSelected(null)} />}
+      </>}
+  </>;
+}
+
+export default function PaymentsPage() {
+  const token = useSyncExternalStore(subscribePaymentSession, paymentSessionToken);
+  return <PaymentManagement key={token} token={token} />;
 }

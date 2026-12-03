@@ -44,18 +44,26 @@ public class CourtSchedule {
     @Column(name = "is_active")
     private Boolean isActive = true;
 
-    @Column(name="available") private Boolean available=true;
-
-    @PostLoad
-    private void restoreLegacyAvailability() {
-        if (isActive == null) isActive = available;
-    }
+    @Getter(lombok.AccessLevel.NONE)
+    @Setter(lombok.AccessLevel.NONE)
+    @Column(name = "available", nullable = false)
+    private Boolean legacyAvailable = true;
 
     @PrePersist
     @PreUpdate
     private void synchronizeAvailability() {
-        available = !Boolean.FALSE.equals(isActive);
+        legacyAvailable = !Boolean.FALSE.equals(isActive);
     }
+
+    @PostLoad
+    private void restoreLegacyAvailability() {
+        if (isActive == null) {
+            isActive = legacyAvailable;
+        }
+    }
+
+    public void setAvailable(Boolean value) { legacyAvailable = value; isActive = value; }
+    public Boolean getAvailable() { return legacyAvailable; }
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
