@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import BatchImportExportButton from '@/components/batch/BatchImportExportButton';
 import { hasPermission } from '@/services/authz';
 import {
   Ban,
@@ -781,6 +782,7 @@ export default function UsersPage() {
           Thêm người dùng
         </Button>
       )}
+      {hasPermission('VIEW_USERS')&&<BatchImportExportButton resource="ACCOUNT" filters={{keyword,status:statusFilter,role:roleFilter,sortBy:userSort.split(':')[0],direction:userSort.split(':')[1]}}/>}
       </PageHeader>
 
       {/* ========================= */}

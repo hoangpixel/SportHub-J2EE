@@ -22,7 +22,7 @@ final class VenueMigration {
         }catch(Exception invalid){throw new IllegalStateException("V15_SOURCE_IDENTITY_REQUIRED",invalid);}
     }
     static void history(Map<String,byte[]> eleven,byte[] twelve,List<SeasonRegistrationCandidate.Applied> rows){
-        require(rows.size()>=15&&rows.size()<=21);
+        require(rows.size()>=15&&rows.size()<=22);
         SeasonTimeSchemaVerifier.history(eleven,twelve,rows.subList(0,14));
         last(rows.get(14));
         if(rows.size()>=16)OpenPlayMigration.last(rows.get(15));
@@ -30,7 +30,8 @@ final class VenueMigration {
         if(rows.size()>=18)TournamentOperationsMigration.last(rows.get(17));
         if(rows.size()>=19)OpenPlayDirectGuestsMigration.last(rows.get(18));
         if(rows.size()>=20)ContractPaymentsMigration.last(rows.get(19));
-        if(rows.size()==21)SalaryReceiptMigration.last(rows.get(20));
+        if(rows.size()>=21)SalaryReceiptMigration.last(rows.get(20));
+        if(rows.size()==22)TournamentImageMigration.last(rows.get(21));
     }
     static void last(SeasonRegistrationCandidate.Applied row){
         require(row.rank()==15&&"15".equals(row.version())&&SCRIPT.equals(row.script())&&row.success()

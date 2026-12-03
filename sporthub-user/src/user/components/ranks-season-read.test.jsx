@@ -17,6 +17,16 @@ const active={id:8,sportId:1,seasonNumber:2,name:'Mùa hôm nay',status:'ACTIVE'
 const closed={...active,id:7,seasonNumber:1,name:'Mùa đã chốt',status:'CLOSED'};
 const player={userId:5,username:'player',fullName:'Người chơi thật',ratingPoints:100,rankTier:'IRON',rankedMatches:0,wins:0,losses:0,draws:0,position:1};
 const mount=node=>render(<MemoryRouter>{node??<RankPanel variant="full"/>}</MemoryRouter>);
+it.each(['CURRENT','FINAL'])('highlights only the authenticated identity in %s season rows without changing position',async state=>{
+ const season=state==='FINAL'?closed:active;api.current.mockResolvedValue({season,dataStatus:state});api.seasons.mockResolvedValue({items:[season],total:1});
+ api.leaderboard.mockResolvedValue({season,dataStatus:state,items:[{...player,userId:99,position:8},{...player,position:9}],total:2});mount();
+ const table=await screen.findByRole('table');const rows=table.querySelectorAll('tbody tr');
+ expect(rows[0].getAttribute('aria-current')).toBeNull();expect(rows[1].getAttribute('aria-current')).toBe('true');
+ expect(rows[1].className).toContain('hover:bg-primary/15');expect(rows[1].className).toContain('dark:bg-primary/15');
+ expect(rows[1].cells[0].className).toContain('[box-shadow:inset_4px_0_0_var(--primary)]');expect(rows[1].cells[0].textContent).toBe('9');
+ expect(within(rows[0]).queryByText('Bạn')).toBeNull();expect(within(rows[1]).getByText('Bạn').querySelector('.lucide-user-round')).toBeTruthy();
+ expect(within(rows[1]).getByText(player.fullName).className).toContain('font-semibold');
+});
 it('shared history filters stay aligned and searchable with all sports selected',async()=>{
  api.history.mockResolvedValue({items:[],total:0,page:0,size:10});mount(<ProfileSeasonHistory/>);
  const sport=await screen.findByRole('combobox',{name:'Lọc môn lịch sử'});

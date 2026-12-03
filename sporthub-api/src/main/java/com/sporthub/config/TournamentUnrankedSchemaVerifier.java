@@ -71,15 +71,20 @@ public final class TournamentUnrankedSchemaVerifier {
         verifyForward(query,eleven,bytes,target,terminal,seasonTime,false);
     }
     static void verifyForward(Function<String,List<Map<String,Object>>> query,Map<String,byte[]> eleven,byte[] bytes,TournamentResultSchemaVerifier.Target target,String terminal,boolean seasonTime,boolean venue){
+        verifyForward(query,eleven,bytes,target,terminal,seasonTime,venue,false);
+    }
+    static void verifyForward(Function<String,List<Map<String,Object>>> query,Map<String,byte[]> eleven,byte[] bytes,TournamentResultSchemaVerifier.Target target,String terminal,boolean seasonTime,boolean venue,boolean batch){
+        require(!batch||seasonTime&&terminal!=null);
         var expected=model(eleven,bytes);
         WorkflowSchemaModel extension=terminal==null?null:RankTerminalSchemaVerifier.extend(expected,terminal);
         if(seasonTime){require(terminal!=null);SeasonTimeSchemaVerifier.extend(expected);}
+        if(batch)BatchSchemaVerifier.extend(expected,query);
         TournamentResultSchemaVerifier.identity(query.apply(TournamentResultSchemaVerifier.IDENTITY),target);
         var charset=query.apply("SELECT DEFAULT_CHARACTER_SET_NAME AS charset,DEFAULT_COLLATION_NAME AS collation FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=DATABASE()");
         require(charset.size()==1&&"utf8mb4".equals(WorkflowSchemaVerifier.text(charset.getFirst(),"charset"))&&"utf8mb4_0900_ai_ci".equals(WorkflowSchemaVerifier.text(charset.getFirst(),"collation")));
         var rows=query.apply("SELECT installed_rank,version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank");
         var facts=rows.stream().map(r->new SeasonRegistrationCandidate.Applied((int)WorkflowSchemaVerifier.number(r,"installed_rank"),WorkflowSchemaVerifier.text(r,"version"),WorkflowSchemaVerifier.text(r,"script"),(int)WorkflowSchemaVerifier.number(r,"checksum"),WorkflowSchemaVerifier.number(r,"success")==1,WorkflowSchemaVerifier.text(r,"type"))).toList();
-        if(venue){require(seasonTime);VenueMigration.history(eleven,bytes,facts);}else if(seasonTime)SeasonTimeSchemaVerifier.history(eleven,bytes,facts);else if(terminal==null)history(eleven,bytes,facts);else RankTerminalSchemaVerifier.history(eleven,bytes,facts);
+        if(venue){require(seasonTime);if(batch)VenueBatchMigration.history(eleven,bytes,facts);else VenueMigration.history(eleven,bytes,facts);}else if(batch)BatchSchemaVerifier.history(eleven,bytes,facts);else if(seasonTime)SeasonTimeSchemaVerifier.history(eleven,bytes,facts);else if(terminal==null)history(eleven,bytes,facts);else RankTerminalSchemaVerifier.history(eleven,bytes,facts);
         TournamentResultSchemaVerifier.verifyObjects(query,expected,target.schema());
         var names=new HashSet<>(expected.allTriggers);names.add("tr_unranked_mode_guard");if(extension!=null)extension.triggers.forEach(t->names.add(t.name()));
         if(venue&&facts.size()>=18)names.addAll(TournamentOperationsMigration.TRIGGERS);
@@ -92,6 +97,8 @@ public final class TournamentUnrankedSchemaVerifier {
         if(venue&&facts.size()>=19)tables.add(OpenPlayDirectGuestsMigration.TABLE);
         if(venue&&facts.size()>=20)tables.add("contract_receiving_accounts");
         if(venue&&facts.size()>=21)tables.add(SalaryReceiptMigration.TABLE);
+        if(venue&&facts.size()>=22)tables.add(TournamentImageMigration.TABLE);
+        if(batch){tables.addAll(BatchSchemaVerifier.installedModel(query).tables.keySet());BatchSchemaVerifier.storage(query);}
         var actual=query.apply("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()");require(actual.size()==tables.size()&&actual.stream().map(r->WorkflowSchemaVerifier.text(r,"TABLE_NAME")).collect(java.util.stream.Collectors.toSet()).equals(tables));
         var base=new TreeMap<String,String>();eleven.forEach((k,v)->{if(Integer.parseInt(k.substring(1,k.indexOf("__")))<=7)base.put(k,new String(v,StandardCharsets.UTF_8));});
         WorkflowSchemaVerifier.verifyBase(q->q.equals("SELECT version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank")?rows.subList(0,7):query.apply(q),base,target.schema(),target.user(),target.definer());

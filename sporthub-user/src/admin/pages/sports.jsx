@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { hasPermission } from '@/services/authz';
+import BatchImportExportButton from '@/components/batch/BatchImportExportButton';
 import {
   ChevronLeft,
   ChevronRight,
@@ -59,6 +60,14 @@ import {
   PageHeader,
   StatusBadge,
 } from '@/components/shared';
+
+export function SportIcon({src,alt,className='size-10 rounded-lg border',iconClassName='size-5'}) {
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>setFailed(false),[src]);
+  return <div className={`flex shrink-0 items-center justify-center overflow-hidden bg-muted ${className}`}>
+    {src&&!failed?<img src={src} alt={alt} className="size-full object-cover" onError={()=>setFailed(true)}/>:<Volleyball aria-label={`Biểu tượng mặc định: ${alt}`} className={`${iconClassName} text-muted-foreground`}/>}
+  </div>;
+}
 
 export default function SportsPage() {
     const emptySportForm = {
@@ -349,6 +358,9 @@ export default function SportsPage() {
         title="Môn thể thao"
         description="Quản lý danh mục môn thể thao của SportHub"
       >
+      {(canCreateSport || hasPermission('VIEW_SPORTS')) && (
+        <BatchImportExportButton resource="SPORT" filters={{keyword}} onImportComplete={loadSports}/>
+      )}
       {canCreateSport && (
         <Button onClick={openCreate}>
           <Plus className="size-4" />
@@ -477,17 +489,7 @@ export default function SportsPage() {
                   <TableRow key={sport.id}>
                     {/* ICON */}
                     <TableCell className="pl-4">
-                      {sport.iconUrl ? (
-                        <img
-                          src={sport.iconUrl}
-                          alt={sport.name}
-                          className="size-10 rounded-lg border object-cover"
-                        />
-                      ) : (
-                        <div className="flex size-10 items-center justify-center rounded-lg border bg-muted">
-                          <Volleyball className="size-5 text-muted-foreground" />
-                        </div>
-                      )}
+                      <SportIcon src={sport.iconUrl} alt={sport.name}/>
                     </TableCell>
 
                     {/* NAME */}
@@ -714,11 +716,7 @@ export default function SportsPage() {
           <div className="rounded-xl border bg-muted/20 p-4">
             <div className="flex items-center gap-4">
               <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-background">
-                {iconPreview ? (
-                  <img src={iconPreview} alt="Xem trước icon" className="size-full object-cover" />
-                ) : (
-                  <Volleyball className="size-10 text-muted-foreground" />
-                )}
+                <SportIcon src={iconPreview} alt="Xem trước icon" className="size-full" iconClassName="size-10"/>
               </div>
 
               <div className="space-y-2">

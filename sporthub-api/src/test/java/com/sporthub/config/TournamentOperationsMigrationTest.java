@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.*;
 class TournamentOperationsMigrationTest {
  @Test void sourcesAdvanceSingleHistoryAndAcceptVerifiedSeventeenAsPredecessor(){
-  var env=new MockEnvironment().withProperty("DB_AUTO_MIGRATE_V15","true");var sources=DevelopmentV13Bootstrap.sources(env);assertEquals(21,DevelopmentV13Bootstrap.targetVersion(env));assertEquals(21,sources.size());
+  var env=new MockEnvironment().withProperty("DB_AUTO_MIGRATE_V15","true");var sources=DevelopmentV13Bootstrap.sources(env);assertEquals(22,DevelopmentV13Bootstrap.targetVersion(env));assertEquals(22,sources.size());
   var history=new ArrayList<SeasonRegistrationCandidate.Applied>();int version=0;for(var e:sources.entrySet()){version++;history.add(new SeasonRegistrationCandidate.Applied(version,Integer.toString(version),e.getKey(),MembershipMigrationManifest.checksum(e.getKey(),new String(e.getValue(),StandardCharsets.UTF_8)),true,"SQL"));}
   assertDoesNotThrow(()->DevelopmentV13Bootstrap.history(sources,history.subList(0,17)));assertDoesNotThrow(()->DevelopmentV13Bootstrap.history(sources,history));assertDoesNotThrow(()->VenueMigration.history(RuntimeMigrationSelection.sources(),RuntimeMigrationSelection.repositorySources().get(TournamentUnrankedSchemaVerifier.SCRIPT),history));
   var corrupted=new ArrayList<>(history);var last=corrupted.removeLast();corrupted.add(new SeasonRegistrationCandidate.Applied(19,"19",last.script(),last.checksum()+1,true,"SQL"));assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.history(sources,corrupted));

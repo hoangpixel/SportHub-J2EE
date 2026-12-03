@@ -116,3 +116,16 @@ Ngày Tournament là ngày UTC có giao với `[Season.startAt, Season.endAt)`. 
 Sau khi verify V14: tạo Season Pickleball mới → activate vào giờ thực hợp lệ → Rank/enrollment → Tournament RANKED trong ngày → đăng ký/duyệt roster/đóng đăng ký → START giải → SCHEDULE/START Match qua workflow sân thật → attestation/kết quả trước endAt → hoàn tất Tournament. Lịch phải nằm chính xác trong khoảng Season, giờ sân và không xung đột. RESULT mới ngoài Season bị từ chối; retry đã commit vẫn xác thực receipt gốc và không settlement lại.
 
 Chờ đồng hồ thật đến endAt rồi Close → Terminal Preview → Finalize/Reset, với đủ kết quả, quyền FINALIZE_RANK_SEASONS, snapshots/audit và không còn Tournament cần Season. Không backdate, sửa đồng hồ hoặc Season2. V14 không tự tạo Season hay reset. Lỗi DDL/partial: dừng, giữ evidence; không repair/clean/retry.
+
+## Spring Batch on the Venue branch
+
+The original `db/batch/V15__shared_spring_batch.sql` remains unchanged.
+Standalone Batch uses V1–V14 plus Batch V15. Existing Venue databases use Venue
+V15 through Tournament Images V22, followed by the additive V23 Batch migration.
+V23 contains byte-identical Batch DDL. The two V15 files are never selected together.
+A verified V22 database advances by one migration; complete V23 only validates.
+Do not renumber installed migrations or repair migration history.
+Normal dev startup with DB_AUTO_MIGRATE_V15=true and TEAM_RANK_RUNTIME_ENABLED=true
+enables shared Batch and targets V23. Explicit sporthub.batch.enabled=false retains V22.
+All checksum, scope, metadata and trigger checks remain active.
+See [Batch integration guide](BATCH_INTEGRATION_GUIDE.md).
