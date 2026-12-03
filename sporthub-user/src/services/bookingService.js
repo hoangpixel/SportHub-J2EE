@@ -11,7 +11,7 @@ export const bookingApi = {
   bookingQuote: (body) => axiosClient.post('/bookings/quote', body).then(({ data }) => data),
   create: (body) => axiosClient.post('/bookings', body).then(({ data }) => data),
   get: (id) => axiosClient.get('/bookings/' + id).then(({ data }) => data),
-  mine: (page = 0) => axiosClient.get('/bookings/my', { params: { page, size: 10 } }).then(({ data }) => data),
+  mine: (page = 0, { singleOnly } = {}) => axiosClient.get('/bookings/my', { params: { page, size: 10, singleOnly } }).then(({ data }) => data),
   pay: (bookingId) => axiosClient.post('/payments/payos/bookings/' + bookingId, {}, { timeout: 40000 }).then(({ data }) => data),
   payment: (bookingId) => axiosClient.get('/payments/payos/bookings/' + bookingId).then(({ data }) => data),
   paymentStatus: () => axiosClient.get('/payments/payos/status').then(({ data }) => data),

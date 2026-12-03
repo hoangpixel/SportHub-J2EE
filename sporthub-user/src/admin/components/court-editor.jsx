@@ -12,6 +12,7 @@ import ImageCropper from '@/admin/components/image-cropper';
 import { Upload } from 'lucide-react';
 import { VenueImage } from './venue-ui';
 import { courtEditorRates } from './schedule/price-defaults.mjs';
+import { RecurringCourtSettings } from './recurring-court-settings';
 import Swal from 'sweetalert2';
 
 export default function CourtEditor({ venueId, court, onClose, onSaved }) {
@@ -228,6 +229,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
         </div>
         <footer className="venue-editor-footer"><Button type="button" variant="outline" disabled={saving} onClick={onClose}>Hủy</Button><Button type="submit" disabled={!allowed || saving || loadingSports || !pricingReady || Boolean(imageError)}>{saving ? 'Đang lưu...' : court ? 'Lưu thay đổi' : 'Tạo mới'}</Button></footer>
       </form>
+      {courtId && <RecurringCourtSettings key={courtId} courtId={courtId} allowed={allowed} />}
     </DialogContent>
   </Dialog>;
 }

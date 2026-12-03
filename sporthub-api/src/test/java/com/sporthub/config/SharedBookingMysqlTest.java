@@ -51,7 +51,7 @@ public class SharedBookingMysqlTest {
             .baselineOnMigrate(false).createSchemas(false).outOfOrder(false).validateOnMigrate(true);
         new SafeFlywayConfiguration().membershipMigrationTarget(env).customize(config);
         var flyway=config.load();DevelopmentV13Bootstrap.execute(env,ds,flyway,new AtomicBoolean());
-        assertEquals(25,flyway.info().applied().length);assertEquals(0,flyway.info().pending().length);
+        assertEquals(27, flyway.info().applied().length);assertEquals(0,flyway.info().pending().length);
         BatchSchemaVerifier.verifyInstalled(env,ds);
         DevelopmentV13Bootstrap.execute(env,ds,flyway,new AtomicBoolean());
     }
@@ -73,10 +73,18 @@ public class SharedBookingMysqlTest {
         assertEquals(7L,jdbc.queryForObject("SELECT ID FROM BATCH_JOB_SEQ",Long.class));
         assertEquals(0L,jdbc.queryForObject("SELECT COUNT(*) FROM payments",Long.class));
     }
-    @Test void freshInstallAndRestartThroughProductionGuard() throws Exception {
-        var root=properties(Path.of(System.getProperty("sporthub.shared.credentials-file")));
-        String base="jdbc:mysql://localhost:13308/";
-        assertTrue(root.getProperty("DB_URL").startsWith(base));
+    private Properties provisionFixture() throws Exception {
+        var root=new Properties();
+        String credentials=System.getProperty("sporthub.shared.credentials-file");
+        if (credentials != null) root=properties(Path.of(credentials));
+        else {
+            for (String key : List.of("DB_URL","DB_USERNAME","DB_PASSWORD"))
+                root.setProperty(key, Objects.requireNonNull(System.getenv("SPORTHUB_MYSQL_TEST_"+key)));
+        }
+        var endpoint=java.net.URI.create(root.getProperty("DB_URL").substring(5));
+        assertEquals("localhost",endpoint.getHost());
+        assertTrue(Set.of(3306,13308).contains(endpoint.getPort()));
+        String base="jdbc:mysql://localhost:"+endpoint.getPort()+"/";
         String suffix=UUID.randomUUID().toString().substring(0,8),schema="sporthub_j2ee_test_shared_"+suffix;
         String user="shared_test_"+suffix,password=UUID.randomUUID().toString().replace("-","");
         try(var c=DriverManager.getConnection(base+OPTIONS,root.getProperty("DB_USERNAME"),root.getProperty("DB_PASSWORD"));var s=c.createStatement()){
@@ -85,12 +93,39 @@ public class SharedBookingMysqlTest {
             s.execute("GRANT ALL PRIVILEGES ON `"+schema.replace("_","\\_")+"`.* TO '"+user+"'@'%'");
         }
         var p=new Properties();p.setProperty("DB_URL",base+schema+OPTIONS);p.setProperty("DB_USERNAME",user);p.setProperty("DB_PASSWORD",password);
+        return p;
+    }
+
+    @Test void freshInstallAndRestartThroughProductionGuard() throws Exception {
+        var p=provisionFixture();
         Path dir=Path.of("target/shared-booking-tests");Files.createDirectories(dir);
         try(var w=Files.newBufferedWriter(dir.resolve("fresh.properties"))){p.store(w,"Private test credentials");}
         run(p);
-        var jdbc=new JdbcTemplate(new DriverManagerDataSource(p.getProperty("DB_URL"),user,password));
+        var jdbc=new JdbcTemplate(new DriverManagerDataSource(p.getProperty("DB_URL"),p.getProperty("DB_USERNAME"),p.getProperty("DB_PASSWORD")));
         String uuid=jdbc.queryForObject("SELECT @@server_uuid",String.class);
-        new ObjectMapper().writeValue(dir.resolve("fresh.json").toFile(),Map.of("schema",schema,"url",base+schema+"?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC","serverUuid",uuid,"sharedVersion",25));
+        String schema=jdbc.queryForObject("SELECT DATABASE()",String.class);
+        new ObjectMapper().writeValue(dir.resolve("fresh.json").toFile(),Map.of("schema",schema,"serverUuid",uuid,"sharedVersion",27));
         System.out.println("SHARED_FRESH_RESTART_VERIFIED schema="+schema);
+    }
+
+    @Test void upgradeV25PreservesExistingHistoryAndPaymentTargetConstraint() throws Exception {
+        var p = provisionFixture();
+        var ds = new DriverManagerDataSource(p.getProperty("DB_URL"), p.getProperty("DB_USERNAME"), p.getProperty("DB_PASSWORD"));
+        var env = environment(p.getProperty("DB_URL"), p.getProperty("DB_USERNAME"), p.getProperty("DB_PASSWORD"));
+        var fixture = Flyway.configure().dataSource(ds).locations("classpath:db/migration").cleanDisabled(true)
+                .baselineOnMigrate(false).createSchemas(false).outOfOrder(false).validateOnMigrate(true);
+        new SafeFlywayConfiguration().membershipMigrationTarget(env).customize(fixture);
+        // Set up the historical fixture with the original SQL. The upgrade below uses the full runtime guard.
+        assertEquals(25, fixture.callbacks(new org.flywaydb.core.api.callback.Callback[0]).target("25").load().migrate().migrationsExecuted);
+        var jdbc = new JdbcTemplate(ds);
+        var history = DevelopmentAutoMigration.history(jdbc);
+        assertEquals(25, history.size());
+        run(p);
+        assertEquals(history, DevelopmentAutoMigration.history(jdbc).subList(0, 25));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+                WHERE constraint_schema=DATABASE() AND table_name='payments'
+                  AND constraint_name='chk_payments_target' AND enforced='YES'
+                """, Integer.class));
     }
 }

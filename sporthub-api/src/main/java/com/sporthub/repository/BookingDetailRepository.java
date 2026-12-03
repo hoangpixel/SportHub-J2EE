@@ -27,23 +27,29 @@ public interface BookingDetailRepository extends JpaRepository<BookingDetail, Lo
     List<TopCourtResponse> topCompletedCourts(@Param("ownerId") Long ownerId, Pageable pageable);
 
     @Query("""
-            select count(d) > 0 from BookingDetail d
+            select count(d) > 0 from BookingDetail d left join d.booking.bookingGroup g
             where d.court.id = :courtId and d.bookingDate = :date
             and d.timeSlot.startTime < :end and d.timeSlot.endTime > :start
             and (d.booking.status in (com.sporthub.enums.BookingStatus.CONFIRMED,
                  com.sporthub.enums.BookingStatus.COMPLETED)
                  or (d.booking.status = com.sporthub.enums.BookingStatus.PENDING
-                     and d.booking.createdAt > :holdCutoff
+                     and (g.expiresAt > :now or (g.id is null and d.booking.createdAt > :holdCutoff
                      and not exists (select started.id from BookingDetail started
                          where started.booking = d.booking
                          and (started.bookingDate < :today
-                             or (started.bookingDate = :today and started.timeSlot.startTime <= :currentTime)))))
+                             or (started.bookingDate = :today and started.timeSlot.startTime <= :currentTime)))))))
             """)
     boolean overlaps(@Param("courtId") Long courtId, @Param("date") LocalDate date,
                      @Param("start") LocalTime start, @Param("end") LocalTime end,
-                     @Param("holdCutoff") LocalDateTime holdCutoff,
+                     @Param("holdCutoff") LocalDateTime holdCutoff, @Param("now") LocalDateTime now,
                      @Param("today") LocalDate today, @Param("currentTime") LocalTime currentTime);
     List<BookingDetail> findByBookingId(Long bookingId);
-    @Query("select d.timeSlot from BookingDetail d where d.court.id = :courtId and d.bookingDate = :date and upper(d.booking.status) not in ('CANCELLED', 'CANCELED', 'EXPIRED', 'REJECTED')")
-    List<TimeSlot> findOccupiedSlots(@Param("courtId") Long courtId, @Param("date") LocalDate date);
+    @Query("""
+            select d.timeSlot from BookingDetail d left join d.booking.bookingGroup g
+            where d.court.id = :courtId and d.bookingDate = :date
+            and d.booking.status not in (com.sporthub.enums.BookingStatus.CANCELLED, com.sporthub.enums.BookingStatus.EXPIRED)
+            and (g.id is null or d.booking.status <> com.sporthub.enums.BookingStatus.PENDING or g.expiresAt > :now)
+            """)
+    List<TimeSlot> findOccupiedSlots(@Param("courtId") Long courtId, @Param("date") LocalDate date,
+                                     @Param("now") LocalDateTime now);
 }

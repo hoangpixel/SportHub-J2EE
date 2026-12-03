@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 
@@ -34,6 +35,11 @@ public class BookingAvailabilityService {
     public List<AvailableSlotResponse> getAvailableSlots(Long courtId, LocalDate date) {
         Court court = courtRepository.findById(courtId)
                 .orElseThrow(() -> new ResourceNotFoundException("Court not found"));
+        return availableSlots(court, date, null);
+    }
+
+    List<AvailableSlotResponse> availableSlots(Court court, LocalDate date, Collection<Long> selectedIds) {
+        Long courtId = court.getId();
         LocalDateTime now = bookingTime.now();
         if (date == null || date.isBefore(now.toLocalDate())) {
             throw new IllegalArgumentException("Booking date must be today or later");
@@ -49,7 +55,8 @@ public class BookingAvailabilityService {
         }
         List<CourtPrice> prices = priceRepository
                 .findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(courtId);
-        return timeSlotRepository.findAll().stream()
+        List<TimeSlot> slots = selectedIds == null ? timeSlotRepository.findAll() : timeSlotRepository.findAllById(selectedIds);
+        return slots.stream()
                 .filter(slot -> "ACTIVE".equals(slot.getStatus()))
                 .filter(slot -> court.getVenue().getOpenTime() == null
                         || !slot.getStartTime().isBefore(court.getVenue().getOpenTime()))
@@ -82,7 +89,7 @@ public class BookingAvailabilityService {
                 && !matchOccupancyRepository.overlaps(courtId, date.atTime(slot.getStartTime()),
                         date.atTime(slot.getEndTime()))
                 && !detailRepository.overlaps(courtId, date, slot.getStartTime(), slot.getEndTime(),
-                        bookingTime.holdCutoff(now), now.toLocalDate(), bookingTime.queryTime(now));
+                        bookingTime.holdCutoff(now), now, now.toLocalDate(), bookingTime.queryTime(now));
         return new AvailableSlotResponse(slot.getId(), slot.getStartTime(), slot.getEndTime(), price, available);
     }
 

@@ -44,8 +44,9 @@ public class BookingController {
     @GetMapping("/bookings/my")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_OWN_BOOKINGS)")
     public Page<BookingResponse> mine(@RequestParam(defaultValue = "0") int page,
-                                       @RequestParam(defaultValue = "10") int size) {
-        return bookingService.getMyBookings(page, size);
+                                       @RequestParam(defaultValue = "10") int size,
+                                       @RequestParam(defaultValue = "false") boolean singleOnly) {
+        return singleOnly ? bookingService.getMySingleBookings(page, size) : bookingService.getMyBookings(page, size);
     }
 
     @GetMapping("/owner/bookings")

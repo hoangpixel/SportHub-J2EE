@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, CalendarDays, CheckCircle2, Clock3, MapPin, Plus, Search, Ticket, Users } from 'lucide-react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowUpRight, CalendarDays, CheckCircle2, Clock3, MapPin, Plus, Repeat2, Search, Ticket, Users } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { BookingCard, BookingError } from '@/user/components/booking-ui';
 import { bookingApi, money, apiError } from '@/services/bookingService';
@@ -9,6 +9,8 @@ import { displayOpenPlayTime, openPlayApi } from '@/services/open-play';
 import OpenPlayPublishDialog from '@/user/components/open-play-publish-dialog';
 import BookingCheckInQr from '@/user/components/booking-check-in-qr';
 import { selectionRanges } from '@/user/components/court-schedule-view.mjs';
+import { RecurringHistory } from '@/user/components/recurring-history';
+import { BookingHistoryPagination } from '@/components/shared/booking-history-pagination';
 import './my-bookings.css';
 
 const statuses = {
@@ -21,6 +23,10 @@ const serverTime = (value) => value ? value.replace('T', ' ').slice(0, 19) + ' (
 
 export default function UserMyBookingsPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const { state } = useLocation();
+  const recurring = params.get('tab') === 'recurring';
+  const showRequests = params.get('view') === 'requests';
   const [page, setPage] = useState(0);
   const [tab, setTab] = useState('');
   const [search, setSearch] = useState('');
@@ -38,6 +44,7 @@ export default function UserMyBookingsPage() {
   const [openPlayError, setOpenPlayError] = useState('');
   const [publishBooking, setPublishBooking] = useState(null);
   useEffect(() => {
+    if (recurring) return;
     const request = new AbortController();
     setOpenPlayBookings(new Map());
     setOpenPlayError('');
@@ -49,7 +56,7 @@ export default function UserMyBookingsPage() {
         if (!request.signal.aborted) setOpenPlayError('Không tải được thông tin Open Play.');
       });
     return () => request.abort();
-  }, [revision]);
+  }, [revision, recurring]);
   useEffect(() => {
     let active = true;
     setReviewState({ loading: true });
@@ -59,13 +66,14 @@ export default function UserMyBookingsPage() {
     return () => { active = false; };
   }, [revision, reviewRevision]);
   useEffect(() => {
+    if (recurring) return;
     let active = true;
     setLoading(true); setError(''); setQuote(null);
-    bookingApi.mine(page).then((data) => { if (active) setResult(data); })
+    bookingApi.mine(page, { singleOnly: true }).then((data) => { if (active) setResult(data); })
       .catch((failure) => { if (active) setError(apiError(failure)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [page, revision]);
+  }, [page, revision, recurring]);
   const previewCancel = async (id) => {
     if (requestInFlight.current) return;
     requestInFlight.current = true; setBusy(true); setQuote(null); setCancelError('');
@@ -98,7 +106,7 @@ export default function UserMyBookingsPage() {
     }
     finally { requestInFlight.current = false; setBusy(false); }
   };
-  const bookings = result?.content ?? [];
+  const bookings = (result?.content ?? []).filter(booking => !booking.bookingGroupId);
   const query = search.trim().toLocaleLowerCase('vi');
   const visible = bookings.filter(booking => {
     const openPlay = openPlayBookings.get(String(booking.id));
@@ -121,6 +129,15 @@ export default function UserMyBookingsPage() {
         <Link className="mb-book-link" to="/venues"><Plus size={16} aria-hidden="true" />Đặt sân mới</Link>
       </div>
     </header>
+    <nav aria-label="Loại lịch đặt" className="mb-tabs">
+      <Link className={buttonVariants({ variant: recurring ? 'ghost' : 'default' })} to="/my-bookings" aria-current={!recurring ? 'page' : undefined}>
+        <CalendarDays size={16} aria-hidden="true" /> Lượt đặt lẻ
+      </Link>
+      <Link className={buttonVariants({ variant: recurring ? 'default' : 'ghost' })} to="/my-bookings?tab=recurring" aria-current={recurring ? 'page' : undefined}>
+        <Repeat2 size={16} aria-hidden="true" /> Lịch đặt cố định
+      </Link>
+    </nav>
+    {recurring ? <RecurringHistory showRequests={showRequests} submittedId={state?.recurringSubmitted} reviewed={reviewState.reviews} /> : <>
     <div className="mb-stats">
       <div><span className="mb-stat-icon"><Ticket size={20} /></span><span>Tổng lượt đặt<strong>{result?.totalElements ?? (result?.last && page === 0 ? bookings.length : '—')}</strong></span></div>
       <div><span className="mb-stat-icon"><CheckCircle2 size={20} /></span><span>Đã xác nhận / thanh toán trên trang<strong>{result ? confirmed : '—'}</strong></span></div>
@@ -207,8 +224,8 @@ export default function UserMyBookingsPage() {
       <div className="flex gap-3"><Button disabled={busy || !quote.cancellationEnabled} onClick={cancel}>Xác nhận hủy booking</Button>
         <Button variant="outline" disabled={busy} onClick={() => setQuote(null)}>Giữ booking</Button></div>
     </BookingCard></div>}
-    <div className="mt-4 flex flex-wrap items-center gap-3"><Button variant="outline" disabled={loading || busy || page === 0} onClick={() => setPage((value) => value - 1)}>Trang trước</Button>
-      <span>Trang {page + 1}</span><Button variant="outline" disabled={loading || busy || !result || result.last} onClick={() => setPage((value) => value + 1)}>Trang sau</Button>
-      <Button variant="outline" disabled={loading || busy} onClick={() => setRevision((value) => value + 1)}>Tải lại</Button></div>
+    <div className="mt-4"><BookingHistoryPagination page={page} result={result} disabled={loading || busy}
+      onPageChange={setPage} onRefresh={() => setRevision(value => value + 1)} /></div>
+    </>}
   </div>;
 }

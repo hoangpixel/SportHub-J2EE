@@ -32,7 +32,7 @@ class OpenPlayServiceIntegrationTest {
             "CREATE TABLE sports(id BIGINT PRIMARY KEY,name VARCHAR(100))",
             "CREATE TABLE venues(id BIGINT PRIMARY KEY,name VARCHAR(100),address VARCHAR(100),image_url VARCHAR(500),ward VARCHAR(100),district VARCHAR(100),city VARCHAR(100),owner_id BIGINT DEFAULT 1,latitude DECIMAL(10,7),longitude DECIMAL(10,7))",
             "CREATE TABLE courts(id BIGINT PRIMARY KEY,venue_id BIGINT,sport_id BIGINT,name VARCHAR(100))",
-            "CREATE TABLE bookings(id BIGINT PRIMARY KEY,user_id BIGINT,booking_code VARCHAR(40),status VARCHAR(30),total_amount DECIMAL(12,2),booking_type VARCHAR(20))",
+            "CREATE TABLE bookings(id BIGINT PRIMARY KEY,user_id BIGINT,booking_code VARCHAR(40),status VARCHAR(30),total_amount DECIMAL(12,2),booking_type VARCHAR(20),booking_group_id BIGINT)",
             "CREATE TABLE time_slots(id BIGINT PRIMARY KEY,start_time TIME,end_time TIME)",
             "CREATE TABLE booking_details(id BIGINT PRIMARY KEY,booking_id BIGINT,court_id BIGINT,booking_date DATE,time_slot_id BIGINT)",
             "CREATE TABLE open_play_sessions(id BIGINT AUTO_INCREMENT PRIMARY KEY,booking_id BIGINT UNIQUE,court_id BIGINT,title VARCHAR(150),description VARCHAR(500),level VARCHAR(30),capacity INT,start_at DATETIME(6),end_at DATETIME(6),join_deadline DATETIME(6))",
@@ -56,7 +56,7 @@ class OpenPlayServiceIntegrationTest {
         jdbc.update("INSERT INTO sports VALUES(2,'Cầu lông')");jdbc.update("INSERT INTO venues(id,name,address,image_url) VALUES(1,'SportHub','HCM','/uploads/venue-one.jpg')");
         jdbc.update("INSERT INTO courts(id,venue_id,sport_id,name) VALUES(1,1,2,'Sân 1'),(2,1,2,'Sân 2')");
         jdbc.update("INSERT INTO time_slots VALUES(1,'18:00','18:30'),(2,'18:30','19:00'),(3,'19:30','20:00')");
-        jdbc.update("INSERT INTO bookings VALUES(10,1,'BOOK10','CONFIRMED',100000,'PRIVATE')");
+        jdbc.update("INSERT INTO bookings(id,user_id,booking_code,status,total_amount,booking_type) VALUES(10,1,'BOOK10','CONFIRMED',100000,'PRIVATE')");
         jdbc.update("INSERT INTO booking_details VALUES(1,10,1,?,1),(2,10,1,?,2)",day,day);
     }
     @AfterEach void close(){context.close();}
@@ -70,6 +70,13 @@ class OpenPlayServiceIntegrationTest {
         assertEquals(1,service.participate(s.id(),2,false).remainingSlots());
         assertEquals(1,service.list(null).getFirst().remainingSlots());assertEquals(20000,left.feePerPersonVnd());
     }
+    @Test void recurringBookingIsNotEligibleForPublication() {
+        jdbc.update("UPDATE bookings SET booking_group_id=42 WHERE id=10");
+        assertTrue(service.myBookings(1).isEmpty());
+        assertThrows(ResourceNotFoundException.class, () -> service.publish(1, request(4, 2)));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM open_play_sessions", Integer.class));
+    }
+
     @Test void onlyOneConcurrentAccountGetsFinalSeat() throws Exception {
         var s=service.publish(1,request(3,2));var gate=new CountDownLatch(1);var pool=Executors.newFixedThreadPool(2);
         try{List<Future<Boolean>> futures=new ArrayList<>();for(long actor:List.of(2L,3L))futures.add(pool.submit(()->{gate.await();try{service.participate(s.id(),actor,true);return true;}catch(ConflictException e){return false;}}));
@@ -81,7 +88,7 @@ class OpenPlayServiceIntegrationTest {
     @Test void cancellationKeepsPublicLinkAndParticipantNoticeButBlocksJoining(){var s=service.publish(1,request(4,2));service.participate(s.id(),2,true);jdbc.update("UPDATE bookings SET status='CANCELLED'");var cancelled=service.get(s.id(),2L);assertEquals("CANCELLED",cancelled.status());assertTrue(cancelled.joined());assertFalse(cancelled.canJoin());assertEquals("CANCELLED",service.list(2L).getFirst().status());assertThrows(ConflictException.class,()->service.participate(s.id(),3,true));assertThrows(ConflictException.class,()->service.participate(s.id(),2,false));}
     @Test void deadlineClosesBothMutations(){var s=service.publish(1,request(4,2));service.participate(s.id(),2,true);jdbc.update("UPDATE open_play_sessions SET join_deadline=?",LocalDateTime.now().minusDays(1));assertEquals("CLOSED",service.get(s.id(),null).status());assertThrows(ConflictException.class,()->service.participate(s.id(),3,true));assertThrows(ConflictException.class,()->service.participate(s.id(),2,false));}
     @Test void rejectsDiscontinuousOrMixedCourtSlots(){jdbc.update("UPDATE booking_details SET time_slot_id=3 WHERE id=2");assertThrows(ConflictException.class,()->service.publish(1,request(4,2)));jdbc.update("UPDATE booking_details SET time_slot_id=2,court_id=2 WHERE id=2");assertThrows(ConflictException.class,()->service.publish(1,request(4,2)));}
-    @Test void disablingCourtBlocksNewPostsButKeepsExistingSessions(){var s=service.publish(1,request(4,2));jdbc.update("UPDATE courts SET open_play_enabled=FALSE WHERE id=1");assertEquals(s.id(),service.get(s.id(),null).id());assertTrue(service.participate(s.id(),2,true).joined());jdbc.update("INSERT INTO bookings VALUES(11,1,'BOOK11','PAID',100000,'PRIVATE')");jdbc.update("INSERT INTO booking_details VALUES(3,11,1,?,1)",day);assertThrows(ConflictException.class,()->service.publish(1,new OpenPlayService.Publish("BOOK11","Test",null,"ANY",4,null)));}
+    @Test void disablingCourtBlocksNewPostsButKeepsExistingSessions(){var s=service.publish(1,request(4,2));jdbc.update("UPDATE courts SET open_play_enabled=FALSE WHERE id=1");assertEquals(s.id(),service.get(s.id(),null).id());assertTrue(service.participate(s.id(),2,true).joined());jdbc.update("INSERT INTO bookings(id,user_id,booking_code,status,total_amount,booking_type) VALUES(11,1,'BOOK11','PAID',100000,'PRIVATE')");jdbc.update("INSERT INTO booking_details VALUES(3,11,1,?,1)",day);assertThrows(ConflictException.class,()->service.publish(1,new OpenPlayService.Publish("BOOK11","Test",null,"ANY",4,null)));}
     @Test void usesCourtDefaultDeadlineAndEnforcesCapacity(){jdbc.update("UPDATE courts SET open_play_max_capacity=3,open_play_close_before_minutes=30 WHERE id=1");assertThrows(IllegalArgumentException.class,()->service.publish(1,request(4,2)));var option=service.myBookings(1).getFirst();assertEquals(day.atTime(17,30),option.defaultJoinDeadline());var s=service.publish(1,request(3,2));assertEquals(option.defaultJoinDeadline(),s.joinDeadline());assertEquals(s.id(),service.myBookings(1).getFirst().openPlayId());}
     @Test void legacyPayloadDefaultsToOneAndZeroFee(){var s=service.publish(1,new OpenPlayService.Publish("BOOK10","Legacy",null,"ANY",4,null));assertEquals(1,s.existingGroupSize());assertEquals(3,s.remainingSlots());assertEquals(0,s.feePerPersonVnd());}
     @Test void invalidGroupOrFeeCannotBeSaved(){assertThrows(IllegalArgumentException.class,()->service.publish(1,request(4,5)));assertThrows(IllegalArgumentException.class,()->service.publish(1,new OpenPlayService.Publish(null,"Fee",null,"ANY",4,null,10L,2,-1L)));}

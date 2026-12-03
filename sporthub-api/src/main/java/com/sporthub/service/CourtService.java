@@ -349,7 +349,7 @@ public class CourtService {
                 court.getStatus(),
                 court.getCreatedAt(),
                 court.getUpdatedAt(),
-                court.isOpenPlayEnabled(),court.getOpenPlayMaxCapacity(),court.getOpenPlayCloseBeforeMinutes()
+                court.isOpenPlayEnabled(),court.getOpenPlayMaxCapacity(),court.getOpenPlayCloseBeforeMinutes(), court.isRecurringEnabled()
         );
     }
 

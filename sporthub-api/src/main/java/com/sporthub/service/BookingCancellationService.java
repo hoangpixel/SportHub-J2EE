@@ -42,6 +42,7 @@ public class BookingCancellationService {
         if (!booking.getUser().getId().equals(authHelper.getCurrentUserId())) {
             throw new ForbiddenException("Only the person who booked can request a cancellation quote");
         }
+        BookingService.requireSingleBooking(booking);
         LocalDateTime now = bookingTime.now();
         LocalDateTime startsAt = bookingTime.startsAt(booking);
         if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.CONFIRMED) {
@@ -87,6 +88,7 @@ public class BookingCancellationService {
                 && booking.getCancellationSource() == CancellationSource.CUSTOMER) {
             return booking;
         }
+        BookingService.requireSingleBooking(booking);
         LocalDateTime now = bookingTime.now();
         if (!now.isBefore(bookingTime.startsAt(booking))) {
             throw new ConflictException("Bookings cannot be cancelled once play has started");
@@ -115,6 +117,7 @@ public class BookingCancellationService {
                 && booking.getCancellationSource() == CancellationSource.COURT) {
             return booking;
         }
+        BookingService.requireSingleBooking(booking);
         LocalDateTime now = bookingTime.now();
         if (!now.isBefore(bookingTime.startsAt(booking))) {
             throw new ConflictException("Court cancellation is only supported before play");

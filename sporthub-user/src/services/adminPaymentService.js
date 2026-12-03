@@ -43,13 +43,16 @@ function cents(value) {
 }
 
 export function mapManagedPayment(dto) {
-  if (!dto || !Number.isSafeInteger(dto.id) || dto.id <= 0 || !Number.isSafeInteger(dto.bookingId) || dto.bookingId <= 0 ||
+  const validId = (id) => Number.isSafeInteger(id) && id > 0;
+  const validTarget = (validId(dto?.bookingId) && dto?.bookingGroupId == null)
+    || (validId(dto?.bookingGroupId) && dto?.bookingId == null);
+  if (!dto || !validId(dto.id) || !validTarget ||
       typeof dto.status !== 'string' || typeof dto.paymentMethod !== 'string' || typeof dto.mock !== 'boolean') {
     throw new Error('PaymentResponse không đúng contract.');
   }
   const amount = cents(dto.amount), refunded = cents(dto.refundedAmount), net = cents(dto.netAmount);
   if (refunded > amount || net !== amount - refunded) throw new Error('Tiền gốc, tiền hoàn và tiền ròng từ API không nhất quán.');
-  return { id: dto.id, bookingId: dto.bookingId, method: dto.paymentMethod, transactionCode: dto.transactionCode,
+  return { id: dto.id, bookingId: dto.bookingId, ...(dto.bookingGroupId == null ? {} : { bookingGroupId: dto.bookingGroupId }), method: dto.paymentMethod, transactionCode: dto.transactionCode,
     status: dto.status, amount, refunded, net, paidAt: dto.paidAt, mock: dto.mock,
       refundedAt: dto.refundedAt, refundTransactionCode: dto.refundTransactionCode,
       orderCode: dto.orderCode, reconciliationReason: dto.reconciliationReason,

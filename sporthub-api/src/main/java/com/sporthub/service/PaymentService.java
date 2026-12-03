@@ -53,6 +53,7 @@ public class PaymentService {
         }
         Booking booking = bookingService.lockBooking(request.getBookingId());
         bookingService.requireBooker(booking);
+        BookingService.requireSingleBooking(booking);
         bookingService.lockCourtsForPayment(booking);
         voucherService.lockForPayment(booking);
         LocalDateTime now = bookingTime.now();
@@ -99,11 +100,12 @@ public class PaymentService {
     }
 
     private PaymentResponse toResponse(Payment payment) {
-        return new PaymentResponse(payment.getId(), payment.getBooking().getId(), payment.getPaymentMethod(),
+        return new PaymentResponse(payment.getId(), payment.getBooking() == null ? null : payment.getBooking().getId(), payment.getPaymentMethod(),
                 payment.getTransactionCode(), payment.getAmount(), payment.getStatus(), payment.getPaidAt(),
                 payment.getTransactionCode() != null && payment.getTransactionCode().startsWith("MOCK-"),
                 payment.getRefundedAmount(), payment.getAmount().subtract(payment.getRefundedAmount()),
                 payment.getRefundedAt(), payment.getRefundTransactionCode(), payment.getOrderCode(),
-                payment.getReconciliationReason(), payment.getReceivedAmount(), payment.getRefundRequestedAmount());
+                payment.getReconciliationReason(), payment.getReceivedAmount(), payment.getRefundRequestedAmount(),
+                payment.getBookingGroup() == null ? null : payment.getBookingGroup().getId());
     }
 }

@@ -56,7 +56,7 @@ export function mapManagedBooking(dto) {
   const starts = slots.map((slot) => Date.parse(dto.bookingDate + 'T' + slot.startTime + '+07:00'));
   const ends = slots.map((slot) => Date.parse(dto.bookingDate + 'T' + slot.endTime + '+07:00'));
   return {
-    id: dto.id, code: dto.bookingCode, userId: dto.userId, date: dto.bookingDate,
+    id: dto.id, code: dto.bookingCode, bookingGroupId: dto.bookingGroupId, userId: dto.userId, date: dto.bookingDate,
     type: dto.bookingType, status: dto.status, subtotal: dto.subtotal, discount: dto.discountAmount,
     total: dto.totalAmount, voucherCode: dto.voucherCode, createdAt: dto.createdAt, expiresAt: dto.expiresAt,
     note: dto.note, slots, startsAt: starts.length ? Math.min(...starts) : NaN, endsAt: ends.length ? Math.max(...ends) : NaN,
@@ -68,6 +68,7 @@ export function mapManagedBooking(dto) {
 export function bookingActions(booking, access, now = Date.now()) {
   if (!access.canManage) return { complete: false, cancel: false, explanation: 'Tài khoản chưa có quyền MANAGE_BOOKINGS.' };
   const complete = booking.status === 'CONFIRMED' && Number.isFinite(booking.endsAt) && now >= booking.endsAt;
+  if (booking.bookingGroupId) return { complete, cancel: false, explanation: 'Buổi thuộc nhóm đặt sân cố định.' };
   const liveHold = booking.status !== 'PENDING' || (booking.expiresAt && now < Date.parse(booking.expiresAt + '+07:00'));
   const cancel = ['PENDING', 'CONFIRMED'].includes(booking.status) && Number.isFinite(booking.startsAt) && now < booking.startsAt && Boolean(liveHold);
   return {

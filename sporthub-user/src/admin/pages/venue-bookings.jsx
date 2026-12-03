@@ -10,6 +10,7 @@ import {hasRole} from '@/services/authz';
 import {canAccessAdminPage} from '@/services/admin-page-access';
 import api from '@/config/axiosClient';
 import {fetchVenueMapPages} from '@/services/venue-map-api.mjs';
+import {RecurringRequests} from '@/components/shared/recurring-requests';
 import './bookings.css';
 const states={PENDING:['Chờ thanh toán','warning'],CONFIRMED:['Đã xác nhận','success'],PAID:['Đã thanh toán','success'],COMPLETED:['Đã hoàn tất','info'],CANCELLED:['Đã hủy','destructive'],EXPIRED:['Hết hiệu lực','neutral']};
 const date=value=>value?value.split('-').reverse().join('/'):'—';
@@ -20,6 +21,8 @@ function State({status}){const [label,tone]=states[status]||[status,'neutral'];r
 const empty={courtId:'',day:'',status:'',keyword:''};
 export default function BookingsPage(){
  const [params,setParams]=useSearchParams();const linkedBooking=params.get('bookingId'),linkedVenue=params.get('venueId');
+ const owner=hasRole(['ROLE_OWNER']);
+ const recurring=owner&&params.get('tab')==='recurring';
  const venue=linkedVenue??'';
  const [venues,setVenues]=useState([]),[venueError,setVenueError]=useState(''),[courts,setCourts]=useState([]),[courtError,setCourtError]=useState('');
  const [page,setPage]=useState(0),[filters,setFilters]=useState(empty),[keyword,setKeyword]=useState(''),[rows,setRows]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0),[expanded,setExpanded]=useState(null);
@@ -54,6 +57,11 @@ export default function BookingsPage(){
   <PageHeader headingAs="h1" title="Đặt sân theo cơ sở" description="Mỗi dòng là một lượt đặt trên cùng sân và ngày. Mở chi tiết để xem từng khung giờ và giá.">
    {canAccessAdminPage('/admin/bookings/operations')&&<Link to="/admin/bookings/operations" className="rounded-lg border bg-card px-3 py-2 text-sm font-medium hover:bg-muted">Thao tác lượt đặt</Link>}
   </PageHeader>
+  {owner&&<nav className="flex flex-wrap gap-2" aria-label="Quản lý đặt sân">
+   <Button variant={recurring?'outline':'default'} onClick={()=>setParams({})}>Lượt đặt sân</Button>
+   <Button variant={recurring?'default':'outline'} onClick={()=>setParams({tab:'recurring'})}>Đặt sân cố định</Button>
+  </nav>}
+  {recurring?<RecurringRequests owner />:<>
   <section className="abk-filter" aria-label="Bộ lọc đặt sân"><div className="abk-filter-heading"><h2><SlidersHorizontal size={17}/>Bộ lọc lượt đặt</h2><Button variant="ghost" size="sm" onClick={clear}>Xóa bộ lọc</Button></div>
    <div className="abk-filter-grid"><label>Cơ sở<select value={venue} onChange={e=>{setFilters({...empty});setKeyword('');setPage(0);setParams(e.target.value?{venueId:e.target.value}:{});}}><option value="">Tất cả cơ sở</option>{venue&&!currentVenue&&<option value={venue}>Cơ sở đang xem</option>}{venues.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
     <label>Sân<select value={filters.courtId} onChange={e=>change('courtId',e.target.value)} disabled={!venue}><option value="">{venue?'Tất cả sân':'Chọn cơ sở để lọc sân'}</option>{courts.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -66,7 +74,7 @@ export default function BookingsPage(){
   <section className="abk-results" aria-label="Danh sách đặt sân" aria-busy={loading}><header className="abk-results-heading"><h2><CalendarDays size={18}/>Danh sách lượt đặt</h2>{rows&&<span>{rows.totalElements} lượt theo sân/ngày</span>}</header>
    {error?<div className="venue-empty"><p role="alert" className="abk-error">{error}</p><Button variant="outline" onClick={()=>setRevision(n=>n+1)}>Thử lại</Button></div>:loading?<p className="venue-empty" role="status">Đang tải lượt đặt sân…</p>:rows?.content.length===0?<div className="venue-empty"><ClipboardList size={28}/><h3>Không có lượt đặt phù hợp</h3><p>{venue?'Cơ sở này không có lượt đặt khớp bộ lọc.':'Thử đổi ngày, trạng thái hoặc xóa bộ lọc.'}</p>{venue&&<Button variant="outline" onClick={clear}>Xem tất cả cơ sở</Button>}</div>:rows?.content.length>0?<>
     <div className="abk-table-wrap" tabIndex={0} aria-label="Bảng đặt sân, cuộn ngang để xem thêm"><table className="venue-table abk-table"><thead><tr>{['Lượt đặt / ngày chơi','Sân','Giờ chơi','Khách đặt','Tiền sân','Trạng thái','Chi tiết'].map(t=><th key={t} scope="col">{t}</th>)}</tr></thead><tbody>{rows.content.map(row=><tr key={keyOf(row)}>
-      <td><button className="abk-code" onClick={event=>openDetails(row,event)} aria-haspopup="dialog">{row.bookingCode}</button><small>{date(row.day)}</small></td>
+      <td><button className="abk-code" onClick={event=>openDetails(row,event)} aria-haspopup="dialog">{row.bookingCode}</button><small>{date(row.day)}</small>{row.bookingGroupId&&<small>Nhóm cố định #{row.bookingGroupId}</small>}</td>
       <td className="abk-court"><MapPin size={14}/>{row.courtName}{!venue&&row.venueName&&<small>{row.venueName}</small>}</td>
       <td><div className="abk-ranges">{row.ranges.map((range,i)=><strong key={i}>{time(range.start)}–{time(range.end)}</strong>)}</div><small className="abk-duration"><Clock3 size={12}/>{duration(row.durationMinutes)} · {row.slots.length} khung giờ</small></td>
       <td className="abk-customer">{row.customerName}</td><td className="abk-money">{venueMoney(row.courtSubtotal)}</td><td><State status={row.status}/></td>
@@ -90,5 +98,6 @@ export default function BookingsPage(){
     {selected.note&&<section className="abk-note abk-dialog-note"><h3>Ghi chú lượt đặt</h3><p>{selected.note}</p></section>}
     <DialogFooter><Button variant="outline" onClick={()=>setExpanded(null)}>Đóng chi tiết</Button></DialogFooter>
   </DialogContent></Dialog>}
+  </>}
  </main>;
 }

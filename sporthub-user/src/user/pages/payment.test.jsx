@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
-vi.mock('@/services/bookingService', () => ({ bookingApi: { get:vi.fn(), payment:vi.fn(), paymentStatus:vi.fn(), pay:vi.fn() }, money:v=>v+'đ',apiError:()=> 'Lỗi API' }));
+vi.mock('@/services/bookingService', () => ({ bookingApi: { get:vi.fn(), payment:vi.fn(), paymentStatus:vi.fn(), pay:vi.fn(), cancellationQuote:vi.fn(), cancel:vi.fn() }, money:v=>v+'đ',apiError:()=> 'Lỗi API' }));
 vi.mock('qrcode',()=>({default:{toDataURL:vi.fn().mockResolvedValue('data:image/png;base64,test')}}));
 import { bookingApi } from '@/services/bookingService';
 import UserPaymentPage from './payment';
@@ -62,14 +62,19 @@ describe('payOS booking checkout',()=>{
     expect(await screen.findByText('payOS hiện chưa khả dụng. Vui lòng thử lại sau.')).toBeTruthy();
     expect(screen.getByRole('button',{name:'Tạo QR payOS'}).disabled).toBe(true);expect(bookingApi.pay).not.toHaveBeenCalled();
   });
-  it('polls backend after reload and only then shows confirmation',async()=>{
-    bookingApi.payment.mockResolvedValue(receipt);show();await screen.findByRole('link',{name:'Mở trang thanh toán payOS'});
+  it('polls the backend even when the return URL claims payment succeeded',async()=>{
+    bookingApi.payment.mockResolvedValue(receipt);
+    render(<MemoryRouter initialEntries={['/payment?bookingId=7&status=PAID&code=00&orderCode=123']}><UserPaymentPage /></MemoryRouter>);
+    await screen.findByRole('link',{name:'Mở trang thanh toán payOS'});
+    expect(screen.queryByRole('link', { name:'Xem sân đã đặt' })).toBeNull();
     bookingApi.get.mockResolvedValue({...booking,status:'CONFIRMED'});
     await waitFor(()=>expect(screen.getByText('Lịch của bạn đã được xác nhận. Bạn không cần thanh toán lại.')).toBeTruthy(),{timeout:6000});
   });
   it('blocks another transfer for a receipt requiring reconciliation',async()=>{
     bookingApi.payment.mockResolvedValue({...receipt,reconciliationReason:'AMOUNT_MISMATCH'});show();
-    await screen.findByText(/Giao dịch cần đối soát/);expect(screen.queryByRole('link',{name:'Mở trang thanh toán payOS'})).toBeNull();
+    const warning = await screen.findByRole('alert');
+    expect(warning.textContent).toContain('Số tiền nhận được khác với số tiền của đơn. Không chuyển thêm tiền.');
+    expect(screen.queryByRole('link',{name:'Mở trang thanh toán payOS'})).toBeNull();
     expect(screen.getByRole('button',{name:'Tạo QR payOS'}).disabled).toBe(true);
   });
   it('summarizes confirmed court hours and shows the receipt without checkout', async () => {
@@ -81,8 +86,45 @@ describe('payOS booking checkout',()=>{
     show();
     await screen.findByRole('heading', { name:'Đặt sân đã xác nhận' });
     expect(screen.getByText('08:00–09:00')).toBeTruthy();
-    expect(screen.getByRole('link', { name:'Về lịch đặt' }).getAttribute('href')).toBe('/my-bookings');
-    expect(screen.getByText('Giao dịch payOS').closest('details').open).toBe(false);
+    expect(screen.getByRole('link', { name:'Xem sân đã đặt' }).getAttribute('href')).toBe('/my-bookings');
+    const transaction = screen.getByRole('region', { name:'Chi tiết giao dịch' });
+    expect(within(transaction).getAllByRole('definition').map(item => item.textContent))
+      .toEqual(['Đã thanh toán', String(receipt.orderCode)]);
     expect(screen.queryByRole('link', { name:'Mở trang thanh toán payOS' })).toBeNull();
+  });
+  it('cancels an unpaid hold from checkout and links back to the same court and date', async () => {
+    const scheduled = {
+      ...booking,
+      details: [{ courtId: 16, timeSlotId: 3, courtName: 'Sân 16', startTime: '10:00', endTime: '11:00' }],
+    };
+    bookingApi.get.mockResolvedValue(scheduled);
+    bookingApi.payment.mockResolvedValue(receipt);
+    bookingApi.cancellationQuote.mockResolvedValue({ cancellationEnabled: true, paidAmount: 0 });
+    bookingApi.cancel.mockResolvedValue({ ...scheduled, status: 'CANCELLED' });
+    show();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Hủy thanh toán' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Hủy thanh toán cho đơn này?' });
+    expect(bookingApi.cancel).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận hủy' }));
+
+    const chooseAgain = await screen.findByRole('link', { name: 'Chọn lại giờ sân' });
+    expect(chooseAgain.getAttribute('href')).toBe('/court-booking/16?date=2030-01-02');
+    expect(bookingApi.cancellationQuote).toHaveBeenCalledExactlyOnceWith(7);
+    expect(bookingApi.cancel).toHaveBeenCalledExactlyOnceWith(7);
+    expect(screen.queryByRole('link', { name: 'Mở trang thanh toán payOS' })).toBeNull();
+  });
+
+  it('does not cancel from checkout if the latest quote reports money already received', async () => {
+    bookingApi.payment.mockResolvedValue(receipt);
+    bookingApi.cancellationQuote.mockResolvedValue({ cancellationEnabled: true, paidAmount: 100000 });
+    show();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Hủy thanh toán' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận hủy' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Hãy cập nhật trạng thái.');
+    expect(bookingApi.cancel).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: 'Mở trang thanh toán payOS' })).toBeNull();
   });
 });

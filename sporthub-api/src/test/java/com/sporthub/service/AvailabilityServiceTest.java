@@ -33,6 +33,8 @@ class AvailabilityServiceTest {
     @Mock private CourtPriceRepository priceRepository;
     @Mock private TimeSlotRepository timeSlotRepository;
     @Mock private BookingDetailRepository bookingDetailRepository;
+    @org.mockito.Spy private BookingTime bookingTime = new BookingTime(15);
+
     @InjectMocks private AvailabilityService service;
 
     private Court court;
@@ -123,7 +125,8 @@ class AvailabilityServiceTest {
         occupied.setEndTime(LocalTime.of(9, 30));
         when(priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(10L))
                 .thenReturn(List.of(price(1L, null, "80000")));
-        when(bookingDetailRepository.findOccupiedSlots(10L, date)).thenReturn(List.of(occupied));
+        when(bookingDetailRepository.findOccupiedSlots(org.mockito.ArgumentMatchers.eq(10L),
+                org.mockito.ArgumentMatchers.eq(date), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(occupied));
         var result = service.getAvailableSlots(10L, null, date).getFirst();
         assertFalse(result.isAvailable());
         assertEquals(new BigDecimal("80000"), result.getPrice());

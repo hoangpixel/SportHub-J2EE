@@ -32,6 +32,7 @@ public class AvailabilityService {
     private final CourtPriceRepository priceRepository;
     private final TimeSlotRepository timeSlotRepository;
     private final BookingDetailRepository bookingDetailRepository;
+    private final BookingTime bookingTime;
 
     @Transactional(readOnly = true)
     public List<AvailableSlotResponse> getAvailableSlots(
@@ -90,7 +91,7 @@ public class AvailabilityService {
                                 .compare(existing, replacement) >= 0 ? existing : replacement
                 ));
 
-        List<TimeSlot> occupied = date == null ? List.of() : bookingDetailRepository.findOccupiedSlots(courtId, date);
+        List<TimeSlot> occupied = date == null ? List.of() : bookingDetailRepository.findOccupiedSlots(courtId, date, bookingTime.now());
         List<AvailableSlotResponse> result = new ArrayList<>();
 
         for (TimeSlot slot : validSlots) {
