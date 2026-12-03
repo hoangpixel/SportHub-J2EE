@@ -13,6 +13,19 @@ import static org.mockito.Mockito.*;
 import static com.sporthub.domain.tournament.TournamentMatchResultCommand.*;
 /** Native-query/receipt tests with mocked Tuple rows. No SQL engine, transaction or connection is opened. */
 class JpaTournamentResultStoreTest {
+    @Test void pristineOriginalCreatedFixtureReadsWithoutAdmittingOrWritingIt(){
+        var fixture=new TournamentStartPlan.Fixture(1,1,1,1,false,new TournamentPlanner.Slot("Entrant",901),new TournamentPlanner.Slot("Entrant",902));
+        var plan=new TournamentStartPlan.Plan("COMPETITION_V1",null,List.of(),List.of(),List.of(fixture),List.of(),List.of());
+        var receipt=new com.sporthubrank.persistence.TournamentStartWriter.Result("TOURNAMENT_START_V2",START,"4","2","B".repeat(64),GEN,java.time.Instant.EPOCH,null,List.of(),List.of(),List.of(new com.sporthubrank.persistence.TournamentStartWriter.RoundRow("12",1)),List.of(new com.sporthubrank.persistence.TournamentStartWriter.FixtureRow("9",1,1,1,1,false)),List.of(),List.of());
+        var proof=new JpaTournamentResultStore.StartProof(receipt,plan,new JpaTournamentResultStore.Row(Map.of()));
+        var values=new HashMap<String,Object>();values.putAll(Map.of("status","CREATED","tournament_id",4L,"round_id",12L,"match_number",1,"tournament_team1_id",901L,"tournament_team2_id",902L));
+        var row=store.readUnadmitted(4,9,proof,new JpaTournamentResultStore.Row(values));
+        assertEquals("CREATED",row.status());assertEquals("1",row.version());assertEquals("GROUP",row.stage());assertNull(row.lastCommandId());assertNull(row.attestationCommandId());
+        verify(em,never()).createNativeQuery(anyString());verify(em,never()).persist(any());
+        values.put("court_id",22L);assertThrows(RuntimeException.class,()->store.readUnadmitted(4,9,proof,new JpaTournamentResultStore.Row(values)));values.remove("court_id");
+        values.put("tournament_team1_id",999L);assertThrows(RuntimeException.class,()->store.readUnadmitted(4,9,proof,new JpaTournamentResultStore.Row(values)));values.put("tournament_team1_id",901L);
+        commands.add(Map.of("command_id",ID));assertThrows(RuntimeException.class,()->store.readUnadmitted(4,9,proof,new JpaTournamentResultStore.Row(values)));
+    }
     @Test void tournamentCompletionRequiresEveryFixtureAndGroup(){
         var pair=new TournamentResultEngine.Pair(1L,2L);var score=new TournamentPlanner.Score(21,17,0,0);
         var done=new TournamentResultEngine.FixtureState(1,1L,1,1,false,pair,score,1L,2L);
@@ -53,6 +66,7 @@ class JpaTournamentResultStoreTest {
             else if(sql.contains("FROM tournament_match_receipts"))rows=receipts.containsKey(params.get("c"))?List.of(receipts.get(params.get("c"))):List.of();
             else if(sql.contains("FROM tournament_match_states"))rows=List.of(state(1,null));
             else if(sql.contains("FROM tournament_match_actual_players"))rows=List.of(Map.of("user_id",params.get("s").equals("TEAM1")?7L:8L));
+            else if(sql.startsWith("SELECT id FROM match_participants")||sql.startsWith("SELECT command_id FROM tournament_fair_play_reports"))rows=List.of();
             else throw new AssertionError("Unexpected source query: "+sql);
             return rows.stream().map(this::tuple).toList();});return q;});
     }

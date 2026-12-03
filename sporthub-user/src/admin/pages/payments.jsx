@@ -22,6 +22,10 @@ function PaymentDetail({ payment, onClose }) {
     ['Số tiền giao dịch gốc', paymentMoney(payment.amount)], ['Đã hoàn', paymentMoney(payment.refunded)],
     ['Giá trị ròng', paymentMoney(payment.net)], ['Thời điểm hoàn', paymentTimestamp(payment.refundedAt)],
     ['Mã hoàn tiền', payment.refundTransactionCode || '—'],
+    ['Mã đơn payOS', payment.orderCode || '—'],
+    ['Tiền đã nhận qua webhook', payment.received == null ? '—' : paymentMoney(payment.received)],
+    ['Yêu cầu hoàn chờ xử lý', payment.refundRequested == null ? '—' : paymentMoney(payment.refundRequested)],
+    ['Đối soát', payment.reconciliationReason || 'Không có cảnh báo'],
   ];
   return <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
     <SheetContent className="flex flex-col overflow-y-auto data-[side=right]:w-full sm:max-w-md">

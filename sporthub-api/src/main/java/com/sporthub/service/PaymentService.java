@@ -103,6 +103,7 @@ public class PaymentService {
                 payment.getTransactionCode(), payment.getAmount(), payment.getStatus(), payment.getPaidAt(),
                 payment.getTransactionCode() != null && payment.getTransactionCode().startsWith("MOCK-"),
                 payment.getRefundedAmount(), payment.getAmount().subtract(payment.getRefundedAmount()),
-                payment.getRefundedAt(), payment.getRefundTransactionCode());
+                payment.getRefundedAt(), payment.getRefundTransactionCode(), payment.getOrderCode(),
+                payment.getReconciliationReason(), payment.getReceivedAmount(), payment.getRefundRequestedAmount());
     }
 }

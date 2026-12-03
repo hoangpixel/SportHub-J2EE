@@ -13,10 +13,11 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.SimpleCommandLinePropertySource;
 import org.springframework.core.env.StandardEnvironment;
 
-@SpringBootApplication
+@SpringBootApplication(exclude=org.springframework.boot.autoconfigure.batch.BatchAutoConfiguration.class)
 public class SporthubApiApplication {
     private static final Set<String> DEV_KEYS = Set.of("DB_URL", "DB_USERNAME", "DB_PASSWORD",
         "JWT_SECRET", "JWT_EXPIRATION", "AZURE_STORAGE_CONNECTION_STRING", "AZURE_STORAGE_CONTAINER",
+        "PAYOS_ENABLED", "PAYOS_CLIENT_ID", "PAYOS_API_KEY", "PAYOS_CHECKSUM_KEY", "PAYOS_RETURN_URL", "PAYOS_CANCEL_URL",
         "GOOGLE_CLIENT_ID", "MAIL_USERNAME", "MAIL_APP_PASSWORD", "PASSWORD_RESET_HMAC_SECRET",
         "PASSWORD_RESET_ENABLED", "SUPPORT_EMAIL_ENABLED", "DEMO_ACCOUNTS_ENABLED", "DEMO_DEFAULT_PASSWORD", "DEVELOPMENT_DEMO_SHARED_PASSWORD", "DB_AUTO_MIGRATE_V11", "DB_AUTO_MIGRATE_V13", "TEAM_RANK_RUNTIME_ENABLED", "LOCAL_V11_WORKFLOW_ENABLED");
 
@@ -27,8 +28,32 @@ public class SporthubApiApplication {
         var application = new SpringApplication(SporthubApiApplication.class);
         application.addInitializers(context -> verifyFreshInstallInputs(fresh, context.getEnvironment()));
         // Lowest precedence: command line, JVM properties and OS environment always win.
-        application.setDefaultProperties(devDotenvDefaults(early, SporthubApiApplication::readDevDotenv));
+        application.setDefaultProperties(developmentStartupDefaults(early,devDotenvDefaults(early, SporthubApiApplication::readDevDotenv)));
         application.run(args);
+    }
+
+    /** Normal application entrypoint only. Explicit historical operations retain their original selection.
+     * Defaults have lower precedence than CLI/JVM/OS/ConfigData and do not authorize a target. */
+    static Map<String,Object> developmentStartupDefaults(Environment early,Map<String,Object> dotenv){
+        var defaults=new HashMap<String,Object>(dotenv);
+        String profiles=early.getProperty("spring.profiles.active",early.getProperty("spring.profiles.default","dev"));
+        if(!"dev".equals(profiles.strip())||early.containsProperty("spring.profiles.include")
+            ||early.containsProperty("spring.profiles.group.dev")||early.containsProperty("spring.profiles.group.dev[0]"))return Map.copyOf(defaults);
+        for(String key:new String[]{"sporthub.workflow.migrations.operation","sporthub.workflow.migrations.lineage",
+            "spring.flyway.target","sporthub.team.membership.migration-consent"})if(early.containsProperty(key))return Map.copyOf(defaults);
+        java.util.function.Function<String,Boolean> flag=key->early.getProperty(key,Boolean.class,Boolean.parseBoolean(String.valueOf(dotenv.getOrDefault(key,false))));
+        if(com.sporthub.config.RankDemoMode.enabled(early)||flag.apply("sporthub.development.v12-application")
+            ||flag.apply("sporthub.development.v12-startup-test")||flag.apply("LOCAL_V12_STARTUP_TEST")
+            ||flag.apply("sporthub.development.auto-migrate-v11")||flag.apply("DB_AUTO_MIGRATE_V11"))return Map.copyOf(defaults);
+        boolean latest=early.getProperty("sporthub.development.auto-migrate-v13",Boolean.class,
+            early.getProperty("DB_AUTO_MIGRATE_V13",Boolean.class,Boolean.parseBoolean(String.valueOf(dotenv.getOrDefault("DB_AUTO_MIGRATE_V13",true)))));
+        if(!latest)return Map.copyOf(defaults);
+        defaults.putIfAbsent("DB_AUTO_MIGRATE_V13",true);
+        defaults.putIfAbsent("TEAM_RANK_RUNTIME_ENABLED",true);
+        boolean runtime=early.getProperty("sporthub.development.team-rank-runtime",Boolean.class,
+            early.getProperty("TEAM_RANK_RUNTIME_ENABLED",Boolean.class,Boolean.parseBoolean(String.valueOf(defaults.get("TEAM_RANK_RUNTIME_ENABLED")))));
+        if(runtime)defaults.put("sporthub.batch.enabled",true);
+        return Map.copyOf(defaults);
     }
 
     static Map<String, Object> devDotenvDefaults(Environment early, Supplier<Map<String, Object>> source) {
@@ -38,12 +63,20 @@ public class SporthubApiApplication {
         if (!freshInstallInputs(early).isEmpty()) return Map.of(); // Before even checking .env existence.
         String profiles = early.getProperty("spring.profiles.active");
         if (profiles == null || profiles.isBlank()) profiles = early.getProperty("spring.profiles.default", "dev");
-        // No dotenv for owner migration paths, mixed profiles or production.
-        if (!"dev".equals(profiles.strip()) || early.containsProperty("sporthub.team.membership.migration-consent")
+        // Only the explicitly identified, dedicated local Booking migration may read credential defaults.
+        boolean bookingMigration = "migrate".equals(profiles.strip())
+            && early.getProperty("sporthub.booking.parity-migration", Boolean.class, false)
+            && early.getProperty("sporthub.migration.schema", "").matches("(?:sporthub_j2ee_test_parity_|sporthub_dev_booking_)[a-z0-9_]+")
+            && early.containsProperty("sporthub.migration.server-uuid");
+        if ((!Set.of("dev", "runtime").contains(profiles.strip()) && !bookingMigration) || early.containsProperty("sporthub.team.membership.migration-consent")
             || early.containsProperty("spring.profiles.include") || early.containsProperty("spring.profiles.group.dev")
             || early.containsProperty("spring.profiles.group.dev[0]")) return Map.of();
         var defaults = new HashMap<String, Object>();
-        source.get().forEach((key, value) -> { if (DEV_KEYS.contains(key) && value != null) defaults.put(key, value); });
+        var developmentSwitches = Set.of("DEMO_ACCOUNTS_ENABLED", "DEMO_DEFAULT_PASSWORD", "DEVELOPMENT_DEMO_SHARED_PASSWORD",
+            "DB_AUTO_MIGRATE_V11", "DB_AUTO_MIGRATE_V13", "TEAM_RANK_RUNTIME_ENABLED", "LOCAL_V11_WORKFLOW_ENABLED");
+        boolean development = "dev".equals(profiles.strip());
+        source.get().forEach((key, value) -> { if (DEV_KEYS.contains(key) && value != null
+            && (development || !developmentSwitches.contains(key))) defaults.put(key, value); });
         return Map.copyOf(defaults);
     }
 

@@ -75,7 +75,7 @@ public final class TournamentResultSchemaVerifier {
     }
     static void verifyObjects(Function<String,List<Map<String,Object>>> query,TournamentResultSchemaModel expected,String schema){
         Function<String,List<Map<String,Object>>> syntax=sql->{var rows=query.apply(sql);if(sql.contains("information_schema.KEY_COLUMN_USAGE"))return rows.stream().map(r->{
-            if(!expected.defaultForeignKeys.contains(text(r,"CONSTRAINT_NAME")))return r;
+            if(!expected.defaultForeignKeys.contains(text(r,"CONSTRAINT_NAME"))&&!((expected.model.tables.containsKey("BATCH_JOB_INSTANCE")||expected.model.tables.containsKey("batch_job_instance"))&&BatchSchemaVerifier.model().tables.values().stream().anyMatch(t->t.fks.containsKey(text(r,"CONSTRAINT_NAME")))))return r;
             require(Set.of("RESTRICT","NO ACTION").contains(text(r,"UPDATE_RULE"))&&Set.of("RESTRICT","NO ACTION").contains(text(r,"DELETE_RULE")));
             var copy=new HashMap<String,Object>(r);copy.put("UPDATE_RULE","RESTRICT");copy.put("DELETE_RULE","RESTRICT");return (Map<String,Object>)copy;
         }).toList();if(sql.contains("information_schema.TRIGGERS"))return rows.stream().map(r->{if(!expected.simpleTriggers.contains(text(r,"TRIGGER_NAME")))return r;var copy=new HashMap<String,Object>(r);copy.put("ACTION_STATEMENT",TournamentResultSchemaModel.singleStatement(text(r,"ACTION_STATEMENT")));return (Map<String,Object>)copy;}).toList();return rows;};
@@ -122,9 +122,15 @@ public final class TournamentResultSchemaVerifier {
     }
     /** Same physical connection and owning transaction checks for an authenticated forward contract. */
     static void production(EntityManager em,JpaTransactionManager manager,DataSource ds,Target target,java.util.function.Consumer<Function<String,List<Map<String,Object>>>> verifySchema){
+        production(em,manager,ds,target,verifySchema,false);
+    }
+    static void productionSnapshot(EntityManager em,JpaTransactionManager manager,DataSource ds,Target target,java.util.function.Consumer<Function<String,List<Map<String,Object>>>> verifySchema){
+        production(em,manager,ds,target,verifySchema,true);
+    }
+    private static void production(EntityManager em,JpaTransactionManager manager,DataSource ds,Target target,java.util.function.Consumer<Function<String,List<Map<String,Object>>>> verifySchema,boolean snapshot){
         WorkflowSchemaVerifier.unit(em,manager,ds);
         Runnable verification=()->{
-            require(TransactionSynchronizationManager.isActualTransactionActive()&&TransactionSynchronizationManager.isSynchronizationActive()&&Integer.valueOf(TransactionDefinition.ISOLATION_READ_COMMITTED).equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel())&&em.isJoinedToTransaction());
+            require(TransactionSynchronizationManager.isActualTransactionActive()&&TransactionSynchronizationManager.isSynchronizationActive()&&Integer.valueOf(snapshot?TransactionDefinition.ISOLATION_REPEATABLE_READ:TransactionDefinition.ISOLATION_READ_COMMITTED).equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel())&&(!snapshot||TransactionSynchronizationManager.isCurrentTransactionReadOnly())&&em.isJoinedToTransaction());
             Object resource=TransactionSynchronizationManager.getResource(em.getEntityManagerFactory()),jdbc=TransactionSynchronizationManager.getResource(ds);
             EntityManager actual=em instanceof EntityManagerProxy proxy?proxy.getTargetEntityManager():em;
             require(resource instanceof EntityManagerHolder holder&&holder.getEntityManager()==actual&&holder.isSynchronizedWithTransaction()&&jdbc instanceof ConnectionHolder connection&&connection.getConnectionHandle()!=null&&actual.isOpen());
@@ -140,7 +146,7 @@ public final class TournamentResultSchemaVerifier {
             require(TransactionSynchronizationManager.getResource(em.getEntityManagerFactory())==resource&&TransactionSynchronizationManager.getResource(ds)==jdbc&&holder.getConnectionHandle()==handle&&em.isJoinedToTransaction());
         };
         if(TransactionSynchronizationManager.isActualTransactionActive())verification.run();
-        else {var tx=new TransactionTemplate(manager);tx.setReadOnly(true);tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);tx.executeWithoutResult(status->{require(status.isNewTransaction());verification.run();});}
+        else {require(!snapshot);var tx=new TransactionTemplate(manager);tx.setReadOnly(true);tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);tx.executeWithoutResult(status->{require(status.isNewTransaction());verification.run();});}
     }
     /** Full V11 verification for the separate local workflow; never returns Result Store readiness. */
     static void verifyLocalWorkflowUnit(Environment env,EntityManager em,JpaTransactionManager manager,DataSource ds,Target target){
@@ -157,6 +163,9 @@ public final class TournamentResultSchemaVerifier {
         private Ready(Environment env,EntityManagerFactory factory,JpaTransactionManager manager,DataSource ds,Target target,Map<String,byte[]> prefix){this.env=env;this.factory=factory;this.manager=manager;this.ds=ds;this.target=target;this.prefix=prefix;}
         @Override public void require(EntityManager actual,JpaTransactionManager tx){
             requireApproval(actual,tx);production(actual,manager,ds,target,prefix,candidate(env));
+        }
+        @Override public void requireReadSnapshot(EntityManager actual,JpaTransactionManager tx){
+            requireApproval(actual,tx);var bytes=candidate(env);productionSnapshot(actual,manager,ds,target,q->verify(q,prefix,bytes,target));
         }
         private void requireApproval(EntityManager actual,JpaTransactionManager tx){WorkflowSchemaModel.require(actual!=null&&actual.getEntityManagerFactory()==factory&&tx==manager&&tx.getDataSource()==ds&&target.equals(approval(env)));}
     }

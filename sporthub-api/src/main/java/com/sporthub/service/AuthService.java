@@ -114,4 +114,13 @@ public class AuthService {
         user.getProfile() == null ? null : user.getProfile().getFullName(),
         user.getProfile() == null ? null : user.getProfile().getAvatarUrl());
   }
+  public record RankInitializationResponse(List<Long> deferredSportIds) {}
+  /** Explicit authenticated catch-up; never a login/GET side effect or a background retry. */
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+  public RankInitializationResponse initializeMyRanks(String username) {
+    var scope=rankInitialization.prepare();
+    var user=userRepository.findLockedByUsername(username).orElseThrow(()->new org.springframework.security.authentication.BadCredentialsException("AUTH_REQUIRED"));
+    if(user.getStatus()!=UserStatus.ACTIVE)throw new org.springframework.security.authentication.DisabledException("ACTIVE_ACCOUNT_REQUIRED");
+    scope.initialize(user);return new RankInitializationResponse(scope.deferredSportIds());
+  }
 }

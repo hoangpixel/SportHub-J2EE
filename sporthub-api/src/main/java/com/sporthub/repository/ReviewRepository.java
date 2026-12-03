@@ -23,6 +23,9 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     @Query("select avg(r.rating) from Review r where r.court.id = :courtId and r.status = 'VISIBLE'")
     Double averageRating(@Param("courtId") Long courtId);
 
+    @Query("select new com.sporthub.dto.response.VenueRatingResponse(:venueId, count(r), avg(r.rating)) from Review r where r.court.venue.id=:venueId and r.status='VISIBLE'")
+    com.sporthub.dto.response.VenueRatingResponse venueRating(@Param("venueId") Long venueId);
+
     @Query("""
             select count(review) from Review review where review.status = 'VISIBLE'
             and (:ownerId is null or review.court.venue.owner.id = :ownerId)

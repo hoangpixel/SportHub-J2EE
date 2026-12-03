@@ -60,14 +60,14 @@ final class WorkflowSchemaModel {
 
     private static void part(Table table,String original,boolean alter){
         String item=original.strip();if(alter){require(item.startsWith("ADD "));item=item.substring(4);if(item.startsWith("COLUMN "))item=item.substring(7);}
-        var column=Pattern.compile("(?is)^(\\w+) (BIGINT|INT|VARCHAR\\(\\d+\\)|CHAR\\(\\d+\\)|BOOLEAN|DATETIME\\(6\\)|DECIMAL\\(3,2\\)|JSON)\\s+(.*)$").matcher(item);
+        var column=Pattern.compile("(?is)^(\\w+) (BIGINT|INT|VARCHAR\\(\\d+\\)|CHAR\\(\\d+\\)|BOOLEAN|DATETIME\\(6\\)|DECIMAL\\(3,2\\)|JSON|TEXT|MEDIUMBLOB)\\s+(.*)$").matcher(item);
         if(column.matches()){
             String type=column.group(2).toLowerCase(Locale.ROOT),tail=column.group(3);boolean generated=tail.contains("GENERATED ALWAYS");String generation="";
             if(generated){int open=tail.indexOf('(');generation=tail.substring(open+1,closing(tail,open));}
             var def=Pattern.compile("(?i)DEFAULT ('[^']*'|[0-9.]+|NULL)").matcher(tail);String defaultValue=def.find()?def.group(1):null;
             if(defaultValue!=null&&defaultValue.equalsIgnoreCase("NULL"))defaultValue=null;
             if(defaultValue!=null&&defaultValue.startsWith("'"))defaultValue=defaultValue.substring(1,defaultValue.length()-1);
-            require(table.columns.put(column.group(1),new Column(type,!tail.contains("NOT NULL"),generated?"VIRTUAL GENERATED":tail.contains("AUTO_INCREMENT")?"auto_increment":"",type.startsWith("char")||type.startsWith("varchar")?tail.contains("ascii_bin")?"ascii_bin":"utf8mb4_0900_ai_ci":null,defaultValue,generation))==null);return;
+            require(table.columns.put(column.group(1),new Column(type,!tail.contains("NOT NULL"),generated?"VIRTUAL GENERATED":tail.contains("AUTO_INCREMENT")?"auto_increment":"",type.startsWith("char")||type.startsWith("varchar")||type.equals("text")?tail.contains("ascii_bin")?"ascii_bin":"utf8mb4_0900_ai_ci":null,defaultValue,generation))==null);return;
         }
         var key=Pattern.compile("(?is)^(?:CONSTRAINT (\\w+) UNIQUE|UNIQUE KEY (\\w+)|INDEX (\\w+)|ADD INDEX (\\w+)|PRIMARY KEY)\\s*\\(([^)]+)\\)$").matcher(item);
         if(key.matches()){String name=item.startsWith("PRIMARY")?"PRIMARY":key.group(1)!=null?key.group(1):key.group(2)!=null?key.group(2):key.group(3)!=null?key.group(3):key.group(4);require(table.keys.put(name,new Key(names(key.group(5)),item.startsWith("PRIMARY")||item.startsWith("UNIQUE")||key.group(1)!=null))==null);return;}

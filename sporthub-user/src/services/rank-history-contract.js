@@ -8,9 +8,9 @@ export function historyError(error) {
     || 'Không thể tải lịch sử. Bạn có thể chủ động tải lại.';
 }
 
-export async function personalHistory(page = 0, result = '') {
+export async function personalHistory(page = 0, result = '', filters = {}) {
   if (!Number.isSafeInteger(page) || page < 0 || !['', 'WIN', 'LOSS', 'DRAW'].includes(result)) throw new Error('Bộ lọc không hợp lệ.');
-  const { data } = await getMyMatchHistory(page, 10, { result: result || undefined });
+  const { data } = await getMyMatchHistory(page, 10, { result: result || undefined, ...filters });
   if (!Array.isArray(data?.content) || !Number.isSafeInteger(data.totalPages) || data.totalPages < 0
       || !Number.isSafeInteger(data.totalElements) || data.totalElements < 0
       || data.content.some(row => row == null || row.matchId == null)) throw new Error('Dữ liệu lịch sử không hợp lệ.');

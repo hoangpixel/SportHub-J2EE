@@ -5,6 +5,23 @@ import org.springframework.mock.env.MockEnvironment;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BookingParityMigrationTest {
+    @Test void historicalBookingInventoryStaysSeparateFromTeamForwardMigrations() {
+        var booking = BookingParityMigration.sources();
+        assertEquals(15, booking.size());
+        assertTrue(booking.containsKey(BookingParityMigration.SCRIPT));
+        assertTrue(booking.containsKey(BookingParityMigration.PAYOS_SCRIPT));
+        assertFalse(booking.containsKey(SeasonTimeSchemaVerifier.SCRIPT));
+        assertFalse(booking.containsKey(BatchSchemaVerifier.SCRIPT));
+        var team = DevelopmentV13Bootstrap.sources(new MockEnvironment()
+                .withProperty("sporthub.batch.enabled", "true"));
+        assertEquals(15, team.size());
+        assertTrue(team.containsKey(SeasonTimeSchemaVerifier.SCRIPT));
+        assertTrue(team.containsKey(BatchSchemaVerifier.SCRIPT));
+        assertFalse(team.containsKey(BookingParityMigration.SCRIPT));
+        assertFalse(team.containsKey(BookingParityMigration.PAYOS_SCRIPT));
+        booking.entrySet().stream().limit(13).forEach(entry ->
+                assertArrayEquals(team.get(entry.getKey()), entry.getValue()));
+    }
     MockEnvironment env() {
         var env = new MockEnvironment().withProperty("sporthub.migration.enabled","true")
                 .withProperty("sporthub.migration.schema","sporthub_j2ee_test_parity_example")

@@ -16,7 +16,15 @@ function Stars({ rating }) {
     <Star key={star} className={cn('size-3.5', star <= rating ? 'fill-warning text-warning' : 'text-muted-foreground')} />)}</div>;
 }
 
-function ReviewItem({ review, own = false }) {
+function ReviewItem({ review, own = false, onEdited }) {
+  const [editing, setEditing] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [rating, setRating] = useState(review.rating), [comment, setComment] = useState(review.comment || '');
+  const save = async (event) => {
+    event.preventDefault(); if (busy) return; setBusy(true); setError('');
+    try { await reviewApi.edit(review.id, { rating: Number(rating), comment, expectedUpdatedAt: review.updatedAt || null }); setEditing(false); onEdited?.(); }
+    catch (failure) { setError(reviewError(failure) + ' Tải lại lịch sử để xác minh kết quả trước khi gửi lại.'); }
+    finally { setBusy(false); }
+  };
   return <article className="p-4 rounded-xl border border-border/80 space-y-2 min-w-0">
     <div className="flex flex-wrap justify-between gap-2 text-xs">
       <strong>{review.username}</strong><time>{review.createdAt?.replace('T', ' ').slice(0, 16)}</time>
@@ -24,6 +32,12 @@ function ReviewItem({ review, own = false }) {
     <Stars rating={review.rating} />
     <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">{review.comment || 'Không có nhận xét.'}</p>
     {own && <p className="text-xs text-muted-foreground">Booking #{review.bookingId} · {review.status === 'HIDDEN' ? 'Đã ẩn' : 'Đang hiển thị'} · <Link className="text-primary" to={'/review-court?courtId=' + review.courtId}>Xem sân #{review.courtId}</Link></p>}
+    {own && <Button variant="outline" onClick={() => setEditing(!editing)} disabled={busy}>Sửa đánh giá</Button>}
+    {editing && <form onSubmit={save} className="space-y-2">
+      <label>Số sao<select aria-label="Số sao chỉnh sửa" value={rating} onChange={(e) => setRating(e.target.value)}>{[1,2,3,4,5].map(n => <option key={n}>{n}</option>)}</select></label>
+      <Textarea aria-label="Nhận xét chỉnh sửa" maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} />
+      <Message error={error} /><Button disabled={busy || Boolean(error)}>Lưu đánh giá</Button>
+    </form>}
   </article>;
 }
 
@@ -43,13 +57,17 @@ function PublicReviews({ courtId, revision }) {
     let active = true;
     setState({ loading: true });
     Promise.all([reviewApi.court(courtId), reviewApi.publicReviews(courtId, page), reviewApi.rating(courtId)])
-      .then(([court, result, average]) => { if (active) setState({ court, result, average }); })
+      .then(async ([court, result, average]) => {
+        const venueRating = court.venueId ? await reviewApi.venueRating(court.venueId) : null;
+        if (active) setState({ court, result, average, venueRating });
+      })
       .catch((error) => { if (active) setState({ error: reviewError(error) }); });
     return () => { active = false; };
   }, [courtId, page, revision, retry]);
   return <section aria-label="Đánh giá công khai" className="space-y-4">
     {state.loading ? <p role="status">Đang tải đánh giá công khai...</p> : state.error ? <><Message error={state.error} /><Button variant="outline" onClick={() => setRetry(retry + 1)}>Tải lại đánh giá</Button></> : <>
       <h3 className="font-bold">{state.court.name}</h3>
+      {state.venueRating && <p className="text-sm">Cơ sở: {state.venueRating.averageRating == null ? 'Chưa có điểm' : Number(state.venueRating.averageRating).toFixed(1) + '/5'} · {state.venueRating.reviewCount} đánh giá công khai</p>}
       <div className="flex items-center gap-6 p-4 rounded-xl bg-muted">
         <span className="text-4xl font-black" data-testid="average-rating">{typeof state.average === 'number' ? state.average.toFixed(1) : '—'}</span>
         <div><Stars rating={Number(state.average) || 0} /><p className="text-xs mt-1">{state.result.totalElements} đánh giá hiển thị</p></div>
@@ -101,7 +119,7 @@ function ReviewHistory({ revision }) {
   return <section aria-label="Lịch sử đánh giá" className="space-y-4">
     <h3 className="font-bold">Đánh giá của tôi</h3>
     {state.loading ? <p role="status">Đang tải lịch sử đánh giá...</p> : state.error ? <><Message error={state.error} />{state.unauthorized ? <Link to="/login" className="text-primary">Đăng nhập lại</Link> : <Button variant="outline" onClick={() => setRetry(retry + 1)}>Tải lại lịch sử</Button>}</> : <>
-      {state.result.content.length === 0 ? <p>Bạn chưa có đánh giá nào.</p> : state.result.content.map((review) => <ReviewItem key={review.id} review={review} own />)}
+      {state.result.content.length === 0 ? <p>Bạn chưa có đánh giá nào.</p> : state.result.content.map((review) => <ReviewItem key={review.id + ':' + retry} review={review} own onEdited={() => setRetry(retry + 1)} />)}
       <Pagination page={page} result={state.result} onPage={setPage} />
     </>}
   </section>;

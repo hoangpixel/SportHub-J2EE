@@ -41,7 +41,9 @@ public final class LocalDemoAccountStartup implements CommandLineRunner {
             public Object getProperty(String key) {return policy.containsKey(key)?policy.get(key):source.getProperty(key);}
         });
         var seeder=new DevelopmentDemoAccountSeeder(em,manager,encoder,validator,approved,rankInitialization);
-        var result=com.sporthub.config.RankDemoMode.enabled(environment)
+        var result=com.sporthub.config.DevelopmentV13Bootstrap.runtime(environment)
+            ?seeder.executeWithRanks(()->PortableDevelopmentGuard.verifyV11DemoAccounts(environment,datasource))
+            :com.sporthub.config.RankDemoMode.enabled(environment)
             ?seeder.executeAccountsOnly(()->com.sporthub.config.LocalV12Application.verify(environment,datasource))
             :PortableDevelopmentGuard.demoAccountsOnly(environment)
             ?seeder.executeAccountsOnly(()->PortableDevelopmentGuard.verifyV11DemoAccounts(environment,datasource))

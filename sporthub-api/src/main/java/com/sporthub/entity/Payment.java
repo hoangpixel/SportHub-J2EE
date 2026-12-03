@@ -55,4 +55,15 @@ public class Payment {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    @Column(unique=true) private Long orderCode;
+    @Column(length=100) private String paymentLinkId;
+    @Column(length=1000) private String checkoutUrl;
+    @Column(columnDefinition="TEXT") private String qrCode;
+    private LocalDateTime providerExpiresAt;
+    @Column(length=40) private String reconciliationReason;
+    @Column(precision=12,scale=2) private BigDecimal receivedAmount = BigDecimal.ZERO;
+    private Long revenueOwnerId;
+    private Long revenueVenueId;
+    @Column(precision=12,scale=2) private BigDecimal refundRequestedAmount = BigDecimal.ZERO;
 }

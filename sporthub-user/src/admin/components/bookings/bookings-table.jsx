@@ -96,7 +96,7 @@ function BookingSheet({ selection, onClose, onRefresh }) {
     if (access.scope !== selection.scope) throw { response: { status: 403 } };
     // Selection only comes from the scoped list. The detail endpoint separately
     // enforces all-courts ownership, even for a legacy multi-court booking.
-    const booking = mapManagedBooking(await adminBookingApi.detail(selection.id));
+    const booking = mapManagedBooking(await adminBookingApi.detail(selection.id, selection.scope));
     return { booking, access };
   }
   useEffect(() => {

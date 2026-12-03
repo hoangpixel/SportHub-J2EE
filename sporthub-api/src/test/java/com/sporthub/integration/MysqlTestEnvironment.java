@@ -24,7 +24,7 @@ public final class MysqlTestEnvironment {
 
     private static Properties credentials() throws Exception {
         Properties values = new Properties();
-        Path env = Path.of(".env");
+        Path env = Path.of(System.getProperty("sporthub.mysql-test.credentials-file", ".env"));
         if (Files.exists(env)) {
             try (var reader = Files.newBufferedReader(env, StandardCharsets.UTF_8)) {
                 values.load(reader);

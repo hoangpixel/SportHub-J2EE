@@ -22,6 +22,13 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /** Standalone MVC + service mock, not JWT/filter/DB acceptance or transaction proof. */
 class TeamControllerTest {
+    @Test void multipartLogoUsesServerActorAndDoesNotCreateOrUpdateTeam()throws Exception{
+        var file=new org.springframework.mock.web.MockMultipartFile("file","logo.png","image/png",new byte[]{1});
+        mvc.perform(multipart("/api/teams/logo").file(file)).andExpect(status().isUnauthorized());
+        when(teams.uploadLogo(eq(1L),eq(7L),any(),any())).thenReturn("https://example.invalid/logo.png");
+        mvc.perform(multipart("/api/teams/logo").file(file).param("teamId","7").principal(auth(1L,true))).andExpect(status().isOk()).andExpect(jsonPath("$.url").value("https://example.invalid/logo.png"));
+        verify(teams,never()).create(anyLong(),any());verify(teams,never()).update(anyLong(),anyLong(),any());
+    }
     final TeamService teams = mock(TeamService.class);
     MockMvc mvc;
     final TeamResponse row = new TeamResponse(7, 3, "Tennis", 1, "Real Team", null, null, "ACTIVE", null, null);

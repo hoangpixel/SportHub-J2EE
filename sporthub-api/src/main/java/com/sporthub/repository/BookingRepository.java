@@ -35,4 +35,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             """)
     long countForDashboard(@Param("ownerId") Long ownerId, @Param("status") BookingStatus status);
     Optional<Booking> findByBookingCode(String bookingCode);
+
+    @Query("select b from Booking b where exists (select d.id from BookingDetail d where d.booking=b and d.court.venue.id in :venueIds) and not exists (select d.id from BookingDetail d where d.booking=b and d.court.venue.id not in :venueIds)")
+    Page<Booking> findByAssignedVenues(@Param("venueIds") java.util.List<Long> venueIds, Pageable pageable);
 }

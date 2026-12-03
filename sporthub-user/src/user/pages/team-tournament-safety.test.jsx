@@ -1,3 +1,5 @@
+import {discoverTournament} from '@/services/tournamentDiscoveryService';
+import client from '@/config/axiosClient';
 vi.mock('@/services/tournamentDiscoveryService',()=>({discoverTournaments:async()=>({content:[],totalElements:0,totalPages:0,number:0}),discoverTournament:vi.fn()}));
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -23,7 +25,7 @@ it('real Team page keeps Rank reads separate and does not show demo membership',
   expect(await screen.findByText('Bạn chưa có đội sở hữu trên trang này.')).toBeTruthy();
   expect(screen.queryByRole('note')).toBeNull();
   expect(screen.getByTestId('real-rank-panel')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Mời thành viên' }).disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Mời thành viên' })).toBeNull();
 });
 it('empty authoritative tournament inventory has no demo registration or successful bracket', async () => {
   const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
@@ -35,9 +37,11 @@ it('empty authoritative tournament inventory has no demo registration or success
 });
 
 it('admin Team rejects ungranted reads while real Tournament metadata UI never fabricates a write', async () => {
+  const post = vi.spyOn(client, 'post');
   const first = open(<AdminTeams />);
   await screen.findByText('Bạn không có quyền xem danh sách đội.');
-  expect(screen.getByRole('link',{name:'Đội của tôi / Tạo đội'}).getAttribute('href')).toBe('/my-teams');
+  expect(screen.queryByRole('button',{name:'Tạo đội mới'})).toBeNull();
+  expect(post).not.toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'Lưu đội' })).toBeNull();
   first.unmount();
   open(<AdminTournaments />);
@@ -54,12 +58,17 @@ it('demo notice never represents status labels as real eligibility or permission
   expect(screen.getByRole('note').textContent).toContain('không chứng minh quyền');
 });
 
-it('admin tournament details cannot approve a demo entry or record a demo Match', () => {
+it('admin tournament details cannot approve or record through its read-only result view', async () => {
+  discoverTournament.mockRejectedValue({response:{status:503}});
+  const post=vi.spyOn(client,'post');
   render(<MemoryRouter initialEntries={['/admin/tournaments/1']}><Routes>
     <Route path="/admin/tournaments/:id" element={<AdminTournamentDetail />} />
   </Routes></MemoryRouter>);
-  expect(screen.getByRole('note').textContent).toContain('Dữ liệu minh họa');
-  for (const button of screen.getAllByRole('button').filter(button => /Duyệt đội|Cập nhật tỷ số|Chỉnh sửa/.test(button.textContent))) {
+  await screen.findByRole('alert');
+  expect(discoverTournament).toHaveBeenCalledWith('1');
+  expect(post).not.toHaveBeenCalled();
+  expect(screen.queryByRole('note')).toBeNull();
+  for (const button of screen.queryAllByRole('button').filter(button => /Duyệt đội|Cập nhật tỷ số|Chỉnh sửa/.test(button.textContent))) {
     expect(button.disabled).toBe(true);
   }
 });

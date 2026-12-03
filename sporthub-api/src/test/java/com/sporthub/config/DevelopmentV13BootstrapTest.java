@@ -20,16 +20,16 @@ class DevelopmentV13BootstrapTest {
         e.setProperty("DB_AUTO_MIGRATE_V13","false");assertFalse(DevelopmentV13Bootstrap.runtime(e));assertThrows(IllegalStateException.class,()->LocalV11WorkflowConfiguration.approval(e));
     }
     org.springframework.mock.env.MockEnvironment env(){return DevelopmentAutoMigrationTest.env().withProperty("spring.datasource.username","team_dev").withProperty("DB_AUTO_MIGRATE_V11","false").withProperty("DB_AUTO_MIGRATE_V13","true");}
-    @Test void explicitModeSelectsExactlyThirteenAndExistingModesStayBounded(){
+    @Test void explicitModeSelectsExactlyFourteenAndExistingModesStayBounded(){
         var ds=mock(javax.sql.DataSource.class);var e=env();var c=FreshLineageInstallationGateTest.config(e,ds);
-        assertEquals("13",c.getTarget().getVersion());assertEquals(13,c.getResourceProvider().getResources("V",new String[]{".sql"}).size());RuntimeMigrationSelection.requireSelection(e,c);
+        assertEquals("14",c.getTarget().getVersion());assertEquals(14,c.getResourceProvider().getResources("V",new String[]{".sql"}).size());RuntimeMigrationSelection.requireSelection(e,c);
         assertEquals(11,FreshLineageInstallationGateTest.config(DevelopmentAutoMigrationTest.env(),ds).getResourceProvider().getResources("V",new String[]{".sql"}).size());
         assertEquals(7,FreshLineageInstallationGateTest.config(new PortableDevelopmentGuardTest().env(),ds).getResourceProvider().getResources("V",new String[]{".sql"}).size());verifyNoInteractions(ds);
     }
     @Test void onlyEmptyOrAuthenticCompleteHistoryIsAccepted(){
         var source=DevelopmentV13Bootstrap.sources();var history=new ArrayList<SeasonRegistrationCandidate.Applied>();int rank=0;
         for(var e:source.entrySet()){String version=Integer.toString(++rank);history.add(new SeasonRegistrationCandidate.Applied(rank,version,e.getKey(),MembershipMigrationManifest.checksum(e.getKey(),new String(e.getValue(),StandardCharsets.UTF_8)),true,"SQL"));}
-        assertDoesNotThrow(()->DevelopmentV13Bootstrap.history(source,List.of()));assertDoesNotThrow(()->DevelopmentV13Bootstrap.history(source,history));
+        assertDoesNotThrow(()->DevelopmentV13Bootstrap.history(source,List.of()));assertDoesNotThrow(()->DevelopmentV13Bootstrap.history(source,history));assertDoesNotThrow(()->DevelopmentV13Bootstrap.history(source,history.subList(0,13)));
         for(int n=1;n<13;n++){int count=n;assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.history(source,history.subList(0,count)));}
         var corrupt=new ArrayList<>(history);var row=corrupt.getLast();corrupt.set(12,new SeasonRegistrationCandidate.Applied(13,"13",row.script(),row.checksum()+1,true,"SQL"));assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.history(source,corrupt));
     }
@@ -71,7 +71,13 @@ class DevelopmentV13BootstrapTest {
     @Test void defaultsOffAndDemoUsesOnlyVerifiedAccountsPath() throws Exception {
         assertFalse(DevelopmentV13Bootstrap.enabled(new org.springframework.mock.env.MockEnvironment()));
         assertTrue(PortableDevelopmentGuard.demoAccountsOnly(env()));
-        assertEquals(12,RuntimeMigrationSelection.repositorySources().size());assertEquals(13,DevelopmentV13Bootstrap.sources().size());
+        assertEquals(12,RuntimeMigrationSelection.repositorySources().size());assertEquals(14,DevelopmentV13Bootstrap.sources().size());
         assertEquals(RankTerminalSchemaVerifier.SHA,MembershipMigrationManifest.sha(DevelopmentV13Bootstrap.sources().get(RankTerminalSchemaVerifier.SCRIPT)));
+    }
+    @Test void pendingFourteenIsValidatedByMigrateAndCompleteFourteenNeverMigrates(){
+        var flyway=mock(org.flywaydb.core.Flyway.class);
+        assertFalse(DevelopmentV13Bootstrap.validateIfComplete(flyway,13));verifyNoInteractions(flyway);
+        assertTrue(DevelopmentV13Bootstrap.validateIfComplete(flyway,14));verify(flyway).validate();verify(flyway,never()).migrate();
+        assertThrows(IllegalStateException.class,()->DevelopmentV13Bootstrap.validateIfComplete(flyway,12));
     }
 }

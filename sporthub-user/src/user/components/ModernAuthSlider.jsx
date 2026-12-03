@@ -7,10 +7,17 @@ import ForgotPassword from '@/components/auth/ForgotPassword';
 import { finishLogin } from '@/services/loginSession';
 import { showToast, showSuccessAlert, showErrorAlert } from '@/services/toast';
 
-// RegisterRequest: required, 4–50 ASCII alphanumeric characters. Availability is server-owned.
-export function registrationUsername(email) {
-  const prefix = email.trim().split('@')[0].replace(/[^a-zA-Z0-9]/g, '');
-  return (prefix || 'user').padEnd(4, '0').slice(0, 50);
+// Same username/password contract as RegisterRequest; availability is server-owned.
+export function registrationErrors({username='',fullName='',email='',password='',confirmPassword=''}) {
+  const errors={};
+  if(!fullName.trim())errors.fullName='Vui lòng nhập họ tên.';
+  if(!username.trim())errors.username='Vui lòng nhập tên đăng nhập.';
+  else if(!/^[a-zA-Z0-9]{4,50}$/.test(username.trim()))errors.username='Tên đăng nhập phải có 4–50 ký tự, chỉ gồm chữ cái không dấu và số.';
+  if(!/^[^\s@]+@[^\s@]+$/.test(email.trim()))errors.email='Vui lòng nhập email hợp lệ.';
+  if(password.length<8)errors.password='Mật khẩu phải có tối thiểu 8 ký tự.';
+  if(!confirmPassword)errors.confirmPassword='Vui lòng xác nhận mật khẩu.';
+  else if(password!==confirmPassword)errors.confirmPassword='Mật khẩu xác nhận không khớp.';
+  return errors;
 }
 
 export function ModernAuthSlider({ initialSignUp = false }) {
@@ -32,8 +39,13 @@ export function ModernAuthSlider({ initialSignUp = false }) {
 
   // Sign Up form fields
   const [signUpName, setSignUpName] = useState('');
+  const [signUpUsername, setSignUpUsername] = useState('');
   const [signUpEmail, setSignUpEmail] = useState('');
   const [signUpPassword, setSignUpPassword] = useState('');
+  const [signUpConfirm, setSignUpConfirm] = useState('');
+  const [fieldErrors,setFieldErrors]=useState({});
+  const registrationLock=useRef(false);
+  const fieldError=field=>fieldErrors[field]&&<p id={`auth-register-${field}-error`} role="alert" className="w-full text-left text-xs text-red-500">{fieldErrors[field]}</p>;
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -113,28 +125,17 @@ export function ModernAuthSlider({ initialSignUp = false }) {
   // Handle Sign Up Submit
   const handleSignUpSubmit = async (e) => {
     e.preventDefault();
+    if(registrationLock.current)return;
     setErrorMessage('');
-
-    if (!signUpName.trim() || !signUpEmail.trim() || !signUpPassword) {
-      const msg = 'Vui lòng điền đầy đủ họ tên, email và mật khẩu.';
-      setErrorMessage(msg);
-      showToast(msg, 'warning');
-      return;
-    }
-
-    if (signUpPassword.length < 8) {
-      const msg = 'Mật khẩu phải có tối thiểu 8 ký tự.';
-      setErrorMessage(msg);
-      showToast(msg, 'warning');
-      return;
-    }
+    const errors=registrationErrors({username:signUpUsername,fullName:signUpName,email:signUpEmail,password:signUpPassword,confirmPassword:signUpConfirm});
+    setFieldErrors(errors);if(Object.keys(errors).length)return;
 
     try {
+      registrationLock.current=true;
       setIsLoading(true);
-      const safeUsername = registrationUsername(signUpEmail);
 
       await authService.register({
-        username: safeUsername,
+        username: signUpUsername.trim(),
         email: signUpEmail.trim(),
         fullName: signUpName.trim(),
         password: signUpPassword,
@@ -150,13 +151,18 @@ export function ModernAuthSlider({ initialSignUp = false }) {
       setSignInPassword('');
       handleToggleSignIn(signUpEmail.trim());
     } catch (error) {
+      const serverErrors=error.response?.data?.errors||{};
+      const mapped=Object.fromEntries(['username','fullName','email','password'].filter(k=>typeof serverErrors[k]==='string').map(k=>[k,serverErrors[k].replaceAll('Username','Tên đăng nhập').replaceAll('Password','Mật khẩu')]));
+      if(error.response?.status===409){const reason=error.response?.data?.message||'';if(/username|tên đăng nhập/i.test(reason))mapped.username='Tên đăng nhập đã tồn tại. Hãy chọn tên khác.';else if(/email/i.test(reason))mapped.email='Email đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.';}
+      setFieldErrors(mapped);
       const msg =
         error.response?.data?.message ||
         error.response?.data?.title ||
-        'Đăng ký tài khoản không thành công. Vui lòng thử lại.';
+        'Chưa xác nhận được đăng ký. Hãy kiểm tra bằng thao tác đăng nhập; hệ thống không tự gửi lại yêu cầu.';
       setErrorMessage(msg);
       showErrorAlert('Đăng ký thất bại', msg);
     } finally {
+      registrationLock.current=false;
       setIsLoading(false);
     }
   };
@@ -204,10 +210,10 @@ export function ModernAuthSlider({ initialSignUp = false }) {
       </div>
 
       {/* Main Sliding Container */}
-      <div ref={containerRef} className={`auth-container ${isActive ? 'active' : ''}`} id="container" style={isActive ? { minHeight: 680 } : undefined}>
+      <div ref={containerRef} className={`auth-container ${isActive ? 'active' : ''}`} id="container" style={isActive ? { minHeight: 840 } : undefined}>
         {/* Sign Up Form Panel */}
         <div className="auth-form-container auth-sign-up">
-          <form onSubmit={handleSignUpSubmit}>
+          <form onSubmit={handleSignUpSubmit} noValidate>
             <h1>Create Account</h1>
 
             <div className="w-full my-3">{isActive && <GoogleSignIn onSuccess={data => finishLogin(data, navigate, location.state?.from?.pathname)} />}</div>
@@ -224,10 +230,16 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               onChange={(e) => setSignUpName(e.target.value)}
               required
               disabled={isLoading}
+              aria-invalid={!!fieldErrors.fullName} aria-describedby={fieldErrors.fullName?'auth-register-fullName-error':undefined}
             />
+            {fieldError('fullName')}
+            <label htmlFor="auth-register-username" className="w-full text-left text-xs font-semibold mt-2">Tên đăng nhập</label>
+            <input id="auth-register-username" type="text" autoComplete="username" placeholder="Ví dụ: test01" value={signUpUsername} onChange={e=>setSignUpUsername(e.target.value)} required minLength={4} maxLength={50} disabled={isLoading} aria-invalid={!!fieldErrors.username} aria-describedby={fieldErrors.username?'auth-register-username-error':undefined}/>
+            {fieldError('username')}
             <label htmlFor="auth-register-email" className="w-full text-left text-xs font-semibold mt-2">Email đăng ký</label>
             <input
               id="auth-register-email"
+              aria-invalid={!!fieldErrors.email} aria-describedby={fieldErrors.email?'auth-register-email-error':undefined}
               autoComplete="email"
               type="email"
               placeholder="Email"
@@ -236,9 +248,11 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               required
               disabled={isLoading}
             />
+            {fieldError('email')}
             <label htmlFor="auth-register-password" className="w-full text-left text-xs font-semibold mt-2">Mật khẩu đăng ký</label>
             <input
               id="auth-register-password"
+              aria-invalid={!!fieldErrors.password} aria-describedby={fieldErrors.password?'auth-register-password-error':undefined}
               autoComplete="new-password"
               type="password"
               placeholder="Password"
@@ -247,6 +261,10 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               required
               disabled={isLoading}
             />
+            {fieldError('password')}
+            <label htmlFor="auth-register-confirm" className="w-full text-left text-xs font-semibold mt-2">Xác nhận mật khẩu</label>
+            <input id="auth-register-confirm" type="password" autoComplete="new-password" value={signUpConfirm} onChange={e=>setSignUpConfirm(e.target.value)} required disabled={isLoading} aria-invalid={!!fieldErrors.confirmPassword} aria-describedby={fieldErrors.confirmPassword?'auth-register-confirmPassword-error':undefined}/>
+            {fieldError('confirmPassword')}
 
             {errorMessage && isActive && (
               <p className="text-[11px] text-red-500 font-medium my-1 max-w-[280px]">

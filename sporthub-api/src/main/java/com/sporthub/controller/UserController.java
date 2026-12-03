@@ -38,8 +38,9 @@ public class UserController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) Long sportId,
-            @RequestParam(required = false) com.sporthub.enums.MatchResult result) {
-        return ResponseEntity.ok(matchHistoryService.getMyMatchHistory(authentication.getName(), page, size, sportId, result));
+            @RequestParam(required = false) com.sporthub.enums.MatchResult result,
+            @RequestParam(required = false) Long seasonId) {
+        return ResponseEntity.ok(seasonId==null?matchHistoryService.getMyMatchHistory(authentication.getName(), page, size, sportId, result):matchHistoryService.getMyMatchHistory(authentication.getName(), page, size, sportId, result,seasonId));
     }
 
     // Cập nhật thông tin hồ sơ cá nhân

@@ -32,6 +32,7 @@ public final class TournamentResultV2Controller {
     @PostMapping("/fair-play-attestation") public JpaTournamentFairPlayRecorder.Receipt attest(Authentication a,@PathVariable long id,@PathVariable long match,@RequestBody Attestation input){authenticate(a,id,match);if(input==null)throw new IllegalArgumentException();return service().attest(id,match,input.command());}
     @PostMapping("/result-v2") public TournamentResultWorkflow.Receipt result(Authentication a,@PathVariable long id,@PathVariable long match,@RequestBody Result input){authenticate(a,id,match);if(input==null)throw new IllegalArgumentException();return service().result(id,match,input.command());}
     @GetMapping("/result-v2") public JpaTournamentResultStore.MatchRead read(Authentication a,@PathVariable long id,@PathVariable long match){authenticate(a,id,match);return service().read(id,match);}
+    @GetMapping("/competition-results-v2") public TournamentResultWorkflow.View competition(Authentication a,@PathVariable long id,@PathVariable long match){authenticate(a,id,match);return service().competition(id,match);}
     @ExceptionHandler(BadCredentialsException.class) public ResponseEntity<ErrorResponse> unauthorized(){return error(401,"AUTHENTICATION_REQUIRED");}
     @ExceptionHandler(SecurityException.class) public ResponseEntity<ErrorResponse> forbidden(){return error(403,"RESULT_V2_FORBIDDEN");}
     @ExceptionHandler(com.sporthub.exception.ConflictException.class) public ResponseEntity<ErrorResponse> conflict(com.sporthub.exception.ConflictException exception){

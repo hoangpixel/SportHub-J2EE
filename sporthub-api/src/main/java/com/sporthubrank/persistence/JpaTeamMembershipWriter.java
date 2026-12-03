@@ -77,7 +77,7 @@ public final class JpaTeamMembershipWriter {
             if (current != null) em.refresh(current, LockModeType.PESSIMISTIC_WRITE);
             var plan = TeamMembershipPolicy.decide(command.operation(),
                 new TeamMembershipPolicy.Team(team.getId(), team.getOwnerUser().getId(), "ACTIVE".equals(team.getStatus())),
-                new Account(actor, actorRow.getStatus() == UserStatus.ACTIVE),
+                new Account(actor, actorRow.getStatus() == UserStatus.ACTIVE,team.getOwnerUser().getId()!=actor&&ownerCommand(command)&&manager(actor)),
                 new Account(subject.getId(), subject.getStatus() == UserStatus.ACTIVE),
                 current == null ? null : current.snapshot(), command.invitationGeneration(), command.expectedVersion());
             Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
@@ -100,16 +100,18 @@ public final class JpaTeamMembershipWriter {
             throw new SecurityException("Authenticated server user required");
         return user.getId();
     }
-    private static void authorize(Command c, long actor, UserStatus persistedStatus, Team team) {
+    private void authorize(Command c, long actor, UserStatus persistedStatus, Team team) {
         if (actor() != actor || persistedStatus != UserStatus.ACTIVE)
             throw new SecurityException("Current ACTIVE actor required");
         if ((c.operation() == Operation.REMOVE || c.operation() == Operation.LEAVE) && c.userId() == team.getOwnerUser().getId())
             throw new SecurityException("Team owner cannot be removed");
         boolean owner = c.operation() == Operation.INVITE || c.operation() == Operation.CANCEL || c.operation() == Operation.REMOVE;
-        if (owner ? team.getOwnerUser().getId() != actor : c.userId() != actor)
+        if (owner ? team.getOwnerUser().getId() != actor&&!manager(actor) : c.userId() != actor)
             throw new SecurityException(owner ? "Current Team owner required" : "Only affected user may respond or leave");
-        // Membership authorization is ownership/self, not REGISTER/MANAGE_TOURNAMENTS or ADMIN.
+        // Explicit persisted MANAGE_TEAMS only; JWT roles never grant membership authority.
     }
+    private static boolean ownerCommand(Command c){return Set.of(Operation.INVITE,Operation.CANCEL,Operation.REMOVE).contains(c.operation());}
+    private boolean manager(long actor){return !em.createNativeQuery("SELECT p.id FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=:actor AND BINARY p.code='MANAGE_TEAMS' FOR SHARE").setParameter("actor",actor).getResultList().isEmpty();}
     private static void validate(Command c) {
         Objects.requireNonNull(c, "Command required"); Objects.requireNonNull(c.operation(), "Operation required");
         try {

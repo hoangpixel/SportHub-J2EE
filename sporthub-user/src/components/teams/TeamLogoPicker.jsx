@@ -1,30 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-
-export default function TeamLogoPicker({ currentUrl, file, onChange, disabled }) {
-  const input = useRef(null);
-  const [preview, setPreview] = useState(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (!file) { setPreview(null); return; }
-    const url = URL.createObjectURL(file); setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  const select = event => {
-    const chosen = event.target.files?.[0];
-    if (!chosen) return;
-    if (!/\.(jpe?g|png|webp)$/i.test(chosen.name) || (chosen.type && !['image/jpeg','image/png','image/webp'].includes(chosen.type))) {
-      setError('Chỉ chọn JPG, JPEG, PNG hoặc WEBP.'); event.target.value = ''; return;
-    }
-    if (!chosen.size || chosen.size > 5 * 1024 * 1024) { setError('Ảnh phải có dữ liệu và không vượt quá 5MB.'); event.target.value = ''; return; }
-    setError(''); onChange(chosen);
-  };
-  return <div className="space-y-2">
-    <input ref={input} className="sr-only" aria-label="File logo đội" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" disabled={disabled} onChange={select} />
-    <Button type="button" variant="outline" disabled={disabled} onClick={() => input.current?.click()}>Chọn ảnh logo</Button>
-    {(preview || currentUrl) && <img src={preview || currentUrl} alt="Xem trước logo đội" className="size-24 rounded-xl object-cover" />}
-    {file && <p className="text-xs text-muted-foreground">{file.name} · ảnh sẽ được upload khi lưu đội.</p>}
-    <p className="text-xs text-muted-foreground">JPG/JPEG/PNG/WEBP, tối đa 5MB.</p>
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-  </div>;
+import {useEffect,useState,useRef} from 'react';
+import {ImagePlus} from 'lucide-react';
+import {Button} from '@/components/ui/button';
+import TeamLogo from './TeamLogo';
+import {validateTeamLogo} from '@/services/teamLogoService';
+export default function TeamLogoPicker({file,currentUrl,name,onChange,disabled}){
+ const [preview,setPreview]=useState(null),[error,setError]=useState('');
+ const input=useRef(null);
+ useEffect(()=>{if(!file){setPreview(null);return;}const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url);},[file]);
+ return <div className="flex flex-col items-center gap-3 py-2 text-center">
+  <button type="button" aria-label="Chọn logo đội" disabled={disabled} onClick={()=>input.current?.click()} className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-dashed border-primary/40 bg-primary/5 text-primary focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 [&_img]:size-24 [&_img]:object-cover [&_div]:size-24">{preview||currentUrl?<TeamLogo preview={false} team={{name:name||'Đội',logoUrl:preview||currentUrl}}/>:<ImagePlus className="size-9" aria-hidden="true"/>}</button>
+  <input ref={input} aria-label="Chọn ảnh" className="hidden" type="file" accept="image/png,image/jpeg,image/webp" disabled={disabled} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)try{validateTeamLogo(f);setError('');onChange(f);}catch(e){setError(e.message);}}}/>
+  <Button type="button" variant="ghost" disabled={disabled} onClick={()=>input.current?.click()}>{file||currentUrl?'Thay logo đội':'Tải logo đội lên'}</Button>
+  <p className="text-xs text-muted-foreground">JPG, PNG, WEBP · tối đa 5MB</p>
+  {file&&<Button type="button" variant="outline" disabled={disabled} onClick={()=>{setError('');onChange(null);}}>Bỏ ảnh vừa chọn</Button>}{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+ </div>;
 }

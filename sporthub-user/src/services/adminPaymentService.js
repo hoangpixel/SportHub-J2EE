@@ -51,7 +51,10 @@ export function mapManagedPayment(dto) {
   if (refunded > amount || net !== amount - refunded) throw new Error('Tiền gốc, tiền hoàn và tiền ròng từ API không nhất quán.');
   return { id: dto.id, bookingId: dto.bookingId, method: dto.paymentMethod, transactionCode: dto.transactionCode,
     status: dto.status, amount, refunded, net, paidAt: dto.paidAt, mock: dto.mock,
-    refundedAt: dto.refundedAt, refundTransactionCode: dto.refundTransactionCode };
+      refundedAt: dto.refundedAt, refundTransactionCode: dto.refundTransactionCode,
+      orderCode: dto.orderCode, reconciliationReason: dto.reconciliationReason,
+      received: dto.receivedAmount == null ? null : cents(dto.receivedAmount),
+      refundRequested: dto.refundRequestedAmount == null ? null : cents(dto.refundRequestedAmount) };
 }
 
 export function mapPaymentPage(dto) {

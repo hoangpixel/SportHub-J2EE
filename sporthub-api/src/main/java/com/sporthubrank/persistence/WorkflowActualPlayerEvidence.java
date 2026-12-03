@@ -25,6 +25,8 @@ public final class WorkflowActualPlayerEvidence {
         require(route.size()==1&&route.getFirst() instanceof Object[]&&((Object[])route.getFirst()).length==3,"MATCH_PROVENANCE_REQUIRED");Object[] row=(Object[])route.getFirst();long seasonId=Long.parseLong(x.seasonId());
         require(row[0] instanceof Number s&&s.longValue()==seasonId&&row[1] instanceof Number&&JpaMatchSeasonCoordinator.policy(ranked).equals(row[2]),"MATCH_SEASON_PROVENANCE_MISMATCH");
         var season=em.find(RankSeasonEntity.class,seasonId);require(season!=null&&season.getSportId()==t.getSport().getId()&&((Number)row[1]).intValue()==season.getVersion(),"MATCH_SEASON_MISMATCH");JpaMatchSeasonCoordinator.requireActive(season,occurred,true);
+        require(t.getStartDate()!=null&&t.getEndDate()!=null&&!occurred.atOffset(java.time.ZoneOffset.UTC).toLocalDate().isBefore(t.getStartDate())
+                &&!occurred.atOffset(java.time.ZoneOffset.UTC).toLocalDate().isAfter(t.getEndDate()),"OUTSIDE_TOURNAMENT_DATES");
         require(m.getActualStartAt()!=null&&!m.getActualStartAt().toInstant(java.time.ZoneOffset.UTC).isBefore(season.getEnrollmentActivatedAt())&&!m.getActualStartAt().toInstant(java.time.ZoneOffset.UTC).isBefore(x.occurredAt())&&!m.getActualStartAt().toInstant(java.time.ZoneOffset.UTC).isBefore(y.occurredAt())&&!m.getActualStartAt().toInstant(java.time.ZoneOffset.UTC).isAfter(occurred),"MATCH_START_PROOF_REQUIRED");
         var snapshots=new HashMap<Long,Before>();var frozen=new HashMap<Long,com.sporthub.domain.tournament.SeasonRegistrationPolicy.FrozenPlayer>();left.players().forEach(p->frozen.put(p.userId(),p));right.players().forEach(p->frozen.put(p.userId(),p));
         for(long user:selection.all()){

@@ -53,6 +53,24 @@ public class ReviewManagementService {
         return toResponse(review);
     }
 
+    @Transactional
+    public ManagedReviewResponse edit(Long id, com.sporthub.dto.request.UpdateReviewRequest request) {
+        Review review = reviewRepository.lockById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
+        if (!review.getUser().getId().equals(authHelper.getCurrentUserId()))
+            throw new ForbiddenException("Only the author can edit this review");
+        if (request.rating() == null || request.rating() < 1 || request.rating() > 5
+                || request.comment() != null && request.comment().length() > 2000)
+            throw new IllegalArgumentException("Rating must be 1–5; comment at most 2000 characters");
+        if (!java.util.Objects.equals(request.expectedUpdatedAt(), review.getUpdatedAt()))
+            throw new com.sporthub.exception.ConflictException("Review changed; reload before editing");
+        review.setRating(request.rating()); review.setComment(request.comment());
+        var updated = bookingTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        if (review.getUpdatedAt() != null && !updated.isAfter(review.getUpdatedAt())) updated = review.getUpdatedAt().plusNanos(1000);
+        review.setUpdatedAt(updated);
+        return toResponse(reviewRepository.save(review));
+    }
+
     private void requireAdmin() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || authentication.getAuthorities().stream()

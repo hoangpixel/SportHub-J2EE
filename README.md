@@ -1,5 +1,30 @@
 # SportHub-J2EE — hướng dẫn chạy dự án cho nhóm
 
+## Startup development V15 hiện hành — 02/12/2026
+
+Nhánh `feat/spring-batch-accounts`: entrypoint `SporthubApiApplication` chọn mặc định **V1–V15 + runtime Rank/Season/Team/Tournament và Spring Batch** chỉ cho profile `dev` thông thường. Không cần thêm cờ Batch hoặc cờ chọn V13. Cấu hình datasource/JWT riêng trong `sporthub-api/.env`, từ thư mục đó chạy:
+
+```powershell
+mvn spring-boot:run
+```
+
+Database MySQL local riêng có tên hợp lệ bất kỳ: schema rỗng cài đủ V1–V15; schema V14 có history/checksum/schema hợp lệ nâng đúng V15; schema V15 chỉ verify/validate. Partial/unknown/modified history hoặc schema drift bị từ chối. Không repair/clean/baseline, không chạy lại sau lỗi DDL chưa xử lý. Không có fallback tới database khác. Tạo schema trước và backup trước nâng cấp. Production không nhận mặc định dev; các mode legacy khai báo rõ ràng vẫn tách biệt.
+
+Mẫu tối thiểu (chỉ placeholder, không phải credential dùng thật):
+
+```dotenv
+DB_URL=jdbc:mysql://localhost:3306/my_database?connectionTimeZone=%2B00%3A00&forceConnectionTimeZoneToSession=true&useSSL=false&allowPublicKeyRetrieval=true
+DB_USERNAME=my_dev_user
+DB_PASSWORD=YOUR_PRIVATE_PASSWORD
+JWT_SECRET=YOUR_PRIVATE_BASE64_RANDOM_KEY
+AZURE_STORAGE_CONNECTION_STRING=
+DEMO_ACCOUNTS_ENABLED=false
+```
+
+Nếu cần demo accounts, bật `DEMO_ACCOUNTS_ENABLED=true` và đặt `DEVELOPMENT_DEMO_SHARED_PASSWORD` riêng. Seeder sau readiness, không ghi đè password hoặc reset Rank/Elo có sẵn. Job Batch không tự chạy/replay và Spring Batch không tự tạo metadata DDL. Chi tiết quyền schema-only, trigger, mode legacy, adapter Venue/Court: [BATCH_INTEGRATION_GUIDE.md](docs/BATCH_INTEGRATION_GUIDE.md). Các mục bootstrap cũ phía dưới là hướng dẫn lịch sử; mục này thay thế lựa chọn migration cũ.
+
+React: `cd sporthub-user; npm install; npm run dev`; mở **http://localhost:5173** (không dùng 127.0.0.1 với CORS mặc định), API `http://localhost:8080/api`.
+
 > Cập nhật 19/11/2026: hướng dẫn hiện hành là [Flyway + development seeder](docs/local-flyway.md). Owner đã báo manual MySQL/Gmail OTP và Support hai chiều thành công; audit C2 cũ là lịch sử. Fan-out mới được kiểm thử offline riêng.
 
 Backend Java 21 / Spring Boot 3.2.5, MySQL và frontend React/Vite. Hướng dẫn dành cho Windows PowerShell 5.1 + VS Code, nhánh `feat/email-notifications`.
@@ -292,8 +317,6 @@ Ví dụ lỗi an toàn để gửi nhóm: `Hibernate validation: missing column
 
 Hướng dẫn hiện hành: [local-flyway.md](docs/local-flyway.md). Báo cáo trong docs/audits giữ theo lịch sử; không chạy canonical C2 vào schema khác.
 
-## Thiết lập MySQL mới cho thành viên nhóm (V1–V13)
+## Team Development V1-V15
 
-Tên database local do thành viên tự chọn, không cần prefix. Bật thêm `TEAM_RANK_RUNTIME_ENABLED=true` để dùng runtime Rank sau khi schema V13 được xác minh; xem điều kiện nghiệp vụ trong hướng dẫn bên dưới.
-
-Xem [hướng dẫn setup J2EE](docs/TEAM_SETUP_J2EE.md). Cấu hình `sporthub-api/.env` riêng từ `.env.example`: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_AUTO_MIGRATE_V11=false`, `DB_AUTO_MIGRATE_V13=true`, JWT riêng; tùy chọn `DEMO_ACCOUNTS_ENABLED=true` và `DEVELOPMENT_DEMO_SHARED_PASSWORD` riêng. Sau đó từ `sporthub-api` chạy `mvn spring-boot:run`. Chỉ dành cho schema dev local riêng; non-root hoặc root trên localhost:3306 với profile dev và auto-V13; schema partial/checksum sai bị từ chối, không repair/clean/baseline. Không commit `.env` hoặc credentials.
+Use the current startup instructions at the top of this README and [BATCH_INTEGRATION_GUIDE.md](docs/BATCH_INTEGRATION_GUIDE.md). Configure your private datasource and JWT in .env; no migration-selection flags or Batch argument are needed for normal dev main. Run mvn spring-boot:run from sporthub-api. Explicit legacy modes remain bounded and must not be used for a V15 schema.

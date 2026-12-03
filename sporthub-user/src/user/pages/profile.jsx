@@ -1,3 +1,6 @@
+import AvatarPreview from '@/components/shared/avatar-preview';
+import AccountLayout from '../components/account-layout';
+import PrivateTextPreview from '@/components/shared/private-text-preview';
 import '@/components/shared/parity-theme.css';
 import ProfileRankSummary from '@/user/components/profile-rank-summary';
 import { useState, useEffect, useRef } from 'react';
@@ -16,78 +19,7 @@ import RankPanel from '../components/rank-panel';
 import UserAvatar from '@/components/auth/UserAvatar';
 import { publishCurrentUserProfile } from '@/services/currentUserProfile';
 
-export function ProfileSidebar({ activeTab }) {
-  const handleLogout = () => {
-    authService.logout();
-  };
-
-  return (
-    <nav aria-label="Quản lý tài khoản" className="grid grid-cols-2 gap-1 w-full md:flex md:flex-col md:w-64 shrink-0">
-      <Link
-        to="/profile"
-        aria-current={activeTab === 'profile' ? 'page' : undefined}
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'profile'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <User className="size-4" />
-        Hồ sơ cá nhân
-      </Link>
-      {[['matches','/profile/matches','Lịch sử thi đấu',Swords],['seasons','/profile/seasons','Lịch sử mùa giải',Trophy]].map(([key,to,label,Icon])=><Link key={key} to={to} aria-current={activeTab===key?'page':undefined} className={cn('flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring',activeTab===key?'bg-primary/10 text-primary':'text-muted-foreground hover:bg-muted hover:text-foreground')}><Icon className="size-4" aria-hidden="true"/>{label}</Link>)}
-      <Link
-        to="/change-password"
-        aria-current={activeTab === 'password' ? 'page' : undefined}
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'password'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <KeyRound className="size-4" />
-        Đổi mật khẩu
-      </Link>
-      <Link
-        to="/my-bookings"
-        aria-current={activeTab === 'bookings' ? 'page' : undefined}
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'bookings'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <CalendarDays className="size-4" />
-        Lịch đặt của tôi
-      </Link>
-      <Link
-        to="/my-teams"
-        aria-current={activeTab === 'teams' ? 'page' : undefined}
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'teams'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <Users className="size-4" />
-        Đội của tôi
-      </Link>
-      <Link to="/account-links" className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-muted-foreground">Liên kết đăng nhập</Link>
-      <button
-        onClick={handleLogout}
-        className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-destructive hover:bg-destructive/10 transition-colors mt-4 text-left cursor-pointer w-full"
-      >
-        <LogOut className="size-4" />
-        Đăng xuất
-      </button>
-    </nav>
-  );
-}
-
+export {default as ProfileSidebar} from '../components/account-sidebar';
 export default function UserProfilePage() {
   const fileInputRef = useRef(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -247,10 +179,7 @@ export default function UserProfilePage() {
   const roleDisplay = profile.roles?.length ? profile.roles.join(', ') : 'USER';
 
   return (
-    <div className="source-parity py-8">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row gap-8">
-          <ProfileSidebar activeTab="profile" />
+    <AccountLayout>
 
           <div className="min-w-0 flex-1 space-y-6">
             <div className="mb-6">
@@ -261,7 +190,7 @@ export default function UserProfilePage() {
             </div>
 
             <Card className="rounded-2xl border-border shadow-sm">
-              <CardContent className="p-6 sm:p-8">
+              <CardContent className="p-5 sm:p-6">
                 {isLoading ? (
                   <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
                     <Loader2 className="size-8 animate-spin text-primary" />
@@ -270,9 +199,9 @@ export default function UserProfilePage() {
                 ) : (
                   <>
                     {/* User Avatar Header */}
-                    <div className="mb-8 grid min-w-0 items-center gap-6 border-b border-border pb-6 xl:grid-cols-[minmax(0,1fr)_auto]"><div className="flex min-w-0 items-center gap-4">
-                      <div className="relative">
-                        <UserAvatar src={displayAvatar} name={displayName} className={cn('size-20 border-2 text-2xl',
+                    <div className="mb-8 grid min-w-0 items-center gap-6 border-b border-border pb-6 xl:px-12 xl:grid-cols-[minmax(0,1fr)_auto]"><div className="flex min-w-0 items-center gap-4">
+                      <div className="relative shrink-0 aspect-square">
+                        <AvatarPreview src={displayAvatar} name={displayName} className={cn('size-20 shrink-0 aspect-square border-2 text-2xl',
                           selectedAvatarFile ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-primary/30')} />
                         <input
                           type="file"
@@ -291,16 +220,16 @@ export default function UserProfilePage() {
                           <Camera className="size-3.5" />
                         </button>
                       </div>
-                      <div>
-                        <h3 className="text-lg font-bold flex items-center gap-2">
-                          {displayName}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <h3 title={displayName} className="truncate text-lg font-bold">
+                          <PrivateTextPreview label="Họ tên" value={displayName}/>
                           {selectedAvatarFile && (
                             <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                               Ảnh mới chờ lưu
                             </span>
                           )}
                         </h3>
-                        <p className="text-xs text-muted-foreground mb-1">@{profile.username} • {profile.email}</p>
+                        <PrivateTextPreview label="Tên đăng nhập" value={"@"+profile.username}/><PrivateTextPreview label="Email" value={profile.email}/>
                         <span className="inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
                           {roleDisplay}
                         </span>
@@ -309,7 +238,7 @@ export default function UserProfilePage() {
 
                     <ProfileRankSummary/></div>
 
-                    <form onSubmit={handleSave} className="space-y-4">
+                    <form onSubmit={handleSave} className="space-y-4 [&_input]:h-11 [&_select]:h-11 [&_[data-slot=select-trigger]]:h-11">
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                           <Label className="text-xs font-semibold">Tên đăng nhập</Label>
@@ -444,8 +373,6 @@ export default function UserProfilePage() {
               </CardContent>
             </Card>
           </div>
-        </div>
-      </div>
-    </div>
+    </AccountLayout>
   );
 }

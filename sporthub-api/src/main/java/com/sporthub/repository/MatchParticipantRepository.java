@@ -16,7 +16,7 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
 
     String HISTORY_ROWS="""
 
- SELECT mp.user_id userId,t.sport_id sportId,mp.match_id matchId,s.name sportName,t.name tournamentName,tr.name roundName,
+ SELECT CASE WHEN m.tournament_team1_id=mp.tournament_team_id THEN team1.name WHEN m.tournament_team2_id=mp.tournament_team_id THEN team2.name END ownTeamName,'LEGACY_PARTICIPANT' evidenceStatus,mp.user_id userId,t.sport_id sportId,mp.match_id matchId,s.name sportName,t.name tournamentName,tr.name roundName,
  CASE WHEN m.tournament_team1_id=mp.tournament_team_id THEN team2.name ELSE team1.name END opponentName,
  CASE WHEN m.tournament_team1_id=mp.tournament_team_id THEN CONCAT(m.team1_score,' - ',m.team2_score) ELSE CONCAT(m.team2_score,' - ',m.team1_score) END score,
  mp.result result,mp.rating_before ratingBefore,mp.rating_change ratingChange,mp.rating_after ratingAfter,mp.rank_tier_before rankTierBefore,mp.rank_tier_after rankTierAfter,
@@ -27,7 +27,7 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
  LEFT JOIN tournament_rounds tr ON tr.id=m.round_id LEFT JOIN tournament_teams tt1 ON tt1.id=m.tournament_team1_id LEFT JOIN teams team1 ON team1.id=tt1.team_id
  LEFT JOIN tournament_teams tt2 ON tt2.id=m.tournament_team2_id LEFT JOIN teams team2 ON team2.id=tt2.team_id
  UNION ALL
- SELECT a.user_id,t.sport_id,m.id,s.name,t.name,tr.name,
+ SELECT CASE WHEN a.side='TEAM1' THEN team1.name ELSE team2.name END,'PERSISTED_UNRANKED_RESULT',a.user_id,t.sport_id,m.id,s.name,t.name,tr.name,
  CASE WHEN a.side='TEAM1' THEN team2.name ELSE team1.name END,
  CASE WHEN a.side='TEAM1' THEN CONCAT(m.team1_score,' - ',m.team2_score) ELSE CONCAT(m.team2_score,' - ',m.team1_score) END,
  CASE WHEN c.home_score=c.away_score THEN 'DRAW' WHEN a.entry_id=c.winner_entry_id THEN 'WIN' ELSE 'LOSS' END,
@@ -48,6 +48,8 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
     @Query(
         value = """
             SELECT
+                CASE WHEN m.tournament_team1_id=mp.tournament_team_id THEN team1.name WHEN m.tournament_team2_id=mp.tournament_team_id THEN team2.name END AS ownTeamName,
+                'LEGACY_PARTICIPANT' AS evidenceStatus,
                 mp.match_id AS matchId,
                 s.name AS sportName,
                 t.name AS tournamentName,
@@ -60,8 +62,8 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
 
                 CASE
                     WHEN m.tournament_team1_id = mp.tournament_team_id
-                        THEN CONCAT(COALESCE(m.team1_score, 0), ' - ', COALESCE(m.team2_score, 0))
-                    ELSE CONCAT(COALESCE(m.team2_score, 0), ' - ', COALESCE(m.team1_score, 0))
+                        THEN CONCAT(m.team1_score, ' - ', m.team2_score)
+                    ELSE CONCAT(m.team2_score, ' - ', m.team1_score)
                 END AS score,
 
                 mp.result AS result,
@@ -107,4 +109,7 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
     @Query(value="SELECT * FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER+" ORDER BY playedAtText DESC,matchId DESC",
         countQuery="SELECT COUNT(*) FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER,nativeQuery=true)
     Page<MatchHistoryProjection> findV12MatchHistoryByUserId(@Param("userId") Long userId,@Param("sportId") Long sportId,@Param("result") String result,Pageable pageable);
+    @Query(value="SELECT * FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER+" AND seasonId=:seasonId ORDER BY playedAtText DESC,matchId DESC",
+        countQuery="SELECT COUNT(*) FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER+" AND seasonId=:seasonId",nativeQuery=true)
+    Page<MatchHistoryProjection> findV12SeasonHistory(@Param("userId") Long userId,@Param("sportId") Long sportId,@Param("result") String result,@Param("seasonId") Long seasonId,Pageable pageable);
 }

@@ -70,9 +70,14 @@ public class ReviewService {
         return reviewRepository.averageRating(courtId);
     }
 
+    @Transactional(readOnly=true)
+    public com.sporthub.dto.response.VenueRatingResponse getVenueRating(Long venueId) {
+        return reviewRepository.venueRating(venueId);
+    }
+
     private ReviewResponse toResponse(Review review) {
         return new ReviewResponse(review.getId(), review.getBooking().getId(), review.getCourt().getId(),
                 review.getUser().getId(), review.getUser().getUsername(), review.getRating(),
-                review.getComment(), review.getCreatedAt());
+                review.getComment(), review.getCreatedAt(), review.getUpdatedAt());
     }
 }

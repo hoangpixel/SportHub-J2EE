@@ -8,6 +8,7 @@ export default function TeamMembershipCard({ team, pending = false, children }) 
     <TeamLogo team={team} />
     <div className="min-w-0 w-full"><h3 className="break-words font-bold">{team.name}</h3><p className="mt-1 text-xs text-muted-foreground">{team.sportName} · {team.status === 'ACTIVE' ? 'Hoạt động' : team.status === 'INACTIVE' ? 'Vô hiệu hóa' : team.status}</p></div>
     <p className={pending ? 'rounded-full bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-700 dark:text-amber-300' : 'text-sm'}>{pending ? 'Đang chờ phản hồi' : 'Bạn là thành viên'}</p>
+    {team.description&&<p className="line-clamp-2 text-sm text-muted-foreground">{team.description}</p>}
     <div className="mt-auto flex w-full flex-wrap justify-center gap-2">{pending ? children : <Link className={buttonVariants({ variant: 'outline', className: 'w-full' })} aria-label={'Xem đội '+team.name} to={'/my-teams?team='+team.id}>Xem đội →</Link>}</div>
   </CardContent></Card>;
 }

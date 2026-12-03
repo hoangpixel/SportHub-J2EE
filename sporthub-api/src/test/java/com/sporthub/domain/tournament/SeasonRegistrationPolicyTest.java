@@ -22,6 +22,20 @@ class SeasonRegistrationPolicyTest {
     @Test void staleTerminalAndOverflowFail(){assertThrows(ConflictException.class,()->transition(Operation.APPROVE,"PENDING",2,1,1,0,8,null));assertThrows(ConflictException.class,()->transition(Operation.APPROVE,"APPROVED",2,1,2,0,8,null));assertThrows(IllegalArgumentException.class,()->transition(Operation.AMEND,"PENDING",Long.MAX_VALUE,1,Long.MAX_VALUE,0,8,null));}
     @Test void amendmentCreatesNewRevisionNotFrozenEvidence(){var p=transition(Operation.AMEND,"PENDING",1,1,1,0,8,null);assertEquals(2,p.nominationVersion());assertEquals("PENDING",p.newStatus());assertFalse(p.capturesRoster());}
     @Test void fullInclusiveUtcCompetitionCoverage(){coverage(2,season(),LocalDate.of(2026,1,1),LocalDate.of(2026,12,31));assertThrows(ConflictException.class,()->coverage(2,season(),LocalDate.of(2026,1,1),LocalDate.of(2027,1,1)));assertThrows(ConflictException.class,()->coverage(3,season(),LocalDate.of(2026,1,1),LocalDate.of(2026,12,31)));}
+    @Test void sameDayCalendarIsEligibleButMatchInstantsStayInsideSeason(){
+        Instant a=Instant.parse("2026-12-01T12:00:00Z"),b=a.plusSeconds(7200);LocalDate day=LocalDate.of(2026,12,1);
+        var s=new Season(1,2,SeasonStatus.ACTIVE,2,a,b,a);
+        assertDoesNotThrow(()->coverage(2,s,day,day));
+        assertThrows(ConflictException.class,()->coverage(2,s,day.minusDays(1),day));
+        assertThrows(ConflictException.class,()->coverage(2,s,day,day.plusDays(1)));
+        assertDoesNotThrow(()->matchWindow(a,b,a,b));
+        assertThrows(ConflictException.class,()->matchWindow(a,b,a.minusNanos(1000),b));
+        assertThrows(ConflictException.class,()->matchWindow(a,b,a,b.plusNanos(1000)));
+        assertThrows(ConflictException.class,()->matchWindow(a,b,b,b));
+        assertThrows(ConflictException.class,()->matchWindow(a,b,b,a));
+        var midnight=new Season(1,2,SeasonStatus.ACTIVE,2,a,day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant(),a);
+        assertThrows(ConflictException.class,()->coverage(2,midnight,day.plusDays(1),day.plusDays(1)));
+    }
     @Test void registrationEndIsExclusiveNextUtcMidnight(){registrationOpen("UPCOMING",LocalDate.of(2026,11,1),LocalDate.of(2026,11,29),now,false);assertThrows(ConflictException.class,()->registrationOpen("UPCOMING",LocalDate.of(2026,11,1),LocalDate.of(2026,11,29),now.plusSeconds(86400),false));assertThrows(ConflictException.class,()->registrationOpen("UPCOMING",LocalDate.of(2026,11,1),LocalDate.of(2026,11,29),now,true));}
     @Test void exactRankedSnapshotPreservesNegativeEloAndBaseline(){var list=capture(true,season(),2,List.of(7L),List.of(member(true)),now);assertEquals(-351,list.getFirst().rating());assertEquals("IRON",list.getFirst().tier());assertEquals(13,list.getFirst().enrollmentId());assertThrows(UnsupportedOperationException.class,()->list.clear());}
     @Test void unrankedHasNoFabricatedRankOrEnrollment(){var p=capture(false,season(),2,List.of(7L),List.of(member(false)),now).getFirst();assertFalse(p.ranked());assertNull(p.rankId());assertNull(p.rating());assertNull(p.tier());assertNull(p.enrollmentId());}

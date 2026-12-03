@@ -139,7 +139,7 @@ export default function UserHomePage() {
     },
     {
       icon: Users,
-      title: 'Ghép kèo Open Play tức thì',
+      title: 'Open Play đang thử nghiệm',
       desc: 'Không lo thiếu người thi đấu. Dễ dàng tìm bạn cùng trình độ hoặc gia nhập các trận giao lưu đang mở ngay tại quận của bạn.',
     },
     {
@@ -172,7 +172,7 @@ export default function UserHomePage() {
       sport: 'Pickleball',
       rating: 5,
       content:
-        'Sân mới, hình ảnh thực tế và giá tiền hiển thị rõ ràng từng giờ. Thích nhất là tính năng Open Play, cuối tuần rảnh lên tìm kèo đánh đôi là có bạn chơi ngay trong 10 phút.',
+        'Nội dung minh họa: kiểm tra giá theo từng ngày và khung giờ trước khi xác nhận đặt sân. Open Play hiện là bản demo, chưa lưu lượt tham gia.',
     },
     {
       name: 'Nguyễn Thành Nam',
@@ -193,7 +193,7 @@ export default function UserHomePage() {
     },
     {
       q: 'Tôi muốn đặt lịch cố định hàng tuần (lịch cứng) được không?',
-      a: 'Hoàn toàn được! Bạn có thể chọn chức năng "Đặt lịch định kỳ" khi chọn khung giờ hoặc liên hệ trực tiếp hotline để được giữ khung giờ quen thuộc theo tháng với giá ưu đãi.',
+      a: 'Đặt lịch định kỳ chưa được mở trên phiên bản hiện tại. Bạn có thể đặt từng ngày từ lịch sân, kiểm tra giá và khung giờ còn trống cho từng lượt.',
     },
     {
       q: 'Đến sân thi đấu thì check-in nhận sân như thế nào?',
@@ -201,7 +201,7 @@ export default function UserHomePage() {
     },
     {
       q: 'Tôi không có đủ người, làm sao để tham gia chơi thể thao?',
-      a: 'Bạn chỉ cần bấm vào mục "Tìm kèo" (Open Play). Tại đây có rất nhiều hội nhóm đang cần ghép thêm 1-2 người chơi cùng môn và trình độ quanh khu vực bạn ở.',
+      a: 'Mục Open Play hiện là bản demo, chưa lưu lượt tham gia hoặc rời kèo. Hãy dùng đặt sân riêng nếu bạn cần giữ khung giờ thật.',
     },
   ];
 
@@ -878,7 +878,7 @@ export default function UserHomePage() {
                 Sẵn sàng cho trận đấu tiếp theo của bạn?
               </h2>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                Khám phá ngay cụm sân thể thao gần bạn nhất hoặc tham gia các kèo Open Play tối nay.
+                Khám phá cụm sân gần bạn, kiểm tra giá theo ngày và đặt sân trực tiếp.
               </p>
               <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
                 <Link
@@ -893,7 +893,7 @@ export default function UserHomePage() {
                   className="inline-flex items-center justify-center gap-2 h-10 px-6 rounded-full font-bold bg-muted text-foreground hover:bg-muted/80 border border-border transition-all text-xs cursor-pointer hover:scale-105 active:scale-95"
                 >
                   <Users className="size-4 shrink-0" />
-                  <span>Ghép kèo Open Play</span>
+                  <span>Xem demo Open Play</span>
                 </Link>
               </div>
             </ScrollReveal>

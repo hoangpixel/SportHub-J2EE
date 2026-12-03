@@ -1,4 +1,5 @@
 # Temp patch/fix scripts
+!/docs/PAYOS_SETUP.md
 fix-*.js
 patch-*.js
 patch.js

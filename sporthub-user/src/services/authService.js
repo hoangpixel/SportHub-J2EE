@@ -35,17 +35,18 @@ export const authService = {
 
   /**
    * Đăng ký tài khoản
-   * @param {Object} data { username, email, password, fullName, phone }
+   * @param {Object} data { username, email, password, fullName }
    */
   async register(data) {
     const response = await axiosClient.post('/auth/register', {
       username: data.username?.trim(),
       email: data.email?.trim().toLowerCase(),
       password: data.password,
-      fullName: data.fullName?.trim() || data.username?.trim(),
-      phone: data.phone?.trim() || null,
+      fullName: data.fullName?.trim(),
     });
-
+    const result=response.data;
+    const id=result?.id;
+    if(!(Number.isSafeInteger(id)&&id>0||typeof id==='string'&&/^[1-9][0-9]*$/.test(id))||result.username!==data.username?.trim()||result.fullName!==data.fullName?.trim()||result.email!==data.email?.trim().toLowerCase())throw Error('INVALID_REGISTRATION_RESPONSE');
     return response.data;
   },
 

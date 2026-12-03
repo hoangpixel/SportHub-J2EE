@@ -11,12 +11,14 @@ import { userService } from '@/services/userService';
 vi.mock('@/services/sportService', () => ({ getSports: vi.fn() }));
 vi.mock('@/services/rankService', () => ({ getMyRank: vi.fn(), getLeaderboard: vi.fn() }));
 vi.mock('@/services/userService', () => ({ userService: { getProfile: vi.fn() } }));
+vi.mock('@/services/seasonService',()=>({seasonService:{current:async()=>({season:null,dataStatus:'NO_CURRENT_SEASON'}),seasons:async()=>({items:[],total:0})}}));
 vi.mock('@/services/toast', () => ({ showToast: vi.fn(), showErrorAlert: vi.fn() }));
 const mine = { userId: 7, username: 'alice', fullName: 'Alice Sport', ratingPoints: 225, rankTier: 'SILVER', wins: 2, losses: 1, rankedMatches: 3 };
 const players = [{ ...mine, avatarUrl: 'https://fixture.blob.core.windows.net/alice.png' }, { userId: 8, fullName: 'Bob Player', ratingPoints: 200, rankTier: 'SILVER' }, { userId: 9, username: 'charlie', ratingPoints: 180, rankTier: 'BRONZE' }];
 const sports = [{ id: 1, name: 'Tennis' }, { id: 2, name: 'SHFIXRH1 Badminton' }];
 const mount = (element = <RankPanel variant="full" />) => render(<MemoryRouter>{element}</MemoryRouter>);
 const summary = () => screen.getByRole('region', { name: 'Thành tích của bạn' });
+it('centers all header and cell axes with a wider player column',async()=>{mount();const table=await screen.findByRole('table');expect(table.className).toContain('[&_th]:text-center');expect(table.className).toContain('[&_td]:align-middle');const cols=table.querySelectorAll('col');expect(cols).toHaveLength(8);expect(cols[1].style.width).toBe('30%');expect(cols[0].style.width).toBe('6%');const trigger=within(table).getByRole('button',{name:'Xem người chơi Alice Sport'});expect(trigger.className).toContain('justify-center');expect(within(trigger).getByText('Alice Sport').className).toContain('truncate');expect(within(trigger).getByText('Bạn').className).toContain('shrink-0');});
 const selectSport = async user => { await user.click(screen.getByRole('combobox', { name: 'Môn thể thao' })); await user.click(await screen.findByRole('option', { name: 'SHFIXRH1 Badminton' })); };
 beforeEach(() => {
   vi.resetAllMocks(); localStorage.clear();
@@ -95,8 +97,20 @@ it('ignores a slower result for the previously selected sport', async () => {
 it('highlights only matching API user IDs and displays API avatars or initials', async () => {
   mount(); await screen.findByText('Alice Sport'); const alice = screen.getByText('Alice Sport').closest('tr'), bob = screen.getByText('Bob Player').closest('tr');
   expect(alice.getAttribute('aria-current')).toBe('true'); expect(within(alice).getByText('Bạn')).not.toBeNull(); expect(bob.getAttribute('aria-current')).toBeNull();
+  expect(alice.className).toContain('bg-primary/10');expect(alice.className).toContain('hover:bg-primary/15');expect(alice.className).toContain('dark:hover:bg-primary/20');
+  expect(alice.cells[0].className).toContain('[box-shadow:inset_4px_0_0_var(--primary)]');
+  expect(within(alice).getByText('Alice Sport').className).toContain('font-semibold');
+  const badge=within(alice).getByText('Bạn');expect(badge.className).toContain('rounded-full');expect(badge.className).toContain('bg-primary');expect(badge.className).toContain('text-primary-foreground');expect(badge.querySelector('.lucide-user-round')).not.toBeNull();
+  expect(bob.className).not.toContain('bg-primary/10');
   expect(screen.getByRole('img', { name: 'Ảnh đại diện của Alice Sport' }).querySelector('img').getAttribute('src')).toBe(players[0].avatarUrl);
   const fallback = screen.getByRole('img', { name: 'Ảnh đại diện của Bob Player' }); expect(fallback.querySelector('img')).toBeNull(); expect(fallback.textContent).toBe('BP');
+});
+it('keeps server order and positions when the current user is between other players',async()=>{
+ getLeaderboard.mockResolvedValue({data:{content:[{...players[1],fullName:'Alice Sport'},players[0],players[2]],totalPages:1,size:20}});
+ mount();const table=await screen.findByRole('table');const rows=table.querySelectorAll('tbody tr');
+ expect(rows[0].getAttribute('aria-current')).toBeNull();expect(rows[1].getAttribute('aria-current')).toBe('true');
+ expect(Array.from(rows,r=>r.cells[0].textContent)).toEqual(['1','2','3']);
+ expect(within(rows[0]).queryByText('Bạn')).toBeNull();expect(within(rows[1]).getByText('Bạn')).toBeTruthy();
 });
 it('never identifies a player by name or stale storage when API userId is missing', async () => {
   localStorage.setItem('user', JSON.stringify({ userId: 7, username: 'alice' })); getMyRank.mockResolvedValue({ data: { ...mine, userId: null } }); mount();

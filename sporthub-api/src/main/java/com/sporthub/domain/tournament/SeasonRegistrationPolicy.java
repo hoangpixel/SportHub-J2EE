@@ -29,8 +29,14 @@ public final class SeasonRegistrationPolicy {
         require(season != null && season.sportId() == sport, "SEASON_SPORT_MISMATCH");
         if (start == null || end == null || start.isAfter(end) || end.equals(LocalDate.MAX))
             throw new IllegalArgumentException("INVALID_COMPETITION_DATES");
-        require(!start.atStartOfDay(ZoneOffset.UTC).toInstant().isBefore(season.startAt())
-                && !end.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().isAfter(season.endAt()), "TOURNAMENT_OUTSIDE_SEASON");
+        // Dates label UTC days intersecting [startAt,endAt); they do not grant all-day availability.
+        require(!start.isBefore(season.startAt().atOffset(ZoneOffset.UTC).toLocalDate())
+                && end.atStartOfDay(ZoneOffset.UTC).toInstant().isBefore(season.endAt()), "TOURNAMENT_OUTSIDE_SEASON");
+    }
+    public static void matchWindow(Instant seasonStart, Instant seasonEnd, Instant start, Instant end) {
+        require(seasonStart!=null&&seasonEnd!=null&&start!=null&&end!=null
+                &&seasonStart.isBefore(seasonEnd)&&!end.isBefore(start)
+                &&!start.isBefore(seasonStart)&&start.isBefore(seasonEnd)&&!end.isAfter(seasonEnd),"OUTSIDE_SEASON_WINDOW");
     }
     public static void registrationOpen(String status, LocalDate opening, LocalDate closing, Instant now, boolean manuallyClosed) {
         require(!manuallyClosed && "UPCOMING".equals(status), "REGISTRATION_CLOSED");

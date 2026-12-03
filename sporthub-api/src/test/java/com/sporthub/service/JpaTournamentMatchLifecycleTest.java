@@ -19,7 +19,53 @@ class JpaTournamentMatchLifecycleTest {
     @Test void validDatesAndSeasonWindowPass(){ReflectionTestUtils.invokeMethod(writer,"window",match,schedule(),at,5L);ReflectionTestUtils.invokeMethod(writer,"window",match,JpaTournamentMatchLifecycle.Command.start(ID,2),at,5L);}
     @Test void tournamentDateConflictRejects(){match.getTournament().setEndDate(LocalDate.of(2026,11,29));assertThrows(RuntimeException.class,()->ReflectionTestUtils.invokeMethod(writer,"window",match,schedule(),at,5L));}
     @Test void seasonWindowConflictAndMissingSeasonReject(){var c=new JpaTournamentMatchLifecycle.Command(ID,1,22L,at,at.plusSeconds(90000));assertThrows(RuntimeException.class,()->ReflectionTestUtils.invokeMethod(writer,"window",match,c,at,5L));when(f.em.find(RankSeasonEntity.class,5L)).thenReturn(null);assertThrows(RuntimeException.class,()->ReflectionTestUtils.invokeMethod(writer,"window",match,schedule(),at,5L));}
+    @Test void shortSameDaySeasonAdmitsScheduleAndStartOnlyAtExactInstants(){
+        var season=mock(RankSeasonEntity.class);when(season.getStartAt()).thenReturn(at);when(season.getEndAt()).thenReturn(at.plusSeconds(3600));when(f.em.find(RankSeasonEntity.class,5L)).thenReturn(season);
+        assertDoesNotThrow(()->ReflectionTestUtils.invokeMethod(writer,"window",match,schedule(),at,5L));
+        assertDoesNotThrow(()->ReflectionTestUtils.invokeMethod(writer,"window",match,JpaTournamentMatchLifecycle.Command.start(ID,2),at.plusSeconds(1),5L));
+        assertThrows(RuntimeException.class,()->ReflectionTestUtils.invokeMethod(writer,"window",match,JpaTournamentMatchLifecycle.Command.start(ID,2),at.minusNanos(1000),5L));
+        assertThrows(RuntimeException.class,()->ReflectionTestUtils.invokeMethod(writer,"window",match,JpaTournamentMatchLifecycle.Command.start(ID,2),at.plusSeconds(3600),5L));
+    }
     @Test void noRuntimeBeanOrSyntheticReceiptFactoryIsRegistered(){assertFalse(JpaTournamentMatchLifecycle.class.isAnnotationPresent(org.springframework.stereotype.Component.class));assertFalse(JpaTournamentMatchLifecycle.class.isAnnotationPresent(org.springframework.context.annotation.Configuration.class));assertTrue(JpaTournamentMatchLifecycle.Command.start(ID,2).commandId().equals(ID));}
+
+    JpaTournamentResultStore.StartProof proof(){var r=new TournamentStartWriter.Result(TournamentStartWriter.PROTOCOL,JpaTournamentResultStoreTest.START,"4","2","B".repeat(64),JpaTournamentResultStoreTest.GEN,at,null,List.of(),List.of(),List.of(),List.of(),List.of(),List.of());return new JpaTournamentResultStore.StartProof(r,null,new JpaTournamentResultStore.Row(Map.of()));}
+    JpaTournamentMatchLifecycle.Context context(String version,String status){return new JpaTournamentMatchLifecycle.Context("C".repeat(64),"4","9",version,status,null);}
+    @Test void absentCommandRequiresUnchangedVersionAndLifecycleAndDoesNotWrite(){
+        ReflectionTestUtils.setField(writer,"ledger",f.store);
+        assertEquals("NOT_APPLIED",writer.reconcileRead(99,4,9,proof(),context("1","CREATED"),ID,"schedule",1).outcome());
+        assertEquals("NOT_APPLIED",writer.reconcileRead(99,4,9,proof(),context("2","SCHEDULED"),ID,"schedule",1).outcome());
+        assertEquals("UNRESOLVED",writer.reconcileRead(99,4,9,proof(),context("1","CREATED"),ID,"start",2).outcome());
+        assertEquals("UNRESOLVED",writer.reconcileRead(99,4,9,proof(),context("1","IN_PROGRESS"),ID,"schedule",1).outcome());
+        assertEquals("NOT_APPLIED",writer.reconcileRead(99,4,9,proof(),context("2","SCHEDULED"),ID,"start",2).outcome());
+        verify(f.em,never()).createNativeQuery(anyString());verify(f.em,never()).flush();
+    }
+    @Test void committedLookupChecksActorScopeOperationVersionFingerprintAndImmutableReceipt()throws Exception{
+        ReflectionTestUtils.setField(writer,"ledger",f.store);var c=f.command("SCHEDULE",1,null);String id=(String)c.get("command_id");
+        var read=writer.reconcileRead(99,4,9,proof(),context("2","SCHEDULED"),id,"schedule",1);assertEquals("APPLIED",read.outcome());assertEquals(id,read.receipt().commandId());
+        assertThrows(RuntimeException.class,()->writer.reconcileRead(98,4,9,proof(),context("2","SCHEDULED"),id,"schedule",1));
+        assertThrows(RuntimeException.class,()->writer.reconcileRead(99,5,9,proof(),context("2","SCHEDULED"),id,"schedule",1));
+        assertThrows(RuntimeException.class,()->writer.reconcileRead(99,4,10,proof(),context("2","SCHEDULED"),id,"schedule",1));
+        assertThrows(RuntimeException.class,()->writer.reconcileRead(99,4,9,proof(),context("2","SCHEDULED"),id,"start",1));
+        assertThrows(RuntimeException.class,()->writer.reconcileRead(99,4,9,proof(),context("2","SCHEDULED"),id,"schedule",2));
+        c.put("generation_fingerprint","D".repeat(64));assertThrows(RuntimeException.class,()->writer.reconcileRead(99,4,9,proof(),context("2","SCHEDULED"),id,"schedule",1));c.put("generation_fingerprint",JpaTournamentResultStoreTest.GEN);
+        c.put("court_id",999L);assertThrows(RuntimeException.class,()->writer.reconcileRead(99,4,9,proof(),context("2","SCHEDULED"),id,"schedule",1));c.put("court_id",22L);
+        f.receipts.clear();assertThrows(RuntimeException.class,()->writer.reconcileRead(99,4,9,proof(),context("2","SCHEDULED"),id,"schedule",1));
+        verify(f.em,never()).createNativeQuery(anyString());
+    }
+    @Test void contextComesFromSharedOwnerAndActualServerSchemaAndStartGeneration(){
+        var ledger=spy(f.store);ReflectionTestUtils.setField(writer,"ledger",ledger);doNothing().when(ledger).requireSchema();doReturn(proof()).when(ledger).startProof(4);
+        doReturn(new JpaTournamentResultStore.Row(Map.of("username","manager"))).when(ledger).one("SELECT username FROM users WHERE id=:actor AND BINARY status='ACTIVE'","actor",99L);
+        doReturn(List.of()).when(ledger).rows("SELECT * FROM tournament_match_states WHERE match_id=:m","m",9L);
+        var physical=new JpaTournamentResultStore.Row(Map.of());doReturn(physical).when(ledger).one("SELECT * FROM matches WHERE id=:m AND tournament_id=:t","m",9L,"t",4L);
+        doReturn(new JpaTournamentResultStore.MatchRead("4","9","1","CREATED","GROUP","901","902",null,null)).when(ledger).readUnadmitted(4,9,proof(),physical);
+        String sql="SELECT DATABASE() AS schema_name,@@server_uuid AS server_uuid";
+        doReturn(new JpaTournamentResultStore.Row(Map.of("schema_name","test02","server_uuid","server-a"))).when(ledger).one(sql);
+        when(f.lifecycle.readResultEvidence(eq(9L),eq("manager"),any())).thenAnswer(c->((java.util.function.Supplier<?>)c.getArgument(2)).get());
+        var a=writer.context(99,4,9);doReturn(new JpaTournamentResultStore.Row(Map.of("schema_name","test03","server_uuid","server-a"))).when(ledger).one(sql);var b=writer.context(99,4,9);assertNotEquals(a.identity(),b.identity());
+        assertThrows(RuntimeException.class,()->writer.inspectCommand(99,4,9,ID,"schedule",1,a.identity()));
+        when(f.lifecycle.readResultEvidence(eq(9L),eq("manager"),any())).thenThrow(new SecurityException("PERSISTED_MATCH_PERMISSION_REQUIRED"));assertThrows(SecurityException.class,()->writer.context(99,4,9));
+        verify(f.lifecycle,never()).lifecycleCommand(any(),anyString(),anyBoolean(),any(),any());verify(f.em,never()).createNativeQuery(anyString());
+    }
 
     @Test void canonicalScheduleMatchesFixedVectorAndLedgerReader()throws Exception{
         var receipt=new TournamentStartWriter.Result(TournamentStartWriter.PROTOCOL,JpaTournamentResultStoreTest.START,"4","2","B".repeat(64),JpaTournamentResultStoreTest.GEN,at.minusSeconds(30),null,List.of(),List.of(),List.of(),List.of(),List.of(),List.of());

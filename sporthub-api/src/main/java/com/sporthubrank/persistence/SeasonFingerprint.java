@@ -7,9 +7,9 @@ import java.util.*;
 /** Versioned Java receipt encoding: length-prefixed UTF-8 fields, no delimiter ambiguity.
  * Not advertised as byte-identical to the .NET JSON fingerprint. No credentials/free text logged.
  */
-final class SeasonFingerprint {
+public final class SeasonFingerprint {
     private SeasonFingerprint() {}
-    static String hash(List<?> values) {
+    public static String hash(List<?> values) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             for (Object value : values) {

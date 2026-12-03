@@ -302,6 +302,6 @@ public class BookingService {
                 booking.getVoucher() == null ? null : booking.getVoucher().getCode(),
                 booking.getStatus() == BookingStatus.PENDING ? expiry : null, booking.getCreatedAt(), details,
                 booking.getCancelledBy(), booking.getCancelledAt(), booking.getCancellationSource(),
-                booking.getCancellationReason());
+                booking.getCancellationReason(), booking.getCreatedBy());
     }
 }

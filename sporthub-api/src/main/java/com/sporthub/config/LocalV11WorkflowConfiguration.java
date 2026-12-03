@@ -42,7 +42,16 @@ public class LocalV11WorkflowConfiguration {
         var em=matches.seasonPersistenceContext();ready.requireUnit(em);
         var eleven=RuntimeMigrationSelection.sources();var twelve=RuntimeMigrationSelection.repositorySources().get(TournamentUnrankedSchemaVerifier.SCRIPT);
         var nine=new java.util.LinkedHashMap<>(eleven);nine.remove(TournamentResultSchemaVerifier.SCRIPT);nine.remove(TournamentStartSchemaVerifier.SCRIPT);
-        return AccountSeasonEnrollment.verifiedForward(em,nine,Clock.systemUTC(),facts->{if(RankTerminalSchemaVerifier.enabled(env))RankTerminalSchemaVerifier.history(eleven,twelve,facts);else TournamentUnrankedSchemaVerifier.history(eleven,twelve,facts);});
+        return AccountSeasonEnrollment.verifiedForward(em,nine,Clock.systemUTC(),facts->verifyAccountHistory(env,eleven,twelve,facts));
+    }
+    static void verifyAccountHistory(Environment env,java.util.Map<String,byte[]> eleven,byte[] twelve,java.util.List<SeasonRegistrationCandidate.Applied> facts){
+        if(BatchSchemaVerifier.enabled(env)){
+            WorkflowSchemaModel.require(DevelopmentV13Bootstrap.runtime(env));
+            BatchSchemaVerifier.history(eleven,twelve,facts);
+        }
+        else if(DevelopmentV13Bootstrap.runtime(env))SeasonTimeSchemaVerifier.history(eleven,twelve,facts);
+        else if(RankTerminalSchemaVerifier.enabled(env))RankTerminalSchemaVerifier.history(eleven,twelve,facts);
+        else TournamentUnrankedSchemaVerifier.history(eleven,twelve,facts);
     }
     static final class LocalV12AccountCondition implements Condition {
         public boolean matches(ConditionContext context,org.springframework.core.type.AnnotatedTypeMetadata metadata){return DevelopmentV13Bootstrap.runtime(context.getEnvironment())||LocalV12Application.enabled(context.getEnvironment());}

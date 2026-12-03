@@ -4,6 +4,7 @@ import { PageHeader, StatCard } from '@/components/shared';
 import { BookingsTable } from '@/admin/components/bookings/bookings-table';
 import { BookingManagementError } from '@/admin/components/bookings/booking-error';
 import { adminBookingApi, bookingAccess, mapManagedBooking } from '@/services/adminBookingService';
+import CreateForCustomer from '@/admin/components/bookings/create-for-customer';
 
 function BookingManagement() {
   const [page, setPage] = useState(0);
@@ -17,6 +18,7 @@ function BookingManagement() {
         const profile = await adminBookingApi.profile();
         const access = bookingAccess(profile);
         if (!access.scope) { if (active) setState({ access }); return; }
+        access.canCreateForCustomer = access.scope === 'admin' && (profile.permissions || []).includes('CREATE_BOOKING');
         const result = await adminBookingApi.list(access.scope, page);
         const rows = result.content.map(mapManagedBooking);
         if (active) setState({ access, result, rows });
@@ -30,8 +32,8 @@ function BookingManagement() {
   const count = (status) => state.rows ? String(rows.filter((row) => row.status === status).length) : '—';
   return <>
     <PageHeader title="Đặt sân" description="Quản lý booking trong phạm vi được cấp quyền" />
-    {state.access?.unsupported ? <p role="status" className="rounded-lg border bg-card p-5">Quản lý Booking cho Staff chưa được hỗ trợ: backend chưa có API theo phạm vi nhân viên. Không thể xem hoặc thao tác danh sách Owner/Admin.</p>
-      : state.access?.denied ? <p role="alert" className="text-destructive">Tài khoản chưa có vai trò và quyền phù hợp để quản lý Booking.</p> : <>
+    {state.access?.canCreateForCustomer && <CreateForCustomer onCreated={refresh} />}
+    {state.access?.denied ? <p role="alert" className="text-destructive">Tài khoản chưa có vai trò và quyền phù hợp để quản lý Booking.</p> : <>
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Đang giữ chỗ" value={count('PENDING')} hint="Trong trang dữ liệu hiện tại" icon={Hourglass} />
           <StatCard label="Đã xác nhận" value={count('CONFIRMED')} hint="Trong trang dữ liệu hiện tại" icon={CalendarClock} />
