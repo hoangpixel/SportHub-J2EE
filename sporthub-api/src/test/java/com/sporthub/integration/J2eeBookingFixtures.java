@@ -66,7 +66,7 @@ public final class J2eeBookingFixtures {
             var encoder = context.getBean(PasswordEncoder.class);
             Role customerRole = role(manager, "USER", List.of("CREATE_BOOKING", "VIEW_OWN_BOOKINGS", "CREATE_REVIEW", "VIEW_VOUCHERS"));
             Role ownerRole = role(manager, "OWNER", List.of("MANAGE_BOOKINGS", "VIEW_OWNER_BOOKINGS",
-                    "VIEW_PAYMENTS", "VIEW_OWNER_DASHBOARD", "MODERATE_REVIEWS", "MANAGE_VOUCHERS"));
+                    "VIEW_PAYMENTS", "VIEW_OWNER_DASHBOARD", "MODERATE_REVIEWS"));
             Role adminRole = role(manager, "ADMIN", List.of());
             User booker = user(manager, encoder, "booker-" + suffix, customerRole);
             User owner = user(manager, encoder, "owner-" + suffix, ownerRole);

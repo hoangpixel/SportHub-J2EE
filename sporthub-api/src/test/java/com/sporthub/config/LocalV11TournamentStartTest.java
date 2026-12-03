@@ -9,6 +9,7 @@ import java.util.*;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -22,7 +23,7 @@ class LocalV11TournamentStartTest {
                 var auto=mockStatic(DevelopmentAutoMigration.class,i->i.getMethod().getName().equals("identity")?target(i.getArgument(0)):i.callRealMethod());
                 var full=mockStatic(TournamentResultSchemaVerifier.class,i->i.getMethod().getName().equals("verifyLocalWorkflowUnit")?null:i.callRealMethod())){
                 membership.when(()->TeamMembershipRuntimePrerequisites.verifyDatabase(any(),any())).thenAnswer(i->null);
-                fixture.context(ds).withUserConfiguration(LocalV11TournamentStartConfiguration.class)
+                startContext(ds)
                     .withPropertyValues(fixture.properties()).withPropertyValues(LocalV11TournamentStartConfiguration.ENABLED+"="+enabled).run(c->{
                         assertNull(c.getStartupFailure(),()->String.valueOf(c.getStartupFailure()));
                         assertEquals(1,c.getBeansOfType(DataSource.class).size());assertEquals(1,c.getBeansOfType(EntityManagerFactory.class).size());assertEquals(1,c.getBeansOfType(org.springframework.transaction.PlatformTransactionManager.class).size());
@@ -42,6 +43,12 @@ class LocalV11TournamentStartTest {
             }assertEquals(0,ds.attempts.get());
         }
     }
+    private org.springframework.boot.test.context.runner.ApplicationContextRunner startContext(WorkflowV2ConfigurationTest.ForbiddenDataSource ds) {
+        return fixture.context(ds)
+                .withUserConfiguration(LocalV11TournamentStartConfiguration.class, TournamentLocationService.class,
+                        TournamentSchemaVerifier.class, ContractScope.class)
+                .withBean(JdbcTemplate.class, () -> new JdbcTemplate(ds));
+    }
     static TournamentResultSchemaVerifier.Target target(Environment env){return new TournamentResultSchemaVerifier.Target(LocalDevelopmentV11Upgrade.SCHEMA,"offline_fixture",LocalV11WorkflowConfiguration.SERVER_UUID,"8.0.46",3306,env.getProperty("spring.datasource.url"),"offline_fixture@localhost");}
     @Test void missingOptInWrongTargetAndLegacyFlagsCannotAuthorizeStart(){
         var base=LocalV11WorkflowConfigurationTest.env();assertThrows(IllegalStateException.class,()->LocalV11TournamentStartConfiguration.approval(base));
@@ -58,7 +65,7 @@ class LocalV11TournamentStartTest {
                 var auto=mockStatic(DevelopmentAutoMigration.class,i->{if(!i.getMethod().getName().equals("identity"))return i.callRealMethod();var t=target(i.getArgument(0));return wrongServer?new TournamentResultSchemaVerifier.Target(t.schema(),t.user(),"wrong-server",t.version(),t.port(),t.url(),t.definer()):t;});
                 var full=mockStatic(TournamentResultSchemaVerifier.class,i->{if(i.getMethod().getName().equals("verifyLocalWorkflowUnit"))throw new IllegalStateException("synthetic schema drift");return i.callRealMethod();})){
                 membership.when(()->TeamMembershipRuntimePrerequisites.verifyDatabase(any(),any())).thenAnswer(i->null);
-                fixture.context(ds).withUserConfiguration(LocalV11TournamentStartConfiguration.class).withPropertyValues(fixture.properties()).withPropertyValues(LocalV11TournamentStartConfiguration.ENABLED+"=true").run(c->assertNotNull(c.getStartupFailure()));
+                startContext(ds).withPropertyValues(fixture.properties()).withPropertyValues(LocalV11TournamentStartConfiguration.ENABLED+"=true").run(c->assertNotNull(c.getStartupFailure()));
             }assertEquals(0,ds.attempts.get());
         }
     }

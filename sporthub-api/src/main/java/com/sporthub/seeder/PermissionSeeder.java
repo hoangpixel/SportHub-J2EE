@@ -75,7 +75,6 @@ public class PermissionSeeder {
                 Permissions.VIEW_OWN_BOOKINGS,
 
                 Permissions.VIEW_VOUCHERS,
-                Permissions.MANAGE_VOUCHERS,
                 Permissions.CREATE_REVIEW,
                 Permissions.MODERATE_REVIEWS,
 

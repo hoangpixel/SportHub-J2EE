@@ -228,7 +228,40 @@ class J2eeBookingHttpIntegrationTest {
     }
 
     @Test
-    void ownerCanManageVouchersWithTheSameOperationsAsAdmin() {
+    void ownerWithVoucherGrantCanManageVouchers() {
+        grantOwnerVoucherManagement();
+        try {
+            verifyOwnerVoucherOperations();
+        } finally {
+            revokeOwnerVoucherManagement();
+        }
+    }
+
+    protected void grantOwnerVoucherManagement() {
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var role = manager.createQuery("select r from Role r where r.name='OWNER'", Role.class).getSingleResult();
+            var permission = manager.createQuery("select p from Permission p where p.code='MANAGE_VOUCHERS'", Permission.class)
+                    .getResultStream().findFirst().orElseGet(() -> {
+                        var created = new Permission();
+                        created.setCode("MANAGE_VOUCHERS");
+                        manager.persist(created);
+                        return created;
+                    });
+            var link = new RolePermission();
+            link.setRole(role);
+            link.setPermission(permission);
+            link.setId(new RolePermissionId(role.getId(), permission.getId()));
+            manager.persist(link);
+        });
+    }
+
+    protected void revokeOwnerVoucherManagement() {
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> manager.createQuery(
+                "delete from RolePermission rp where rp.role.name='OWNER' and rp.permission.code='MANAGE_VOUCHERS'")
+                .executeUpdate());
+    }
+
+    private void verifyOwnerVoucherOperations() {
         String code = ("OWNER_" + UUID.randomUUID().toString().substring(0, 8)).toUpperCase(java.util.Locale.ROOT);
         var terms = new java.util.HashMap<String, Object>(Map.of("code", code, "discountType", "FIXED",
                 "discountValue", 10000, "startAt", NOW.minusDays(1).toString(), "endAt", NOW.plusDays(3).toString()));
