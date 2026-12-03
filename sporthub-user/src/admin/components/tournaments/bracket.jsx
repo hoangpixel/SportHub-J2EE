@@ -71,7 +71,7 @@ function CompetitionBracket({ bracketRounds = [], onSelectMatch }) {
     const leftSemi = semis.filter(match => match.nextMatchSlot === 'TEAM1');
     const leftQuarter = quarters.filter(match => leftSemi.some(next => next.id === match.nextMatchId));
 
-    return <div className="min-w-0 max-w-full text-foreground">
+    return <div className="relative isolate min-w-0 max-w-full text-foreground">
         <div className="overflow-x-auto p-4 sm:p-6" role="region" aria-label="Sơ đồ nhánh đấu" tabIndex={0}>
             <div ref={bracketRef} className={cn('relative mx-auto flex justify-center',
                 rounds.length > 1 && 'min-h-[420px] w-max min-w-full')}>
@@ -127,7 +127,7 @@ function MatchCard({ match, isFinal, onSelect }) {
         <div
             onClick={onSelect}
             className={cn(
-                "bg-card border border-border rounded-lg shadow-md overflow-hidden flex flex-col relative z-20",
+                "bg-card border border-border rounded-lg shadow-md overflow-hidden flex flex-col relative z-[1]",
                 onSelect && "cursor-pointer transition-all hover:scale-[1.02] hover:shadow-xl",
                 isFinal && "ring-2 ring-warning shadow-amber-500/20",
                 isLive && "ring-2 ring-destructive"

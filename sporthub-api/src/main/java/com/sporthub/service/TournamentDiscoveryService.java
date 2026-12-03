@@ -16,11 +16,13 @@ public class TournamentDiscoveryService {
         com.sporthub.domain.tournament.TournamentFormatSummary atCapacity,
         com.sporthub.domain.tournament.TournamentFormatSummary withApprovedTeams) {}
     @PersistenceContext private EntityManager em;
+    @org.springframework.beans.factory.annotation.Autowired private TournamentImageService images;
     public record View(String id,String name,String sportId,String sportName,String status,boolean ranked,
         LocalDate registrationStart,LocalDate registrationEnd,LocalDate startDate,LocalDate endDate,
         Integer maxTeams,long registeredTeams,String venueName,boolean registrationAvailable,
         String description,String format,java.math.BigDecimal entryFee,int minPlayersPerTeam,int maxPlayersPerTeam,
-        CompetitionFormat competitionFormat, Integer minRatingPoints, Integer maxRatingPoints) {
+        CompetitionFormat competitionFormat, Integer minRatingPoints, Integer maxRatingPoints, String bannerUrl, String venueImageUrl, String imageUrl) {
+        public View(String id,String name,String sportId,String sportName,String status,boolean ranked,LocalDate registrationStart,LocalDate registrationEnd,LocalDate startDate,LocalDate endDate,Integer maxTeams,long registeredTeams,String venueName,boolean registrationAvailable,String description,String format,java.math.BigDecimal entryFee,int minPlayersPerTeam,int maxPlayersPerTeam,CompetitionFormat competitionFormat,Integer minRatingPoints,Integer maxRatingPoints){this(id,name,sportId,sportName,status,ranked,registrationStart,registrationEnd,startDate,endDate,maxTeams,registeredTeams,venueName,registrationAvailable,description,format,entryFee,minPlayersPerTeam,maxPlayersPerTeam,competitionFormat,minRatingPoints,maxRatingPoints,null,null,null);}
         public View(String id,String name,String sportId,String sportName,String status,boolean ranked,
         LocalDate registrationStart,LocalDate registrationEnd,LocalDate startDate,LocalDate endDate,
         Integer maxTeams,long registeredTeams,String venueName,boolean registrationAvailable,
@@ -52,19 +54,21 @@ public class TournamentDiscoveryService {
         if(!rows.isEmpty())for(Object[] r:em.createQuery("SELECT e.tournament.id,COUNT(e) FROM TournamentTeam e WHERE e.tournament.id IN :ids AND e.registrationStatus='APPROVED' GROUP BY e.tournament.id",Object[].class)
                 .setParameter("ids",rows.stream().map(Tournament::getId).toList()).getResultList())counts.put((Long)r[0],(Long)r[1]);
         long pages=total/size+(total%size==0?0:1);if(pages>Integer.MAX_VALUE)throw new IllegalStateException("TOURNAMENT_PAGE_LIMIT");
-        return new Listing(rows.stream().map(t->view(t,counts.getOrDefault(t.getId(),0L))).toList(),page,total,(int)pages);
+        var banners=images==null?Map.<Long,String>of():images.banners(rows.stream().map(Tournament::getId).toList());
+        return new Listing(rows.stream().map(t->view(t,counts.getOrDefault(t.getId(),0L),null,banners.get(t.getId()))).toList(),page,total,(int)pages);
     }
     public View detail(long actor,long id){
         active(actor);if(id<=0)throw new IllegalArgumentException("INVALID_TOURNAMENT_ID");
         var rows=em.createQuery("SELECT t FROM Tournament t JOIN FETCH t.sport LEFT JOIN FETCH t.venue WHERE t.id=:id",Tournament.class).setParameter("id",id).getResultList();
         if(rows.isEmpty())throw new ResourceNotFoundException("Tournament not found");
         long count=em.createQuery("SELECT COUNT(e) FROM TournamentTeam e WHERE e.tournament.id=:id AND e.registrationStatus='APPROVED'",Long.class).setParameter("id",id).getSingleResult();
-        return view(rows.getFirst(),count,competitionFormat(rows.getFirst(),count));
+        var t=rows.getFirst();return view(t,count,competitionFormat(t,count),images==null?null:images.banners(List.of(id)).get(id));
     }
     private void active(long actor){if(actor<=0)throw new SecurityException("ACTIVE_ACTOR_REQUIRED");var user=em.find(com.sporthub.entity.User.class,actor);if(user==null||user.getStatus()!=com.sporthub.enums.UserStatus.ACTIVE)throw new SecurityException("ACTIVE_ACTOR_REQUIRED");}
     private View view(Tournament t,long count){return view(t,count,null);}
-    private View view(Tournament t,long count,CompetitionFormat competitionFormat){return new View(t.getId().toString(),t.getName(),t.getSport().getId().toString(),t.getSport().getName(),t.getStatus(),Boolean.TRUE.equals(t.getRanked()),t.getRegistrationStart(),t.getRegistrationEnd(),t.getStartDate(),t.getEndDate(),t.getMaxTeams(),count,t.getVenue()==null?null:t.getVenue().getName(),false,
-        t.getDescription(),t.getBracketType(),t.getEntryFee(),t.getMinPlayersPerTeam()==null?1:t.getMinPlayersPerTeam(),t.getMaxPlayersPerTeam()==null?100:t.getMaxPlayersPerTeam(),competitionFormat,t.getMinRatingPoints(),t.getMaxRatingPoints());}
+    private View view(Tournament t,long count,CompetitionFormat competitionFormat){return view(t,count,competitionFormat,null);}
+    private View view(Tournament t,long count,CompetitionFormat competitionFormat,String banner){String venueImage=t.getVenue()==null?null:t.getVenue().getImageUrl();return new View(t.getId().toString(),t.getName(),t.getSport().getId().toString(),t.getSport().getName(),t.getStatus(),Boolean.TRUE.equals(t.getRanked()),t.getRegistrationStart(),t.getRegistrationEnd(),t.getStartDate(),t.getEndDate(),t.getMaxTeams(),count,t.getVenue()==null?null:t.getVenue().getName(),false,
+        t.getDescription(),t.getBracketType(),t.getEntryFee(),t.getMinPlayersPerTeam()==null?1:t.getMinPlayersPerTeam(),t.getMaxPlayersPerTeam()==null?100:t.getMaxPlayersPerTeam(),competitionFormat,t.getMinRatingPoints(),t.getMaxRatingPoints(),banner,venueImage,banner!=null?banner:venueImage);}
     private CompetitionFormat competitionFormat(Tournament t,long approved){
         // The same persisted five options read by TournamentStartWriter; never infer them from bracket_type.
         var rows=em.createNativeQuery("SELECT four_team_mode,twelve_team_mode,has_final,has_third_place,tie_breaker FROM tournament_management_state WHERE tournament_id=:id")

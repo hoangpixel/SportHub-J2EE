@@ -422,7 +422,7 @@ public class MatchLifecycleService {
         if (id == null) throw new IllegalArgumentException("Missing " + type.getSimpleName() + " ID");
         T value = em.find(type, id); if (value == null) throw new ResourceNotFoundException(type.getSimpleName() + " not found"); return value;
     }
-    private MatchDto dto(Match m) {
+    MatchDto dto(Match m) {
         var a = m.getTeam1TournamentTeam(); var b = m.getTeam2TournamentTeam();
         return new MatchDto(m.getId(), m.getTournament().getId(), m.getTournament().getName(), m.getRound().getId(), m.getRound().getName(),
             a == null ? null : a.getId(), a == null ? null : a.getTeam().getName(), b == null ? null : b.getId(), b == null ? null : b.getTeam().getName(),

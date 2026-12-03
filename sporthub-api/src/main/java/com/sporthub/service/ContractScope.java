@@ -144,6 +144,11 @@ public class ContractScope {
             """, Long.class, customer, venue) > 0;
     }
 
+    public boolean matchRosterAllowed(Authentication actor,long entry){
+        if(actor==null||!actor.isAuthenticated())return false;
+        if(actor.getAuthorities().stream().anyMatch(a->"ROLE_ADMIN".equals(a.getAuthority())))return true;
+        return jdbc.queryForList("SELECT id FROM matches WHERE tournament_team1_id=? OR tournament_team2_id=?",Long.class,entry,entry).stream().anyMatch(id->matchAllowed(actor,id));
+    }
     public boolean matchAllowed(Authentication actor, long match) {
         if (actor == null) return false;
         if (actor.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) return true;

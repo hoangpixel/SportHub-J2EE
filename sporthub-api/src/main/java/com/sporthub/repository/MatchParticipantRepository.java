@@ -21,8 +21,10 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
  CASE WHEN m.tournament_team1_id=mp.tournament_team_id THEN CONCAT(m.team1_score,' - ',m.team2_score) ELSE CONCAT(m.team2_score,' - ',m.team1_score) END score,
  mp.result result,mp.rating_before ratingBefore,mp.rating_change ratingChange,mp.rating_after ratingAfter,mp.rank_tier_before rankTierBefore,mp.rank_tier_after rankTierAfter,
  DATE_FORMAT(COALESCE(m.actual_end_at,m.scheduled_end_at,mp.created_at),'%Y-%m-%dT%H:%i:%s.%f') playedAtText,m.rank_season_id seasonId,t.is_ranked ranked,
- (SELECT GROUP_CONCAT(u.username ORDER BY p.user_id SEPARATOR ', ') FROM match_participants p JOIN users u ON u.id=p.user_id WHERE p.match_id=m.id AND p.tournament_team_id=m.tournament_team1_id) homePlayers,
- (SELECT GROUP_CONCAT(u.username ORDER BY p.user_id SEPARATOR ', ') FROM match_participants p JOIN users u ON u.id=p.user_id WHERE p.match_id=m.id AND p.tournament_team_id=m.tournament_team2_id) awayPlayers
+ (SELECT GROUP_CONCAT(COALESCE(NULLIF(TRIM(up.full_name),''),'Chưa cập nhật họ tên') ORDER BY p.user_id SEPARATOR ', ') FROM match_participants p JOIN users u ON u.id=p.user_id LEFT JOIN user_profiles up ON up.user_id=u.id WHERE p.match_id=m.id AND p.tournament_team_id=m.tournament_team1_id) homePlayers,
+ (SELECT GROUP_CONCAT(COALESCE(NULLIF(TRIM(up.full_name),''),'Chưa cập nhật họ tên') ORDER BY p.user_id SEPARATOR ', ') FROM match_participants p JOIN users u ON u.id=p.user_id LEFT JOIN user_profiles up ON up.user_id=u.id WHERE p.match_id=m.id AND p.tournament_team_id=m.tournament_team2_id) awayPlayers,
+ (SELECT rs.name FROM rank_seasons rs WHERE rs.id=m.rank_season_id) seasonName,
+ CONCAT(COALESCE(team1.name,'Chờ đội'),' – ',COALESCE(team2.name,'Chờ đội')) matchName
  FROM match_participants mp JOIN matches m ON m.id=mp.match_id JOIN tournaments t ON t.id=m.tournament_id JOIN sports s ON s.id=t.sport_id
  LEFT JOIN tournament_rounds tr ON tr.id=m.round_id LEFT JOIN tournament_teams tt1 ON tt1.id=m.tournament_team1_id LEFT JOIN teams team1 ON team1.id=tt1.team_id
  LEFT JOIN tournament_teams tt2 ON tt2.id=m.tournament_team2_id LEFT JOIN teams team2 ON team2.id=tt2.team_id
@@ -32,8 +34,10 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
  CASE WHEN a.side='TEAM1' THEN CONCAT(m.team1_score,' - ',m.team2_score) ELSE CONCAT(m.team2_score,' - ',m.team1_score) END,
  CASE WHEN c.home_score=c.away_score THEN 'DRAW' WHEN a.entry_id=c.winner_entry_id THEN 'WIN' ELSE 'LOSS' END,
  NULL,NULL,NULL,NULL,NULL,DATE_FORMAT(m.actual_end_at,'%Y-%m-%dT%H:%i:%s.%f'),c.season_id,t.is_ranked,
- (SELECT GROUP_CONCAT(u.username ORDER BY p.user_id SEPARATOR ', ') FROM tournament_match_actual_players p JOIN users u ON u.id=p.user_id WHERE p.command_id=c.command_id AND p.side='TEAM1'),
- (SELECT GROUP_CONCAT(u.username ORDER BY p.user_id SEPARATOR ', ') FROM tournament_match_actual_players p JOIN users u ON u.id=p.user_id WHERE p.command_id=c.command_id AND p.side='TEAM2')
+ (SELECT GROUP_CONCAT(COALESCE(NULLIF(TRIM(up.full_name),''),'Chưa cập nhật họ tên') ORDER BY p.user_id SEPARATOR ', ') FROM tournament_match_actual_players p JOIN users u ON u.id=p.user_id LEFT JOIN user_profiles up ON up.user_id=u.id WHERE p.command_id=c.command_id AND p.side='TEAM1'),
+ (SELECT GROUP_CONCAT(COALESCE(NULLIF(TRIM(up.full_name),''),'Chưa cập nhật họ tên') ORDER BY p.user_id SEPARATOR ', ') FROM tournament_match_actual_players p JOIN users u ON u.id=p.user_id LEFT JOIN user_profiles up ON up.user_id=u.id WHERE p.command_id=c.command_id AND p.side='TEAM2'),
+ (SELECT rs.name FROM rank_seasons rs WHERE rs.id=c.season_id),
+ CONCAT(COALESCE(team1.name,'Chờ đội'),' – ',COALESCE(team2.name,'Chờ đội'))
  FROM tournament_match_actual_players a JOIN tournament_match_commands c ON c.command_id=a.command_id AND c.operation='RESULT'
  JOIN tournament_match_receipts r ON r.command_id=c.command_id AND r.match_id=c.match_id
  JOIN tournament_match_states st ON st.match_id=c.match_id AND st.last_command_id=c.command_id AND st.version=c.resulting_version
@@ -50,6 +54,8 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
             SELECT
                 CASE WHEN m.tournament_team1_id=mp.tournament_team_id THEN team1.name WHEN m.tournament_team2_id=mp.tournament_team_id THEN team2.name END AS ownTeamName,
                 'LEGACY_PARTICIPANT' AS evidenceStatus,
+                NULL AS seasonName,
+                CONCAT(COALESCE(team1.name,'Chờ đội'),' – ',COALESCE(team2.name,'Chờ đội')) AS matchName,
                 mp.match_id AS matchId,
                 s.name AS sportName,
                 t.name AS tournamentName,

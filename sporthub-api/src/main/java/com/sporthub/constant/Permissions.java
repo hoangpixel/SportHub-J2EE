@@ -203,6 +203,10 @@ public final class Permissions {
 
     public static String catalogDescription(String code, String persistedDescription) {
         return switch (code) {
+            case VIEW_MATCHES -> "Xem danh sách và thông tin trận đấu trong phạm vi cơ sở được phép; không xếp lịch hay ghi kết quả";
+            case MANAGE_MATCHES -> "Điều hành trận: xem đội hình, bắt đầu trận, xác nhận tinh thần thể thao và ghi kết quả trong phạm vi được phép";
+            case VIEW_TOURNAMENTS -> "Xem danh sách, chi tiết, nhánh đấu và kết quả giải; không thay đổi cấu hình";
+            case MANAGE_TOURNAMENTS -> "Tạo/sửa giải, cập nhật ảnh, duyệt đội, sinh nhánh và xếp sân; backend kiểm tra thêm quyền/phạm vi trận";
             case VIEW_USER_SPORT_RANKS -> "Read persisted user Sport Ranks; explicit grant required for every role, including ADMIN";
             case MANAGE_RANK_SEASONS -> "Quản lý vòng đời mùa xếp hạng; không bao gồm chốt mùa và reset Elo";
             case FINALIZE_RANK_SEASONS -> "Chốt mùa xếp hạng và reset Elo; ADMIN có quyền hiệu lực; tài khoản khác cần grant riêng";

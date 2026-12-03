@@ -67,8 +67,8 @@ const operations = [
   { title: 'Đặt sân', href: '/admin/bookings', icon: Ticket, permissions: ['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS', 'VIEW_OWN_BOOKINGS'] },
   { title: 'Môn thể thao', href: '/admin/sports', icon: Volleyball, permissions: ['VIEW_SPORTS'] },
   { title: 'Tin nhắn', href: '/admin/messages', icon: MessageCircle, permissions: ['VIEW_SUPPORT', 'MANAGE_SUPPORT'] },
-  { title: 'Giải đấu', href: '/admin/tournaments', icon: Trophy, permissions: ['VIEW_TOURNAMENTS'] },
-  { title: 'Quản lý trận đấu', href: '/admin/matches', icon: Gamepad2, permissions: ['MANAGE_MATCHES'] },
+  { title: 'Giải đấu', href: '/admin/tournaments', icon: Trophy, permissions: ['VIEW_TOURNAMENTS','MANAGE_TOURNAMENTS'] },
+  { title: 'Quản lý trận đấu', href: '/admin/matches', icon: Gamepad2, permissions: ['VIEW_MATCHES','MANAGE_MATCHES'] },
   { title: 'Đội thể thao', href: '/admin/teams', icon: Users, permissions: ['VIEW_TEAMS'] },
   { title: 'Hợp đồng', href: '/admin/contracts', icon: FileSignature },
   { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign, permissions: ['VIEW_PAYMENTS'] },
@@ -130,7 +130,7 @@ const topNav = [
     label: 'GIẢI ĐẤU',
     href: '/admin/tournaments',
     permissions: [
-      'VIEW_TOURNAMENTS',
+      'VIEW_TOURNAMENTS','MANAGE_TOURNAMENTS',
     ],
   },
 
@@ -338,6 +338,7 @@ export function AdminShell({ children }) {
   const visibleOperations =
     operations.filter((item) =>
       item.href === '/admin/contracts' ? ['ROLE_ADMIN','ROLE_OWNER','ROLE_STAFF','ADMIN','OWNER','STAFF'].some(hasRole)
+        : item.href === '/admin/matches' ? ['ROLE_ADMIN','ROLE_OWNER','ROLE_STAFF','ADMIN','OWNER','STAFF'].some(hasRole) && hasAnyPermission(item.permissions)
         : item.href === '/admin/open-play' ? ['ROLE_ADMIN','ROLE_OWNER','ROLE_STAFF','ADMIN','OWNER','STAFF'].some(hasRole) && hasAnyPermission(item.permissions)
         : item.href === '/admin/users' ? hasRole('ROLE_ADMIN') && hasAnyPermission(item.permissions)
         : item.href === '/admin/messages' ? canOpenSupport(supportProfile) : hasAnyPermission(

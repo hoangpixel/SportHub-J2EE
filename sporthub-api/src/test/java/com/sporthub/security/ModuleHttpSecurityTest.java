@@ -23,6 +23,7 @@ class ModuleHttpSecurityTest {
     @MockBean JwtService jwt;
     @MockBean PasswordEncoder encoder;
     @MockBean MatchLifecycleService matches;
+    @MockBean MatchManagementReadService matchReads;
     @MockBean RankService ranks;
     @MockBean UserService users;
     @MockBean MatchHistoryService history;
@@ -38,7 +39,7 @@ class ModuleHttpSecurityTest {
         mvc.perform(get("/api/admin/access/roles")).andExpect(status().isForbidden());
         verifyNoInteractions(matches, users, access);
     }
-    @Test @WithMockUser(authorities = "MANAGE_MATCHES") void permissionAllowsStartAndValidResult() throws Exception {
+    @Test @WithMockUser(authorities = {"ROLE_STAFF", "MANAGE_MATCHES"}) void permissionAllowsStartAndValidResult() throws Exception {
         when(contractScope.matchAllowed(any(), eq(1L))).thenReturn(true);
         mvc.perform(put("/api/staff/matches/1/start")).andExpect(status().isOk());
         mvc.perform(put("/api/staff/matches/1/result").contentType("application/json").content("{\"team1Score\":11,\"team2Score\":7,\"team1PlayerIds\":[1],\"team2PlayerIds\":[2]}")).andExpect(status().isOk());
@@ -50,7 +51,7 @@ class ModuleHttpSecurityTest {
         mvc.perform(get("/api/admin/users")).andExpect(status().isForbidden());
         verifyNoInteractions(matches, users);
     }
-    @Test @WithMockUser(authorities = "MANAGE_MATCHES") void invalidResultBodyHas400() throws Exception {
+    @Test @WithMockUser(authorities = {"ROLE_STAFF", "MANAGE_MATCHES"}) void invalidResultBodyHas400() throws Exception {
         mvc.perform(put("/api/staff/matches/1/result").contentType("application/json").content("{\"team1Score\":-1,\"team2Score\":7,\"team1PlayerIds\":[],\"team2PlayerIds\":[2]}")).andExpect(status().isBadRequest());
         verifyNoInteractions(matches);
     }

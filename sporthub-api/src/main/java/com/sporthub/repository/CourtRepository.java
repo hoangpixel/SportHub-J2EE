@@ -17,6 +17,20 @@ import org.springframework.data.repository.query.Param;
 public interface CourtRepository
         extends JpaRepository<Court, Long> {
 
+    boolean existsByVenueIdAndNameIgnoreCase(Long venueId,String name);
+
+    @Query("""
+        select c from Court c join fetch c.venue join fetch c.sport
+        where (:global = true or c.venue.id in :venues)
+        and (:keyword = '' or lower(c.name) like lower(concat('%',:keyword,'%')))
+        and (:sport is null or c.sport.id = :sport)
+        and (:venue is null or c.venue.id = :venue)
+        and (:status is null or c.status = :status)
+        """)
+    Page<Court> searchBatchScoped(@Param("global") boolean global,@Param("venues") List<Long> venues,
+        @Param("keyword") String keyword,@Param("sport") Long sport,@Param("venue") Long venue,
+        @Param("status") String status,Pageable pageable);
+
     @Query(value = """
             SELECT new com.sporthub.dto.response.CourtSummaryDto(c.id, c.name, c.venue.id, c.sport.id)
             FROM Court c

@@ -17,8 +17,8 @@ import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 class TournamentManagementControllerTest {
-    TournamentManagementService service=mock(TournamentManagementService.class);MockMvc mvc;ObjectMapper json=new ObjectMapper().findAndRegisterModules();
-    @BeforeEach void setup(){mvc=MockMvcBuilders.standaloneSetup(new TournamentManagementController(service)).setControllerAdvice(new TournamentManagementErrors()).setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();}
+    com.sporthub.service.TournamentImageService images=mock(com.sporthub.service.TournamentImageService.class);TournamentManagementService service=mock(TournamentManagementService.class);MockMvc mvc;ObjectMapper json=new ObjectMapper().findAndRegisterModules();
+    @BeforeEach void setup(){var controller=new TournamentManagementController(service);org.springframework.test.util.ReflectionTestUtils.setField(controller,"images",images);mvc=MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new TournamentManagementErrors()).setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();}
     UsernamePasswordAuthenticationToken actor(boolean enabled){return new UsernamePasswordAuthenticationToken(new CustomUserDetails(9L,"test","unused@invalid.test","",enabled,List.of()),null,List.of());}
     String write(){return "{\"commandId\":\"a8d5650d-a343-426d-b0af-af19e1a6bd1b\",\"tournament\":{\"name\":\"Cup\",\"sportId\":1,\"registrationStart\":\"2027-01-01\",\"registrationEnd\":\"2027-01-02\",\"startDate\":\"2027-01-03\",\"endDate\":\"2027-01-05\",\"maxTeams\":8,\"bracketType\":\"SINGLE_ELIMINATION\",\"options\":{\"fourTeams\":\"Knockout\",\"twelveTeams\":\"ThreeGroups\",\"tieBreaker\":\"H2hFirst\"}}}";}
     View view(){return new View(7,"Cup",null,1,"Sport","UPCOMING",null,null,null,null,8,"SINGLE_ELIMINATION",null,false,1,5,37,5,1L,null,0,0,0,true);}
@@ -49,5 +49,16 @@ class TournamentManagementControllerTest {
         mvc.perform(post("/api/admin/tournaments").principal(actor(true)).contentType(MediaType.APPLICATION_JSON).content(write())).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.message").value("DEFAULT_COURT_REQUIRES_REVIEWED_V7_ROLLOUT"));
         doThrow(new com.sporthub.exception.ConflictException("TOURNAMENT_LOCATION_UNAVAILABLE")).when(service).create(eq(9L),any());
         mvc.perform(post("/api/admin/tournaments").principal(actor(true)).contentType(MediaType.APPLICATION_JSON).content(write())).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("TOURNAMENT_LOCATION_UNAVAILABLE"));
+    }
+    @Test void imageEndpointsAuthenticateValidateAndDelegateActor()throws Exception{
+        var image=new com.sporthub.service.TournamentImageService.Image(null,"https://example.com/venue.png","https://example.com/venue.png",0);
+        when(images.read(9,7)).thenReturn(image);when(images.save(eq(9L),eq(7L),any())).thenReturn(image);
+        mvc.perform(get("/api/admin/tournaments/7/image")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/tournaments/7/image").principal(actor(true))).andExpect(status().isOk()).andExpect(jsonPath("$.venueImageUrl").value("https://example.com/venue.png"));
+        mvc.perform(put("/api/admin/tournaments/7/image").principal(actor(true)).contentType(MediaType.APPLICATION_JSON).content("{\"imageUrl\":\"javascript:alert(1)\",\"expectedVersion\":0}")).andExpect(status().isBadRequest());
+        mvc.perform(put("/api/admin/tournaments/7/image").principal(actor(true)).contentType(MediaType.APPLICATION_JSON).content("{\"imageUrl\":null,\"expectedVersion\":0}")).andExpect(status().isOk());
+        verify(images).save(9,7,new com.sporthub.service.TournamentImageService.Update(null,0));
+        doThrow(new SecurityException()).when(images).read(9,7);
+        mvc.perform(get("/api/admin/tournaments/7/image").principal(actor(true))).andExpect(status().isForbidden());
     }
 }

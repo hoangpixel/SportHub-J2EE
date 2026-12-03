@@ -14,22 +14,23 @@ import org.springframework.web.bind.annotation.*;
 @RestController @RequestMapping("/api/staff/matches") @RequiredArgsConstructor
 public class StaffMatchController {
     private final MatchLifecycleService matches;
+    @org.springframework.beans.factory.annotation.Autowired private com.sporthub.service.MatchManagementReadService reads;
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN') and (hasAuthority('VIEW_MATCHES') or hasAuthority('MANAGE_MATCHES'))")
+    @PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAnyAuthority('VIEW_MATCHES','MANAGE_MATCHES')")
     public Page<MatchDto> list(@RequestParam(required = false) Long tournamentId,
         @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
         @RequestParam(required=false) String status,@RequestParam(required=false) java.time.LocalDate day,
-        @RequestParam(defaultValue="") String keyword) {
-        return matches.filteredList(tournamentId,status,day,keyword,page,size);
+        @RequestParam(defaultValue="") String keyword,Authentication auth) {
+        return reads.list(auth,tournamentId,status,day,keyword,page,size);
     }
     @GetMapping("/tournaments")
-    @PreAuthorize("hasRole('ADMIN') and (hasAuthority('VIEW_MATCHES') or hasAuthority('MANAGE_MATCHES'))")
-    public List<MatchLifecycleService.MatchTournamentOption> tournamentOptions(){return matches.tournamentOptions();}
+    @PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAnyAuthority('VIEW_MATCHES','MANAGE_MATCHES')")
+    public List<MatchLifecycleService.MatchTournamentOption> tournamentOptions(Authentication auth){return reads.tournaments(auth);}
     @GetMapping("/roster/{tournamentTeamId}")
-    @PreAuthorize("hasRole('ADMIN') and hasAuthority('MANAGE_MATCHES')")
+    @PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAuthority('MANAGE_MATCHES') and @contractScope.matchRosterAllowed(authentication, #tournamentTeamId)")
     public List<Long> roster(@PathVariable Long tournamentTeamId) { return matches.roster(tournamentTeamId); }
     @GetMapping("/roster/{tournamentTeamId}/players")
-    @PreAuthorize("hasRole('ADMIN') and hasAuthority('MANAGE_MATCHES')")
+    @PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAuthority('MANAGE_MATCHES') and @contractScope.matchRosterAllowed(authentication, #tournamentTeamId)")
     public List<MatchLifecycleService.RosterPlayer> rosterPlayers(@PathVariable Long tournamentTeamId){return matches.rosterPlayers(tournamentTeamId);}
     @PutMapping("/{id}/start")
     @PreAuthorize("hasAuthority('MANAGE_MATCHES') and @contractScope.matchAllowed(authentication, #id)")

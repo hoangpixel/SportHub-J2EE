@@ -380,7 +380,7 @@ public class TournamentManagementService {
                 .setParameter("actor", actor).getResultList().isEmpty())
             throw new SecurityException("ACTIVE_ACTOR_REQUIRED");
         if (em.createNativeQuery(
-                "SELECT r.id FROM roles r JOIN user_roles ur ON ur.role_id=r.id LEFT JOIN role_permissions rp ON rp.role_id=r.id LEFT JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=:actor AND (BINARY r.name='ADMIN' OR BINARY p.code='MANAGE_TOURNAMENTS')"
+                "SELECT r.id FROM roles r JOIN user_roles ur ON ur.role_id=r.id LEFT JOIN role_permissions rp ON rp.role_id=r.id LEFT JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=:actor AND (BINARY r.name='ADMIN' OR BINARY p.code='MANAGE_TOURNAMENTS'" + (lock ? "" : " OR BINARY p.code='VIEW_TOURNAMENTS'") + ")"
                         + (lock ? " FOR SHARE" : ""))
                 .setParameter("actor", actor).getResultList().isEmpty())
             throw new SecurityException("MANAGE_TOURNAMENTS_REQUIRED");

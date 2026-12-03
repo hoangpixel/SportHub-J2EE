@@ -27,7 +27,7 @@ it('unavailable writer never posts',async()=>{
  api.capabilities.mockResolvedValue({available:false});show();await screen.findByText(/Máy chủ chưa bật workflow/);await fill();expect(screen.getByRole('button',{name:'Xác nhận xếp lịch'}).disabled).toBe(true);expect(api.submit).not.toHaveBeenCalled();
 });
 it('scheduling permission is separate from Match permission',async()=>{
- render(<Panel view={base} userId="99" canSchedule={false} onChanged={changed}/>);await screen.findByText(/Cần quyền quản lý giải đấu/);await fill();expect(screen.getByRole('button',{name:'Xác nhận xếp lịch'}).disabled).toBe(true);expect(api.submit).not.toHaveBeenCalled();
+ render(<Panel view={base} userId="99" canSchedule={false} onChanged={changed}/>);await screen.findByText(/Cần quyền quản lý giải đấu/);expect(screen.getByLabelText('Cơ sở thi đấu').disabled).toBe(true);expect(getTournamentVenues).not.toHaveBeenCalled();expect(screen.getByRole('button',{name:'Xác nhận xếp lịch'}).disabled).toBe(true);expect(api.submit).not.toHaveBeenCalled();
 });
 it('court409 requests fresh read and retains the actual safe reason',async()=>{
  api.submit.mockRejectedValue({response:{status:409,data:{message:'COURT_DAY_UNAVAILABLE'}}});show();await fill();fireEvent.click(screen.getByRole('button',{name:'Xác nhận xếp lịch'}));

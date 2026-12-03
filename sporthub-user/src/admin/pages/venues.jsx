@@ -1,3 +1,4 @@
+import BatchImportExportButton from '@/components/batch/BatchImportExportButton';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
 import { useEffect, useState } from 'react';
@@ -6,7 +7,7 @@ import { Clock, MapPin, Plus, Eye, Pencil, LandPlot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/shared';
-import { getAuthClaims, hasPermission, canManageVenue } from '@/services/authz';
+import { getAuthClaims, hasPermission, hasRole, canManageVenue } from '@/services/authz';
 import { getManagementVenues, getManagementVenueCourts as getVenueCourts, venueError } from '@/services/venueService';
 import { getSports } from '@/services/sportService';
 import VenueEditor from '@/admin/components/venue-editor';
@@ -90,6 +91,7 @@ export default function VenuesPage() {
   const refresh = () => setRevision((value) => value + 1);
   return <div className="venue-module">
     <PageHeader title="Quản lý cơ sở thể thao" description="Danh sách các chi nhánh, cơ sở thể thao và cụm sân trực thuộc hệ thống.">
+      {hasRole(['ADMIN','OWNER','STAFF']) && hasPermission('VIEW_VENUES') && <BatchImportExportButton resource="VENUE" filters={{keyword,status:status==='all'?'':status,sportId:sportId==='all'?'':sportId}} onImportComplete={refresh}/> }
       {hasPermission('CREATE_VENUE') && <Button disabled={!allowed} onClick={() => setEditor({ venue: null })}><Plus size={16} />Thêm cơ sở</Button>}
     </PageHeader>
     <div className="venue-filterbar">

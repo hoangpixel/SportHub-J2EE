@@ -22,8 +22,8 @@ export default function TournamentMatchLifecyclePanel({view,userId,metadata,canS
  },[key,view]);
  useEffect(()=>{let active=true;setCap(null);setError('');
   lifecycle.capabilities(view.tournamentId,view.matchId).then(c=>{if(active)setCap(c);}).catch(e=>{if(active)setError(errorMessage(e));});
-  Promise.all([getTournament(view.tournamentId),getTournamentVenues()]).then(([t,v])=>{if(!active)return;setTournament(t);setVenues(t.location?.venueId?v.filter(x=>x.id===t.location.venueId):v);setVenue(t.location?.venueId?String(t.location.venueId):'');}).catch(e=>{if(active)setError(errorMessage(e));});return()=>{active=false;};
- },[view.tournamentId,view.matchId]);
+  if(canSchedule&&view.status==='CREATED')Promise.all([getTournament(view.tournamentId),getTournamentVenues()]).then(([t,v])=>{if(!active)return;setTournament(t);setVenues(t.location?.venueId?v.filter(x=>x.id===t.location.venueId):v);setVenue(t.location?.venueId?String(t.location.venueId):'');}).catch(e=>{if(active)setError(errorMessage(e));});return()=>{active=false;};
+ },[view.tournamentId,view.matchId,view.status,canSchedule]);
  useEffect(()=>{const n=++courtTicket.current;setCourts([]);setCourt('');if(!venue||!tournament)return;
   getTournamentCourts(venue,tournament.sportId).then(rows=>{if(alive.current&&n===courtTicket.current)setCourts(rows);}).catch(e=>{if(alive.current&&n===courtTicket.current)setError(errorMessage(e));});
  },[venue,tournament]);

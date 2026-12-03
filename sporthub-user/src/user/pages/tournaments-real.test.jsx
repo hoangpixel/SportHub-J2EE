@@ -104,7 +104,10 @@ it('filters and pagination use server contracts and never a mock list',async()=>
  const get=api.get.getMockImplementation();api.get.mockImplementation((url,o)=>url==='/tournaments'?Promise.resolve({data:{content:[t],number:o.params.page,totalPages:2,totalElements:21}}):get(url,o));
  mount('/tournaments');fireEvent.click(await screen.findByRole('button',{name:'Sau'}));
  await waitFor(()=>expect(api.get).toHaveBeenLastCalledWith('/tournaments',expect.objectContaining({params:expect.objectContaining({page:1})})));
+ const calls=api.get.mock.calls.length;
  fireEvent.change(screen.getByLabelText('Môn thể thao'),{target:{value:'6'}});
+ expect(api.get.mock.calls.length).toBe(calls);
+ fireEvent.click(screen.getByRole('button',{name:'Lọc giải đấu'}));
  await waitFor(()=>expect(api.get).toHaveBeenLastCalledWith('/tournaments',expect.objectContaining({params:expect.objectContaining({page:0,sportId:'6'})})));
 });
 it('closed registration still reads APPROVED state but never permits new submission',async()=>{
@@ -133,7 +136,7 @@ it('maximum roster locks additional selections, keeps explicit selected count an
 });
 it('detail renders authoritative three-team round robin in Vietnamese despite legacy SINGLE_ELIMINATION',async()=>{
  t.format='SINGLE_ELIMINATION';t.registeredTeams=3;t.competitionFormat={atCapacity:{kind:'ROUND_ROBIN',teamCount:3,groups:1,initialMatches:3},withApprovedTeams:{kind:'ROUND_ROBIN',teamCount:3,groups:1,initialMatches:3}};
- mount();await screen.findByText(/Nội dung: Dự kiến khi đủ số đội tối đa: Vòng tròn/);
+ mount();await screen.findByText(/Dự kiến khi đủ số đội tối đa: Vòng tròn/);
  expect(screen.getByText(/Theo số đội đã duyệt hiện tại: Vòng tròn/)).toBeTruthy();expect(screen.queryByText(/SINGLE_ELIMINATION/)).toBeNull();expect(api.post).not.toHaveBeenCalled();
 });
 it('historical accepted receipt plus a later valid PENDING revision confirms success without another POST',async()=>{
@@ -202,4 +205,13 @@ it('matching current nominees cannot authenticate a different historical nominee
  legacyCommand();commandRecords.get(oldCommand).memberUserIds=['99'];mount();await register();fireEvent.click(screen.getByRole('button',{name:'Đối chiếu đăng ký'}));await screen.findByText(/Chưa có đủ bằng chứng xác nhận lệnh gốc/);
  expect(sessionStorage.length).toBe(1);commandRecords.get(oldCommand).memberUserIds=['1'];commandRecords.get(oldCommand).receipt.commandId='76c895b4-ea30-4ef4-8019-27ac86c6f98d';
  fireEvent.click(screen.getByRole('button',{name:'Đối chiếu đăng ký'}));await waitFor(()=>expect(api.get.mock.calls.filter(([u])=>u.includes('/registration-commands/')).length).toBe(2));expect(sessionStorage.length).toBe(1);expect(api.post).not.toHaveBeenCalled();
+});
+
+it('uses tournament image before venue image and falls back after a failed load',async()=>{
+ t.bannerUrl='https://example.com/tournament.png';t.venueImageUrl='https://example.com/venue.png';
+ mount('/tournaments');const image=await screen.findByRole('img',{name:'Ảnh ACC_V11_REGISTRATION_01'});
+ expect(image.getAttribute('src')).toBe(t.bannerUrl);fireEvent.error(image);expect(image.getAttribute('src')).toBe(t.venueImageUrl);
+});
+it('old tournaments without a custom image use their venue image',async()=>{
+ t.venueImageUrl='https://example.com/venue.png';mount();const image=await screen.findByRole('img',{name:'Ảnh ACC_V11_REGISTRATION_01'});expect(image.getAttribute('src')).toBe(t.venueImageUrl);expect(api.post).not.toHaveBeenCalled();
 });

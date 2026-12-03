@@ -7,11 +7,11 @@ vi.mock('@/config/axiosClient',()=>({default:{get:vi.fn(),post:vi.fn()}}));
 vi.mock('@/services/sportService',()=>({getSports:async()=>({data:{content:[{id:6,name:'Pickleball',status:'ACTIVE',defaultMatchDurationMinutes:30}],totalPages:1}})}));
 vi.mock('@/services/authz',()=>({getAuthClaims:()=>({userId:10,isAuthenticated:true}),hasPermission:()=>permitted}));
 let tournament,entries,closed,inventoryFailure,permitted;
-const frozen={userId:'8',membershipId:'5',generation:'1',ranked:false,rankId:null,enrollmentId:null,rating:null,tier:null};
+const frozen={userId:'8',fullName:'Nguyễn Văn An',membershipId:'5',generation:'1',ranked:false,rankId:null,enrollmentId:null,rating:null,tier:null};
 beforeEach(()=>{
  vi.resetAllMocks();sessionStorage.clear();closed=false;inventoryFailure=false;permitted=true;
  tournament={id:3,name:'ACC_V11_FULL_FLOW_01',sportId:6,sportName:'Pickleball',status:'UPCOMING',description:'Giải thử nghiệm',registrationStart:'2026-11-30',registrationEnd:'2026-12-01',startDate:'2026-12-02',endDate:'2026-12-03',maxTeams:3,ranked:false,minPlayersPerTeam:1,maxPlayersPerTeam:2,matchDurationMinutes:30,breakDurationMinutes:5,version:1,editable:true,registeredTeams:0,approvedTeams:0,matches:0,options:{fourTeams:'Knockout',twelveTeams:'ThreeGroups',hasFinal:false,hasThirdPlace:false,tieBreaker:'H2hFirst'}};
- entries=[{id:'11',teamId:'7',status:'PENDING',version:'1',nominationVersion:'1',nominatedUserIds:['8'],frozenPlayers:[]}];
+ entries=[{id:'11',teamId:'7',status:'PENDING',version:'1',nominationVersion:'1',nominatedUserIds:['8'],nominatedPlayers:[{userId:'8',fullName:'Nguyễn Văn An'}],teamName:'Đội Sao Mai',frozenPlayers:[]}];
  client.get.mockImplementation(async(url,options)=>{
   if(url==='/admin/tournaments')return {data:{content:[{...tournament}],number:0,totalElements:1,totalPages:1}};
   if(url==='/admin/tournaments/3')return {data:{...tournament}};
@@ -42,24 +42,24 @@ it('pending defaults to registration, summary uses API counts, modal has viewpor
  fireEvent.change(within(dialog).getByLabelText('Lọc trạng thái đăng ký'),{target:{value:'PENDING'}});await waitFor(()=>expect(client.get.mock.calls.filter(([u])=>u.endsWith('/registrations')).length).toBe(before+1));
  fireEvent.click(within(dialog).getByRole('tab',{name:'Tổng quan'}));
  const term=within(dialog).getByText('Tổng số đăng ký');expect(term.parentElement.textContent).toContain('1');expect(within(dialog).getByText('Đã duyệt / sức chứa').parentElement.textContent).toContain('0/3');
- expect(within(dialog).getByText(/Mùa liên kết: #1/)).toBeTruthy();
- fireEvent.click(within(dialog).getByRole('button',{name:'Làm mới thông tin giải'}));await waitFor(()=>expect(client.get.mock.calls.filter(([u])=>u==='/admin/tournaments/3').length).toBe(2));
+ expect(within(dialog).getByText('Đăng ký chưa đóng')).toBeTruthy();
+ fireEvent.click(within(dialog).getByRole('tab',{name:'Đăng ký & duyệt đội'}));fireEvent.click(within(dialog).getByRole('button',{name:'Tải lại đăng ký'}));await waitFor(()=>expect(client.get.mock.calls.filter(([u])=>u.endsWith('/registrations')).length).toBe(before+2));fireEvent.click(within(dialog).getByRole('tab',{name:'Tổng quan'}));
  expect(within(dialog).getByRole('tab',{name:'Tổng quan'}).getAttribute('aria-selected')).toBe('true');
  fireEvent.click(within(dialog).getByRole('tab',{name:'Đăng ký & duyệt đội'}));expect(within(dialog).getByLabelText('Lọc trạng thái đăng ký').value).toBe('PENDING');
  expect(client.post).not.toHaveBeenCalled();fireEvent.click(within(dialog).getByRole('button',{name:'Đóng'}));await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
 });
 it('preview is READ only; explicit confirmation approves once and verifies GET state before rendering frozen roster',async()=>{
  const outer=await open();fireEvent.click(within(outer).getByRole('button',{name:'Xem và duyệt'}));
- const confirm=await screen.findByRole('dialog',{name:'Xác nhận duyệt đội'});await within(confirm).findByText(/Người chơi #8 · Thế hệ tham gia 1/);
+ const confirm=await screen.findByRole('dialog',{name:'Xác nhận duyệt đội'});await within(confirm).findByText(/Nguyễn Văn An/);
  expect(client.post).not.toHaveBeenCalled();expect(within(confirm).getByText(/đóng băng đội hình/)).toBeTruthy();expect(confirm.className).toContain('sm:max-w-2xl');
  const submit=within(confirm).getByRole('button',{name:'Xác nhận'});fireEvent.click(submit);fireEvent.click(submit);
- await within(outer).findByText('Đội hình đã đóng băng: 8');expect(client.post).toHaveBeenCalledExactlyOnceWith('/workflows/v2/tournaments/3/registrations/11/approve',{commandId:expect.any(String),expectedVersion:'1'},{timeout:15000});
+ await within(outer).findByText('Đội hình đã chốt');expect(client.post).toHaveBeenCalledExactlyOnceWith('/workflows/v2/tournaments/3/registrations/11/approve',{commandId:expect.any(String),expectedVersion:'1'},{timeout:15000});
  expect(client.get.mock.calls.filter(([u])=>u.endsWith('/registrations')).length).toBe(2);expect(sessionStorage.length).toBe(0);
 });
 it('reject requires reason and confirmation; close uses exact binding closeVersion then GET readback',async()=>{
  const outer=await open();fireEvent.click(within(outer).getByRole('button',{name:'Từ chối'}));const confirm=await screen.findByRole('dialog',{name:'Từ chối đăng ký'});
  expect(within(confirm).getByRole('button',{name:'Xác nhận'}).disabled).toBe(true);fireEvent.change(within(confirm).getByLabelText('Lý do từ chối'),{target:{value:'Chưa đủ điều kiện'}});fireEvent.click(within(confirm).getByRole('button',{name:'Xác nhận'}));
- await within(outer).findByText('Đội #7 · Bị từ chối');expect(client.post).toHaveBeenCalledWith('/workflows/v2/tournaments/3/registrations/11/reject',expect.objectContaining({reason:'Chưa đủ điều kiện',expectedVersion:'1'}),{timeout:15000});
+ await within(outer).findByText('Lý do từ chối: Chưa đủ điều kiện');expect(client.post).toHaveBeenCalledWith('/workflows/v2/tournaments/3/registrations/11/reject',expect.objectContaining({reason:'Chưa đủ điều kiện',expectedVersion:'1'}),{timeout:15000});
  fireEvent.click(within(outer).getByRole('button',{name:'Đóng đăng ký mới'}));const close=await screen.findByRole('dialog',{name:'Đóng đăng ký mới'});expect(client.post).toHaveBeenCalledTimes(1);fireEvent.click(within(close).getByRole('button',{name:'Xác nhận'}));await within(outer).findByText(/Đã đóng đăng ký/);
  expect(client.post).toHaveBeenLastCalledWith('/workflows/v2/tournaments/3/registration-close',{commandId:expect.any(String),expectedVersion:'1'},{timeout:15000});
 });
@@ -72,29 +72,29 @@ it('START and results are lazy, unavailable in Vietnamese, never mock fixtures a
  fireEvent.click(within(outer).getByRole('tab',{name:'Thể thức & lịch đấu'}));await within(outer).findByText(/Máy chủ chưa xác nhận điều kiện/);expect(within(outer).getByRole('button',{name:'Bắt đầu giải'}).disabled).toBe(true);expect(client.post).not.toHaveBeenCalled();
 });
 it.each([403,409,503])('approval HTTP %s never reports saved success or repeats POST',async status=>{
- client.post.mockRejectedValue({response:{status}});const outer=await open();fireEvent.click(within(outer).getByRole('button',{name:'Xem và duyệt'}));const dialog=await screen.findByRole('dialog',{name:'Xác nhận duyệt đội'});await within(dialog).findByText(/Người chơi #8/);fireEvent.click(within(dialog).getByRole('button',{name:'Xác nhận'}));await within(dialog).findByRole('alert');expect(client.post).toHaveBeenCalledTimes(1);expect(screen.queryByText('Đội hình đã đóng băng: 8')).toBeNull();
+ client.post.mockRejectedValue({response:{status}});const outer=await open();fireEvent.click(within(outer).getByRole('button',{name:'Xem và duyệt'}));const dialog=await screen.findByRole('dialog',{name:'Xác nhận duyệt đội'});await within(dialog).findByText(/Nguyễn Văn An/);fireEvent.click(within(dialog).getByRole('button',{name:'Xác nhận'}));await within(dialog).findByRole('alert');expect(client.post).toHaveBeenCalledTimes(1);expect(screen.queryByText('Đội hình đã chốt')).toBeNull();
 });
 it('POST timeout survives tabs and closing/reopening modal without replay',async()=>{
- client.post.mockRejectedValue(Error('TIMEOUT'));let outer=await open();fireEvent.click(within(outer).getByRole('button',{name:'Xem và duyệt'}));const confirm=await screen.findByRole('dialog',{name:'Xác nhận duyệt đội'});await within(confirm).findByText(/Người chơi #8/);fireEvent.click(within(confirm).getByRole('button',{name:'Xác nhận'}));await within(confirm).findByRole('alert');
+ client.post.mockRejectedValue(Error('TIMEOUT'));let outer=await open();fireEvent.click(within(outer).getByRole('button',{name:'Xem và duyệt'}));const confirm=await screen.findByRole('dialog',{name:'Xác nhận duyệt đội'});await within(confirm).findByText(/Nguyễn Văn An/);fireEvent.click(within(confirm).getByRole('button',{name:'Xác nhận'}));await within(confirm).findByRole('alert');
  fireEvent.click(within(confirm).getByRole('button',{name:'Hủy'}));await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Xác nhận duyệt đội'})).toBeNull());
  fireEvent.click(within(outer).getByRole('tab',{name:'Tổng quan'}));fireEvent.click(within(outer).getByRole('tab',{name:'Đăng ký & duyệt đội'}));expect(within(outer).getByText(/Kết quả ghi chưa rõ/)).toBeTruthy();expect(within(outer).queryByRole('button',{name:'Xem và duyệt'})).toBeNull();expect(within(outer).getByRole('button',{name:'Tôi đã đối chiếu dữ liệu mới'}).disabled).toBe(true);
  fireEvent.click(within(outer).getByRole('button',{name:'Đóng'}));await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
  fireEvent.click(screen.getByRole('button',{name:'Xem ACC_V11_FULL_FLOW_01'}));outer=await screen.findByRole('dialog');await within(outer).findByRole('button',{name:'Xem và duyệt'});expect(within(outer).getByRole('button',{name:'Xem và duyệt'}).disabled).toBe(true);expect(client.post).toHaveBeenCalledTimes(1);
 });
 it('accepted POST with failed GET does not show success and stays unresolved',async()=>{
- const post=client.post.getMockImplementation();client.post.mockImplementation(async(u,b)=>{const response=await post(u,b);inventoryFailure=true;return response;});const outer=await open();fireEvent.click(within(outer).getByRole('button',{name:'Xem và duyệt'}));const confirm=await screen.findByRole('dialog',{name:'Xác nhận duyệt đội'});await within(confirm).findByText(/Người chơi #8/);fireEvent.click(within(confirm).getByRole('button',{name:'Xác nhận'}));await within(confirm).findByRole('alert');expect(within(confirm).getByRole('button',{name:'Xác nhận'}).disabled).toBe(true);expect(sessionStorage.length).toBe(1);expect(client.post).toHaveBeenCalledTimes(1);
+ const post=client.post.getMockImplementation();client.post.mockImplementation(async(u,b)=>{const response=await post(u,b);inventoryFailure=true;return response;});const outer=await open();fireEvent.click(within(outer).getByRole('button',{name:'Xem và duyệt'}));const confirm=await screen.findByRole('dialog',{name:'Xác nhận duyệt đội'});await within(confirm).findByText(/Nguyễn Văn An/);fireEvent.click(within(confirm).getByRole('button',{name:'Xác nhận'}));await within(confirm).findByRole('alert');expect(within(confirm).getByRole('button',{name:'Xác nhận'}).disabled).toBe(true);expect(sessionStorage.length).toBe(1);expect(client.post).toHaveBeenCalledTimes(1);
 });
 it('no request opens overview; ongoing opens format and refresh never overrides explicit selection',async()=>{
  entries=[];let outer=await openEmpty();expect(within(outer).getByRole('tab',{name:'Tổng quan'}).getAttribute('aria-selected')).toBe('true');fireEvent.click(within(outer).getByRole('button',{name:'Đóng'}));await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
  tournament.status='ONGOING';fireEvent.click(screen.getByRole('button',{name:'Xem ACC_V11_FULL_FLOW_01'}));outer=await screen.findByRole('dialog');await within(outer).findByText(/Máy chủ chưa xác nhận điều kiện/);expect(within(outer).getByRole('tab',{name:'Thể thức & lịch đấu'}).getAttribute('aria-selected')).toBe('true');
 });
-async function openEmpty(){render(<MemoryRouter><Page/></MemoryRouter>);fireEvent.click(await screen.findByRole('button',{name:'Xem ACC_V11_FULL_FLOW_01'}));const d=await screen.findByRole('dialog');await within(d).findByText(/Mùa liên kết: #1/);await waitFor(()=>expect(within(d).getByRole('button',{name:'Đóng'}).disabled).toBe(false));return d;}
+async function openEmpty(){render(<MemoryRouter><Page/></MemoryRouter>);fireEvent.click(await screen.findByRole('button',{name:'Xem ACC_V11_FULL_FLOW_01'}));const d=await screen.findByRole('dialog');await within(d).findByText('Đăng ký chưa đóng');await waitFor(()=>expect(within(d).getByRole('button',{name:'Đóng'}).disabled).toBe(false));return d;}
 it('cancelled approval preview never leaks into CLOSE at 3/3; confirm only closes using binding version once',async()=>{
  tournament.version=9;
- entries.push(...[12,13].map(id=>({id:String(id),teamId:String(id),status:'APPROVED',version:'2',nominationVersion:'1',nominatedUserIds:['8'],frozenPlayers:[frozen]})));
+ entries.push(...[12,13].map(id=>({id:String(id),teamId:String(id),status:'APPROVED',version:'2',nominationVersion:'1',nominatedUserIds:['8'],nominatedPlayers:[{userId:'8',fullName:'Nguyễn Văn An'}],teamName:'Đội Sao Mai',frozenPlayers:[frozen]})));
  const outer=await open();fireEvent.click(within(outer).getByRole('button',{name:'Xem và duyệt'}));const approval=await screen.findByRole('dialog',{name:'Xác nhận duyệt đội'});
- await within(approval).findByText(/Người chơi #8/);fireEvent.click(within(approval).getByRole('button',{name:'Hủy'}));await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Xác nhận duyệt đội'})).toBeNull());
- entries=entries.map(row=>({...row,status:'APPROVED',version:'2',frozenPlayers:[frozen]}));fireEvent.click(within(outer).getByRole('button',{name:'Tải lại đăng ký'}));await within(outer).findByText(/Mùa #1 · Chờ duyệt 0 · Đã duyệt 3\/3/);
+ await within(approval).findByText(/Nguyễn Văn An/);fireEvent.click(within(approval).getByRole('button',{name:'Hủy'}));await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Xác nhận duyệt đội'})).toBeNull());
+ entries=entries.map(row=>({...row,status:'APPROVED',version:'2',frozenPlayers:[frozen]}));fireEvent.click(within(outer).getByRole('button',{name:'Tải lại đăng ký'}));await waitFor(()=>expect(within(outer).getByText('Đã duyệt / Sức chứa').parentElement.textContent).toBe('Đã duyệt / Sức chứa3 / 3'));
  fireEvent.click(within(outer).getByRole('button',{name:'Đóng đăng ký mới'}));const close=await screen.findByRole('dialog',{name:'Đóng đăng ký mới'});
  expect(within(close).queryByText(/Xác nhận duyệt sẽ/)).toBeNull();expect(within(close).queryByText(/Người chơi #/)).toBeNull();expect(within(close).queryByText(/Không có bản chụp xếp hạng/)).toBeNull();
  expect(within(close).getByText('Đã duyệt: 3/3 đội')).toBeTruthy();expect(within(close).getByText('Chờ duyệt: 0 đội')).toBeTruthy();expect(within(close).getByText('Trạng thái: Chưa đóng đăng ký')).toBeTruthy();expect(within(close).getByText('Phiên bản đóng đăng ký: 1')).toBeTruthy();expect(client.post).not.toHaveBeenCalled();
@@ -103,8 +103,8 @@ it('cancelled approval preview never leaks into CLOSE at 3/3; confirm only close
  expect(sessionStorage.length).toBe(0);expect(client.get.mock.calls.filter(([u])=>u.endsWith('/approval-preview'))).toHaveLength(1);
 });
 it('completed approval clears preview before the next CLOSE confirmation',async()=>{
- const outer=await open();fireEvent.click(within(outer).getByRole('button',{name:'Xem và duyệt'}));const approve=await screen.findByRole('dialog',{name:'Xác nhận duyệt đội'});await within(approve).findByText(/Người chơi #8/);
- fireEvent.click(within(approve).getByRole('button',{name:'Xác nhận'}));await within(outer).findByText('Đội hình đã đóng băng: 8');
+ const outer=await open();fireEvent.click(within(outer).getByRole('button',{name:'Xem và duyệt'}));const approve=await screen.findByRole('dialog',{name:'Xác nhận duyệt đội'});await within(approve).findByText(/Nguyễn Văn An/);
+ fireEvent.click(within(approve).getByRole('button',{name:'Xác nhận'}));await within(outer).findByText('Đội hình đã chốt');
  fireEvent.click(within(outer).getByRole('button',{name:'Đóng đăng ký mới'}));const close=await screen.findByRole('dialog',{name:'Đóng đăng ký mới'});
  expect(within(close).queryByText(/Xác nhận duyệt sẽ|Người chơi #/)).toBeNull();expect(within(close).getByText('Đã duyệt: 1/3 đội')).toBeTruthy();expect(client.post).toHaveBeenCalledTimes(1);
  fireEvent.click(within(close).getByRole('button',{name:'Xác nhận'}));await within(outer).findByText(/Đã đóng đăng ký/);

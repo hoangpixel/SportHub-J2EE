@@ -1,3 +1,4 @@
+import BatchImportExportButton from '@/components/batch/BatchImportExportButton';
 import {getSports} from '@/services/sportService';
 import SearchableSelect from '@/components/shared/searchable-select';
 import {Input} from '@/components/ui/input';
@@ -174,7 +175,7 @@ export default function VenueDetailPage() {
     </div>
     <section id={`venue-panel-${tab}`} role="tabpanel" aria-labelledby={`venue-tab-${tab}`}>
       {tab === 'courts' && <>
-        <div className="venue-section-heading"><div><h2>Danh sách sân thuộc cơ sở</h2><p>Quản lý sân, bấm biểu tượng Lịch để cài đặt giờ mở/đóng cửa và bảng giá từng thứ trong tuần.</p></div>{allowed && canManage && <Button onClick={() => setCourtEditor({ court: null })}><Plus size={16} />Thêm sân mới</Button>}</div>
+        <div className="venue-section-heading"><div><h2>Danh sách sân thuộc cơ sở</h2><p>Quản lý sân, bấm biểu tượng Lịch để cài đặt giờ mở/đóng cửa và bảng giá từng thứ trong tuần.</p></div><div className="flex flex-wrap items-center gap-2">{hasRole(['ADMIN','OWNER','STAFF']) && hasPermission('VIEW_COURTS') && <BatchImportExportButton resource="COURT" filters={{...courtFilters,venueId:id}} onImportComplete={()=>setCourtRevision(value=>value+1)}/>}{allowed && canManage && <Button onClick={() => setCourtEditor({ court: null })}><Plus size={16} />Thêm sân mới</Button>}</div></div>
         <div className="venue-court-filters" aria-label="Bộ lọc sân thuộc cơ sở">
           <div className="venue-court-filter-title"><SlidersHorizontal size={15} aria-hidden="true"/>Tìm sân trong cơ sở</div>
           <div className="venue-court-filter-grid">

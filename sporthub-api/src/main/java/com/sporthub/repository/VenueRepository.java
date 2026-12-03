@@ -14,6 +14,8 @@ import org.springframework.data.repository.query.Param;
 public interface VenueRepository
         extends JpaRepository<Venue, Long> {
 
+    boolean existsByOwnerIdAndNameIgnoreCaseAndAddressIgnoreCase(Long ownerId,String name,String address);
+
     Page<Venue> findByOwnerId(Long ownerId, Pageable pageable);
 
     @Query("""

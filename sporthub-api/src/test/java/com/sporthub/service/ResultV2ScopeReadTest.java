@@ -11,6 +11,7 @@ class ResultV2ScopeReadTest {
     @BeforeEach void setup()throws Exception{sourceFixture.setup();f=sourceFixture.f;store=spy(new JpaTournamentResultStore(f.em,f.lifecycle,mock(com.sporthubrank.persistence.WorkflowRosterReader.class),(e,m)->{},sourceFixture.source));doAnswer(i->f.ledger.one(i.getArgument(0),(Object[])i.getRawArguments()[1])).when(store).one(anyString(),any(Object[].class));doAnswer(i->f.ledger.rows(i.getArgument(0),(Object[])i.getRawArguments()[1])).when(store).rows(anyString(),any(Object[].class));doAnswer(i->f.ledger.startProof(i.getArgument(0))).when(store).startProof(anyLong());doReturn("IN_PROGRESS").when(store).verifyChain(any());doAnswer(i->((java.util.function.Supplier<?>)i.getArgument(2)).get()).when(f.lifecycle).readResultEvidence(eq(9L),eq("manager"),any());currentReadInventory();}
     @AfterEach void cleanup(){sourceFixture.cleanup();}
     void currentReadInventory(){
+        doReturn(f.row(Map.of("status","ONGOING"))).when(store).one(eq("SELECT status FROM tournaments WHERE id=:t"),any(Object[].class));
         // CREATED reads now query a possibly absent state with rows(), not mandatory one().
         // This fixture represents an admitted IN_PROGRESS Match; keep its real single state.
         doAnswer(i->List.of(f.row(f.state))).when(f.ledger).rows(eq("SELECT * FROM tournament_match_states WHERE match_id=:m"),any(Object[].class));

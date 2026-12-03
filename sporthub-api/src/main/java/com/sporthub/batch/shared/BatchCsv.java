@@ -30,6 +30,13 @@ public final class BatchCsv {
         if(records.size()<2||records.size()>MAX_ROWS+1)throw new IllegalArgumentException("CSV_ROW_LIMIT");
         return List.copyOf(records);
     }
+    /** Excel uses the UTF-8 signature when opening a CSV directly on Windows.
+     * Add only at download time so stored artifacts and their limits stay unchanged. */
+    public static byte[] forExcel(byte[] bytes){
+        if(bytes.length>=3&&(bytes[0]&255)==0xEF&&(bytes[1]&255)==0xBB&&(bytes[2]&255)==0xBF)return bytes;
+        var result=new byte[bytes.length+3];result[0]=(byte)0xEF;result[1]=(byte)0xBB;result[2]=(byte)0xBF;
+        System.arraycopy(bytes,0,result,3,bytes.length);return result;
+    }
     public static String cell(Object value){
         String text=value==null?"":value.toString();
         String stripped=text.stripLeading();

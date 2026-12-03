@@ -51,7 +51,7 @@ it('late full-read started before mutation cannot restore stale standings',async
 
 it('opens a specific match from the management page without paging or reselecting fixtures',async()=>{
  const busy=vi.fn();render(<Panel tournamentId="4" initialMatchId={9} matchMetadata={{id:9,tournamentId:4,team1TournamentTeamId:901,team2TournamentTeamId:902,team1Name:'Home FC',team2Name:'Away FC'}} onBusyChange={busy}/>);
- await screen.findByLabelText('Nguyễn Minh An');expect(api.fixtures).not.toHaveBeenCalled();expect(api.readMatch).toHaveBeenCalledWith('4','9');expect(screen.queryByLabelText('Trận đấu đã lưu')).toBeNull();expect(screen.getByText(/Home FC – Away FC/)).toBeTruthy();expect(busy).toHaveBeenLastCalledWith(false);
+ await screen.findByLabelText('Nguyễn Minh An');expect(api.fixtures).not.toHaveBeenCalled();expect(api.readMatch).toHaveBeenCalledWith('4','9');expect(screen.queryByLabelText('Trận đấu đã lưu')).toBeNull();expect(screen.getByText('Home FC',{selector:'.match-summary-team strong'})).toBeTruthy();expect(screen.getByText('Away FC',{selector:'.match-summary-team strong'})).toBeTruthy();expect(screen.getByLabelText('Hai đội đối đầu')).toBeTruthy();expect(busy).toHaveBeenLastCalledWith(false);
 });
 
 it('shows saved scores instead of empty player and score forms for completed matches',async()=>{

@@ -22,3 +22,6 @@ Thumbs.db
 *.iws
 *.ipr
 .audit-local/
+
+# Local Node tooling and test caches
+/node_modules/
