@@ -18,6 +18,7 @@ beforeEach(()=>{
  teams=[own,{...own,id:8,ownerUserId:20,name:'Đội người khác'},{...own,id:9,sportId:2,name:'Đội khác môn'},{...own,id:11,status:'INACTIVE',name:'Đội inactive'}];
  api.get.mockImplementation(async(url,options)=>{
   if(url==='/tournaments')return {data:page([t])};
+  if(url==='/tournaments/2/competition')return {data:{protocol:'TOURNAMENT_COMPETITION_V1',tournamentId:'2',status:'UPCOMING',format:'UNGENERATED',dataStatus:'PENDING',championshipStatus:'NOT_APPLICABLE',finalMatchId:null,entries:[],groups:[],rounds:[]}};
   if(url==='/tournaments/2')return {data:{...t}};
   if(url==='/workflows/v2/capabilities')return {data:{protocol:'SEASON_REGISTRATION_V2',available,reason:'TEST_ONLY'}};
   if(url==='/teams/me')return {data:page(teams)};
@@ -37,6 +38,10 @@ beforeEach(()=>{
  });
 });
 const mount=(path='/tournaments/2')=>render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/tournaments" element={<Page/>}/><Route path="/tournaments/:id" element={<Page/>}/></Routes></MemoryRouter>);
+it('completed results button navigates to read-only evidence without any Tournament command',async()=>{
+ t.status='COMPLETED';const original=api.get.getMockImplementation();api.get.mockImplementation((url,options)=>url==='/tournaments/2/competition'?Promise.reject({response:{status:409}}):original(url,options));
+ mount();fireEvent.click(await screen.findByRole('button',{name:'Xem kết quả'}));await screen.findByRole('alert');expect(api.get).toHaveBeenCalledWith('/tournaments/2/competition',{timeout:15000});expect(api.post).not.toHaveBeenCalled();
+});
 async function register(){fireEvent.click(await screen.findByRole('button',{name:'Đăng ký đội'}));fireEvent.click(await screen.findByRole('radio'));await screen.findByText(/Yêu cầu/);}
 async function choose(){fireEvent.click(await screen.findByRole('checkbox',{name:/Người 1/}));fireEvent.click(screen.getByRole('checkbox',{name:/Tôi xác nhận/}));}
 it('renders only actual card ID=2 with real dates, status, capacity and venue and opens real detail route',async()=>{
@@ -45,7 +50,7 @@ it('renders only actual card ID=2 with real dates, status, capacity and venue an
  expect(screen.queryByText('SportHub Badminton Open 2026')).toBeNull();expect(screen.queryByText('Giải đấu từ máy chủ')).toBeNull();
  expect(link.getAttribute('href')).toBe('/tournaments/2');fireEvent.click(link);await screen.findByText('Mô tả từ server');
  expect(api.get).toHaveBeenCalledWith('/tournaments/2',{timeout:15000});
- fireEvent.click(screen.getByRole('tab',{name:'Vòng đấu, lịch & kết quả'}));await screen.findByText(/Không có lịch hoặc điểm số giả/);
+ fireEvent.click(screen.getByRole('button',{name:'Xem lịch thi đấu'}));await screen.findByText('Chưa có lịch thi đấu.');expect(api.get).toHaveBeenCalledWith('/tournaments/2/competition',{timeout:15000});expect(document.querySelector('[data-bracket-match]')).toBeNull();
  expect(api.post).not.toHaveBeenCalled();
 });
 it('only owned ACTIVE same-sport team is selectable, pending member never eligible and owner never inferred',async()=>{

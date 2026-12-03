@@ -1,3 +1,3 @@
 import UserAvatar from '@/components/auth/UserAvatar';
 import ImagePreview from './image-preview';
-export default function AvatarPreview({src,name,username,className,pixels=180}){return <ImagePreview pixels={pixels} label={`Xem ảnh ${name}`} title={name} details={username?<p className="max-w-72 break-all text-sm text-muted-foreground">@{username}</p>:null} preview={<UserAvatar src={src} name={name} className="size-full text-5xl"/>}><UserAvatar src={src} name={name} className={className}/></ImagePreview>;}
+export default function AvatarPreview({src,name,username,className,pixels=230}){return <ImagePreview pixels={pixels} label={`Xem ảnh ${name}`} title={name} details={username?<p className="max-w-72 break-all text-sm text-muted-foreground">@{username}</p>:null} preview={<UserAvatar src={src} name={name} className="size-full text-5xl"/>}><UserAvatar src={src} name={name} className={className}/></ImagePreview>;}

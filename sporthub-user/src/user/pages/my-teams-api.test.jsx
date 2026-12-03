@@ -21,6 +21,11 @@ async function detail() { await screen.findByRole('button', { name: 'Xem đội 
 it('reads paginated server teams, selects only their IDs and shows no mock membership/statistics', async () => {
   api.getOwnTeams.mockResolvedValueOnce(paged([team], 0, 2, 21)).mockResolvedValueOnce(paged([{ ...team, id: 99, name: 'Trang hai' }], 1, 2, 21));
   mount(); await screen.findByText('21 đội sở hữu'); expect(api.getTeam).not.toHaveBeenCalled();
+  const search=screen.getByRole('textbox',{name:'Tìm tên đội trên trang'});
+  expect(screen.getByText('Tìm kiếm đội').htmlFor).toBe(search.id);
+  expect(search.className).toContain('h-11');
+  expect(screen.getByRole('group',{name:'Bộ lọc đội'}).className).toContain('lg:grid-cols-3');
+  for(const name of ['Lọc môn trên trang','Lọc trạng thái trên trang'])expect(screen.getByRole('combobox',{name}).className).toContain('h-11');
   fireEvent.click(screen.getByRole('button', { name: 'Sau' })); await screen.findByText('Trang hai');
   expect(api.getOwnTeams).toHaveBeenLastCalledWith(1);
   api.getTeam.mockResolvedValueOnce({ ...team, id: 99, name: 'Trang hai' });

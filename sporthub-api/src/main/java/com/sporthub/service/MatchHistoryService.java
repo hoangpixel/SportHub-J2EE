@@ -73,7 +73,7 @@ public class MatchHistoryService {
     }
 
     private MatchHistoryResponse toResponse(MatchHistoryProjection item) {
-        return new MatchHistoryResponse(
+        var response = new MatchHistoryResponse(
                 item.getMatchId(),
                 item.getSportName(),
                 item.getTournamentName(),
@@ -88,5 +88,8 @@ public class MatchHistoryService {
                 item.getRankTierAfter(),
                 item.getPlayedAtText()==null?item.getPlayedAt():java.time.LocalDateTime.parse(item.getPlayedAtText()),item.getSeasonId(),item.getRanked(),item.getHomePlayers(),item.getAwayPlayers()
         );
+        response.setOwnTeamName(item.getOwnTeamName());
+        response.setEvidenceStatus(item.getEvidenceStatus());
+        return response;
     }
 }

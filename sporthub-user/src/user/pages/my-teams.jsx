@@ -134,8 +134,8 @@ export default function UserMyTeamsPage() {
         {!listing ? <p role="status">Đang tải danh sách đội…</p> : listing.error ? <p role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{teamApiError(listing.error)}</p> : <>
           <div className="rounded-2xl border border-border bg-card p-4 sm:p-5" aria-label="Bộ lọc đội của tôi">
           <div className="mb-4 flex items-center gap-2 text-xs font-semibold text-muted-foreground"><SlidersHorizontal className="size-4" aria-hidden="true"/>Tìm đội của bạn</div>
-          <div className="grid items-end gap-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]">
-            <div className="min-w-0 space-y-2"><label htmlFor="my-team-search" className="block text-xs font-semibold text-muted-foreground">Tìm tên đội</label><div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true"/><Input id="my-team-search" aria-label="Tìm tên đội trên trang" className="h-11 w-full rounded-xl pl-10 text-sm" placeholder="Nhập tên đội cần tìm…" maxLength={150} value={query} onChange={event => setQuery(event.target.value)} /></div></div>
+          <div className="grid items-end gap-4 md:grid-cols-3 lg:grid-cols-3" role="group" aria-label="Bộ lọc đội">
+            <div className="min-w-0 space-y-2"><label htmlFor="my-team-search" className="block text-xs font-semibold text-muted-foreground">Tìm kiếm đội</label><div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true"/><Input id="my-team-search" aria-label="Tìm tên đội trên trang" className="h-11 w-full rounded-xl pl-10 text-sm" placeholder="Nhập tên đội cần tìm…" maxLength={150} value={query} onChange={event => setQuery(event.target.value)} /></div></div>
             <div className="min-w-0 space-y-2"><span className="block text-xs font-semibold text-muted-foreground" aria-hidden="true">Môn thể thao</span><SearchableSelect compact hideLabel label="Lọc môn trên trang" value={sportFilter} onChange={setSportFilter} options={[{value:'',label:'Tất cả môn thể thao'},...[...new Map(listing.data.content.map(item=>[item.sportId,item])).values()].map(item=>({value:item.sportId,label:item.sportName}))]}/></div>
             <div className="min-w-0 space-y-2"><span className="block text-xs font-semibold text-muted-foreground" aria-hidden="true">Trạng thái</span><SearchableSelect compact hideLabel label="Lọc trạng thái trên trang" value={statusFilter} onChange={setStatusFilter} options={[{value:'',label:'Tất cả trạng thái'},...[...new Set(listing.data.content.map(item=>item.status))].map(status=>({value:status,label:statusText(status)}))]}/></div>
           </div>
@@ -189,7 +189,7 @@ export default function UserMyTeamsPage() {
       {(view==='detail'||uncertain)&&<Button variant="outline" disabled={busy||memberLocked} onClick={()=>{setView('list');setSelectedId(null);setParams({});setFormError('');}}>Danh sách đội</Button>}
       </DialogContent></Dialog>}
     </section>
-    <section aria-label="Hạng cá nhân từ máy chủ" className="space-y-3"><h2 className="font-semibold">Hạng cá nhân — độc lập với đội</h2><RankPanel /></section>
+    <section aria-label="Hạng cá nhân từ máy chủ" className="space-y-3"><h2 className="font-semibold">Hạng cá nhân — độc lập với đội</h2><RankPanel variant="team"/></section>
   </div></div>;
 
 }

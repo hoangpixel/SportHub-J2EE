@@ -1,62 +1,220 @@
-import {validateResults} from '@/services/tournamentResultsService';
-import {useEffect,useState} from 'react';
-import {Button} from '@/components/ui/button';
-import {getStructure} from '@/services/tournamentStartService';
-import {fixtures,readCompetition} from '@/services/tournamentResultV2Service';
-import {cn} from '@/services/utils';
+import { useEffect, useRef, useState } from 'react';
+import { Trophy, Radio, MapPin, Clock, Shield } from 'lucide-react';
+import { cn } from '@/services/utils';
+import { VerifiedManagementBracket } from './verified-management-bracket';
 
-const statuses={CREATED:'Chưa xếp lịch',SCHEDULED:'Đã xếp lịch',IN_PROGRESS:'Đang thi đấu',COMPLETED:'Kết thúc',CANCELLED:'Đã hủy'};
-const clock=new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Ho_Chi_Minh'});
-function scheduled(value) {
-  if(!value)return 'Chưa có lịch';
-  const date=new Date(/(?:Z|[+-][0-9]{2}:[0-9]{2})$/.test(value)?value:value+'Z');
-  return Number.isFinite(date.getTime())?clock.format(date):'Chưa có lịch';
+function BracketConnectors({ bracketRef, matches }) {
+    const [paths, setPaths] = useState([]);
+    useEffect(() => {
+        const bracket = bracketRef.current;
+        if (!bracket) return;
+        const cards = new Map([...bracket.querySelectorAll('[data-bracket-match]')]
+            .map(card => [card.dataset.bracketMatch, card]));
+        function measure() {
+            const origin = bracket.getBoundingClientRect();
+            setPaths(matches.flatMap(match => {
+                const card = cards.get(String(match.id));
+                const target = match.nextMatchId == null ? null : cards.get(String(match.nextMatchId));
+                if (!card || !target) return [];
+                const a = card.getBoundingClientRect();
+                const b = target.getBoundingClientRect();
+                if (a.left === b.left) return [];
+                const forward = a.left < b.left;
+                const x1 = (forward ? a.right : a.left) - origin.left;
+                const x2 = (forward ? b.left : b.right) - origin.left;
+                const y1 = a.top + a.height / 2 - origin.top;
+                const y2 = b.top + b.height / 2 - origin.top;
+                const middle = (x1 + x2) / 2;
+                return [{ id: match.id, d: `M ${x1} ${y1} H ${middle} V ${y2} H ${x2}` }];
+            }));
+        }
+        measure();
+        if (typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(bracket);
+        cards.forEach(card => observer.observe(card));
+        return () => observer.disconnect();
+    }, [bracketRef, matches]);
+    return <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full text-muted-foreground">
+        {paths.map(path => <path key={path.id} d={path.d} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />)}
+    </svg>;
 }
-async function matchMetadata(tournamentId) {
-  const first=await fixtures(tournamentId);
-  if(first.totalElements>128)throw Error('INVALID_V2_RESPONSE');
-  const rows=[...first.content];
-  for(let page=1;page<first.totalPages;page++)rows.push(...(await fixtures(tournamentId,page)).content);
-  return new Map(rows.map(row=>[row.id,row]));
+
+const orderedMatches = round => (round?.matches ?? []).slice().sort((a, b) => a.matchNumber - b.matchNumber);
+
+function CompetitionBracket({ bracketRounds = [], onSelectMatch }) {
+    const bracketRef = useRef(null);
+    const rounds = bracketRounds.slice().sort((a, b) => a.roundNumber - b.roundNumber);
+    const finalRound = rounds.at(-1);
+    const finalMatches = orderedMatches(finalRound).filter(match => !match.isThirdPlace);
+    const thirdPlaces = rounds.flatMap(orderedMatches).filter(match => match.isThirdPlace);
+    const onMatch = match => onSelectMatch && (() => onSelectMatch(match));
+    const allMatches = rounds.flatMap(orderedMatches);
+
+    const card = (match, isFinal = false) => <div key={match.id} data-bracket-match={match.id} className="relative">
+        <MatchCard match={match} isFinal={isFinal} onSelect={onMatch(match)} />
+    </div>;
+
+    function column(key, label, matches) {
+        return <section key={key} className="flex w-[250px] shrink-0 flex-col gap-5 px-4 py-4">
+            <h3 className="text-center text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</h3>
+            <div className="flex flex-1 flex-col justify-around gap-5">{matches.map(match => card(match))}</div>
+        </section>;
+    }
+
+    if (!allMatches.length) return <p className="p-6 text-sm text-muted-foreground">Chưa có trận đấu.</p>;
+
+    const semi = rounds.at(-2);
+    const quarter = rounds.at(-3);
+    const semis = orderedMatches(semi).filter(match => !match.isThirdPlace);
+    const quarters = orderedMatches(quarter).filter(match => !match.isThirdPlace);
+    const leftSemi = semis.filter(match => match.nextMatchSlot === 'TEAM1');
+    const leftQuarter = quarters.filter(match => leftSemi.some(next => next.id === match.nextMatchId));
+
+    return <div className="min-w-0 max-w-full text-foreground">
+        <div className="overflow-x-auto p-4 sm:p-6" role="region" aria-label="Sơ đồ nhánh đấu" tabIndex={0}>
+            <div ref={bracketRef} className={cn('relative mx-auto flex justify-center',
+                rounds.length > 1 && 'min-h-[420px] w-max min-w-full')}>
+                <BracketConnectors bracketRef={bracketRef} matches={allMatches} />
+                {rounds.length > 3 ? rounds.map(round => column(round.id, round.name,
+                    orderedMatches(round).filter(match => !match.isThirdPlace))) : <>
+                    {quarter && column('quarter-left', quarter.name + ' (Nhánh A)', leftQuarter)}
+                    {semi && column('semi-left', semi.name + ' 1', leftSemi)}
+                    <section className={cn('relative flex min-w-0 flex-col items-center justify-start gap-5 py-4',
+                        rounds.length > 1 ? 'w-[280px] shrink-0 px-4' : 'w-full max-w-xs')}>
+                        <div className="flex flex-col items-center gap-2">
+                            <Trophy className="size-12 animate-bounce text-warning-text drop-shadow-[0_0_15px_rgba(245,158,11,0.5)] motion-reduce:animate-none" />
+                            <h3 className="text-center text-sm font-black uppercase tracking-widest text-warning-text">{finalRound.name || 'Chung kết'}</h3>
+                        </div>
+                        <div className="w-full space-y-3">
+                            {finalMatches.length ? finalMatches.map(match => card(match, true))
+                                : <p className="rounded-lg border border-dashed bg-card p-5 text-center text-sm text-muted-foreground">Chưa xác định</p>}
+                        </div>
+                    </section>
+                    {semi && column('semi-right', semi.name + ' 2', semis.filter(match => !leftSemi.includes(match)))}
+                    {quarter && column('quarter-right', quarter.name + ' (Nhánh B)', quarters.filter(match => !leftQuarter.includes(match)))}
+                </>}
+            </div>
+        </div>
+        {!!thirdPlaces.length && <section className="mx-auto max-w-xs space-y-2 px-4 pb-6">
+            <h3 className="text-center text-sm font-semibold">Tranh hạng ba</h3>
+            {thirdPlaces.map(match => <MatchCard key={match.id} match={match} onSelect={onMatch(match)} />)}
+        </section>}
+    </div>;
 }
-export function Bracket({tournamentId,structure}) {
-  const [data,setData]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[revision,setRevision]=useState(0);
-  useEffect(()=>{
-    let active=true;
-    setData(null);setError('');setLoading(true);
-    (async()=>{
-      const saved=revision===0&&structure?structure:await getStructure(tournamentId);
-      const [competition,metadata]=await Promise.all([saved.competition?Promise.resolve(validateResults(saved.competition)):readCompetition(tournamentId,saved.fixtures[0].id),matchMetadata(tournamentId)]);
-      if(competition.tournamentId!==String(tournamentId)||competition.startCommandId!==saved.commandId||competition.generationFingerprint!==saved.generationFingerprint)
-        throw Error('INVALID_V2_RESPONSE');
-      if(active)setData({saved,competition,metadata});
-    })().catch(failure=>{if(active)setError(failure?.response?.status===404?'Giải chưa có sơ đồ thi đấu.':failure?.message==='INVALID_V2_RESPONSE'?'Dữ liệu sơ đồ không đồng nhất. Hãy tải lại.':({401:'Vui lòng đăng nhập lại.',403:'Bạn chưa có quyền xem sơ đồ và kết quả giải này.',409:'Dữ liệu sơ đồ hoặc kết quả đã thay đổi. Hãy tải lại.',503:'Máy chủ chưa sẵn sàng đọc sơ đồ.'})[failure?.response?.status]||'Không tải được sơ đồ. Vui lòng thử lại.');})
-      .finally(()=>{if(active)setLoading(false);});
-    return()=>{active=false;};
-  },[tournamentId,structure,revision]);
-  const rounds=data?[...new Set(data.saved.fixtures.map(row=>row.round))].sort((a,b)=>a-b):[];
-  return <section aria-label="Sơ đồ thi đấu" className="min-w-0 space-y-3">
-    <div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Sơ đồ thi đấu</h3><Button variant="outline" disabled={loading} onClick={()=>setRevision(value=>value+1)}>Tải lại sơ đồ</Button></div>
-    {loading&&<p role="status">Đang tải sơ đồ thi đấu…</p>}
-    {error&&<p role="alert">{error}</p>}
-    {data&&<div className="overflow-x-auto pb-2"><div className="flex min-w-max items-stretch gap-5">{rounds.map(round=><section key={round} className="flex w-72 flex-col gap-3"><h4 className="text-sm font-semibold">Vòng {round}</h4><div className="flex flex-1 flex-col justify-around gap-4">{data.saved.fixtures.filter(f=>f.round===round).map(f=>{
-      const match=data.competition.matches.find(m=>m.matchId===f.id);
-      const meta=data.metadata.get(f.id);
-      return <article key={f.id} aria-label={(meta?.team1Name||'Chờ đội')+' – '+(meta?.team2Name||'Chờ đội')} className="overflow-hidden rounded-lg border bg-card text-sm">
-        <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2 text-xs"><span>{f.thirdPlace?'Tranh hạng ba':f.group?data.saved.groups.find(g=>g.number===f.group)?.name:meta?.roundName||'Loại trực tiếp'}</span><span>{statuses[match.matchStatus]||match.matchStatus}</span></div>
-        {[0,1].map(side=>{
-          const entry=side===0?match.homeEntryId:match.awayEntryId;
-          const known=side===0?meta?.team1TournamentTeamId:meta?.team2TournamentTeamId;
-          const name=entry&&known===entry?(side===0?meta.team1Name:meta.team2Name):null;
-          const source=data.saved.sources.find(s=>s.fixture===f.number&&s.slot===(side===0?'TEAM1':'TEAM2'));
-          const previous=data.saved.fixtures.find(item=>item.number===source?.sourceFixture);
-          const previousMeta=previous?data.metadata.get(previous.id):null;
-          const previousName=previousMeta?.team1Name&&previousMeta?.team2Name?previousMeta.team1Name+' – '+previousMeta.team2Name:'cặp đấu trước';
-          const pending=source?.kind==='Winner'?'Đội thắng '+previousName:source?.kind==='Loser'?'Đội thua '+previousName:'Chờ đội vượt qua vòng bảng';
-          return <div key={side} className={cn('flex items-center justify-between gap-3 px-3 py-3',side===1&&'border-t',entry&&match.winnerEntryId===entry&&'bg-emerald-500/10 font-semibold')}><span>{name||(entry?'Chưa cập nhật tên đội':pending)}</span><span className="font-mono">{(side===0?match.homeScore:match.awayScore)??'—'}</span></div>;
-        })}
-        <p className="border-t px-3 py-2 text-xs text-muted-foreground">{meta?.courtName||'Chưa có sân'} · {scheduled(meta?.scheduledStartAt)}</p>
-      </article>;
-    })}</div></section>)}</div></div>}
-  </section>;
+
+function MatchCard({ match, isFinal, onSelect }) {
+    if (!match) return null;
+
+    const homeName = match.team1Name || 'Chờ xác định';
+    const awayName = match.team2Name || 'Chờ xác định';
+
+    const isLive = match.status === 'IN_PROGRESS';
+    const isFinished = match.status === 'COMPLETED';
+    const homeScore = isLive || isFinished ? match.team1Score ?? null : null;
+    const awayScore = isLive || isFinished ? match.team2Score ?? null : null;
+
+    const homeWin = isFinished && (match.winnerTeamId != null && match.winnerTeamId === match.team1Id);
+    const awayWin = isFinished && (match.winnerTeamId != null && match.winnerTeamId === match.team2Id);
+
+    // Court and scheduled time
+    const courtName = match.courtName || (match.courtId ? 'Chưa cập nhật tên sân' : null);
+    const timeDisplay = match.scheduledStartAt
+        ? new Date(match.scheduledStartAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+        : null;
+
+    return (
+        <div
+            onClick={onSelect}
+            className={cn(
+                "bg-card border border-border rounded-lg shadow-md overflow-hidden flex flex-col relative z-20",
+                onSelect && "cursor-pointer transition-all hover:scale-[1.02] hover:shadow-xl",
+                isFinal && "ring-2 ring-warning shadow-amber-500/20",
+                isLive && "ring-2 ring-destructive"
+            )}
+            title={onSelect ? "Bấm để xếp lịch sân hoặc cập nhật tỉ số" : undefined}
+        >
+            {/* Header: Trạng thái & Giờ thi đấu */}
+            <div className="bg-muted/80 px-2.5 py-1 flex items-center justify-between border-b border-border text-[11px]">
+                <span className="font-semibold text-muted-foreground flex items-center gap-1">
+                    {timeDisplay ? (
+                        <>
+                            <Clock className="size-3" />
+                            <span>{timeDisplay}</span>
+                        </>
+                    ) : (
+                        <span className="italic text-[10px]">Chưa xếp lịch</span>
+                    )}
+                </span>
+                {isLive ? (
+                    <span className="flex items-center gap-1 text-[10px] font-bold text-destructive uppercase tracking-wider animate-pulse">
+                        <Radio className="size-3" /> Live
+                    </span>
+                ) : isFinished ? (
+                    <span className="text-[10px] font-semibold text-primary">
+                        Xong
+                    </span>
+                ) : (
+                    <span className="text-[10px] text-muted-foreground">
+                        {match.status === 'CANCELLED' ? 'Đã hủy' : match.status === 'WAITING' ? 'Chờ kết quả' : 'Sắp đấu'}
+                    </span>
+                )}
+            </div>
+
+            {/* Sân thi đấu nếu có */}
+            {courtName && (
+                <div className="bg-primary/5 px-2.5 py-0.5 text-[10px] text-primary flex items-center gap-1 font-medium border-b border-primary/10">
+                    <MapPin className="size-2.5" />
+                    <span className="truncate">{courtName}</span>
+                </div>
+            )}
+
+            {/* Danh sách 2 đội */}
+            <div className="flex flex-col">
+                <TeamRow name={homeName} logoUrl={match.team1LogoUrl} score={homeScore} isWinner={homeWin} />
+                <div className="h-[1px] bg-border w-full" />
+                <TeamRow name={awayName} logoUrl={match.team2LogoUrl} score={awayScore} isWinner={awayWin} />
+            </div>
+        </div>
+    );
+}
+
+function TeamRow({ name, logoUrl, score, isWinner }) {
+    const [failedUrl, setFailedUrl] = useState(null);
+    return (
+        <div className={cn(
+            "flex items-center justify-between px-3 py-2 transition-colors",
+            isWinner ? "bg-warning/10" : "bg-transparent"
+        )}>
+            <div className="flex items-center gap-2 overflow-hidden">
+                <div className={cn(
+                    "size-5 rounded-md overflow-hidden flex items-center justify-center text-[10px] font-bold shrink-0",
+                    isWinner ? "bg-warning text-warning-foreground" : "bg-muted text-muted-foreground"
+                )}>
+                    {logoUrl && failedUrl !== logoUrl
+                        ? <img src={logoUrl} alt={`Logo ${name}`} className="size-full object-contain" onError={() => setFailedUrl(logoUrl)} />
+                        : <Shield className="size-3.5" aria-hidden="true" />}
+                </div>
+                <span className={cn(
+                    "text-xs truncate min-w-0",
+                    isWinner ? "font-bold text-warning-text" : "font-medium text-foreground",
+                    name === 'Chờ xác định' && "italic text-muted-foreground"
+                )}>
+                    {name}
+                </span>
+            </div>
+            <span className={cn(
+                "text-xs font-mono font-bold w-6 shrink-0 text-right",
+                isWinner ? "text-warning-text" : "text-muted-foreground",
+                score === null && "opacity-20"
+            )}>
+                {score !== null ? score : '-'}
+            </span>
+        </div>
+    );
+}
+
+// Preserve management's verified structure reads while accepting the new competition presentation model.
+export function Bracket(props) {
+    return props.tournamentId != null ? <VerifiedManagementBracket {...props}/> : <CompetitionBracket {...props}/>;
 }

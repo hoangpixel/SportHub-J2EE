@@ -43,13 +43,13 @@ class TeamMembershipReadServiceTest {
         }
     }
     @Test void memberListReturnsOnlyPersistedRowsAndBoundedPreconditions(){
-        Object[] row={7L,3L,2L,"member","Public name","Team", "ACTIVE",1L,2L,"Football","ACTIVE","https://example.invalid/team.png","MEMBER","https://example.invalid/player.png"};
-        var members=query("SELECT m.id",Collections.singletonList(row));var count=query("SELECT COUNT(*) FROM team_members",List.of());when(count.getSingleResult()).thenReturn(1L);
+        Object[] row={7L,3L,2L,"member","Public name","Team", "ACTIVE",1L,2L,"Football","ACTIVE","https://example.invalid/team.png","MEMBER","https://example.invalid/player.png","Current sender","2026-12-02T12:00:00.123456"};
+        var members=query("SELECT m.id",Collections.singletonList(row));var count=query("SELECT COUNT(*) FROM team_members",List.of());when(count.getSingleResult()).thenReturn(21L,20L,1L);
         var result=service.members(1,3,0,20);var member=result.members().getContent().getFirst();
         assertEquals(2,member.userId());assertEquals("Public name",member.displayName());assertEquals(Status.ACTIVE,member.status());assertEquals("Football",member.sportName());assertEquals("ACTIVE",member.teamStatus());
         assertEquals("https://example.invalid/player.png",member.avatarUrl());assertEquals("https://example.invalid/team.png",member.logoUrl());
         assertEquals(1,member.invitationGeneration());assertEquals(2,member.version());assertEquals(1,result.actorUserId());assertEquals(1,result.ownerUserId());
-        assertEquals("MEMBER",member.teamRole());
+        assertEquals("MEMBER",member.teamRole());assertEquals("Current sender",member.invitedByName());assertEquals("2026-12-02T12:00:00.123456",member.invitedAt());assertEquals(20L,result.activeTotal());assertEquals(1L,result.invitedTotal());assertEquals(21,result.members().getTotalElements());
         verify(members).setParameter("team",3L);verify(members).setMaxResults(20);verify(em,never()).persist(any());verify(tx).commit(any());
     }
     @Test void lookupIsOwnerOnlyAndDoesNotEnumerateEmailsForUnrelatedUsers(){

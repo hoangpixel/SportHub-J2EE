@@ -3,6 +3,8 @@ package com.sporthub.dto.projection;
 import java.time.LocalDateTime;
 
 public interface MatchHistoryProjection {
+    String getOwnTeamName();
+    String getEvidenceStatus();
     Long getMatchId();
     String getSportName();
     String getTournamentName();

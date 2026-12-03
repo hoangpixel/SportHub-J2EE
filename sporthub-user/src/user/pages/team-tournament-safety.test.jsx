@@ -1,3 +1,4 @@
+import {discoverTournament} from '@/services/tournamentDiscoveryService';
 import client from '@/config/axiosClient';
 vi.mock('@/services/tournamentDiscoveryService',()=>({discoverTournaments:async()=>({content:[],totalElements:0,totalPages:0,number:0}),discoverTournament:vi.fn()}));
 import { afterEach, expect, it, vi } from 'vitest';

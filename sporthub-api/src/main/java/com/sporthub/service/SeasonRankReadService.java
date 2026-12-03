@@ -59,6 +59,16 @@ public class SeasonRankReadService {
         String status=standing!=null?result.status:result.status.equals("FINAL")?"NO_SNAPSHOT_FOR_USER":Set.of("CURRENT","PROVISIONAL_CLOSING").contains(result.status)?"NOT_ENROLLED":result.status;
         return new Own(view(s),status,s.getStatus()==SeasonStatus.CLOSED?null:standing,s.getStatus()==SeasonStatus.CLOSED?standing:null);
     }
+    /** Only the authenticated user's actual enrollments/snapshots; database pagination is zero based. */
+    public Page<Own> history(String username,Long sport,Long season,int page,int size){
+        if(page<0||size<1||size>50||page>Integer.MAX_VALUE/size||sport!=null&&sport<=0||season!=null&&season<=0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var em=unit(username);long user=users.findByUsername(username).orElseThrow().getId();
+        String where=" where (:sport is null or s.sportId=:sport) and (:season is null or s.id=:season) and (exists(select e.id from UserSeasonEnrollmentEntity e where e.seasonId=s.id and e.userId=:user) or exists(select r.id from UserSeasonRankResultEntity r where r.seasonId=s.id and r.userId=:user))";
+        long total=em.createQuery("select count(s) from RankSeasonEntity s"+where,Long.class).setParameter("sport",sport).setParameter("season",season).setParameter("user",user).getSingleResult();
+        var selected=em.createQuery("select s from RankSeasonEntity s"+where+" order by s.startAt desc,s.id desc",RankSeasonEntity.class).setParameter("sport",sport).setParameter("season",season).setParameter("user",user).setFirstResult(page*size).setMaxResults(size).getResultList();
+        var items=new ArrayList<Own>();for(var s:selected){var projection=project(em,s);var standing=projection.rows.stream().filter(r->r.userId()==user).findFirst().orElse(null);if(standing==null&&!projection.status.equals("VOIDED_NO_ACHIEVEMENT"))throw unavailable();items.add(new Own(view(s),projection.status,s.getStatus()==SeasonStatus.CLOSED?null:standing,s.getStatus()==SeasonStatus.CLOSED?standing:null));}
+        return new Page<>(List.copyOf(items),total,page,size);
+    }
     private RankSeasonEntity selected(EntityManager em,long sport,long season){return catalog(em,sport).stream().filter(s->s.getId()==season).findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));}
     private record Projection(String status,List<Standing> rows) {}
     private Projection project(EntityManager em,RankSeasonEntity season){

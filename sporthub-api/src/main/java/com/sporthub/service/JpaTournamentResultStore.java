@@ -19,7 +19,10 @@ import static com.sporthub.domain.tournament.TournamentMatchResultCommand.*;
  */
 public final class JpaTournamentResultStore implements TournamentResultWorkflow.V2Store {
     /** Deployment dependency. No available implementation is supplied or registered by this milestone. */
-    public interface InstalledSchema {void require(EntityManager em,JpaTransactionManager manager);}
+    public interface InstalledSchema {
+        void require(EntityManager em,JpaTransactionManager manager);
+        default void requireReadSnapshot(EntityManager em,JpaTransactionManager manager){throw new IllegalStateException("COMPETITION_SCHEMA_SNAPSHOT_NOT_APPROVED");}
+    }
     public interface FairPlaySource {
         FairPlay require(long tournament,long match);
         default FairPlay historical(long tournament,long match,String report,long expectedVersion){throw new ConflictException("HISTORICAL_FAIR_PLAY_SOURCE_UNAVAILABLE");}
@@ -34,8 +37,13 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
     private final WorkflowRosterReader rosters;
     private final InstalledSchema schema;
     private final FairPlaySource fairPlay;
+    private final boolean readSnapshot;
     private final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules();
     public JpaTournamentResultStore(EntityManager em,MatchLifecycleService lifecycle,WorkflowRosterReader rosters,InstalledSchema schema,FairPlaySource fairPlay){
+        this(em,lifecycle,rosters,schema,fairPlay,false);
+    }
+    JpaTournamentResultStore(EntityManager em,MatchLifecycleService lifecycle,WorkflowRosterReader rosters,InstalledSchema schema,FairPlaySource fairPlay,boolean readSnapshot){
+        this.readSnapshot=readSnapshot;
         this.em=Objects.requireNonNull(em);this.lifecycle=Objects.requireNonNull(lifecycle);this.rosters=Objects.requireNonNull(rosters);this.schema=schema;this.fairPlay=fairPlay;
         if(!(lifecycle.seasonTransactionManager() instanceof JpaTransactionManager tx)||lifecycle.seasonPersistenceContext()!=em||tx.getEntityManagerFactory()!=em.getEntityManagerFactory()||tx.getDataSource()==null)throw new IllegalStateException("EXISTING_MATCH_UNIT_REQUIRED");
         manager=tx;
@@ -44,7 +52,7 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
         requireSchema();
         if(fairPlay==null)throw new ConflictException("AUTHORITATIVE_FAIR_PLAY_SOURCE_UNAVAILABLE");
     }
-    void requireSchema(){if(schema==null)throw new ConflictException("V11_INSTALLED_SCHEMA_VERIFIER_UNAVAILABLE");schema.require(em,manager);}
+    void requireSchema(){if(schema==null)throw new ConflictException("V11_INSTALLED_SCHEMA_VERIFIER_UNAVAILABLE");if(readSnapshot){CompetitionReadSnapshot.require(em,manager);schema.requireReadSnapshot(em,manager);}else schema.require(em,manager);}
     @Override public <T>T write(long actor,long tournament,Function<TournamentResultWorkflow.Locked,T> action){throw new ConflictException("EXPLICIT_ACTUAL_PLAYER_V2_COMMAND_REQUIRED");}
     @Override public <T>T read(long actor,long tournament,Function<TournamentResultWorkflow.Locked,T> action){throw new ConflictException("V2_AUTHENTICATED_READ_COMPOSITION_UNAVAILABLE");}
     public TournamentResultWorkflow.View verifyCurrentStructure(long tournament,long actor,String username) {
@@ -225,7 +233,7 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
         long value=one("SELECT is_ranked FROM tournaments WHERE id=:t","t",tournament).n("is_ranked");need(value==0||value==1,"EXPLICIT_TOURNAMENT_MODE_REQUIRED");if(value==0)requireUnranked();return value==1;
     }
     String policy(long tournament){return JpaMatchSeasonCoordinator.policy(ranked(tournament));}
-    private void requireUnranked(){need(schema instanceof com.sporthub.config.TournamentUnrankedSchemaVerifier.Ready,"V12_VERIFIED_UNRANKED_SCHEMA_REQUIRED");schema.require(em,manager);}
+    private void requireUnranked(){need(schema instanceof com.sporthub.config.TournamentUnrankedSchemaVerifier.Ready,"V12_VERIFIED_UNRANKED_SCHEMA_REQUIRED");requireSchema();}
     private void verifyUnrankedHistory(Row c,TournamentMatchResultCommand request,List<Long> first,List<Long> second){
         need(rows("SELECT id FROM match_participants WHERE match_id=:m","m",c.n("match_id")).isEmpty()&&rows("SELECT user_id FROM tournament_match_participant_links WHERE command_id=:c","c",c.s("command_id")).isEmpty(),"UNRANKED_RATING_HISTORY_FORBIDDEN");
         Object document=parse(c.s("evidence_json"));need(document instanceof List<?> p&&p.size()==5&&p.get(0).equals("RESULT_EVIDENCE_V2")&&p.get(1).equals(request.canonical(scope(c),(int)c.n("home_fair_play"),(int)c.n("away_fair_play")))&&p.get(2) instanceof List<?> empty&&empty.isEmpty(),"UNRANKED_ORIGINAL_EVIDENCE_REQUIRED");
@@ -357,6 +365,11 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
         for(var c:completed){var cmd=one("SELECT * FROM tournament_match_commands WHERE command_id=:c","c",last.get(c.fixture()));verifyResult(cmd,new TournamentMatchResultCommand(cmd.s("command_id"),cmd.n("expected_version"),(int)cmd.n("home_score"),(int)cmd.n("away_score"),selected(cmd.s("command_id"),"TEAM1"),selected(cmd.s("command_id"),"TEAM2")),result);}
         return result;
     }
+    /** No management authorization bypass: this package-only projection requires its own discovery
+     * authorization and a read-only snapshot. Existing command/read-owner paths are unchanged. */
+    TournamentResultWorkflow.Frame competitionSnapshot(long tournament){
+        CompetitionReadSnapshot.require(em,manager);requireVerifiedStorage();return frame(tournament);
+    }
     static void requirePristineUnadmitted(Row m){
         need("CREATED".equals(m.s("status")),"UNADMITTED_MATCH_NOT_PRISTINE");
         for(String key:List.of("court_id","scheduled_start_at","scheduled_end_at","actual_start_at","actual_end_at","rank_season_id","start_version","policy_id","result_sequence","result_recorded_at","result_recorded_by","rating_processed_at","team1_score","team2_score","winner_tournament_team_id"))
@@ -421,7 +434,7 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
         return digest(json(Arrays.asList(PROTOCOL,c.s("operation"),c.s("command_id"),c.s("actor_user_id"),c.s("tournament_id"),c.s("match_id"),c.s("fixture_number"),c.s("sport_id"),c.s("season_id"),c.s("start_command_id"),c.s("generation_fingerprint"),c.s("expected_version"),c.nullable("previous_command_id"),c.nullable("parent_result_command_id"),c.nullable("team1_entry_id"),c.nullable("team2_entry_id"),c.nullable("home_score"),c.nullable("away_score"),c.nullable("home_fair_play"),c.nullable("away_fair_play"),c.nullable("court_id"),utc(c,"scheduled_start_at"),utc(c,"scheduled_end_at"),a,b)));
     }
     private Instant time(Row row,String key){Object value=row.data.get(key);if(value instanceof java.sql.Timestamp t)return t.toInstant();if(value instanceof LocalDateTime t)return t.toInstant(ZoneOffset.UTC);if(value instanceof Instant t)return t;if(value instanceof String t)return LocalDateTime.parse(t.replace(' ','T')).toInstant(ZoneOffset.UTC);throw new ConflictException("UTC_MICROSECOND_EVIDENCE_REQUIRED");}
-    private String utc(Row row,String key){Object v=row.data.get(key);if(v==null)return null;return new java.time.format.DateTimeFormatterBuilder().appendInstant(6).toFormatter().format(time(row,key));}
+    String utc(Row row,String key){Object v=row.data.get(key);if(v==null)return null;return new java.time.format.DateTimeFormatterBuilder().appendInstant(6).toFormatter().format(time(row,key));}
     List<Row> rows(String sql,Object...params){Query q=em.createNativeQuery(sql,Tuple.class);for(int i=0;i<params.length;i+=2)q.setParameter((String)params[i],params[i+1]);@SuppressWarnings("unchecked")List<Tuple> values=q.getResultList();return values.stream().map(t->{var data=new HashMap<String,Object>();for(var e:t.getElements())data.put(e.getAlias().toLowerCase(Locale.ROOT),t.get(e));return new Row(data);}).toList();}
     Row one(String sql,Object...params){return only(rows(sql,params));}
     private static Row only(List<Row> rows){need(rows.size()==1,"EXACT_PERSISTED_EVIDENCE_REQUIRED");return rows.getFirst();}

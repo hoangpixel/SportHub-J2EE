@@ -6,6 +6,7 @@ import TournamentFormatOptions from './TournamentFormatOptions';
 import RegistrationWorkflowV2 from './RegistrationWorkflowV2';
 import TournamentStartPanel from './TournamentStartPanel';
 import TournamentCompetitionSummary from './TournamentCompetitionSummary';
+import TournamentResultsView from '@/components/tournaments/TournamentResultsView';
 import {Button} from '@/components/ui/button';
 import {supportedCounts,formatOptions} from '@/services/tournamentFormats';
 import {TournamentStatus,dateRange} from './TournamentManagementCards';
@@ -40,6 +41,6 @@ export default function TournamentManagementDetail({row:initialRow,statusNames,o
   <section role="tabpanel" id={prefix+'-panel-format'} aria-labelledby={prefix+'-format'} hidden={tab!=='format'} className="tmd-tabpanel space-y-4">
    {(visited.format||tab==='format')&&<><p className="text-sm text-muted-foreground">Cấu hình dưới đây theo số đội đã duyệt hiện tại khi được hỗ trợ. Cấu trúc đã lưu chỉ lấy từ máy chủ; không tự tạo trận.</p>{row.options&&<TournamentFormatOptions options={formatOptions(row.options,row.maxTeams)} maxTeams={row.maxTeams} actualCount={supportedCounts.includes(Number(inventory?.approved??row.approvedTeams))?Number(inventory?.approved??row.approvedTeams):null} readOnly/>}<TournamentStartPanel row={row}/></>}
   </section>
-  <section role="tabpanel" id={prefix+'-panel-results'} aria-labelledby={prefix+'-results'} hidden={tab!=='results'}>{visited.results&&<TournamentCompetitionSummary tournamentId={row.id}/>}</section>
+  <section role="tabpanel" id={prefix+'-panel-results'} aria-labelledby={prefix+'-results'} hidden={tab!=='results'}>{visited.results&&<div className="space-y-5"><TournamentResultsView tournament={row}/><details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer text-sm font-semibold">Bảng điểm & trạng thái trận chi tiết</summary><div className="mt-4"><TournamentCompetitionSummary tournamentId={row.id}/></div></details></div>}</section>
  </div>;
 }

@@ -115,6 +115,9 @@ public final class TournamentUnrankedSchemaVerifier {
         @Override public void require(EntityManager em,JpaTransactionManager tx){
             requireUnit(em,tx);byte[] bytes=approved(env);var sources=RuntimeMigrationSelection.sources();TournamentResultSchemaVerifier.production(em,manager,ds,target,q->RankTerminalSchemaVerifier.verifySelected(env,q,sources,bytes,target));
         }
+        @Override public void requireReadSnapshot(EntityManager em,JpaTransactionManager tx){
+            requireUnit(em,tx);byte[] bytes=approved(env);var sources=RuntimeMigrationSelection.sources();TournamentResultSchemaVerifier.productionSnapshot(em,manager,ds,target,q->RankTerminalSchemaVerifier.verifySelected(env,q,sources,bytes,target));
+        }
         @Override public void requireUnit(EntityManager em,JpaTransactionManager tx){WorkflowSchemaModel.require(em!=null&&em.getEntityManagerFactory()==factory&&tx==manager&&tx.getDataSource()==ds&&target.equals(target(env,ds)));}
         @Override public void recheck(){require(entityManager,manager);}
         public boolean terminalDemo(){return RankTerminalSchemaVerifier.enabled(env);}

@@ -104,7 +104,7 @@ function Leaderboard({ rows, rank, page, pages, pageSize, total, sportName, onPa
       <tbody className="divide-y divide-border/70">{rows.map((row, i) => {
         const position = seasonal?row.position:page * pageSize + i + 1;
         const current = rank?.userId != null && row.userId != null && String(rank.userId) === String(row.userId);
-        return <tr key={row.userId} aria-current={current ? 'true' : undefined} className={cn('transition-colors hover:bg-muted/40', current && 'bg-muted/70')}>
+        return <tr key={row.userId} aria-current={current ? 'true' : undefined} className={cn('transition-colors hover:bg-muted/40', current && 'bg-primary/5')}>
           <td className="py-4 text-center"><span className="inline-flex flex-col items-center gap-0.5 font-semibold tabular-nums">{position <= 3 && <Medal aria-hidden="true" className={cn('size-4', medalStyles[position - 1])} />}{position}</span></td>
           <td className="min-w-0 px-3 py-4"><div className="flex min-w-0 items-center justify-center gap-2.5 sm:gap-3">
             <div className="w-full max-w-full min-w-0"><PlayerPreview player={row} current={current}/><div className="mt-1 sm:hidden"><TierBadge tier={row.rankTier}/></div></div>
@@ -159,7 +159,7 @@ export default function RankPanel({ variant = 'compact' }) {
   const sportName = sports.find(s => String(s.id) === sportId)?.name;
   const ready = result?.sportId === sportId && result?.page === page;
   const busy = sportsLoading || Boolean(sportId && !error && (loading || !ready));
-  if(variant==='profile')return <div className="min-w-0"><ProfileRankView ranks={ready&&result.rank?[result.rank]:[]} sports={sports} loading={busy} error={sportsError||error?{response:{status:503}}:null} retry={()=>sportsError?setSportsRetry(n=>n+1):setRankRetry(n=>n+1)} selectedSportId={sportId} onSportChange={value=>{setSportId(value);setPage(0);}}/><Link className="mt-3 inline-block text-xs font-medium text-primary underline" to="/ranks">Xem bảng xếp hạng</Link></div>;
+  if(variant==='profile'||variant==='team')return <div className="min-w-0"><ProfileRankView variant={variant} ranks={ready&&result.rank?[result.rank]:[]} sports={sports} loading={busy} error={sportsError||error?{response:{status:503}}:null} retry={()=>sportsError?setSportsRetry(n=>n+1):setRankRetry(n=>n+1)} selectedSportId={sportId} onSportChange={value=>{setSportId(value);setPage(0);}}/><Link className="mt-3 inline-block text-xs font-medium text-primary underline" to="/ranks">Xem bảng xếp hạng</Link></div>;
   return <section aria-label="Xếp hạng theo môn" className={cn('min-w-0 space-y-5', !full && 'rounded-xl border border-border bg-card p-4 sm:p-5')}>
     <div className={cn('flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between', full && 'rounded-xl border border-border bg-card p-4 sm:p-5')}>
       {!full&&<div className="min-w-0"><h2 className="font-semibold">Xếp hạng theo môn</h2><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Theo dõi thành tích của bạn ở từng môn.</p></div>}
