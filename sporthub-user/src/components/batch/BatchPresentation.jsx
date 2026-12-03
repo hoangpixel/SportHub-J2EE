@@ -1,4 +1,4 @@
-import {CheckCircle2,AlertCircle,List,Upload,Download,Eye,FileClock} from 'lucide-react';
+import {CheckCircle2,AlertCircle,XCircle,Clock3,List,Upload,Download,Eye,FileClock} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Tooltip,TooltipContent,TooltipProvider,TooltipTrigger} from '@/components/ui/tooltip';
 import {jobStatus,operationName,jobTime,errorLabel} from './batchLabels';
@@ -15,4 +15,11 @@ export function BatchHistoryRow({job,onDetail,disabled}){
  const Icon=job.operation==='EXPORT'?Download:Upload;
  return <article className="flex flex-wrap items-center gap-3 rounded-xl border bg-background p-4"><div className="rounded-lg bg-primary/10 p-2 text-primary"><Icon className="size-5"/></div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h4 className="font-semibold">{operationName(job.operation)} <span className="text-muted-foreground">#{job.id}</span></h4><BatchStatus status={job.status}/></div><p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><FileClock className="size-3 shrink-0"/>{jobTime(job.createdAt)}</p><p className="mt-2 text-xs">{job.success!=null&&`${job.success} thành công`}{job.rejected!=null&&` · ${job.rejected} bị từ chối`}</p></div><Button variant="ghost" size="sm" disabled={disabled} onClick={onDetail} aria-label={`Chi tiết tác vụ ${job.id}`}><Eye className="size-4"/>Chi tiết</Button></article>;
 }
-export function BatchRowReport({row}){return <li className="flex flex-wrap justify-between gap-2 border-b py-2 last:border-0"><span>Dòng {row.rowNumber}</span><span className="max-w-full break-words text-muted-foreground">{errorLabel(row.outcome)} · {errorLabel(row.code)}</span></li>;}
+export function BatchRowReport({row}){
+ const styles={SUCCESS:[CheckCircle2,'text-emerald-700 dark:text-emerald-400'],REJECTED:[AlertCircle,'text-amber-700 dark:text-amber-400'],FAILED:[XCircle,'text-red-700 dark:text-red-400'],UNRESOLVED:[Clock3,'text-sky-700 dark:text-sky-400']};
+ const [Icon,color]=styles[row.outcome]??[AlertCircle,'text-muted-foreground'];
+ return <li className="flex flex-col gap-2 border-b py-3 last:border-0 sm:flex-row sm:justify-between" data-outcome={row.outcome}>
+  <span className="shrink-0 font-medium">Dòng {row.rowNumber}</span>
+  <div className="min-w-0 space-y-1 sm:max-w-[78%] sm:text-right"><span className={`inline-flex items-center gap-1.5 font-medium ${color}`}><Icon aria-hidden="true" className="size-4 shrink-0"/>{errorLabel(row.outcome)}</span><p className="whitespace-normal break-words [overflow-wrap:anywhere] text-muted-foreground">{errorLabel(row.code)}</p></div>
+ </li>;
+}

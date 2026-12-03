@@ -36,6 +36,46 @@ class BatchRuntimeTest {
         service=new BatchService(new BatchRegistry(List.of(resource)),access,repository,explorer,tx,new SyncTaskExecutor(),ds,gate,reports);
     }
     BatchService.Preview preview(String name){return service.preview("admin","ACCOUNT",("username,email,fullName,password\n"+name+",a@example.test,A,PrivateInput123!\n").getBytes(StandardCharsets.UTF_8));}
+    @Test void sportPreviewUsesItsDuplicateKeysAndWorkerRechecksPersistedCreatePermission() {
+        try (var validation = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var sports = mock(com.sporthub.repository.SportRepository.class);
+            var sportService = mock(com.sporthub.service.SportService.class);
+            var adapter = new com.sporthub.batch.sports.SportBatchResource(sportService, sports, validation.getValidator());
+            var queued = new java.util.concurrent.atomic.AtomicReference<Runnable>();
+            var actual = new BatchService(new BatchRegistry(List.of(adapter)), access, repository, explorer, tx, queued::set, ds, gate, reports);
+            var preview = actual.preview("admin", "SPORT", "name,description,defaultMatchDurationMinutes\nPickleball,,15\n pickleball ,,10\n".getBytes(StandardCharsets.UTF_8));
+            assertEquals(1, preview.valid()); assertEquals(1, preview.invalid());
+            assertTrue(preview.errors().getFirst().codes().contains("DUPLICATE_IN_FILE"));
+            var id = actual.importRows("admin", "SPORT", preview.token(), preview.digest(), UUID.randomUUID().toString());
+            when(access.require("admin", "CREATE_SPORT")).thenThrow(new SecurityException("REVOKED"));
+            queued.get().run();
+            assertEquals(org.springframework.batch.core.BatchStatus.FAILED, explorer.getJobExecution(Long.parseLong(id)).getStatus());
+            verifyNoInteractions(sportService);
+        }
+    }
+    @Test void sportExportOnlyActorExportsAllFilteredPagesWithAllowedFields() {
+        try (var validation = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var sportService = mock(com.sporthub.service.SportService.class);
+            var adapter = new com.sporthub.batch.sports.SportBatchResource(sportService, mock(com.sporthub.repository.SportRepository.class), validation.getValidator());
+            var actual = new BatchService(new BatchRegistry(List.of(adapter)), access, repository, explorer, tx, new SyncTaskExecutor(), ds, gate, reports);
+            when(access.allows("admin", "CREATE_SPORT")).thenReturn(false);
+            when(access.require("admin", "CREATE_SPORT")).thenThrow(new SecurityException("DENIED"));
+            var config = actual.configuration("admin", "SPORT");
+            assertEquals(false, config.get("importAllowed")); assertEquals(true, config.get("exportAllowed"));
+            var response = new com.sporthub.dto.response.SportResponse(1L, "=Sport", null, null, 15, com.sporthub.enums.SportStatus.ACTIVE, null, null);
+            when(sportService.getAllSports("pickle", 0, 100)).thenReturn(new org.springframework.data.domain.PageImpl<>(Collections.nCopies(100, response)));
+            when(sportService.getAllSports("pickle", 1, 100)).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(response)));
+            assertThrows(IllegalArgumentException.class, () -> actual.export("admin", "SPORT", Map.of(), List.of("id"), UUID.randomUUID().toString()));
+            assertThrows(IllegalArgumentException.class, () -> actual.export("admin", "SPORT", Map.of("status", "ACTIVE"), List.of("name"), UUID.randomUUID().toString()));
+            String id = actual.export("admin", "SPORT", Map.of("keyword", "pickle"), List.of("name", "status"), UUID.randomUUID().toString());
+            var result = actual.detail("admin", Long.parseLong(id));
+            assertEquals("COMPLETED", result.get("status")); assertEquals(101L, result.get("success"));
+            String csv = new String(actual.download("admin", Long.parseLong(id)), StandardCharsets.UTF_8);
+            assertEquals(102, csv.lines().count()); assertTrue(csv.contains("'=Sport"));
+            verify(sportService).getAllSports("pickle", 0, 100); verify(sportService).getAllSports("pickle", 1, 100);
+            verify(sportService, never()).createSport(any());
+        }
+    }
     @Test void csvRowReportsRoundTripInOrderWithStableApiAliasAndNoDuplicateUnresolved(){
         reports.record(42L,5,"SUCCESS","COMMITTED");
         reports.record(42L,2,"REJECTED","INVALID_EMAIL");
