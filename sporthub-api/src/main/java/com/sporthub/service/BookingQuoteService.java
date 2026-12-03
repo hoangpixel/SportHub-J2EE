@@ -25,11 +25,16 @@ public class BookingQuoteService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BookingQuoteResponse quote(CreateBookingRequest request) {
+        return quoteFor(auth.getCurrentUserId(), request);
+    }
+
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public BookingQuoteResponse quoteFor(Long userId, CreateBookingRequest request) {
         BookingService.validateSlots(request);
         Court court=courts.lockById(request.getCourtId()).orElseThrow(()->new ResourceNotFoundException("Court not found"));
         var available=availability.getAvailableSlots(court.getId(),request.getBookingDate());
         Booking draft=new Booking();draft.setBookingDate(request.getBookingDate());draft.setBookingType(request.getBookingType());
-        User user=new User();user.setId(auth.getCurrentUserId());draft.setUser(user);
+        User user=new User();user.setId(userId);draft.setUser(user);
         BigDecimal subtotal=BigDecimal.ZERO;
         for(Long id:request.getTimeSlotIds()) {
             var slot=available.stream().filter(s->s.getTimeSlotId().equals(id)&&s.isAvailable()).findFirst()

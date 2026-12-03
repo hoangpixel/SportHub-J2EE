@@ -9,5 +9,7 @@ import java.time.LocalDateTime;
 public record PaymentResponse(Long id, Long bookingId, PaymentMethod paymentMethod,
                               String transactionCode, BigDecimal amount, PaymentStatus status,
                               LocalDateTime paidAt, boolean mock, BigDecimal refundedAmount,
-                              BigDecimal netAmount, LocalDateTime refundedAt, String refundTransactionCode) {
+                              BigDecimal netAmount, LocalDateTime refundedAt, String refundTransactionCode,
+                              Long orderCode, String reconciliationReason, BigDecimal receivedAmount,
+                              BigDecimal refundRequestedAmount) {
 }

@@ -84,6 +84,7 @@ public class SecurityConfig {
                         "/api/user-sport-ranks/sports/{sportId:[0-9]+}/leaderboard")
                     .permitAll()
 
+                    .requestMatchers(HttpMethod.POST, "/api/payments/payos/webhook").permitAll()
                     // Public GET endpoints
                     .requestMatchers(
                         HttpMethod.GET,

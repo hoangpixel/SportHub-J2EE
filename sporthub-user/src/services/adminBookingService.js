@@ -10,12 +10,15 @@ client.interceptors.request.use((config) => {
 });
 const data = ({ data }) => data;
 export const adminBookingApi = {
+  customers: (search) => client.get('/admin/bookings/create-options', { params:{search} }).then(data),
+  quoteFor: (customerId, body) => client.post('/admin/bookings/quote',body,{params:{customerId}}).then(data),
+  createFor: (customerId, body) => client.post('/admin/bookings',body,{params:{customerId}}).then(data),
   profile: () => client.get('/users/me').then(data),
   list: (scope, page = 0) => {
-    if (!['owner', 'admin'].includes(scope)) return Promise.reject(new Error('Phạm vi quản lý chưa được hỗ trợ.'));
+    if (!['owner', 'admin', 'staff'].includes(scope)) return Promise.reject(new Error('Phạm vi quản lý chưa được hỗ trợ.'));
     return client.get('/' + scope + '/bookings', { params: { page, size: 10 } }).then(data);
   },
-  detail: (id) => client.get('/bookings/' + id).then(data),
+  detail: (id, scope) => client.get((scope === 'staff' ? '/staff/bookings/' : '/bookings/') + id).then(data),
   complete: (id) => client.put('/bookings/' + id + '/complete').then(data),
   cancel: (id, reason) => client.put('/owner/bookings/' + id + '/cancel', { reason }).then(data),
 };
@@ -28,7 +31,7 @@ export function bookingAccess(profile) {
   const permissions = profile.permissions || [];
   if (roles.includes('ADMIN')) return permissions.includes('MANAGE_BOOKINGS') ? { scope: 'admin', canManage: true } : { denied: true };
   if (roles.includes('OWNER')) return permissions.includes('VIEW_OWNER_BOOKINGS') ? { scope: 'owner', canManage: permissions.includes('MANAGE_BOOKINGS') } : { denied: true };
-  return roles.includes('STAFF') ? { unsupported: true } : { denied: true };
+  return roles.includes('STAFF') && permissions.includes('VIEW_OWNER_BOOKINGS') ? { scope: 'staff', canManage: false } : { denied: true };
 }
 
 export const bookingStates = {

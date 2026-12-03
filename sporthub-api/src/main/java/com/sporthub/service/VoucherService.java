@@ -1,6 +1,7 @@
 package com.sporthub.service;
 
 import com.sporthub.dto.request.CreateVoucherRequest;
+import com.sporthub.dto.request.UpdateVoucherRequest;
 import com.sporthub.dto.response.VoucherQuoteResponse;
 import com.sporthub.dto.response.VoucherResponse;
 import com.sporthub.dto.response.VoucherUsageReportResponse;
@@ -40,6 +41,21 @@ public class VoucherService {
     @Transactional
     public VoucherResponse create(CreateVoucherRequest request) {
         String code = normalizeCode(request.getCode());
+        validateTerms(request);
+        if (voucherRepository.existsByCodeIgnoreCase(code)) {
+            throw new ConflictException("Voucher code already exists");
+        }
+        Voucher voucher = new Voucher();
+        voucher.setCode(code);
+        voucher.setCreatedBy(userRepository.findById(authHelper.getCurrentUserId())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found")));
+        applyTerms(voucher, request);
+        voucher.setCreatedAt(bookingTime.now());
+        voucher.setUpdatedAt(voucher.getCreatedAt());
+        return toResponse(voucherRepository.save(voucher));
+    }
+
+    private void validateTerms(CreateVoucherRequest request) {
         if (request.getStartAt() == null || request.getEndAt() == null
                 || !request.getStartAt().isBefore(request.getEndAt())
                 || request.getDiscountType() == null || request.getDiscountValue() == null
@@ -48,13 +64,9 @@ public class VoucherService {
                     && request.getDiscountValue().compareTo(new BigDecimal("100")) > 0)) {
             throw new IllegalArgumentException("Invalid voucher dates or discount");
         }
-        if (voucherRepository.existsByCodeIgnoreCase(code)) {
-            throw new ConflictException("Voucher code already exists");
-        }
-        Voucher voucher = new Voucher();
-        voucher.setCode(code);
-        voucher.setCreatedBy(userRepository.findById(authHelper.getCurrentUserId())
-                .orElseThrow(() -> new ResourceNotFoundException("User not found")));
+    }
+
+    private void applyTerms(Voucher voucher, CreateVoucherRequest request) {
         voucher.setName(request.getName());
         voucher.setDescription(request.getDescription());
         voucher.setDiscountType(request.getDiscountType());
@@ -65,9 +77,57 @@ public class VoucherService {
         voucher.setEndAt(request.getEndAt());
         voucher.setUsageLimit(request.getUsageLimit());
         voucher.setPerUserLimit(request.getPerUserLimit());
-        voucher.setCreatedAt(bookingTime.now());
-        voucher.setUpdatedAt(voucher.getCreatedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public VoucherResponse detail(Long id) {
+        return toResponse(voucherRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Voucher not found")));
+    }
+
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public VoucherResponse update(Long id, UpdateVoucherRequest request) {
+        validateTerms(request);
+        Voucher voucher = voucherRepository.lockById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Voucher not found"));
+        if (!voucher.getCode().equals(normalizeCode(request.getCode())))
+            throw new ConflictException("Voucher code is immutable; create a new voucher for a new code");
+        if (!revision(voucher).equals(request.getExpectedRevision()))
+            throw new ConflictException("Voucher changed; reload its current terms before editing");
+        LocalDateTime now = bookingTime.now();
+        if (request.getUsageLimit() != null && request.getUsageLimit() < reserved(id, null, now))
+            throw new ConflictException("Total quota cannot be below currently occupied usage");
+        if (request.getPerUserLimit() != null && !usageRepository.findUsersOverReservedLimit(id,
+                bookingTime.holdCutoff(now), now.toLocalDate(), bookingTime.queryTime(now),
+                request.getPerUserLimit(), org.springframework.data.domain.PageRequest.of(0, 1)).isEmpty())
+            throw new ConflictException("Per-user quota cannot be below currently occupied usage");
+        applyTerms(voucher, request);
+        voucher.setUpdatedAt(now);
         return toResponse(voucherRepository.save(voucher));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<VoucherResponse> search(int page, int size, String keyword, String status) {
+        var paging = BookingService.pageRequest(page, size);
+        if (page > Integer.MAX_VALUE / size) throw new IllegalArgumentException("Page is too large");
+        String term = keyword == null ? "" : keyword.strip();
+        if (term.length() > 150 || status != null && !java.util.Set.of("ACTIVE", "INACTIVE").contains(status))
+            throw new IllegalArgumentException("Invalid voucher search");
+        String pattern = "%" + term.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        org.springframework.data.jpa.domain.Specification<Voucher> specification = (root, query, cb) -> {
+            var text = cb.or(cb.like(cb.lower(root.get("code")), pattern, '!'),
+                    cb.like(cb.lower(root.get("name")), pattern, '!'),
+                    cb.like(cb.lower(root.get("description")), pattern, '!'));
+            return status == null ? text : cb.and(text, cb.equal(root.get("status"), status));
+        };
+        return voucherRepository.findAll(specification, paging).map(this::toResponse);
+    }
+
+    private String revision(Voucher voucher) {
+        return BookingRequestIdentity.hash(java.util.Arrays.asList(voucher.getId(), voucher.getCode(),
+                voucher.getName(), voucher.getDescription(), voucher.getDiscountType(), voucher.getDiscountValue(),
+                voucher.getMinOrderAmount(), voucher.getMaxDiscountAmount(), voucher.getStartAt(), voucher.getEndAt(),
+                voucher.getUsageLimit(), voucher.getPerUserLimit(), voucher.getStatus(), voucher.getUpdatedAt()));
     }
 
     @Transactional(readOnly = true)
@@ -219,6 +279,6 @@ public class VoucherService {
         return new VoucherResponse(voucher.getId(), voucher.getCode(), voucher.getName(), voucher.getDescription(),
                 voucher.getDiscountType(), voucher.getDiscountValue(), voucher.getMinOrderAmount(),
                 voucher.getMaxDiscountAmount(), voucher.getStartAt(), voucher.getEndAt(),
-                voucher.getUsageLimit(), voucher.getPerUserLimit(), voucher.getStatus());
+                voucher.getUsageLimit(), voucher.getPerUserLimit(), voucher.getStatus(), revision(voucher));
     }
 }

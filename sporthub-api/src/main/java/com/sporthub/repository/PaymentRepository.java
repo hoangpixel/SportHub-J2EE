@@ -15,6 +15,8 @@ import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     boolean existsByBookingId(Long bookingId);
+    Optional<Payment> findByBookingId(Long bookingId);
+    Optional<Payment> findByOrderCode(Long orderCode);
     boolean existsByBookingIdAndStatus(Long bookingId, PaymentStatus status);
     Optional<Payment> findByBookingIdAndStatus(Long bookingId, PaymentStatus status);
     Page<Payment> findByUserId(Long userId, Pageable pageable);
@@ -28,10 +30,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     @Query("""
             select payment from Payment payment
-            where exists (select detail.id from BookingDetail detail
+            where payment.revenueOwnerId = :ownerId or (payment.orderCode is null and exists (select detail.id from BookingDetail detail
                 where detail.booking = payment.booking and detail.court.venue.owner.id = :ownerId)
             and not exists (select detail.id from BookingDetail detail
-                where detail.booking = payment.booking and detail.court.venue.owner.id <> :ownerId)
+                where detail.booking = payment.booking and detail.court.venue.owner.id <> :ownerId))
             """)
     Page<Payment> findByCourtOwnerId(@Param("ownerId") Long ownerId, Pageable pageable);
 

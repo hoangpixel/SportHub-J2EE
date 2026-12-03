@@ -51,7 +51,7 @@ class BookingParityMigrationMysqlTest {
                     st.execute("insert into users(id,email,username,status) values (970001,'parity@example.invalid','parity_legacy','ACTIVE')");
                     st.execute("insert into bookings(id,user_id,booking_code,booking_date,subtotal,discount_amount,total_amount,status,booking_type,created_at) values (970001,970001,'PARITY_LEGACY','2026-12-01',125000.50,0,125000.50,'PENDING','PRIVATE','2026-11-30 12:00:00')");
                 }
-                config.target("14");
+                config.target("15");
             }
             var flyway = config.load();
             var guard = new FreshE2eGuard(ds,env);
@@ -66,7 +66,7 @@ class BookingParityMigrationMysqlTest {
                     assertNull(rows.getString(5)); assertNull(rows.getString(6));
                 }
             }
-            assertEquals(14,flyway.info().applied().length);
+            assertEquals(15,flyway.info().applied().length);
             assertEquals(0,flyway.info().pending().length);
             BookingParityMigration.execute(env,ds,guard,flyway);
             // Test-only identity is written AFTER migration; existing API harness verifies it before startup.
@@ -79,7 +79,7 @@ class BookingParityMigrationMysqlTest {
             Path session = Path.of("target/parity/" + mode + "-session.json");
             Files.createDirectories(session.getParent());
             new ObjectMapper().writeValue(session.toFile(),Map.of("schema",schema,"url",url,"serverUuid",uuid,"mode",mode));
-            System.out.println("PARITY_MYSQL_PASS mode="+mode+" schema="+schema+" history=14 restart=validated");
+            System.out.println("PARITY_MYSQL_PASS mode="+mode+" schema="+schema+" history=15 restart=validated");
         }
     }
 }

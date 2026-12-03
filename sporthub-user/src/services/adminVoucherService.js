@@ -10,7 +10,9 @@ const client = axios.create({ baseURL: axiosClient.defaults.baseURL, timeout: 20
 const session = (token) => ({ headers: { Authorization: 'Bearer ' + token } });
 export const voucherAdminApi = {
   profile: (token) => client.get('/users/me', session(token)).then((r) => r.data),
-  list: (page, token, size = 10) => client.get('/admin/vouchers', { ...session(token), params: { page, size } }).then((r) => r.data),
+  list: (page, token, size = 10, filters = {}) => client.get('/admin/vouchers', { ...session(token), params: { page, size, ...filters } }).then((r) => r.data),
+  detail: (id, token) => client.get('/admin/vouchers/' + id, session(token)).then((r) => r.data),
+  update: (id, body, token) => client.put('/admin/vouchers/' + id, body, session(token)).then((r) => r.data),
   create: (body, token) => client.post('/admin/vouchers', body, session(token)).then((r) => r.data),
   status: (id, status, token) => client.put('/admin/vouchers/' + id + '/status', null, { ...session(token), params: { status } }).then((r) => r.data),
   usages: (id, page, token) => client.get('/admin/vouchers/' + id + '/usages', { ...session(token), params: { page, size: 10 } }).then((r) => r.data),
@@ -23,7 +25,7 @@ export function voucherPage(dto) {
 export async function findVoucher(code, token) {
   for (let page = 0; ; page++) {
     if (token !== voucherToken()) throw new Error('Phiên đã thay đổi.');
-    const result = voucherPage(await voucherAdminApi.list(page, token, 100));
+    const result = voucherPage(await voucherAdminApi.list(page, token, 100, { keyword: code }));
     const found = result.content.find((v) => v.code === code);
     if (found) return found;
     if (result.last || page + 1 >= result.totalPages) return null;
@@ -50,3 +52,20 @@ export function voucherError(error) {
   return messages[error.response?.status] || (error.code === 'ECONNABORTED' ? 'Yêu cầu quá thời gian chờ.' : error.response ? 'Lỗi hệ thống khi xử lý voucher.' : error.isAxiosError ? 'Mất kết nối API.' : error.message);
 }
 export const usageLabels = { RESERVED: 'Đang giữ lượt', CONSUMED: 'Đã tiêu thụ', RELEASED: 'Đã nhả lượt', INCONSISTENT: 'Dữ liệu cần kiểm tra' };
+
+export function voucherForm(voucher) {
+  if (!/^[a-f0-9]{64}$/.test(voucher?.revision || '')) throw new Error('Không đọc được phiên bản voucher. Hãy tải lại.');
+  const form = { id: voucher.id, expectedRevision: voucher.revision };
+  for (const key of ['code', 'name', 'description', 'discountType', 'discountValue', 'minOrderAmount', 'maxDiscountAmount', 'startAt', 'endAt', 'usageLimit', 'perUserLimit'])
+    form[key] = voucher[key] == null ? '' : String(voucher[key]);
+  return form;
+}
+export function voucherMatches(saved, body) {
+  if (!saved) return false;
+  return Object.entries(body).filter(([key]) => key !== 'expectedRevision').every(([key, value]) => {
+    if (['discountValue','minOrderAmount','maxDiscountAmount','usageLimit','perUserLimit'].includes(key))
+      return value == null ? saved[key] == null : saved[key] != null && Number(saved[key]) === Number(value);
+    if (key.endsWith('At')) return new Date(saved[key]).getTime() === new Date(value).getTime();
+    return String(saved[key] ?? '') === String(value ?? '');
+  });
+}

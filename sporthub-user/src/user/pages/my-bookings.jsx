@@ -96,7 +96,7 @@ export default function UserMyBookingsPage() {
       <p>Hoàn dự kiến: {money(quote.refundAmount)} · Giữ lại: {money(quote.retainedAmount)}</p>
       <p className="text-sm">Báo giá lúc {serverTime(quote.evaluatedAt)} · Bắt đầu slot đầu: {serverTime(quote.startsAt)}</p>
       {quote.paidAt && <p className="text-sm">Thanh toán thành công: {serverTime(quote.paidAt)}. Miễn phí hủy đến hết {serverTime(quote.freeCancellationUntil)}, chỉ khi còn trước giờ chơi.</p>}
-      <p className="text-sm">Chính sách {quote.policyVersion}: miễn phí 20/15/5 phút theo thời điểm thanh toán; sau đó áp mức hoàn và đệm A. Tỷ lệ và số tiền ở trên do server tính. Nếu mức hoàn thay đổi, bạn phải xác nhận lại. Hoàn tiền hiện là mô phỏng.</p>
+      <p className="text-sm">Chính sách {quote.policyVersion}: tỷ lệ và số tiền do server tính. Nếu mức hoàn thay đổi, bạn phải xác nhận lại. Với payOS, đây là yêu cầu hoàn tiền chờ đối soát; chỉ ghi nhận đã hoàn khi có bằng chứng chuyển tiền.</p>
       <div className="flex gap-3"><Button disabled={busy || !quote.cancellationEnabled} onClick={cancel}>Xác nhận hủy booking</Button>
         <Button variant="outline" disabled={busy} onClick={() => setQuote(null)}>Giữ booking</Button></div>
     </BookingCard>}

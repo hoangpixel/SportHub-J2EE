@@ -16,6 +16,8 @@ export const reviewApi = {
   booking: (id) => client.get(`/bookings/${id}`, privateConfig()).then(data),
   mine: (page = 0, size = 10) => client.get('/reviews/my', { ...privateConfig(), params: { page, size } }).then(data),
   create: (body) => client.post('/reviews', body, privateConfig()).then(data),
+  edit: (id, body) => client.put('/reviews/' + id, body, privateConfig()).then(data),
+  venueRating: (id) => client.get('/venues/' + id + '/rating').then(data),
 };
 
 export function positiveId(value) {

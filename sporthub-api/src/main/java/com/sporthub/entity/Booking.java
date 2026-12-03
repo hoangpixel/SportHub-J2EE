@@ -73,6 +73,7 @@ public class Booking {
     private LocalDateTime updatedAt;
 
     private Long cancelledBy;
+    private Long createdBy;
     private LocalDateTime cancelledAt;
 
     @Enumerated(EnumType.STRING)

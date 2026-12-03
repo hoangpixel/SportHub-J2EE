@@ -52,7 +52,7 @@ public class BookingCancellationService {
         }
         if (booking.getStatus() == BookingStatus.PENDING) {
             if (!now.isBefore(bookingTime.expiresAt(booking))
-                    || paymentRepository.existsByBookingId(bookingId)) {
+                    || hasReceivedMoney(bookingId)) {
                 throw new ConflictException("Booking is no longer an unpaid active hold");
             }
             return new BookingCancellationQuoteResponse(bookingId, now, startsAt,
@@ -65,7 +65,7 @@ public class BookingCancellationService {
         int percentage = refundPolicy.refundPercentage(now, startsAt, payment.getPaidAt());
         BigDecimal refundAmount = refundPolicy.refundAmount(paidAmount, percentage);
         return new BookingCancellationQuoteResponse(bookingId, now, startsAt, paidAmount, percentage,
-                refundAmount, paidAmount.subtract(refundAmount), isMockRefundEnabled(payment),
+                refundAmount, paidAmount.subtract(refundAmount), isMockRefundEnabled(payment) || payment.getOrderCode() != null,
                 payment.getPaidAt(), payment.getPaidAt().plusMinutes(
                         refundPolicy.freeWindowMinutes(payment.getPaidAt(), startsAt)),
                 BookingRefundPolicy.VERSION, "Asia/Ho_Chi_Minh");
@@ -132,13 +132,13 @@ public class BookingCancellationService {
                         int percentage, LocalDateTime now, BigDecimal expectedRefundAmount) {
         if (booking.getStatus() == BookingStatus.PENDING) {
             if (!now.isBefore(bookingTime.expiresAt(booking))
-                    || paymentRepository.existsByBookingId(booking.getId())) {
+                    || hasReceivedMoney(booking.getId())) {
                 throw new ConflictException("Booking is no longer an unpaid active hold");
             }
         } else if (booking.getStatus() == BookingStatus.CONFIRMED) {
             Payment payment = paymentRepository.findByBookingIdAndStatus(booking.getId(), PaymentStatus.COMPLETED)
                     .orElseThrow(() -> new ConflictException("Booking has no completed payment"));
-            if (!isMockRefundEnabled(payment)) {
+            if (!isMockRefundEnabled(payment) && payment.getOrderCode() == null) {
                 throw new ConflictException("Only mock payments can be refunded while mock payments are enabled");
             }
             if (payment.getRefundTransactionCode() != null || payment.getRefundedAmount().signum() != 0) {
@@ -152,11 +152,16 @@ public class BookingCancellationService {
                     || refund.compareTo(expectedRefundAmount) != 0)) {
                 throw new ConflictException("Refund quote changed or is missing. Request a new quote and confirm again");
             }
-            payment.setRefundedAmount(refund);
-            payment.setRefundedAt(now);
-            payment.setRefundTransactionCode("MOCK-REFUND-" + UUID.randomUUID());
-            payment.setStatus(refund.compareTo(payment.getAmount()) == 0
-                    ? PaymentStatus.REFUNDED : PaymentStatus.PARTIALLY_REFUNDED);
+            if (payment.getOrderCode() != null) {
+                payment.setRefundRequestedAmount(refund);
+                if (refund.signum() > 0) payment.setReconciliationReason("REFUND_REQUIRED");
+            } else {
+                payment.setRefundedAmount(refund);
+                payment.setRefundedAt(now);
+                payment.setRefundTransactionCode("MOCK-REFUND-" + UUID.randomUUID());
+                payment.setStatus(refund.compareTo(payment.getAmount()) == 0
+                        ? PaymentStatus.REFUNDED : PaymentStatus.PARTIALLY_REFUNDED);
+            }
             payment.setUpdatedAt(now);
             paymentRepository.save(payment);
         } else {
@@ -173,5 +178,11 @@ public class BookingCancellationService {
     private boolean isMockRefundEnabled(Payment payment) {
         return mockEnabled && payment.getTransactionCode() != null
                 && payment.getTransactionCode().startsWith("MOCK-");
+    }
+
+    private boolean hasReceivedMoney(Long bookingId) {
+        if (!paymentRepository.existsByBookingId(bookingId)) return false;
+        return paymentRepository.findByBookingId(bookingId).map(p -> p.getStatus() != PaymentStatus.PENDING
+                || p.getReceivedAmount().signum() > 0).orElse(true);
     }
 }

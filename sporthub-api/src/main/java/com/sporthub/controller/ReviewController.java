@@ -15,6 +15,19 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class ReviewController {
     private final ReviewService reviewService;
+    private final com.sporthub.service.ReviewManagementService reviewManagementService;
+
+    @PutMapping("/reviews/{id}")
+    @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).CREATE_REVIEW)")
+    public com.sporthub.dto.response.ManagedReviewResponse edit(@PathVariable Long id,
+            @Valid @RequestBody com.sporthub.dto.request.UpdateReviewRequest request) {
+        return reviewManagementService.edit(id, request);
+    }
+
+    @GetMapping("/venues/{venueId}/rating")
+    public com.sporthub.dto.response.VenueRatingResponse venueRating(@PathVariable Long venueId) {
+        return reviewService.getVenueRating(venueId);
+    }
 
     @PostMapping("/reviews")
     @ResponseStatus(HttpStatus.CREATED)
