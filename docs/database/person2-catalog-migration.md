@@ -6,16 +6,15 @@ This change covers only venues, courts, court_schedules, time_slots and
 court_prices. It does not migrate booking, payment, voucher, review, match,
 reservation locks or another contributor's persistence implementation.
 
-The project currently has no Flyway/Liquibase baseline. Existing databases also
-contain other contributors' tables, and Hibernate validates all mapped entities,
-not just these five tables. Therefore application.properties deliberately retains
-its existing ddl-auto=update default. No automatic migration or dependency was
-added. Changing the shared default to validate without migrating the rest of the
-project would risk breaking startup.
+This document records the historical manual catalog rollout. The integrated
+application now uses guarded Flyway selection and shared ddl-auto=validate;
+Hibernate validates all mapped modules. Do not apply the historical helper SQL
+below to a Flyway-managed database. Use the selected full lineage through the
+normal development startup documented in TEAM_SETUP_J2EE.md.
 
-The optional schema-validate Spring profile sets ddl-auto=validate. Enable it
-only after preparing the complete database, not merely these five tables. Do not
-use create, create-drop or update to verify a production migration.
+The redundant schema-validate profile has been retired: validation is always
+enabled in application.properties. The separate migrate/runtime/mysql-test
+profiles retain their explicit safety and test boundaries.
 
 ## SQL migration
 
@@ -95,7 +94,7 @@ DROP PROCEDURE IF EXISTS p2_catalog_20261120_column;
    after all mapped modules validate. To opt into validation at application start:
 
 ~~~powershell
-mvn.cmd spring-boot:run "-Dspring-boot.run.profiles=schema-validate"
+mvn.cmd spring-boot:run
 ~~~
 
 Do not attempt a destructive reverse migration on live data. Restore the tested

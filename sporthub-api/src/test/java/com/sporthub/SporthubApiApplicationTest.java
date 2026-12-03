@@ -11,6 +11,13 @@ import org.springframework.mock.env.MockEnvironment;
 
 /** Synthetic dotenv input only: never opens the developer's real .env or starts Boot/JDBC. */
 class SporthubApiApplicationTest {
+    @Test void runtimeDotenvRetainsCredentialsButNeverDevelopmentV15Switches() {
+        var env=new MockEnvironment().withProperty("spring.profiles.active","runtime");
+        var defaults=SporthubApiApplication.devDotenvDefaults(env,()->Map.of(
+            "DB_AUTO_MIGRATE_V15","true","TEAM_RANK_RUNTIME_ENABLED","true",
+            "DEMO_ACCOUNTS_ENABLED","true","DB_USERNAME","synthetic_runtime"));
+        assertEquals(Map.of("DB_USERNAME","synthetic_runtime"),defaults);
+    }
     @Test void explicitV12StartupNeverLoadsDotenvOrLegacyTarget(){
         @SuppressWarnings("unchecked") Supplier<Map<String,Object>> source=mock(Supplier.class);
         for(String key:new String[]{"sporthub.development.v12-startup-test","LOCAL_V12_STARTUP_TEST"}){

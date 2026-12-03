@@ -79,7 +79,7 @@ public class SporthubApiApplication {
             || early.containsProperty("spring.profiles.group.dev[0]")) return Map.of();
         var defaults = new HashMap<String, Object>();
         var developmentSwitches = Set.of("DEMO_ACCOUNTS_ENABLED", "DEMO_DEFAULT_PASSWORD", "DEVELOPMENT_DEMO_SHARED_PASSWORD",
-            "DB_AUTO_MIGRATE_V11", "DB_AUTO_MIGRATE_V13", "TEAM_RANK_RUNTIME_ENABLED", "LOCAL_V11_WORKFLOW_ENABLED");
+            "DB_AUTO_MIGRATE_V11", "DB_AUTO_MIGRATE_V13", "DB_AUTO_MIGRATE_V15", "TEAM_RANK_RUNTIME_ENABLED", "LOCAL_V11_WORKFLOW_ENABLED");
         boolean development = "dev".equals(profiles.strip());
         source.get().forEach((key, value) -> { if (DEV_KEYS.contains(key) && value != null
             && (development || !developmentSwitches.contains(key))) defaults.put(key, value); });
