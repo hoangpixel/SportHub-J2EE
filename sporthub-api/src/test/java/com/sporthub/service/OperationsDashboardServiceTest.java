@@ -17,6 +17,11 @@ class OperationsDashboardServiceTest {
   jdbc.update("INSERT INTO bookings VALUES(10,4,'REAL10','CONFIRMED',400,320),(11,4,'REAL11','PENDING',100,100),(12,4,'REAL12','CANCELLED',100,100)");jdbc.update("INSERT INTO time_slots VALUES(1,'18:00','18:30'),(2,'18:30','19:00'),(3,'19:30','20:00')");jdbc.update("INSERT INTO booking_details VALUES(1,10,1,?,1,100),(2,10,1,?,3,100),(3,10,2,?,1,100),(4,10,2,?,2,100),(5,11,1,?,1,100),(6,12,1,?,1,100)",today,today,today,today,today,today);
   jdbc.update("INSERT INTO tournaments VALUES(1,1,1,'Giải A','ONGOING',?,?,8),(2,1,2,'Giải B','ONGOING',?,?,8),(3,1,1,'Giải sắp diễn ra','UPCOMING',?,?,8),(4,1,1,'Giải cũ','COMPLETED',?,?,8)",today,today.plusDays(1),today,today.plusDays(1),today.plusDays(1),today.plusDays(2),today.minusDays(1),today);
   jdbc.update("INSERT INTO teams VALUES(1,'Đội A'),(2,'Đội B')");jdbc.update("INSERT INTO tournament_teams VALUES(1,1,1,'APPROVED'),(2,1,2,'APPROVED'),(3,2,2,'APPROVED')");jdbc.update("INSERT INTO matches VALUES(1,1,1,1,2,NULL,NULL,'IN_PROGRESS',?),(2,2,2,3,NULL,NULL,NULL,'CREATED',NULL)",today.atTime(18,0));when(contracts.staffVenues(3)).thenReturn(List.of(1L));
+  jdbc.execute("ALTER TABLE venues ADD open_time TIME");
+  jdbc.execute("ALTER TABLE venues ADD close_time TIME");
+  jdbc.execute("ALTER TABLE courts ADD status VARCHAR(20) DEFAULT 'AVAILABLE'");
+  jdbc.execute("ALTER TABLE teams ADD logo_url VARCHAR(500)");
+  jdbc.execute("CREATE TABLE court_schedules(court_id BIGINT,day_of_week INT,open_time TIME,close_time TIME,is_active BOOLEAN,available BOOLEAN)");
  }
  TestingAuthenticationToken actor(String name){return new TestingAuthenticationToken(name,"",List.of());}
  @Test void adminSeesActualCountsAndDiscountedValueWithoutMultiplyingSlots(){var view=service.get(actor("admin"),"7d");assertEquals(2,view.venueCount());assertEquals(1,view.activeVenues());assertEquals(3,view.todayBookings());assertEquals(3,view.periodBookings());assertEquals(320,view.confirmedValue().intValue());assertEquals(320,view.averageConfirmedBookingValue().intValue());assertEquals(7,view.daily().size());assertEquals(4,view.bookings().size());assertEquals(3,view.tournaments().size());assertEquals(2,view.matches().size());assertEquals(2,view.teams().size());assertEquals(3,((Number)view.bySport().getFirst().get("bookings")).intValue());}
@@ -26,4 +31,24 @@ class OperationsDashboardServiceTest {
  @Test void customerAndInactiveUsersCannotReadDashboard(){assertThrows(ForbiddenException.class,()->service.get(actor("customer"),"7d"));jdbc.update("UPDATE users SET status='INACTIVE' WHERE id=1");assertThrows(ForbiddenException.class,()->service.get(actor("admin"),"7d"));assertThrows(IllegalArgumentException.class,()->service.get(actor("owner"),"wrong"));}
  @Test void disjointSlotsAreNotPresentedAsContinuousBooking(){var row=service.get(actor("owner"),"7d").bookings().stream().filter(b->((Number)b.get("bookingId")).longValue()==10).findFirst().orElseThrow();var ranges=(List<VenueBookingManagementService.Range>)row.get("ranges");assertEquals(2,ranges.size());assertEquals(LocalTime.of(18,30),ranges.getFirst().end());assertEquals(LocalTime.of(19,30),ranges.get(1).start());}
  @Test void datesControlAllAnalyticsAndNeverReuseFixedDemoTotals(){jdbc.update("UPDATE booking_details SET booking_date=?",today.minusDays(10));var week=service.get(actor("admin"),"7d");assertEquals(0,week.periodBookings());assertEquals(0,week.confirmedValue().signum());assertTrue(week.bySport().isEmpty());assertEquals(3,service.get(actor("admin"),"30d").periodBookings());assertEquals(0,week.todayBookings());}
+ @Test void occupancyUsesScopedOperatingHoursAndCountsOverlapsOnce(){
+  int weekday=today.getDayOfWeek().getValue();
+  jdbc.update("UPDATE venues SET open_time='18:15', close_time='20:15' WHERE id=1");
+  jdbc.update("INSERT INTO court_schedules VALUES(1,?,'18:00','21:00',TRUE,TRUE),(2,?,'06:00','21:00',TRUE,TRUE)",weekday,weekday);
+  jdbc.update("INSERT INTO time_slots VALUES(4,'18:15','18:45')");
+  jdbc.update("INSERT INTO booking_details VALUES(7,10,1,?,4,100)",today);
+  var hours=service.get(actor("staff"),"7d").hourlyOccupancy();
+  assertEquals(List.of(
+      new OperationsDashboardService.HourlyOccupancy("18:00–19:00",67,1800,2700),
+      new OperationsDashboardService.HourlyOccupancy("19:00–20:00",50,1800,3600),
+      new OperationsDashboardService.HourlyOccupancy("20:00–21:00",0,0,900)),hours);
+  assertEquals(hours,service.get(actor("admin"),"7d").hourlyOccupancy());
+  assertTrue(service.get(actor("viewer"),"7d").hourlyOccupancy().isEmpty());
+ }
+ @Test void liveMatchReturnsTheLogoOfEachTeam(){
+  jdbc.update("UPDATE teams SET logo_url=CASE id WHEN 1 THEN '/home.png' ELSE '/away.png' END");
+  var match=service.get(actor("owner"),"7d").matches().getFirst();
+  assertEquals("/home.png",match.get("homeLogoUrl"));
+  assertEquals("/away.png",match.get("awayLogoUrl"));
+ }
 }

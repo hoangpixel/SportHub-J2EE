@@ -11,7 +11,7 @@ import org.springframework.mock.env.MockEnvironment;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-class RuntimeV24Test {
+class CloudRuntimeTest {
     private static final String SCHEMA = "sporthub_production";
     private static final String URL = "jdbc:mysql://mysql:3306/" + SCHEMA
             + "?connectionTimeZone=%2B00%3A00&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true";
@@ -36,9 +36,9 @@ class RuntimeV24Test {
 
     @Test void dockerRuntimeUsesSeparateTargetAndEnablesTeamCapabilityWithMigrationOff() {
         var env = runtime();
-        var target = RuntimeV24.configured(env);
+        var target = CloudRuntime.configured(env);
         assertTrue(target.installedRuntime());
-        assertTrue(RuntimeV24.team(env));
+        assertTrue(CloudRuntime.team(env));
         assertFalse(DevelopmentV13Bootstrap.enabled(env));
         assertDoesNotThrow(() -> LocalV11WorkflowConfiguration.approval(env));
         assertDoesNotThrow(() -> TeamMembershipRuntimePrerequisites.verify(env));
@@ -49,26 +49,28 @@ class RuntimeV24Test {
     @Test void rejectsMixedProfilesWrongEndpointRootAndStartupWritersBeforeConnecting() {
         var mixed = runtime();
         mixed.setActiveProfiles("runtime", "dev");
-        assertThrows(IllegalStateException.class, () -> RuntimeV24.configured(mixed));
+        assertThrows(IllegalStateException.class, () -> CloudRuntime.configured(mixed));
         for (String url : List.of(URL.replace("//mysql", "//localhost"), URL.replace(":3306", ":3307"),
                 URL.replace(SCHEMA, "sporthub_other"), URL + "&allowMultiQueries=true",
                 URL.replace("forceConnectionTimeZoneToSession=true", "forceConnectionTimeZoneToSession=false"))) {
-            assertThrows(IllegalStateException.class, () -> RuntimeV24.configured(runtime().withProperty("spring.datasource.url", url)));
+            assertThrows(IllegalStateException.class, () -> CloudRuntime.configured(runtime().withProperty("spring.datasource.url", url)));
         }
-        assertThrows(IllegalStateException.class, () -> RuntimeV24.configured(runtime().withProperty("spring.datasource.username", "root")));
-        assertThrows(IllegalStateException.class, () -> RuntimeV24.configured(runtime().withProperty("sporthub.runtime.definer", "root@localhost")));
+        assertThrows(IllegalStateException.class, () -> CloudRuntime.configured(runtime().withProperty("spring.datasource.username", "root")));
+        assertThrows(IllegalStateException.class, () -> CloudRuntime.configured(runtime().withProperty("sporthub.runtime.definer", "root@localhost")));
         for (String key : List.of("DB_AUTO_MIGRATE_V15", "spring.flyway.enabled", "app.demo-accounts.enabled", "sporthub.seed.enabled", "spring.batch.job.enabled")) {
             var ds = mock(DataSource.class);
-            assertThrows(IllegalStateException.class, () -> RuntimeV24.verifyInstalled(runtime().withProperty(key,"true"), ds));
+            assertThrows(IllegalStateException.class, () -> CloudRuntime.verifyInstalled(runtime().withProperty(key,"true"), ds));
             verifyNoInteractions(ds);
         }
     }
 
-    @Test void validatorHasOnlyThePinnedV24SourcesAndNoMigrationCallbacks() {
-        var ds = new DriverManagerDataSource("jdbc:h2:mem:runtime-v24-validator", "sa", "");
-        var configuration = RuntimeMigrationSelection.runtimeV24Validator(ds).getConfiguration();
+    @Test void validatorHasOnlyThePinnedCloudSourcesAndNoMigrationCallbacks() {
+        var ds = new DriverManagerDataSource("jdbc:h2:mem:cloud-validator", "sa", "");
+        var configuration = RuntimeMigrationSelection.cloudValidator(ds).getConfiguration();
         var files = configuration.getResourceProvider().getResources("V", new String[]{".sql"});
-        assertEquals(24, files.size());
+        assertEquals(25, files.size());
+        assertEquals("25", configuration.getTarget().getVersion());
+        assertTrue(files.stream().anyMatch(file -> BookingAttendanceMigration.SCRIPT.equals(file.getFilename())));
         assertTrue(files.stream().anyMatch(file -> BookingSchemaMigration.SCRIPT.equals(file.getFilename())));
         assertTrue(files.stream().anyMatch(file -> VenueBatchMigration.SCRIPT.equals(file.getFilename())));
         assertFalse(files.stream().anyMatch(file -> BatchSchemaVerifier.SCRIPT.equals(file.getFilename())));
@@ -89,30 +91,43 @@ class RuntimeV24Test {
         var prefix = RuntimeMigrationSelection.sources();
         var twelve = sources.get(TournamentUnrankedSchemaVerifier.SCRIPT);
         assertDoesNotThrow(() -> LocalV11WorkflowConfiguration.verifyAccountHistory(runtime(),prefix,twelve,facts));
-        assertThrows(IllegalStateException.class, () -> LocalV11WorkflowConfiguration.verifyAccountHistory(runtime(),prefix,twelve,facts.subList(0,23)));
+        assertThrows(IllegalStateException.class, () -> LocalV11WorkflowConfiguration.verifyAccountHistory(runtime(),prefix,twelve,facts.subList(0,24)));
         var good = facts.getLast();
-        facts.set(23,new SeasonRegistrationCandidate.Applied(24,"24",good.script(),good.checksum()+1,true,"SQL"));
+        facts.set(24,new SeasonRegistrationCandidate.Applied(25,"25",good.script(),good.checksum()+1,true,"SQL"));
         assertThrows(IllegalStateException.class, () -> LocalV11WorkflowConfiguration.verifyAccountHistory(runtime(),prefix,twelve,facts));
-        facts.set(23,new SeasonRegistrationCandidate.Applied(24,"24",good.script(),good.checksum(),false,"SQL"));
+        facts.set(24,new SeasonRegistrationCandidate.Applied(25,"25",good.script(),good.checksum(),false,"SQL"));
         assertThrows(IllegalStateException.class, () -> LocalV11WorkflowConfiguration.verifyAccountHistory(runtime(),prefix,twelve,facts));
     }
 
+    @Test void explicitUpgradeBindsConsentToTheConfiguredSchemaAndServer() {
+        String uuid = "00112233-4455-6677-8899-aabbccddeeff";
+        var env = Map.of("SPORTHUB_RUNTIME_SCHEMA", SCHEMA, "SPORTHUB_RUNTIME_SERVER_UUID", uuid,
+                "SPORTHUB_RUNTIME_MYSQL_VERSION", "8.0.46");
+        var target = CloudSchemaUpgrade.target(new String[]{"V24_TO_V25", SCHEMA, uuid}, env);
+        assertEquals("sporthub_migrator", target.user());
+        assertTrue(target.url().startsWith("jdbc:mysql://mysql:3306/" + SCHEMA + "?"));
+        assertThrows(IllegalStateException.class,
+                () -> CloudSchemaUpgrade.target(new String[]{"V24_TO_V25", "sporthub_other", uuid}, env));
+        assertThrows(IllegalStateException.class,
+                () -> CloudSchemaUpgrade.target(new String[]{"V24_TO_V25", SCHEMA, "wrong-uuid"}, env));
+    }
+
     @Test void triggerMetadataProjectionIsScopedAndAllowsNoRuntimeDdlOrHistoryWrites() {
-        String definition = RuntimeV24.triggerViewDefinition();
-        assertTrue(RuntimeV24.triggerViewMatches(definition, SCHEMA));
-        String projected = java.util.Arrays.stream(RuntimeV24.TRIGGER_COLUMNS.split(","))
+        String definition = CloudRuntime.triggerViewDefinition();
+        assertTrue(CloudRuntime.triggerViewMatches(definition, SCHEMA));
+        String projected = java.util.Arrays.stream(CloudRuntime.TRIGGER_COLUMNS.split(","))
                 .map(name -> "`j`.`" + name + "` AS `" + name + "`")
                 .collect(java.util.stream.Collectors.joining(","));
-        assertTrue(RuntimeV24.triggerViewMatches("select " + projected
+        assertTrue(CloudRuntime.triggerViewMatches("select " + projected
                 + definition.substring(definition.indexOf(" FROM ")), SCHEMA));
-        assertFalse(RuntimeV24.triggerViewMatches(definition+" or 1=1", SCHEMA));
-        assertFalse(RuntimeV24.triggerViewMatches(definition.replace("ERROR ON EMPTY","NULL ON EMPTY"), SCHEMA));
-        String function = RuntimeV24.triggerFunctionDefinition(SCHEMA);
-        assertTrue(RuntimeV24.triggerFunctionMatches(function, SCHEMA));
-        assertFalse(RuntimeV24.triggerFunctionMatches(function.replace(SCHEMA,"sporthub_other"), SCHEMA));
-        assertFalse(RuntimeV24.triggerFunctionMatches(function.replace("WHERE ", "WHERE 1=1 OR "), SCHEMA));
-        assertTrue(RuntimeV24.metadataSql("SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()").contains(RuntimeV24.TRIGGER_VIEW));
-        assertTrue(RuntimeV24.metadataSql("SELECT TRIGGER_NAME FROM team_membership_schema_triggers")
+        assertFalse(CloudRuntime.triggerViewMatches(definition+" or 1=1", SCHEMA));
+        assertFalse(CloudRuntime.triggerViewMatches(definition.replace("ERROR ON EMPTY","NULL ON EMPTY"), SCHEMA));
+        String function = CloudRuntime.triggerFunctionDefinition(SCHEMA);
+        assertTrue(CloudRuntime.triggerFunctionMatches(function, SCHEMA));
+        assertFalse(CloudRuntime.triggerFunctionMatches(function.replace(SCHEMA,"sporthub_other"), SCHEMA));
+        assertFalse(CloudRuntime.triggerFunctionMatches(function.replace("WHERE ", "WHERE 1=1 OR "), SCHEMA));
+        assertTrue(CloudRuntime.metadataSql("SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()").contains(CloudRuntime.TRIGGER_VIEW));
+        assertTrue(CloudRuntime.metadataSql("SELECT TRIGGER_NAME FROM team_membership_schema_triggers")
                 .endsWith("EVENT_OBJECT_TABLE IN ('team_members','team_membership_audits')"));
         String read = "GRANT SELECT, SHOW VIEW ON `sporthub\\_production`.* TO `sporthub_app`@`%`";
         var allowed = Map.<String,Object>of("grant",read);
@@ -121,16 +136,18 @@ class RuntimeV24Test {
         for (String scope : List.of("UPDATE ON `sporthub_production`.`users`",
                 "UPDATE ON `sporthub_production`.`sports`", "UPDATE ON `sporthub_production`.`teams`",
                 "INSERT, UPDATE ON `sporthub_production`.`team_members`",
-                "INSERT ON `sporthub_production`.`team_membership_audits`")) {
+                "INSERT ON `sporthub_production`.`team_membership_audits`",
+                "INSERT, UPDATE ON `sporthub_production`.`booking_attendance`")) {
             grants.add(Map.of("grant", "GRANT "+scope+" TO `sporthub_app`@`%`"));
         }
-        assertDoesNotThrow(() -> RuntimeV24.requireGrants(grants, SCHEMA));
-        assertThrows(IllegalStateException.class, () -> RuntimeV24.requireGrants(grants.subList(0, grants.size()-1), SCHEMA));
+        assertDoesNotThrow(() -> CloudRuntime.requireGrants(grants, SCHEMA));
+        assertThrows(IllegalStateException.class, () -> CloudRuntime.requireGrants(grants.subList(0, grants.size()-1), SCHEMA));
         for (String scope : List.of("TRIGGER ON `sporthub_production`.`users`", "UPDATE ON `sporthub_production`.`flyway_schema_history`",
-                "SELECT ON `sporthub_other`.*", "SELECT ON *.*", "DELETE ON `sporthub_production`.`team_membership_audits`")) {
+                "SELECT ON `sporthub_other`.*", "SELECT ON *.*", "DELETE ON `sporthub_production`.`team_membership_audits`",
+                "DELETE ON `sporthub_production`.`booking_attendance`")) {
             var unsafe = new ArrayList<>(grants);
             unsafe.add(Map.of("grant", "GRANT "+scope+" TO `sporthub_app`@`%`"));
-            assertThrows(IllegalStateException.class, () -> RuntimeV24.requireGrants(unsafe, SCHEMA));
+            assertThrows(IllegalStateException.class, () -> CloudRuntime.requireGrants(unsafe, SCHEMA));
         }
     }
 }

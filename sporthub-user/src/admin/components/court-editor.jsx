@@ -24,7 +24,6 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
     title: 'Không thể hoàn tất',
     text: message,
     confirmButtonText: 'Đã hiểu',
-    confirmButtonColor: 'var(--primary)',
     heightAuto: false,
   });
   const submitting = useRef(false);

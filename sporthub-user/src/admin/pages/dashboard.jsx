@@ -1,11 +1,13 @@
+import { canAccessAdminPage } from '@/services/admin-page-access';
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, CreditCard, XCircle, CircleCheck, ArrowLeft, ArrowRight, BarChart3, CalendarDays, ChevronDown, Flame, Filter, Goal, MoreHorizontal, Play, Trophy, Zap, MapPin, Clock, Users, MessageSquare } from 'lucide-react';
 import {getDashboard,dashboardDate} from '@/services/dashboardService';
 import api from '@/config/axiosClient';
 import {getAuthClaims} from '@/services/authz';
-import {canOpenSupport} from '@/services/supportAccess';
+import { useAdminSupportInbox } from '@/admin/components/admin-shell';
 import {Button} from '@/components/ui/button';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useVenueDirectory } from '@/services/use-venue-directory';
 import { DirectoryStatus } from '@/components/shared/directory-status';
 import { cn } from '@/services/utils';
@@ -13,16 +15,33 @@ import { AnalyticsView } from '@/admin/components/dashboard/analytics-view';
 import { VenueDashboardMap } from '@/admin/components/venue-dashboard-map';
 import './dashboard-layout.css';
 
-function OperationsDashboard() {
+export default function DashboardPage() {
     const [tab, setTab] = useState('Tất cả');
-    const [workspaceTab, setWorkspaceTab] = useState('bookings'); // 'bookings' | 'analytics' | 'messages' | 'tournaments' | 'venues'
-    const [liveMode, setLiveMode] = useState(false);
+    const [selectedWorkspaceTab, setWorkspaceTab] = useState('bookings');
     const [range,setRange]=useState('7d'),[data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0);
     const [messages,setMessages]=useState(null),[messageError,setMessageError]=useState('');
-    const supportAllowed=canOpenSupport(getAuthClaims());
+    const claims = getAuthClaims({ mergeStoredUser: false });
+    const { canAccessSupport: supportAllowed, openSupportCount } = useAdminSupportInbox();
+    const bookingsAllowed = canAccessAdminPage('/admin/bookings', claims) && data?.canViewBookings !== false;
+    const matchesAllowed = canAccessAdminPage('/admin/matches', claims) && data?.canViewMatches !== false;
+    const tournamentsAllowed = canAccessAdminPage('/admin/tournaments', claims) && data?.canViewTournaments !== false;
+    const venuesAllowed = canAccessAdminPage('/admin/venues', claims);
+    const courtsAllowed = canAccessAdminPage('/admin/schedule', claims);
+    const teamsAllowed = canAccessAdminPage('/admin/teams', claims);
+    const workspaceTabs = [
+      ['bookings', 'Đặt sân', Zap, bookingsAllowed],
+      ['live', 'Trực tiếp', Play, matchesAllowed],
+      ['messages', 'Tin nhắn', MessageSquare, supportAllowed],
+      ['analytics', 'Thống kê', BarChart3, bookingsAllowed],
+      ['tournaments', 'Giải đấu', Trophy, tournamentsAllowed],
+      ['venues', 'Cơ sở', Goal, venuesAllowed],
+    ].filter(([, , , visible]) => visible);
+    const workspaceTab = workspaceTabs.some(([id]) => id === selectedWorkspaceTab)
+      ? selectedWorkspaceTab : workspaceTabs[0]?.[0];
+    const liveMode = workspaceTab === 'live';
     useEffect(()=>{const request=new AbortController();setLoading(true);setError('');setData(null);getDashboard(range,request.signal).then(d=>{if(!request.signal.aborted)setData(d);}).catch(e=>{if(!request.signal.aborted)setError(e.response?.data?.message||'Không tải được dữ liệu tổng quan.');}).finally(()=>{if(!request.signal.aborted)setLoading(false);});return()=>request.abort();},[range,revision]);
     useEffect(()=>{if(!supportAllowed)return;const request=new AbortController();api.get('/staff/support/conversations',{params:{page:0,size:6},signal:request.signal}).then(({data})=>{if(!request.signal.aborted)setMessages(data);}).catch(e=>{if(!request.signal.aborted)setMessageError(e.response?.data?.message||'Không tải được hội thoại.');});return()=>request.abort();},[supportAllowed,revision]);
-    const venueResource = useVenueDirectory(true);
+    const venueResource = useVenueDirectory(true, venuesAllowed);
     const venues = venueResource.data;
     const featured = venues.filter(venue => venue.status === 'ACTIVE').slice(0, 3);
     const ongoingTournaments = data?.tournaments||[];
@@ -38,63 +57,31 @@ function OperationsDashboard() {
 
         </div>
         <div className="hero-match-grid motion-reveal motion-delay-2">
-          {loading?<article className="match-card dashboard-empty-match p-4" role="status">Đang tải trận đấu…</article>:error?<article className="match-card dashboard-empty-match p-4"><p role="alert">{error}</p><Button variant="outline" size="sm" onClick={()=>setRevision(n=>n+1)}>Thử lại</Button></article>:liveMatches.length?liveMatches.slice(0,2).map(match=><LiveMatchCard key={match.id} match={match}/>):<article className="match-card dashboard-empty-match p-4"><div className="match-meta">TRẬN ĐẤU</div><p className="text-sm">{data?.canViewMatches?'Hiện chưa có trận đang thi đấu.':'Bạn chưa có quyền xem điều hành trận đấu.'}</p></article>}
-          <DirectoryStatus resource={venueResource} emptyMessage="Chưa có cơ sở được phân công." />
-          {featured.slice(0,2).map(venue=><HeroVenueCard key={venue.id} venue={venue}/>)}
+          {matchesAllowed && (loading?<article className="match-card dashboard-empty-match p-4" role="status">Đang tải trận đấu…</article>:error?<article className="match-card dashboard-empty-match p-4"><p role="alert">{error}</p><Button variant="outline" size="sm" onClick={()=>setRevision(n=>n+1)}>Thử lại</Button></article>:liveMatches.length?liveMatches.slice(0,2).map(match=><LiveMatchCard key={match.id} match={match}/>):<article className="match-card dashboard-empty-match p-4"><div className="match-meta">TRẬN ĐẤU</div><p className="text-sm">Hiện chưa có trận đang thi đấu.</p></article>)}
+          {venuesAllowed && <><DirectoryStatus resource={venueResource} emptyMessage="Chưa có cơ sở được phân công." />
+          {featured.slice(0,2).map(venue=><HeroVenueCard key={venue.id} venue={venue}/>)}</>}
         </div>
       </section>
 
-      <section className="sports-workspace motion-reveal motion-reveal-workspace">
+      {workspaceTab && <section className="sports-workspace motion-reveal motion-reveal-workspace">
         <div className="workspace-main">
-          {/* Thanh công cụ chọn tính năng Workspace */}
-          <div className="workspace-tabs">
-            <button
-              className={cn('workspace-tab cursor-pointer', workspaceTab === 'bookings' && 'workspace-tab-active')}
-              onClick={() => setWorkspaceTab('bookings')}
+          {workspaceTabs.length > 0 && <div className="workspace-tabs">
+            {workspaceTabs.map(([id, label, Icon]) => <button
+              key={id}
+              type="button"
+              className={cn('workspace-tab cursor-pointer', id === 'live' && 'workspace-tab-live',
+                workspaceTab === id && (id === 'live' ? 'workspace-tab-live-active' : 'workspace-tab-active'))}
+              aria-pressed={workspaceTab === id}
+              onClick={() => setWorkspaceTab(id)}
             >
-              <Zap className="size-4"/>Đặt sân
-            </button>
-            <button
-              className={cn('workspace-tab workspace-tab-live cursor-pointer', liveMode && 'workspace-tab-live-active')}
-              onClick={() => {
-                setLiveMode((value) => !value);
-                setWorkspaceTab('bookings');
-              }}
-              aria-pressed={liveMode}
-            >
-              <span className="live-button-icon"><Play className="size-4"/></span>
-              <span>{liveMode ? 'Đang diễn ra' : 'Trực tiếp'}</span>
-              <span className="live-button-dot" aria-hidden="true"/>
-            </button>
-            <button
-              className={cn('workspace-tab cursor-pointer', workspaceTab === 'messages' && 'workspace-tab-active')}
-              onClick={() => setWorkspaceTab('messages')}
-            >
-              <div className="relative">
-                <MessageSquare className="size-4" />
-                {messages?.totalElements>0&&<span title="Số hội thoại trong phạm vi hỗ trợ" className="absolute -top-1 -right-2 flex size-3.5 items-center justify-center rounded-full bg-amber-500 font-mono text-[8px] font-bold text-white">{messages.totalElements}</span>}
-              </div>
-              Tin nhắn
-            </button>
-            <button
-              className={cn('workspace-tab cursor-pointer', workspaceTab === 'analytics' && 'workspace-tab-active')}
-              onClick={() => setWorkspaceTab('analytics')}
-            >
-              <BarChart3 className="size-4"/>Thống kê
-            </button>
-            <button
-              className={cn('workspace-tab cursor-pointer', workspaceTab === 'tournaments' && 'workspace-tab-active')}
-              onClick={() => setWorkspaceTab('tournaments')}
-            >
-              <Trophy className="size-4"/>Giải đấu
-            </button>
-            <button
-              className={cn('workspace-tab cursor-pointer', workspaceTab === 'venues' && 'workspace-tab-active')}
-              onClick={() => setWorkspaceTab('venues')}
-            >
-              <Goal className="size-4"/>Cơ sở
-            </button>
-          </div>
+              <span className={id === 'live' ? 'live-button-icon' : 'relative'}>
+                <Icon className="size-4" aria-hidden="true" />
+                {id === 'messages' && openSupportCount > 0 && <span title="Số hội thoại hỗ trợ đang mở" className="notification-dot">{openSupportCount > 99 ? '99+' : openSupportCount}</span>}
+              </span>
+              {label}
+              {id === 'live' && <span className="live-button-dot" aria-hidden="true" />}
+            </button>)}
+          </div>}
 
           {/* TAB 1: THỐNG KÊ (ANALYTICS) */}
           {workspaceTab === 'analytics' && (
@@ -104,12 +91,12 @@ function OperationsDashboard() {
           )}
 
           {/* TAB 2: ĐẶT SÂN (BOOKINGS - MẶC ĐỊNH) */}
-          {workspaceTab === 'bookings' && (
+          {(workspaceTab === 'bookings' || liveMode) && (
             <div className="games-panel">
               <div className="panel-heading">
                 <div>
                   <h2>{liveMode?<>Trận <span>đang thi đấu</span></>:<>Lịch đặt <span>sân hôm nay</span></>}</h2>
-                  <div className="game-filter-tabs">
+                  {!liveMode && <div className="game-filter-tabs">
                     {['Tất cả', 'Đã xác nhận', 'Chờ thanh toán'].map((item) => (
                       <button
                         key={item}
@@ -119,20 +106,20 @@ function OperationsDashboard() {
                         {item}
                       </button>
                     ))}
-                  </div>
+                  </div>}
                 </div>
                 <div className="heading-actions">
                   <span className="date-button">
                     <CalendarDays className="size-4"/>{dashboardDate(data?.today)}
                   </span>
-                  <Link to="/admin/bookings" className="filter-button">
+                  {!liveMode && <Link to="/admin/bookings" className="filter-button">
                     <Filter className="size-4"/> LỌC
-                  </Link>
+                  </Link>}
                 </div>
               </div>
-              <div className="league-row dashboard-list-head" aria-hidden="true">
+              {!liveMode && <div className="league-row dashboard-list-head" aria-hidden="true">
                 <span>Giờ chơi</span><span>Sân / Khách đặt</span><span>Môn / Số khung giờ</span><span>Trạng thái</span><span/>
-              </div>
+              </div>}
               <div className="games-list">
                 {loading?<p className="p-5 text-sm text-muted-foreground" role="status">Đang tải dữ liệu tổng quan…</p>:error?<p className="p-5 text-sm text-destructive" role="alert">{error}</p>:liveMode?(liveMatches.length?liveMatches.map(m=><Link key={m.id} to={'/admin/matches?tournamentId='+m.tournamentId} className="game-row dashboard-live-row"><div className="game-time"><strong>Đang đấu</strong></div><div className="game-teams"><small>{m.tournamentName}</small><strong>{m.homeName||'Chờ đội'} – {m.awayName||'Chờ đội'}</strong><span>{m.courtName||'Chưa xếp sân'}</span></div><span className="odd-pill odd-active">Đang thi đấu</span></Link>):<p className="p-5 text-sm text-muted-foreground">Hiện chưa có trận đang thi đấu.</p>):!data?.canViewBookings?<p className="p-5 text-sm text-muted-foreground">Bạn chưa có quyền xem lịch đặt sân.</p>:filteredBookings.length?filteredBookings.map(row=><BookingRow key={`${row.bookingId}.${row.courtId}.${row.day}`} row={row} pending={row.status==='PENDING'}/>):<p className="p-5 text-sm text-muted-foreground">Không có lượt đặt phù hợp hôm nay.</p>}
 
@@ -206,16 +193,16 @@ function OperationsDashboard() {
             </div>
           )}
 
-          <div className="gallery-strip">
+          {venuesAllowed && <div className="gallery-strip">
             <span><Flame className="size-4 text-primary"/> CƠ SỞ NỔI BẬT</span>
             {featured.map((venue) => (
               <Link key={venue.id} to={`/admin/venues/${venue.id}`} className="dashboard-gallery-venue" title={venue.name}>{venue.imageUrl ? <img src={venue.imageUrl} alt={venue.name}/> : <span>{venue.name}</span>}</Link>
             ))}
             <ArrowRight className="ml-auto size-4"/>
-          </div>
+          </div>}
         </div>
 
-        <aside className="standings-panel">
+        {tournamentsAllowed && <aside className="standings-panel">
           <div className="standings-title">
             <div>
               <small>ĐỘI ĐÃ ĐƯỢC DUYỆT</small>
@@ -232,18 +219,18 @@ function OperationsDashboard() {
               </div>
             ))}
           </div>
-          <Link to="/admin/teams" className="view-all">
+          {teamsAllowed && <Link to="/admin/teams" className="view-all">
             Xem danh sách đội <ArrowRight className="size-4"/>
-          </Link>
-        </aside>
-      </section>
+          </Link>}
+        </aside>}
+      </section>}
 
-      <section className="mini-stats motion-reveal motion-delay-3">
-        <div><strong>{loading||error?'—':data?.todayBookings??'—'}</strong><span>lượt đặt hôm nay</span></div>
-        <div><strong>{loading||error?'—':data?.activeVenues??'—'}</strong><span>cơ sở hoạt động</span></div>
-        <div><strong>{loading||error?'—':data?.courtCount??'—'}</strong><span>sân trong phạm vi</span></div>
-        <div><strong>{loading||error?'—':data?.venueCount??'—'}</strong><span>cơ sở thể thao</span></div>
-      </section>
+      {(bookingsAllowed || venuesAllowed || courtsAllowed) && <section className="mini-stats motion-reveal motion-delay-3">
+        {bookingsAllowed && <div><strong>{loading||error?'—':data?.todayBookings??'—'}</strong><span>lượt đặt hôm nay</span></div>}
+        {venuesAllowed && <div><strong>{loading||error?'—':data?.activeVenues??'—'}</strong><span>cơ sở hoạt động</span></div>}
+        {courtsAllowed && <div><strong>{loading||error?'—':data?.courtCount??'—'}</strong><span>sân trong phạm vi</span></div>}
+        {venuesAllowed && <div><strong>{loading||error?'—':data?.venueCount??'—'}</strong><span>cơ sở thể thao</span></div>}
+      </section>}
     </main>);
 }
 
@@ -265,8 +252,25 @@ function HeroVenueCard({venue}) {
 }
 
 function LiveMatchCard({match}) {
- const at=match.scheduledStartAt?new Date(match.scheduledStartAt+'Z').toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'}):'Đang thi đấu';
- return <Link to={'/admin/matches?tournamentId='+match.tournamentId} className="match-card"><div className="match-scoreline"><span className="score-live">{at}</span><span className="team-badges"><Users size={20}/><Users size={20}/></span></div><div className="match-meta"><span className="live-label">LIVE</span><span>{match.tournamentName}</span></div><div className="match-teams"><span>{match.homeName||'Chờ xác định đội'}</span><b>{match.homeScore??'—'}</b><span>{match.awayName||'Chờ xác định đội'}</span><b>{match.awayScore??'—'}</b></div></Link>;
+  const at = match.scheduledStartAt ? new Date(match.scheduledStartAt + 'Z').toLocaleTimeString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit',
+  }) : 'Đang thi đấu';
+  return <Link to={'/admin/matches?tournamentId=' + match.tournamentId} className="match-card">
+    <div className="match-scoreline">
+      <span className="score-live">{at}</span>
+      <div className="team-badges">
+        {[match.homeLogoUrl, match.awayLogoUrl].map((logoUrl, side) => <Avatar key={side} className="size-9 bg-card">
+          <AvatarImage key={logoUrl} src={logoUrl || undefined} alt="" referrerPolicy="no-referrer" className="object-contain" />
+          <AvatarFallback><Users size={17} aria-hidden="true" /></AvatarFallback>
+        </Avatar>)}
+      </div>
+    </div>
+    <div className="match-meta"><span className="live-label">LIVE</span><span>{match.tournamentName}</span></div>
+    <div className="match-teams">
+      <span>{match.homeName || 'Chờ xác định đội'}</span><b>{match.homeScore ?? '—'}</b>
+      <span>{match.awayName || 'Chờ xác định đội'}</span><b>{match.awayScore ?? '—'}</b>
+    </div>
+  </Link>;
 }
 function BookingRow({row,pending}) {
  const status={PENDING:'Chờ thanh toán',CONFIRMED:'Đã xác nhận',PAID:'Đã thanh toán',COMPLETED:'Hoàn tất',CANCELLED:'Đã hủy',EXPIRED:'Hết hiệu lực'};
@@ -274,5 +278,3 @@ function BookingRow({row,pending}) {
  const tone=({PENDING:'pending',CONFIRMED:'confirmed',PAID:'paid',COMPLETED:'completed',CANCELLED:'cancelled',EXPIRED:'expired'})[row.status]||'expired';
  return <Link to={`/admin/bookings?venueId=${row.venueId}&bookingId=${row.bookingId}`} className="game-row motion-reveal-row"><div className="game-time"><strong>{row.ranges?.map(r=>r.start.slice(0,5)+'–'+r.end.slice(0,5)).join(', ')||'—'}</strong><small>{dashboardDate(row.day)}</small></div><div className="game-teams"><small>{row.venueName}</small><strong>{row.courtName}</strong><span>{row.customerName} · {row.bookingCode}</span></div><div className="game-score"><strong className={pending?'live-text':''}>{row.sportName}</strong><span>{row.slotCount} khung giờ</span></div><span className={'odd-pill dashboard-booking-status dashboard-status-'+tone}><Icon size={14} aria-hidden="true"/><span>{status[row.status]||row.status}</span></span><BarChart3 className="size-4 text-primary"/></Link>;
 }
-
-export default function DashboardPage(){return <><nav className="flex gap-4 p-4"><Link to="/admin/booking-revenue">Doanh thu payOS theo sân</Link><Link to="/admin/venue-bookings">Lượt đặt theo cơ sở</Link></nav><OperationsDashboard /></>;}

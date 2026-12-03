@@ -151,7 +151,7 @@ export function ScheduleGrid() {
     {!date && <p className="venue-error">Chọn ngày để xem lịch và giá.</p>}
     {loading ? <p className="venue-empty" role="status">Đang tải danh sách sân...</p> : !error && !result.content.length ? <p className="venue-empty">Không có sân trong phạm vi quyền của tài khoản tại cơ sở này.</p> : !error && <div className="venue-schedule-wrap" ref={tableRef} aria-busy={loadingRows}>
       {loadingRows && <p className="px-4 pb-2 text-xs text-muted-foreground" role="status">Đang tải lịch và giá...</p>}
-      <table className="venue-schedule-table" style={{ '--slot-width': `${density}px`, width: 160 + columns.length * density }}>
+      <table className="venue-schedule-table" style={{ width: 160 + columns.length * density }}>
         <colgroup><col style={{ width: 160 }} />{columns.map((column) => <col key={column.id} style={{ width: density }} />)}</colgroup>
         <thead><tr><th scope="col">Sân / Giờ</th>{columns.map((column) => {
           const isNow = date === dateText(now) && currentMinute >= column.start && currentMinute < column.end;

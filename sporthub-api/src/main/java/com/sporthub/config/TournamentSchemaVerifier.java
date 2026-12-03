@@ -16,7 +16,7 @@ public class TournamentSchemaVerifier {
     public TournamentSchemaVerifier(JdbcTemplate jdbc,Environment environment){this.jdbc=jdbc;this.environment=environment;}
     public void verify(){version();}
     public int version(){
-        if(RuntimeV24.active(environment)){RuntimeV24.verifyInstalled(environment,jdbc.getDataSource());return 7;}
+        if(CloudRuntime.active(environment)){CloudRuntime.verifyInstalled(environment,jdbc.getDataSource());return 7;}
         require(PortableDevelopmentGuard.active(environment),"Tournament writes require verified local dev");
         String schema=PortableDevelopmentGuard.configured(environment).schema();
         if(DevelopmentV13Bootstrap.enabled(environment)){DevelopmentV13Bootstrap.verifyInstalled(environment,jdbc.getDataSource());return 7;}

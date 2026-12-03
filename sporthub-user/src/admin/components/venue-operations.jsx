@@ -2,10 +2,11 @@ import SweetNotice from '@/components/shared/sweet-notice';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
 import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, RefreshCw, Search, UserCheck } from 'lucide-react';
+import { Check, Pencil, Search, UserCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { hasPermission } from '@/services/authz';
+import { getAuthClaims } from '@/services/authz';
 import { showToast } from '@/services/toast';
 import { findVenuePeople, getVenueStaff, assignVenueStaff, revokeVenueStaff, getOperationalCourts, setOperationalStatus } from '@/services/venueService';
 import { operationalStatuses, filterVenueStaff, canChangeOperationalStatus, operationsError } from './venue-operations-utils.mjs';
@@ -64,7 +65,7 @@ function useMutation() {
       if (!controller.signal.aborted) setBusy(false);
     }
   };
-  return { busy, error, message, run };
+  return { busy, error, message, run, clearError: () => setError('') };
 }
 
 function RemoteState({ resource, label }) {
@@ -134,7 +135,7 @@ function StaffAssignments({ venueId, venueActive }) {
     <CrudFormDialog title="Phân công nhân viên" disabled={!allowed} busy={mutation.busy} error={mutation.error} onSubmit={(event) => { event.preventDefault(); if (allowed && selected && venueActive) update(selected.id); }}>
       <fieldset disabled={!allowed || mutation.busy || !venueActive} className="venue-staff-assignment-form">
         <PeoplePicker venueId={venueId} selected={selected} onSelect={setSelected} disabled={!allowed || mutation.busy || !venueActive} />
-        <Button type="submit" className="bg-primary text-primary-foreground hover:bg-primary/80" disabled={!allowed || !selected || mutation.busy || !venueActive}><UserCheck size={15} />{mutation.busy ? 'Đang lưu...' : 'Phân công nhân viên'}</Button>
+        <Button type="submit" disabled={!allowed || !selected || mutation.busy || !venueActive}><UserCheck size={15} />{mutation.busy ? 'Đang lưu...' : 'Phân công nhân viên'}</Button>
       </fieldset>
     </CrudFormDialog>
     {!venueActive && <p role="status" className="venue-operations-notice">Cơ sở đã ngừng hoạt động, không thể phân công mới. Bạn vẫn có thể thu hồi phân công hiện có.</p>}
@@ -161,48 +162,85 @@ function StaffAssignments({ venueId, venueActive }) {
   </div>;
 }
 
-export function CourtOperations({ venueId, venueName, canView, onChanged }) {
+export function CourtOperations({ venueId, venueName, canView }) {
   if (!canView) return <div className="venue-detail-panel venue-operations-panel"><p role="status">Bạn chưa có quyền VIEW_COURTS hoặc vai trò quản lý/vận hành sân.</p></div>;
-  return <OperationalCourts key={venueId} venueId={venueId} venueName={venueName} onChanged={onChanged} />;
+  return <OperationalCourts key={venueId} venueId={venueId} venueName={venueName} />;
 }
 
-function OperationalCourts({ venueId, venueName, onChanged }) {
+function OperationalCourts({ venueId, venueName }) {
   const [keyword, setKeyword] = useState('');
   const [status, setStatus] = useState('');
-  const [message, setMessage] = useState('');
   const debounced = useDebounced(keyword);
   const load = useCallback((signal) => getOperationalCourts({ venueId, keyword: debounced, ...(status ? { status } : {}) }, signal), [venueId, debounced, status]);
   const courts = useResource(load);
-  const reload = (courtId, nextStatus) => {
-    setMessage('Đã cập nhật trạng thái sân.');
-    courts.reload();
-    onChanged?.(courtId, nextStatus);
-  };
   return <div className="venue-detail-panel venue-operations-panel">
-    <div className="venue-section-heading"><div><h2>Vận hành sân</h2><p>Quản lý trạng thái cấu hình sân tại {venueName}.</p></div></div>
-    <p className="venue-operations-notice">Trạng thái cấu hình không xác nhận sân trống và chưa tính xung đột booking. Check-in và phiên sử dụng chưa được API J2EE hỗ trợ.</p>
-    {message && <SweetNotice icon="success">{message}</SweetNotice>}
+    <div className="venue-section-heading"><div><h2>Vận hành sân</h2><p>Xem trạng thái cấu hình sân tại {venueName}. Có thể chỉnh sửa trạng thái trong tab Sân.</p></div></div>
     <div className="venue-operations-filters"><label>Tìm sân<input placeholder="Tên sân..." value={keyword} onChange={(event) => setKeyword(event.target.value)} /></label><label>Trạng thái sân<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Tất cả</option>{operationalStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="INACTIVE">Ngừng hoạt động</option></select></label></div>
     <RemoteState resource={courts} label="dữ liệu vận hành sân" />
-    {!courts.loading && !courts.error && <div className="venue-operations-grid">{courts.data.map((court) => <OperationCard key={`${court.id}:${court.configuredStatus}:${court.status}`} court={court} reload={reload} />)}</div>}
+    {!courts.loading && !courts.error && <div className="venue-operations-grid">{courts.data.map((court) => (
+      <article key={court.id} className="venue-operation-card">
+        <div className="venue-operation-title"><h3>{court.name}</h3><VenueStatus status={court.status} /></div>
+      </article>
+    ))}</div>}
     {!courts.loading && !courts.error && !courts.data.length && <p role="status" className="venue-operations-empty">Không tìm thấy sân phù hợp trong phạm vi được quản lý hoặc phân công.</p>}
   </div>;
 }
 
-function OperationCard({ court, reload }) {
+export function CourtStatusEditor({ court, venueActive, onSaved }) {
   const { allowed } = useOwnerOperations();
-  const [status, setStatus] = useState(court.configuredStatus);
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState(court.status);
   const mutation = useMutation();
-  const permitted = allowed && hasPermission('OPERATE_COURTS');
-  const enabled = canChangeOperationalStatus(court, permitted);
-  return <article className="venue-operation-card">
-    <div className="venue-operation-title"><h3>{court.name}</h3><VenueStatus status={court.status} /></div>
-    <p className="venue-operations-notice">{court.venueName} · Cấu hình: {court.configuredStatus}</p>
-    {!hasPermission('OPERATE_COURTS') && <p className="venue-operations-notice" role="status">Bạn chưa được cấp quyền đổi trạng thái sân. Hãy liên hệ quản trị viên nếu cần hỗ trợ.</p>}
-    {permitted && !enabled && <p className="venue-operations-notice" role="status">Cơ sở hoặc sân đã ngừng hoạt động; không thể đổi trạng thái tại đây.</p>}
-    <CrudFormDialog title="Đổi trạng thái sân" disabled={!enabled} busy={mutation.busy} error={mutation.error} onSubmit={(event) => { event.preventDefault(); if (enabled && status !== court.configuredStatus) mutation.run((signal) => setOperationalStatus(court.id, status, signal), () => reload(court.id, status), 'Đã cập nhật trạng thái sân.'); }}>
-      <fieldset disabled={!enabled || mutation.busy} className="venue-operation-actions"><label>Đổi trạng thái<select aria-label={`Trạng thái khai thác ${court.name}`} value={status} onChange={(event) => setStatus(event.target.value)}>{!operationalStatuses.some(([value]) => value === status) && <option value={status}>{status}</option>}{operationalStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><Button type="submit" variant="outline" size="sm" disabled={!enabled || mutation.busy || status === court.configuredStatus}>{mutation.busy ? 'Đang lưu...' : 'Lưu'}</Button></fieldset>
-    </CrudFormDialog>
-    {mutation.error && <SweetNotice>{mutation.error}</SweetNotice>}
-  </article>;
+  const permitted = venueActive && allowed
+    && getAuthClaims({ mergeStoredUser: false }).permissions.includes('OPERATE_COURTS');
+  if (!canChangeOperationalStatus({ status: court.status, configuredStatus: court.status }, permitted)) return null;
+
+  function changeOpen(nextOpen) {
+    if (mutation.busy) return;
+    if (nextOpen) {
+      setStatus(court.status);
+      mutation.clearError();
+    }
+    setOpen(nextOpen);
+  }
+
+  function saveStatus(event) {
+    event.preventDefault();
+    if (status === court.status) return;
+    mutation.run((signal) => setOperationalStatus(court.id, status, signal), () => {
+      setOpen(false);
+      showToast('Đã cập nhật trạng thái sân.');
+      onSaved();
+    });
+  }
+
+  return <Dialog open={open} onOpenChange={changeOpen}>
+    <DialogTrigger render={<Button variant="outline" className="venue-icon-button" />} aria-label={`Sửa sân ${court.name}`}>
+      <Pencil />
+    </DialogTrigger>
+    <DialogContent className="venue-dialog venue-status-dialog" showCloseButton={!mutation.busy}>
+      <DialogHeader>
+        <DialogTitle>Chỉnh sửa trạng thái sân</DialogTitle>
+        <DialogDescription>{court.name}</DialogDescription>
+      </DialogHeader>
+      <form className="venue-editor-form" onSubmit={saveStatus} aria-busy={mutation.busy}>
+        <div className="venue-dialog-scroll space-y-3">
+          <label className="venue-field">
+            <span>Trạng thái</span>
+            <select value={status} onChange={(event) => setStatus(event.target.value)} disabled={mutation.busy}>
+              {operationalStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          {status !== 'AVAILABLE' && <p className="venue-field-help">Sân sẽ tạm dừng nhận booking mới.</p>}
+          {mutation.error && <SweetNotice>{mutation.error}</SweetNotice>}
+        </div>
+        <footer className="venue-editor-footer">
+          <DialogClose render={<Button type="button" variant="outline" size="lg" />} disabled={mutation.busy}>Hủy</DialogClose>
+          <Button type="submit" size="lg" disabled={mutation.busy || status === court.status}>
+            {mutation.busy ? 'Đang lưu...' : 'Lưu thay đổi'}
+          </Button>
+        </footer>
+      </form>
+    </DialogContent>
+  </Dialog>;
 }

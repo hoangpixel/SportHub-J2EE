@@ -55,21 +55,34 @@ describe('payOS booking checkout',()=>{
   it('creates once on repeated clicks and waits for backend confirmation',async()=>{
     show();const button=await screen.findByRole('button',{name:'Tạo QR payOS'});fireEvent.click(button);fireEvent.click(button);
     await screen.findByRole('link',{name:'Mở trang thanh toán payOS'});expect(bookingApi.pay).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText('Booking đã được xác nhận từ API. Không cần thanh toán lại.')).toBeNull();
+    expect(screen.queryByText('Lịch của bạn đã được xác nhận. Bạn không cần thanh toán lại.')).toBeNull();
   });
   it('disables payment when configuration is unavailable',async()=>{
     bookingApi.paymentStatus.mockResolvedValue({enabled:false});show();
-    expect(await screen.findByText('payOS chưa được cấu hình. Vui lòng thử lại sau.')).toBeTruthy();
+    expect(await screen.findByText('payOS hiện chưa khả dụng. Vui lòng thử lại sau.')).toBeTruthy();
     expect(screen.getByRole('button',{name:'Tạo QR payOS'}).disabled).toBe(true);expect(bookingApi.pay).not.toHaveBeenCalled();
   });
   it('polls backend after reload and only then shows confirmation',async()=>{
     bookingApi.payment.mockResolvedValue(receipt);show();await screen.findByRole('link',{name:'Mở trang thanh toán payOS'});
     bookingApi.get.mockResolvedValue({...booking,status:'CONFIRMED'});
-    await waitFor(()=>expect(screen.getByText('Booking đã được xác nhận từ API. Không cần thanh toán lại.')).toBeTruthy(),{timeout:6000});
+    await waitFor(()=>expect(screen.getByText('Lịch của bạn đã được xác nhận. Bạn không cần thanh toán lại.')).toBeTruthy(),{timeout:6000});
   });
   it('blocks another transfer for a receipt requiring reconciliation',async()=>{
     bookingApi.payment.mockResolvedValue({...receipt,reconciliationReason:'AMOUNT_MISMATCH'});show();
     await screen.findByText(/Giao dịch cần đối soát/);expect(screen.queryByRole('link',{name:'Mở trang thanh toán payOS'})).toBeNull();
     expect(screen.getByRole('button',{name:'Tạo QR payOS'}).disabled).toBe(true);
+  });
+  it('summarizes confirmed court hours and shows the receipt without checkout', async () => {
+    bookingApi.get.mockResolvedValue({ ...booking, status:'CONFIRMED', details:[
+      { courtId:1, courtName:'Sân 1', startTime:'08:00:00', endTime:'08:30:00' },
+      { courtId:1, courtName:'Sân 1', startTime:'08:30:00', endTime:'09:00:00' },
+    ] });
+    bookingApi.payment.mockResolvedValue({ ...receipt, status:'COMPLETED' });
+    show();
+    await screen.findByRole('heading', { name:'Đặt sân đã xác nhận' });
+    expect(screen.getByText('08:00–09:00')).toBeTruthy();
+    expect(screen.getByRole('link', { name:'Về lịch đặt' }).getAttribute('href')).toBe('/my-bookings');
+    expect(screen.getByText('Giao dịch payOS').closest('details').open).toBe(false);
+    expect(screen.queryByRole('link', { name:'Mở trang thanh toán payOS' })).toBeNull();
   });
 });

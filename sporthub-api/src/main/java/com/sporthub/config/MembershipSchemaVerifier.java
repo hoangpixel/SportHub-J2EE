@@ -51,7 +51,7 @@ public final class MembershipSchemaVerifier {
         // Immutable/no-delete triggers below MUST validate before readiness; DDL remains forbidden.
         boolean developerDml=schema.matches("sporthub_dev_[a-z0-9][a-z0-9_]{0,40}");
         if(installedRuntime){
-            RuntimeV24.requireGrants(query.apply("SHOW GRANTS FOR CURRENT_USER"),schema);
+            CloudRuntime.requireGrants(query.apply("SHOW GRANTS FOR CURRENT_USER"),schema);
         }else if(developmentUser!=null){
             var grants=query.apply("SHOW GRANTS FOR CURRENT_USER").stream().map(row->String.valueOf(row.values().iterator().next())).toList();
             PortableDevelopmentGuard.developmentPrivileges(grants,schema,"root".equals(developmentUser),false);

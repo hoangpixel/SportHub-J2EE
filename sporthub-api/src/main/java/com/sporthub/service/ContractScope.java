@@ -103,6 +103,16 @@ public class ContractScope {
             """, Long.class, owner, now, now);
     }
 
+    List<Long> activeEmployers(long staff, boolean lock) {
+        var now = now();
+        return jdbc.queryForList("""
+            SELECT c.owner_user_id FROM owner_staff_contracts c
+            JOIN users owner ON owner.id=c.owner_user_id AND owner.status='ACTIVE'
+            WHERE c.staff_user_id=? AND c.status='ACTIVE' AND c.staff_signed_at IS NOT NULL
+              AND c.start_at<=? AND c.end_at>?
+            """ + (lock ? " FOR SHARE" : ""), Long.class, staff, now, now);
+    }
+
     public List<Long> staffContractIds(long staff) {
         return staffAccess(staff, "DISTINCT c.id");
     }
@@ -180,10 +190,26 @@ public class ContractScope {
                 .stream().anyMatch(venue -> venueReadable(actor, venue));
     }
 
+    List<Long> readableVenueIds(Authentication actor) {
+        if (actor == null || !actor.isAuthenticated()) return List.of();
+        var roles = actor.getAuthorities().stream().map(authority -> authority.getAuthority()).toList();
+        if (roles.contains("ROLE_ADMIN")) return jdbc.queryForList("SELECT id FROM venues", Long.class);
+        var identity = activeUserId(actor);
+        if (identity.isEmpty()) return List.of();
+        if (roles.contains("ROLE_OWNER")) {
+            return jdbc.queryForList("SELECT id FROM venues WHERE owner_id=?", Long.class, identity.get());
+        }
+        return roles.contains("ROLE_STAFF") ? staffVenues(identity.get()) : List.of();
+    }
+
+    private java.util.Optional<Long> activeUserId(Authentication actor) {
+        return jdbc.queryForList("SELECT id FROM users WHERE username=? AND status='ACTIVE'",
+                Long.class, actor.getName()).stream().findFirst();
+    }
+
     private boolean venueAllowed(Authentication actor, long venue, boolean requireEntitlement) {
         if (actor.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) return true;
-        var identity = jdbc.queryForList("SELECT id FROM users WHERE username=? AND status='ACTIVE'",
-                Long.class, actor.getName()).stream().findFirst();
+        var identity = activeUserId(actor);
         if (identity.isEmpty()) return false;
         long id = identity.get();
         if (actor.getAuthorities().stream().anyMatch(a -> "ROLE_OWNER".equals(a.getAuthority()))) {

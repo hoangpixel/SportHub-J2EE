@@ -1,6 +1,6 @@
 ﻿import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, Check, ChevronRight, Clock, MapPin, MousePointerClick, Phone, RefreshCw, Zap } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronRight, Clock, MapPin, Phone, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { bookingApi, money } from '@/services/bookingService';
 import { paymentSessionToken, subscribePaymentSession } from '@/services/payment-session';
@@ -182,81 +182,123 @@ export function CourtScheduleBoard({ court, venue, initialDate, onContinue }) {
     }
   }
 
+  function chooseCourt(id) {
+    clear();
+    setFocusedId(id);
+    setDuration(0);
+  }
+
+  const displayDate = date.split('-').reverse().join('/');
   return <div className="court-booking-page user-court-schedule">
     <nav className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" aria-label="Đường dẫn">
       <Link to="/venues">Sân thể thao</Link><ChevronRight size={12} />
       <Link to={'/venues/' + venue.id}>{venue.name}</Link><ChevronRight size={12} />
-      <span className="font-semibold text-foreground">{court.name}</span>
+      <span className="font-semibold text-foreground">{activeCourt.name}</span>
     </nav>
-    <section className="court-booking-header rounded-2xl border bg-card p-5 shadow-xs">
-      <div className="min-w-0 space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="user-court-sport">{activeCourt.sportName || 'Sân thể thao'}</span>
-          <span className="text-xs font-semibold text-muted-foreground">• Giờ chơi: {displayHours(rows?.[activeCourt.id]?.schedule, date)}</span>
-        </div>
-        <h1 className="court-booking-venue-title text-2xl font-black tracking-tight">{venue.name}</h1>
-        <div className="court-booking-venue-address flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <MapPin size={14} />{venue.address}
-          {venue.phone && <><Phone size={14} /><a href={'tel:' + venue.phone}>{venue.phone}</a></>}
-        </div>
+    <header className="court-booking-header">
+      <div className="min-w-0 space-y-3">
+        <span className="user-court-sport">{activeCourt.sportName || 'Sân thể thao'}</span>
+        <h1 className="court-booking-venue-title text-3xl font-black tracking-tight sm:text-4xl">{venue.name}</h1>
+        <p className="court-booking-venue-address flex items-start gap-2 text-sm">
+          <MapPin size={16} className="mt-0.5 shrink-0" />{venue.address}
+        </p>
+      </div>
+      <div className="court-booking-hours">
+        <Clock size={18} aria-hidden="true" />
+        <div><span>Giờ mở cửa của {activeCourt.name}</span><strong>{displayHours(rows?.[activeCourt.id]?.schedule, date)}</strong></div>
+      </div>
+    </header>
+    <section className="court-booking-options" aria-labelledby="court-booking-date">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="court-booking-date" className="flex items-center gap-2 text-lg font-bold"><CalendarDays size={18} className="text-primary" />Chọn ngày</h2>
+        <time dateTime={date} className="text-sm font-semibold text-primary">{displayDate}</time>
+      </div>
+      <div className="user-court-days" role="group" aria-label="Chọn ngày xem lịch">
+        {scheduleDays(today).map(day => <button type="button" key={day.date} aria-pressed={date === day.date}
+          onClick={() => { clear(); setDuration(0); setDate(day.date); }}>
+          <span>{day.date === today ? 'Hôm nay' : day.label}</span><strong>{day.display}</strong>
+        </button>)}
       </div>
       <div className="court-booking-controls">
-        <div className="court-booking-control-section space-y-1.5">
-          <p className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            <Zap size={14} className="text-primary" /> Chọn quy cách ca thi đấu
-          </p>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quy cách ca thi đấu">
-            {[...durationsToShow, 0].map(value => <button type="button" key={value}
+        <label className="space-y-2 text-sm font-semibold">
+          <span className="block">Sân ưu tiên</span>
+          <select className="court-booking-select" value={activeCourt.id} disabled={!ready}
+            onChange={event => {
+              const selected = courts.find(item => String(item.id) === event.target.value);
+              if (selected) chooseCourt(selected.id);
+            }}>
+            {(ready ? courts : [court]).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        <div className="min-w-0 space-y-2">
+          <p className="text-sm font-semibold">Thời lượng</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Thời lượng">
+            {[0, ...durationsToShow].map(value => <button type="button" key={value}
               className="booking-duration-option" aria-pressed={duration === value}
               disabled={value > 0 && !options.get(value)?.size}
               onClick={() => { clear(); setDuration(value); }}>
-              {value ? value + ' phút' : 'Tự do (Kéo thả)'}
+              {value ? value + ' phút' : 'Tự chọn'}
             </button>)}
-          </div>
-          <p className="text-[11px] text-muted-foreground">{duration ? 'Chọn giờ bắt đầu cho ca ' + duration + ' phút' : 'Bấm hoặc kéo để chọn các khung giờ liên tiếp'}</p>
-          {!!starts?.size && <div className="flex flex-wrap gap-1" aria-label="Giờ bắt đầu hợp lệ">
-            {[...starts].map(([index, plan]) => <button type="button" className="booking-start-suggestion"
-              key={index} aria-pressed={playable && slots[0]?.timeSlotId === plan[0].timeSlotId}
-              onClick={() => pick(activeCourt, index)}>{plan[0].startTime.slice(0, 5)}</button>)}
-          </div>}
-        </div>
-        <div className="court-booking-navigation space-y-1.5">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Độ rộng & điều hướng</p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {date === today && <>
-              <Button type="button" variant="outline" size="sm"
-                onClick={() => { if (fromNow) { clear(); setFromNow(false); } else scrollToNow(); }}>
-                Bây giờ ({timeFormatter.format(now)})
-              </Button>
-              <button type="button" className="user-court-now" aria-pressed={fromNow}
-                onClick={() => { clear(); setFromNow(value => !value); }}><Clock size={12} />{fromNow ? 'Từ giờ này' : 'Cả ngày'}</button>
-            </>}
-            <div className="court-booking-width-switcher user-court-density">{widths.map(([width, label]) =>
-              <button type="button" key={width} aria-pressed={density === width} onClick={() => setDensity(width)}>{label} ({width}px)</button>)}</div>
-            <Button type="button" variant="ghost" size="icon" aria-label="Tải lại lịch"
-              onClick={() => { clear(); setRevision(value => value + 1); }}><RefreshCw size={14} /></Button>
           </div>
         </div>
       </div>
+      {!!starts?.size && <div className="space-y-2">
+        <p className="text-sm font-semibold">Giờ bắt đầu còn trống · {activeCourt.name}</p>
+        <div className="booking-start-options" role="group" aria-label="Giờ bắt đầu hợp lệ">
+          {[...starts].map(([index, plan]) => <button type="button" className="booking-start-suggestion"
+            key={index} aria-pressed={playable && slots[0]?.timeSlotId === plan[0].timeSlotId}
+            onClick={() => pick(activeCourt, index)}>{plan[0].startTime.slice(0, 5)}</button>)}
+        </div>
+      </div>}
     </section>
-    <div className="user-court-days" role="group" aria-label="Chọn ngày xem lịch">
-      {scheduleDays(today).map(day => <button type="button" key={day.date} aria-pressed={date === day.date}
-        onClick={() => { clear(); setDuration(0); setDate(day.date); }}>
-        <span>{day.date === today ? 'Hôm nay' : day.label}</span><strong>{day.display}</strong>
-      </button>)}
-    </div>
-    <p className="user-court-notice"><span aria-hidden="true">●</span><span><strong>Lưu ý:</strong> Khách hàng muốn đặt sân cố định vui lòng liên hệ trực tiếp với sân.</span></p>
-    {catalogError && <p role="alert" className="text-destructive">{catalogError}</p>}
-    <section className="user-court-matrix" aria-label="Lịch sân theo ngày" aria-busy={!ready && !catalogError}>
+    <section className="user-court-matrix" aria-labelledby="court-booking-grid" aria-busy={!ready && !catalogError}>
+      <div className="court-booking-grid-heading">
+        <div className="court-booking-grid-title">
+          <span className="court-booking-grid-icon" aria-hidden="true"><CalendarDays size={20} /></span>
+          <div>
+            <div className="court-booking-grid-title-line">
+              <h2 id="court-booking-grid">Lịch sân</h2>
+              <time dateTime={date}>{displayDate}</time>
+            </div>
+            <p>{duration ? 'Chọn giờ bắt đầu trên lịch.' : 'Bấm hoặc kéo để chọn các khung giờ liền nhau.'}</p>
+          </div>
+        </div>
+        <div className="court-booking-grid-actions">
+          {date === today && <>
+            <Button type="button" variant="outline" className="h-10"
+              onClick={() => { if (fromNow) { clear(); setFromNow(false); } else scrollToNow(); }}>
+              <Clock aria-hidden="true" /> Bây giờ ({timeFormatter.format(now)})
+            </Button>
+            <button type="button" className="booking-duration-option" aria-pressed={fromNow}
+              onClick={() => { clear(); setFromNow(value => !value); }}>Chỉ giờ sắp tới</button>
+          </>}
+          <Button type="button" variant="outline" className="h-10 w-10" size="icon" aria-label="Tải lại lịch"
+            onClick={() => { clear(); setRevision(value => value + 1); }}><RefreshCw size={16} /></Button>
+        </div>
+      </div>
+      <div className="court-booking-grid-tools">
+        <div className="user-court-legend">
+          <span><i />Còn trống</span><span><i className="user-court-peak-swatch" />Cao điểm</span>
+          <span><i className="user-court-selected-swatch" />Đang chọn</span><span><i className="user-court-blocked-swatch" />Đã đặt hoặc qua giờ</span>
+        </div>
+        <details className="court-booking-display">
+          <summary><SlidersHorizontal size={14} aria-hidden="true" /> Độ rộng lịch <ChevronDown size={13} aria-hidden="true" /></summary>
+          <div className="court-booking-width-options" role="group" aria-label="Độ rộng lịch">
+            {widths.map(([width, label]) => <button type="button" key={width} className="booking-duration-option"
+              aria-pressed={density === width} onClick={() => setDensity(width)}>{label}</button>)}
+          </div>
+        </details>
+      </div>
+      {catalogError && <p role="alert" className="p-5 text-sm text-destructive">{catalogError}</p>}
       {!ready && !catalogError && <p role="status" className="p-12 text-center text-sm text-muted-foreground">Đang tra cứu tình trạng các sân…</p>}
       {ready && <div ref={timeline} className="user-court-timeline" role="region" tabIndex={0} aria-label="Bảng lịch sân, cuộn ngang để xem giờ">
         <table style={{ width: 'calc(var(--court-name-width) + ' + Math.max(shown.length, 1) * density + 'px)' }}>
-          <colgroup><col />{shown.map(column => <col key={column.id} style={{ width: density }} />)}</colgroup>
+          <colgroup><col />{shown.map(column => <col key={column.id} style={{ width: density }} />)}{!shown.length && <col style={{ width: density }} />}</colgroup>
           <thead><tr><th scope="col">Sân / Giờ</th>{shown.map(column => {
             const current = date === today && column.start <= minute && minute < column.end;
             return <th scope="col" key={column.id} data-current={current || undefined}>
               {current && <span className="user-court-current">● Hiện tại</span>}
-              {scheduleHour(column.start)} – {scheduleHour(column.end)}
+              <span>{scheduleHour(column.start)} – {scheduleHour(column.end)}</span>
             </th>;
           })}{!shown.length && <th scope="col">Khung giờ</th>}</tr></thead>
           <tbody>{courts.map(item => {
@@ -266,7 +308,7 @@ export function CourtScheduleBoard({ court, venue, initialDate, onContinue }) {
             return <tr key={item.id}>
               <th scope="row">
                 <button type="button" aria-pressed={activeCourt.id === item.id} className="font-extrabold"
-                  onClick={() => { clear(); setFocusedId(item.id); setDuration(0); }}>
+                  onClick={() => chooseCourt(item.id)}>
                   {activeCourt.id === item.id && <span className="user-court-focus" />}{item.name}
                 </button>
                 <small>{item.courtType || item.sportName}</small>
@@ -293,7 +335,8 @@ export function CourtScheduleBoard({ court, venue, initialDate, onContinue }) {
                       onPointerDown={event => pointerStart(event, item, index)} onPointerMove={event => pointerMove(event, item)}
                       onPointerUp={event => pointerEnd(event, item)} onPointerCancel={event => pointerEnd(event, item)}
                       onLostPointerCapture={event => pointerEnd(event, item)}>
-                      {picked ? <Check size={16} /> : allowed ? '+' : state.label}
+                      {picked && <Check size={14} aria-hidden="true" />}
+                      {allowed ? money(slot.price) : state.label}
                     </button>
                   </td>;
                 })}
@@ -302,27 +345,25 @@ export function CourtScheduleBoard({ court, venue, initialDate, onContinue }) {
         </table>
       </div>}
     </section>
-    <div className="user-court-legend">
-      <span><i />Còn trống</span><span><i className="user-court-peak-swatch" />Cao điểm</span>
-      <span><i className="user-court-selected-swatch" />Đang chọn</span><span><i className="booking-preview-swatch" />Đang kéo chuột</span>
-      <span>Đã đặt</span><span>Đã qua giờ</span><span><MousePointerClick size={14} />Bấm hoặc kéo để chọn ca liên tiếp</span>
-    </div>
+    {venue.phone && <p className="user-court-notice"><Phone size={16} aria-hidden="true" />
+      <span>Đặt sân cố định? Gọi cơ sở <a href={'tel:' + venue.phone}>{venue.phone}</a>.</span>
+    </p>}
     <section className="user-court-summary" aria-label="Thanh đặt sân">
       <div className="flex min-w-0 items-center gap-3">
         <div className="user-court-summary-icon"><CalendarDays size={20} /></div>
-        <div className="min-w-0"><p className="flex flex-wrap items-center gap-2 text-sm font-extrabold">
+        <div className="min-w-0" aria-live="polite"><p className="flex flex-wrap items-center gap-2 text-sm font-extrabold">
           {pending ? 'Đơn đang chờ thanh toán' : playable ? selectedCourt.name : 'Vui lòng chọn khung giờ trên bảng'}
           {pending ? <span className="booking-pending-badge">Chờ thanh toán</span> : playable && <span className="user-court-duration">{totalMinutes} phút ({slots.length} khung giờ)</span>}
         </p><p className="text-xs text-muted-foreground">
-          {pending ? pending.bookingCode : date.split('-').reverse().join('/') + ' · ' + (playable ? selectionRanges(slots) : 'Chưa chọn khung giờ')}
+          {pending ? pending.bookingCode : displayDate + ' · ' + (playable ? selectionRanges(slots) : 'Chưa chọn khung giờ')}
         </p></div>
       </div>
       <div className="user-court-summary-actions">
-        <div className="text-right"><span className="block text-[10px] font-bold uppercase text-muted-foreground">Tổng thanh toán</span>
-          <strong className="font-mono text-lg font-black">{money(pending ? pending.totalAmount : total)}</strong></div>
+        <div className="user-court-total"><span className="block text-[10px] font-bold uppercase text-muted-foreground">{pending ? 'Cần thanh toán' : 'Tạm tính'}</span>
+          <strong className="font-mono text-lg font-black">{pending || playable ? money(pending ? pending.totalAmount : total) : '—'}</strong></div>
         {pending ? <Link className="booking-continue-link" to={'/payment?bookingId=' + pending.id}>Tiếp tục thanh toán <ArrowRight size={16} /></Link>
           : <>{playable && <Button type="button" variant="ghost" size="sm" onClick={clear}>Bỏ chọn</Button>}
-            <Button type="button" disabled={!playable} className="rounded-full px-5 font-bold"
+            <Button type="button" disabled={!playable} className="booking-next-button h-11 rounded-xl px-5 font-bold"
               onClick={() => onContinue(selectedCourt, date, slots)}>Tiếp tục đặt sân <ArrowRight size={16} /></Button></>}
       </div>
     </section>

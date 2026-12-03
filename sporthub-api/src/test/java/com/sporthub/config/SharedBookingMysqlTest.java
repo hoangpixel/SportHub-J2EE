@@ -51,7 +51,7 @@ public class SharedBookingMysqlTest {
             .baselineOnMigrate(false).createSchemas(false).outOfOrder(false).validateOnMigrate(true);
         new SafeFlywayConfiguration().membershipMigrationTarget(env).customize(config);
         var flyway=config.load();DevelopmentV13Bootstrap.execute(env,ds,flyway,new AtomicBoolean());
-        assertEquals(24,flyway.info().applied().length);assertEquals(0,flyway.info().pending().length);
+        assertEquals(25,flyway.info().applied().length);assertEquals(0,flyway.info().pending().length);
         BatchSchemaVerifier.verifyInstalled(env,ds);
         DevelopmentV13Bootstrap.execute(env,ds,flyway,new AtomicBoolean());
     }
@@ -90,7 +90,7 @@ public class SharedBookingMysqlTest {
         run(p);
         var jdbc=new JdbcTemplate(new DriverManagerDataSource(p.getProperty("DB_URL"),user,password));
         String uuid=jdbc.queryForObject("SELECT @@server_uuid",String.class);
-        new ObjectMapper().writeValue(dir.resolve("fresh.json").toFile(),Map.of("schema",schema,"url",base+schema+"?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC","serverUuid",uuid,"sharedVersion",24));
+        new ObjectMapper().writeValue(dir.resolve("fresh.json").toFile(),Map.of("schema",schema,"url",base+schema+"?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC","serverUuid",uuid,"sharedVersion",25));
         System.out.println("SHARED_FRESH_RESTART_VERIFIED schema="+schema);
     }
 }

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CalendarDays, ClipboardList, TicketPercent, UserRound } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ArrowLeft, CalendarDays, ClipboardList, Clock, TicketPercent, UserRound } from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BookingPanel, BookingCard, BookingError } from '@/user/components/booking-ui';
 import { bookingApi, money, apiError, readBookingDraft } from '@/services/bookingService';
+import { selectionRanges } from '@/user/components/court-schedule-view.mjs';
 import { paymentSessionToken, subscribePaymentSession } from '@/services/payment-session';
 
 export default function UserBookingConfirmPage() {
@@ -91,12 +92,18 @@ export default function UserBookingConfirmPage() {
     } finally { requestInFlight.current = false; setBusy(false); }
   };
 
-  if (!draft?.slots?.length) return <BookingPanel title="Xác nhận đặt sân"><p>Chưa có lựa chọn hoặc booking đã được tạo.</p><Link to="/my-bookings">Xem lịch đặt</Link><br /><Link to="/venues">Chọn sân</Link></BookingPanel>;
+  if (!draft?.slots?.length) return <BookingPanel title="Xác nhận đặt sân"><BookingCard>
+    <p>Chọn sân và khung giờ để tiếp tục đặt sân.</p>
+    <div className="flex flex-wrap gap-2">
+      <Link className={buttonVariants()} to="/venues">Chọn sân</Link>
+      <Link className={buttonVariants({ variant: 'outline' })} to="/my-bookings">Xem lịch đặt</Link>
+    </div>
+  </BookingCard></BookingPanel>;
   const frozen = busy || Boolean(attempt);
   const selectedSlots = quote?.slots ?? draft.slots;
   const bookingLink = '/court-booking/' + draft.courtId + '?date=' + encodeURIComponent(draft.bookingDate);
   return <BookingPanel title="Xác nhận đặt sân">
-    {!attempt && <Link to={bookingLink} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+    {!attempt && <Link to={bookingLink} className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
       <ArrowLeft size={16} /> Chọn lại lịch
     </Link>}
     <BookingError message={error} />
@@ -133,34 +140,35 @@ export default function UserBookingConfirmPage() {
       </div>
       <aside className="min-w-0 lg:sticky lg:top-24">
         <BookingCard>
-          <h2 className="text-lg font-bold">Tóm tắt đơn hàng</h2>
-          <div className="space-y-1 rounded-xl border bg-muted/30 p-3 text-sm">
+          <h2 className="text-lg font-bold">Tóm tắt đặt sân</h2>
+          <div className="space-y-1.5 rounded-xl bg-accent p-4 text-sm">
             <p className="font-semibold">{draft.courtName}</p>
             <p className="text-muted-foreground">{draft.venueName}</p>
             <p className="flex flex-wrap items-center gap-2 pt-1"><CalendarDays size={15} />{draft.bookingDate.split('-').reverse().join('/')} · {selectedSlots.length} khung giờ</p>
+            <p className="flex items-start gap-2 font-bold"><Clock size={15} className="mt-0.5 shrink-0" />{selectionRanges(selectedSlots)}</p>
           </div>
           <div className="space-y-2 border-t pt-4">
             <label htmlFor="voucher" className="flex items-center gap-2 text-sm font-semibold"><TicketPercent size={16} />Mã giảm giá</label>
             <div className="flex flex-wrap gap-2"><Input id="voucher" value={voucher} disabled={frozen} maxLength={50}
-              className="min-w-24 flex-1" placeholder="Nhập mã voucher" onChange={event => setVoucher(event.target.value)} />
-              <Button variant="outline" disabled={frozen || quoting || !voucher.trim() || !profile}
+              className="h-10 min-w-24 flex-1" placeholder="Nhập mã giảm giá" onChange={event => setVoucher(event.target.value)} />
+              <Button variant="outline" className="h-10" disabled={frozen || quoting || !voucher.trim() || !profile}
                 onClick={() => loadQuote(voucher)}>{quoting ? 'Đang kiểm tra...' : 'Áp dụng'}</Button>
               {(voucher || quote?.voucherCode) && <Button variant="ghost" disabled={frozen || quoting}
                 onClick={() => { setVoucher(''); loadQuote(''); }}>Bỏ mã</Button>}
             </div>
-            {quoting && <p role="status" className="text-xs text-muted-foreground">Đang lấy báo giá từ server...</p>}
-            {quote?.voucherCode && quote.voucherValid && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">Đã áp dụng {quote.voucherCode}</p>}
+            {quoting && <p role="status" className="text-xs text-muted-foreground">Đang tính tiền sân…</p>}
+            {quote?.voucherCode && quote.voucherValid && <p role="status" className="text-sm text-success-ink">Đã áp dụng {quote.voucherCode}</p>}
           </div>
           {quote && <div className="space-y-2 border-t pt-4 text-sm">
             <p className="flex justify-between"><span>Tạm tính</span><strong>{money(quote.subtotal)}</strong></p>
             <p className="flex justify-between"><span>Giảm giá</span><strong>{money(quote.discountAmount)}</strong></p>
-            <p className="flex flex-wrap justify-between gap-2 border-t pt-3 text-lg font-bold">
-              <span>Tổng dự kiến</span><strong aria-label="Tổng tiền dự kiến">{money(quote.totalAmount)}</strong>
+            <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-accent p-3 font-bold">
+              <span>Tổng dự kiến</span><strong className="text-lg tabular-nums text-primary" aria-label="Tổng tiền dự kiến">{money(quote.totalAmount)}</strong>
             </p>
           </div>}
           {!quote && !quoting && <Button variant="outline" disabled={frozen || !profile} onClick={() => loadQuote(voucher)}>Lấy lại báo giá</Button>}
-          <Button disabled={busy || quoting || !profile || (!attempt && !quote?.voucherValid)} className="w-full rounded-full" onClick={createBooking}>
-            {busy ? 'Đang tạo booking...' : attempt ? 'Thử lại yêu cầu' : changed ? 'Xác nhận báo giá mới' : 'Tạo booking và thanh toán'}
+          <Button disabled={busy || quoting || !profile || (!attempt && !quote?.voucherValid)} className="h-11 w-full rounded-xl font-bold" onClick={createBooking}>
+            {busy ? 'Đang đặt sân…' : attempt ? 'Thử lại yêu cầu' : changed ? 'Xác nhận báo giá mới' : 'Đặt sân và thanh toán'}
           </Button>
         </BookingCard>
       </aside>

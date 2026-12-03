@@ -46,6 +46,7 @@ class VenueServiceTest {
     private UserRepository userRepository;
     @Mock private ContractScope contracts;
 
+    @Mock private com.sporthub.repository.ReviewRepository reviewRepository;
     @InjectMocks
     private VenueService service;
 

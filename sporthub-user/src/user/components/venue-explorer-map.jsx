@@ -1,10 +1,11 @@
 import {venuePosition} from '@/services/venue-map.mjs';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Maximize2, LocateFixed } from 'lucide-react';
+import { MapPin, Maximize2, LocateFixed, Star } from 'lucide-react';
 import mapboxgl from 'mapbox-gl';
 import { MapboxMap, MapboxMarker, useMapbox, fitMap, lngLat } from '@/components/shared/mapbox-map';
 import { groupVenueMarkers } from '@/services/public-venue-map.mjs';
+import { reviewNumber } from '@/components/shared/venue-rating';
 const animateMap = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function clusterPadding(map) {
@@ -27,6 +28,9 @@ function clusterPadding(map) {
 export function VenuePlaceCard({ venue }) {
   const [imageFailed, setImageFailed] = useState(false);
   const image = venue.imageUrl || venue.image;
+  const { averageRating } = venue;
+  const reviewCount = venue.reviewCount ?? venue.publicReviewCount;
+  const hasRating = Number.isFinite(averageRating) && reviewCount > 0;
   return <article className="venue-place-card">
     <div className="venue-place-card__image">
       {image && !imageFailed ? <img src={image} alt={venue.name} loading="lazy" onError={() => setImageFailed(true)} /> : <MapPin size={28} aria-hidden="true" />}
@@ -34,8 +38,21 @@ export function VenuePlaceCard({ venue }) {
     </div>
     <div className="venue-place-card__body">
       <h3>{venue.name}</h3>
+      {hasRating ? <p className="venue-place-card__rating">
+        <strong><span className="sr-only">Điểm trung bình </span>{reviewNumber.format(averageRating)}<span className="sr-only"> trên 5</span></strong>
+        <span className="venue-place-card__stars" aria-hidden="true">
+          {Array.from({ length: 5 }, (_, index) => {
+            const percent = Math.min(1, Math.max(0, averageRating - index)) * 100;
+            return <span key={index} className="venue-place-card__star">
+              <Star />
+              <span className="venue-place-card__star-fill" style={{ width: percent + '%' }}><Star /></span>
+            </span>;
+          })}
+        </span>
+        <span className="venue-place-card__rating-count">({reviewNumber.format(reviewCount)}<span className="sr-only"> đánh giá</span>)</span>
+      </p> : <p className="venue-place-card__rating-count">Chưa có đánh giá</p>}
       <p className="venue-place-card__address">{venue.address || 'Chưa cập nhật địa chỉ'}</p>
-      <p className="venue-place-card__courts">{venue.totalCourts == null ? 'Chưa cập nhật số sân' : `${venue.totalCourts} sân thể thao`}</p>
+      {venue.totalCourts != null && <p className="venue-place-card__courts">{reviewNumber.format(venue.totalCourts)} sân thể thao</p>}
       <Link className="venue-place-card__link" to={`/venues/${venue.id}`}>Xem chi tiết <span aria-hidden="true">↗</span></Link>
     </div>
   </article>;

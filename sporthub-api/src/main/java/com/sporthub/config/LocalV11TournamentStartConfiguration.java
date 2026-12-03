@@ -22,9 +22,11 @@ public class LocalV11TournamentStartConfiguration {
         LocalV11WorkflowConfiguration.approval(env);
     }
     @Bean static BeanFactoryPostProcessor localStartApproval(Environment env){return factory->approval(env);}
-    @Bean TournamentStartWriter localTournamentStartWriter(Environment env,WorkflowRuntimeReady workflow,MatchLifecycleService matches,PlatformTransactionManager manager,DataSource ds,RegistrationWorkflowV2 registrations,org.springframework.beans.factory.ObjectProvider<com.sporthub.service.TournamentResultV2Access> results){
+    @Bean TournamentStartWriter localTournamentStartWriter(Environment env,WorkflowRuntimeReady workflow,MatchLifecycleService matches,PlatformTransactionManager manager,DataSource ds,RegistrationWorkflowV2 registrations,org.springframework.beans.factory.ObjectProvider<com.sporthub.service.TournamentResultV2Access> results,
+            com.sporthub.service.TournamentLocationService locations){
         var em=matches.seasonPersistenceContext();
         var writer=new TournamentStartWriter(em,(JpaTransactionManager)manager,registrations,workflow.localStartReady(env,em,manager,ds),Clock.systemUTC());
+        writer.configureVenueScope(locations::requireVenueScope);
         writer.configureCurrentStructureVerifier(tournament -> {
             var verifier=results.getIfAvailable();
             if (verifier==null) throw new IllegalStateException("RESULT_STRUCTURE_VERIFIER_REQUIRED");

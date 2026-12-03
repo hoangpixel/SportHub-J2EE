@@ -40,8 +40,22 @@ class TournamentManagementControllerTest {
     }
 
     @Test void locationCapabilitiesAreAuthenticatedAndOldDtosRemainAccepted()throws Exception{
-        when(service.locationCapabilities(9)).thenReturn(new com.sporthub.service.TournamentLocationService.Capabilities(true,false,"DEFAULT_COURT_REQUIRES_REVIEWED_V7_ROLLOUT"));
+        when(service.locationCapabilities(9)).thenReturn(new com.sporthub.service.TournamentLocationService.Capabilities(true,false,"DEFAULT_COURT_REQUIRES_REVIEWED_V7_ROLLOUT",true));
         mvc.perform(get("/api/admin/tournaments/location-capabilities")).andExpect(status().isUnauthorized());mvc.perform(get("/api/admin/tournaments/location-capabilities").principal(actor(true))).andExpect(status().isOk()).andExpect(jsonPath("$.venueSupported").value(true)).andExpect(jsonPath("$.defaultCourtSupported").value(false));
+        when(service.locationVenues(9, 0, 50)).thenReturn(new com.sporthub.service.TournamentLocationService.VenueOptions(List.of(
+                new com.sporthub.service.TournamentLocationService.VenueOption(41L, "Allowed venue", "ACTIVE")), 0, 1, 1));
+        mvc.perform(get("/api/admin/tournaments/location-venues").principal(actor(true)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].id").value(41));
+    }
+
+    @Test void organizationLocationDenialsKeepTheirStatusAndMessage() throws Exception {
+        doThrow(new com.sporthub.exception.ForbiddenException("TOURNAMENT_VENUE_FORBIDDEN")).when(service).create(eq(9L),any());
+        mvc.perform(post("/api/admin/tournaments").principal(actor(true)).contentType(MediaType.APPLICATION_JSON).content(write()))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("TOURNAMENT_VENUE_FORBIDDEN"));
+        reset(service);
+        doThrow(new IllegalArgumentException("TOURNAMENT_VENUE_REQUIRED")).when(service).create(eq(9L),any());
+        mvc.perform(post("/api/admin/tournaments").principal(actor(true)).contentType(MediaType.APPLICATION_JSON).content(write()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("TOURNAMENT_VENUE_REQUIRED"));
     }
 
     @Test void unsupportedCourtAndLocationConflictHaveNarrowSanitizedCodes()throws Exception{

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sporthub.constant.Permissions;
 import com.sporthub.dto.request.CatalogStatusRequest;
 import com.sporthub.dto.request.ReserveCourtRequest;
+import com.sporthub.dto.request.VenueFacilitiesRequest;
 import com.sporthub.entity.*;
 import com.sporthub.enums.UserStatus;
 import com.sporthub.exception.ConflictException;
@@ -51,6 +52,7 @@ import org.springframework.http.MediaType;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({VenueStaffController.class, CourtOperationsController.class, AuthHelper.class,
         com.sporthub.service.ContractScope.class, com.sporthub.service.VenueService.class,
+        com.sporthub.service.TournamentLocationService.class,
         VenueStaffOperationsTest.MethodSecurity.class})
 class VenueStaffOperationsTest {
     @TestConfiguration
@@ -65,6 +67,8 @@ class VenueStaffOperationsTest {
     @Autowired private VenueStaffAssignmentRepository assignments;
     @Autowired private CourtRepository courts;
     @Autowired private com.sporthub.service.ContractScope contractScope;
+    @Autowired private com.sporthub.service.TournamentLocationService tournamentLocations;
+    @MockBean private com.sporthub.config.TournamentSchemaVerifier tournamentSchema;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private User owner;
@@ -253,6 +257,20 @@ class VenueStaffOperationsTest {
     }
 
     @Test
+    void tournamentLocationsUseOwnershipAndActiveEmployment() {
+        var secondVenue = venue(owner, "Venue C");
+        entityManager.flush();
+        assertTrue(assignments.findById(new VenueStaffAssignmentId(secondVenue.getId(), staff.getId())).isEmpty());
+        assertEquals(List.of(venue.getId(), secondVenue.getId()), tournamentLocations.venues(owner.getId(), 0, 50)
+                .content().stream().map(com.sporthub.service.TournamentLocationService.VenueOption::id).toList());
+        assertEquals(List.of(venue.getId(), secondVenue.getId()), tournamentLocations.venues(staff.getId(), 0, 50)
+                .content().stream().map(com.sporthub.service.TournamentLocationService.VenueOption::id).toList());
+        assertEquals(3, tournamentLocations.venues(admin.getId(), 0, 50).totalElements());
+        jdbc.update("UPDATE owner_staff_contracts SET end_at=? WHERE id=1", LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1));
+        assertTrue(tournamentLocations.venues(staff.getId(), 0, 50).content().isEmpty());
+    }
+
+    @Test
     void assignedStaffCanChangeConfiguredStatus() {
         staffController.assign(venue.getId(), staff.getId(), authentication);
         authenticate(staff, Permissions.OPERATE_COURTS, Permissions.VIEW_COURTS);
@@ -262,6 +280,25 @@ class VenueStaffOperationsTest {
         assertEquals("MAINTENANCE", courts.findById(court.getId()).orElseThrow().getStatus());
         assertEquals(1, operationsController.list(null, court.getSport().getId(), "Court A", "MAINTENANCE", authentication).size());
         assertTrue(operationsController.list(null, null, "", "AVAILABLE", authentication).isEmpty());
+    }
+
+    @Test
+    void staffCanUpdateOnlyFacilitiesWithinAnActiveAssignment() {
+        venue.setDescription("Mô tả sân\n<!--FACILITIES:[\"Wifi\"]-->");
+        staffController.assign(venue.getId(), staff.getId(), authentication);
+        var request = new VenueFacilitiesRequest(List.of("Bãi đỗ xe", "bãi đỗ xe", "Phòng A --> B"));
+        authenticate(staff, "ROLE_STAFF", Permissions.VIEW_VENUES);
+        assertThrows(AccessDeniedException.class,
+                () -> staffController.updateFacilities(venue.getId(), request, authentication));
+
+        authenticate(staff, "ROLE_STAFF", Permissions.VIEW_VENUES, Permissions.OPERATE_COURTS);
+        assertThrows(ForbiddenException.class,
+                () -> staffController.updateFacilities(otherVenue.getId(), request, authentication));
+        var updated = staffController.updateFacilities(venue.getId(), request, authentication);
+        assertEquals("Venue A", updated.getName());
+        assertEquals("Mô tả sân\n<!--FACILITIES:[\"Bãi đỗ xe\",\"Phòng A --\\u003e B\"]-->", updated.getDescription());
+        entityManager.clear();
+        assertEquals(updated.getDescription(), entityManager.find(Venue.class, venue.getId()).getDescription());
     }
 
     @Test

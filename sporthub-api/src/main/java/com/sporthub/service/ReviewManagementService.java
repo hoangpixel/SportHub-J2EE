@@ -32,19 +32,44 @@ public class ReviewManagementService {
     }
 
     @Transactional(readOnly = true)
+    public Page<ManagedReviewResponse> ownerVenueReviews(long venueId, int page, int size) {
+        return reviewRepository.findByCourtVenueIdAndCourtVenueOwnerId(venueId, authHelper.getCurrentUserId(),
+                BookingService.pageRequest(page, size)).map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
     public Page<ManagedReviewResponse> adminReviews(int page, int size) {
         requireAdmin();
         return reviewRepository.findAll(BookingService.pageRequest(page, size)).map(this::toResponse);
     }
 
+    @Transactional(readOnly = true)
+    public Page<ManagedReviewResponse> adminVenueReviews(long venueId, int page, int size) {
+        requireAdmin();
+        return reviewRepository.findByCourtVenueId(venueId, BookingService.pageRequest(page, size))
+                .map(this::toResponse);
+    }
+
     @Transactional
     public ManagedReviewResponse updateStatus(Long id, String status) {
         requireAdmin();
+        return changeStatus(id, status, null);
+    }
+
+    @Transactional
+    public ManagedReviewResponse updateOwnerStatus(Long id, String status) {
+        return changeStatus(id, status, authHelper.getCurrentUserId());
+    }
+
+    private ManagedReviewResponse changeStatus(Long id, String status, Long ownerId) {
         if (!"VISIBLE".equals(status) && !"HIDDEN".equals(status)) {
             throw new IllegalArgumentException("Review status must be VISIBLE or HIDDEN");
         }
         Review review = reviewRepository.lockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
+        if (ownerId != null && !ownerId.equals(review.getCourt().getVenue().getOwner().getId())) {
+            throw new ForbiddenException("Review belongs to a different venue owner");
+        }
         if (!status.equals(review.getStatus())) {
             review.setStatus(status);
             review.setUpdatedAt(bookingTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));

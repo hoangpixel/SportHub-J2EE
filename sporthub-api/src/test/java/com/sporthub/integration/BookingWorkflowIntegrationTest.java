@@ -112,7 +112,7 @@ class BookingWorkflowIntegrationTest {
 
     @Test
     @org.springframework.security.test.context.support.WithMockUser(roles = "ADMIN")
-    void moderationUpdatesPublicRatingAndDashboardWithoutLosingReviewHistory() {
+    void moderationHidesPublicContentWithoutChangingRatingOrHistory() {
         Long bookingId = createBooking();
         pay(bookingId);
         when(authHelper.getCurrentUserId()).thenReturn(owner.getId());
@@ -133,24 +133,38 @@ class BookingWorkflowIntegrationTest {
         assertTrue(reviewManagementService.mine(0, 10).isEmpty());
         when(authHelper.getCurrentUserId()).thenReturn(booker.getId());
         assertTrue(reviewManagementService.ownerReviews(0, 10).isEmpty());
+        long venueId = court.getVenue().getId();
+        assertTrue(reviewManagementService.ownerVenueReviews(venueId, 0, 10).isEmpty());
 
         reviewManagementService.updateStatus(reviewId, "HIDDEN");
         entityManager.flush();
         entityManager.clear();
         assertTrue(reviewService.getCourtReviews(court.getId(), 0, 10).isEmpty());
-        assertNull(reviewService.getAverageRating(court.getId()));
+        assertEquals(4.0, reviewService.getAverageRating(court.getId()));
+        var venueRating = reviewService.getVenueRating(venueId);
+        assertEquals(1, venueRating.reviewCount());
+        assertEquals(0, venueRating.publicReviewCount());
+        assertEquals(4.0, venueRating.averageRating());
+        assertEquals(venueRating, reviewRepository.venueRatings(List.of(court.getVenue().getId())).getFirst());
+        assertTrue(reviewService.getCommunityReviews().stream().noneMatch(review -> review.id().equals(reviewId)));
         assertEquals("HIDDEN", reviewManagementService.mine(0, 10).getContent().getFirst().status());
         assertEquals("HIDDEN", reviewManagementService.adminReviews(0, 10).getContent().getFirst().status());
+        assertEquals("HIDDEN", reviewManagementService.adminVenueReviews(venueId, 0, 10).getContent().getFirst().status());
+        assertTrue(reviewManagementService.adminVenueReviews(Long.MAX_VALUE, 0, 10).isEmpty());
         assertThrows(ConflictException.class, () -> reviewService.createReview(request));
         when(authHelper.getCurrentUserId()).thenReturn(owner.getId());
-        assertEquals(0, dashboardService.ownerDashboard().reviewCount());
-        assertNull(dashboardService.ownerDashboard().averageRating());
+        assertEquals("HIDDEN", reviewManagementService.ownerVenueReviews(venueId, 0, 10).getContent().getFirst().status());
+        assertEquals(1, dashboardService.ownerDashboard().reviewCount());
+        assertEquals(4.0, dashboardService.ownerDashboard().averageRating());
 
         reviewManagementService.updateStatus(reviewId, "VISIBLE");
         entityManager.flush();
         entityManager.clear();
         assertEquals(1, reviewService.getCourtReviews(court.getId(), 0, 10).getTotalElements());
         assertEquals(4.0, reviewService.getAverageRating(court.getId()));
+        assertEquals(1, reviewService.getVenueRating(court.getVenue().getId()).reviewCount());
+        assertEquals(1, reviewService.getVenueRating(court.getVenue().getId()).publicReviewCount());
+        assertEquals(4.0, reviewService.getVenueRating(court.getVenue().getId()).averageRating());
         assertEquals(1, dashboardService.ownerDashboard().reviewCount());
         assertEquals(4.0, dashboardService.ownerDashboard().averageRating());
         assertEquals("Original review", reviewManagementService.adminReviews(0, 10).getContent().getFirst().comment());

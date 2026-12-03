@@ -28,7 +28,7 @@ public class LocalV11WorkflowConfiguration {
     static final String SERVER_UUID="24841f12-98af-11f1-b17e-047c16aa0506";
     static boolean enabled(Environment env){return env.getProperty(ENABLED,Boolean.class,env.getProperty("LOCAL_V11_WORKFLOW_ENABLED",Boolean.class,false));}
     static void approval(Environment env){
-        if(RuntimeV24.active(env)){RuntimeV24.configured(env);return;}
+        if(CloudRuntime.active(env)){CloudRuntime.configured(env);return;}
         if(DevelopmentV13Bootstrap.runtime(env)){DevelopmentV13Bootstrap.configured(env);return;}
         if(LocalV12Application.enabled(env)){LocalV12Application.configured(env);return;}
         if(!enabled(env)||!DevelopmentAutoMigration.enabled(env)||!env.getProperty("sporthub.team.membership.enabled",Boolean.class,false))
@@ -46,15 +46,15 @@ public class LocalV11WorkflowConfiguration {
         return AccountSeasonEnrollment.verifiedForward(em,nine,Clock.systemUTC(),facts->verifyAccountHistory(env,eleven,twelve,facts));
     }
     static void verifyAccountHistory(Environment env,java.util.Map<String,byte[]> eleven,byte[] twelve,java.util.List<SeasonRegistrationCandidate.Applied> facts){
-        if(RuntimeV24.active(env)){BookingSchemaMigration.history(eleven,twelve,facts);return;}
-        if(DevelopmentV13Bootstrap.venue(env)){if(BatchSchemaVerifier.enabled(env)){if(facts.size()==24)BookingSchemaMigration.history(eleven,twelve,facts);else VenueBatchMigration.history(eleven,twelve,facts);}else VenueMigration.history(eleven,twelve,facts);}
+        if(CloudRuntime.active(env)){CloudRuntime.verifyHistory(facts);return;}
+        if(DevelopmentV13Bootstrap.venue(env)){if(BatchSchemaVerifier.enabled(env)){if(facts.size()>=24)BookingAttendanceMigration.history(eleven,twelve,facts);else VenueBatchMigration.history(eleven,twelve,facts);}else VenueMigration.history(eleven,twelve,facts);}
         else if(BatchSchemaVerifier.enabled(env)){WorkflowSchemaModel.require(DevelopmentV13Bootstrap.runtime(env));BatchSchemaVerifier.history(eleven,twelve,facts);}
         else if(DevelopmentV13Bootstrap.runtime(env))SeasonTimeSchemaVerifier.history(eleven,twelve,facts);
         else if(RankTerminalSchemaVerifier.enabled(env))RankTerminalSchemaVerifier.history(eleven,twelve,facts);
         else TournamentUnrankedSchemaVerifier.history(eleven,twelve,facts);
     }
     static final class LocalV12AccountCondition implements Condition {
-        public boolean matches(ConditionContext context,org.springframework.core.type.AnnotatedTypeMetadata metadata){return RuntimeV24.team(context.getEnvironment())||LocalV12Application.enabled(context.getEnvironment());}
+        public boolean matches(ConditionContext context,org.springframework.core.type.AnnotatedTypeMetadata metadata){return CloudRuntime.team(context.getEnvironment())||LocalV12Application.enabled(context.getEnvironment());}
     }
     @Bean WorkflowRuntimeReady localWorkflowReady(Environment env,MatchLifecycleService matches,PlatformTransactionManager manager,DataSource ds){
         return WorkflowRuntimeReady.verifyLocalV11(env,matches.seasonPersistenceContext(),manager,ds);
@@ -68,7 +68,7 @@ public class LocalV11WorkflowConfiguration {
     @Bean JpaMatchSeasonCoordinator localSeasonEvidenceCoordinator(Environment environment,DataSource datasource,WorkflowRuntimeReady ready,MatchLifecycleService matches,PlatformTransactionManager manager,WorkflowRosterReader rosters,SportRepository sports,RankSeasonJpaRepository seasons,UserRepository users,UserSportRankRepository ranks){
         var em=matches.seasonPersistenceContext();ready.requireUnit(em);
         var runner=JpaSportTransactionRunner.forWorkflowMatches(em,(JpaTransactionManager)manager,sports,seasons,users,ranks);
-        var coordinator=(RuntimeV24.team(environment)||RankDemoMode.enabled(environment))&&environment.getProperty("sporthub.development.rank-demo-matches",Boolean.class,false)?new JpaMatchSeasonCoordinator(runner,em,Clock.systemUTC(),rosters,TournamentUnrankedSchemaVerifier.verifyUnit(environment,em,(JpaTransactionManager)manager,datasource)):JpaMatchSeasonCoordinator.forSeasonEvidenceOnly(runner,em,Clock.systemUTC(),rosters);
+        var coordinator=(CloudRuntime.team(environment)||RankDemoMode.enabled(environment))&&environment.getProperty("sporthub.development.rank-demo-matches",Boolean.class,false)?new JpaMatchSeasonCoordinator(runner,em,Clock.systemUTC(),rosters,TournamentUnrankedSchemaVerifier.verifyUnit(environment,em,(JpaTransactionManager)manager,datasource)):JpaMatchSeasonCoordinator.forSeasonEvidenceOnly(runner,em,Clock.systemUTC(),rosters);
         matches.configureSeasonCoordinator(coordinator);return coordinator;
     }
     @Bean SeasonWorkflowV2 localSeasons(WorkflowRuntimeReady ready,MatchLifecycleService matches,WorkflowTransaction tx,JpaMatchSeasonCoordinator coordinator){

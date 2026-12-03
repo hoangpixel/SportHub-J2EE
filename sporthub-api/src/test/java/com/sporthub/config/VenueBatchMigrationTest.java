@@ -12,8 +12,8 @@ class VenueBatchMigrationTest {
         .withProperty("TEAM_RANK_RUNTIME_ENABLED","true").withProperty("sporthub.batch.enabled","true");}
     @Test void venueAndStandaloneUseDifferentScriptsWithIdenticalBatchDdl(){
         var e=env();var ds=mock(javax.sql.DataSource.class);var config=FreshLineageInstallationGateTest.config(e,ds);
-        assertEquals("24",config.getTarget().getVersion());RuntimeMigrationSelection.requireSelection(e,config);
-        var sources=DevelopmentV13Bootstrap.sources(e);assertEquals(24,sources.size());
+        assertEquals("25",config.getTarget().getVersion());RuntimeMigrationSelection.requireSelection(e,config);
+        var sources=DevelopmentV13Bootstrap.sources(e);assertEquals(25,sources.size());
         assertTrue(sources.containsKey(VenueMigration.SCRIPT));assertFalse(sources.containsKey(BatchSchemaVerifier.SCRIPT));
         assertArrayEquals(BatchSchemaVerifier.source(),sources.get(VenueBatchMigration.SCRIPT));
         assertArrayEquals(VenueMigration.source(),sources.get(VenueMigration.SCRIPT));verifyNoInteractions(ds);
@@ -23,7 +23,7 @@ class VenueBatchMigrationTest {
     @Test void upgradeKeepsExistingChecksumsAndRejectsDriftOrWrongLineage(){
         var sources=DevelopmentV13Bootstrap.sources(env());var facts=new ArrayList<SeasonRegistrationCandidate.Applied>();
         for(var entry:sources.entrySet()){int i=facts.size()+1;facts.add(new SeasonRegistrationCandidate.Applied(i,""+i,entry.getKey(),MembershipMigrationManifest.checksum(entry.getKey(),new String(entry.getValue(),StandardCharsets.UTF_8)),true,"SQL"));}
-        for(int n:List.of(0,14,15,16,17,18,19,20,21,22,23,24))assertDoesNotThrow(()->DevelopmentV13Bootstrap.history(sources,facts.subList(0,n)));
+        for(int n:List.of(0,14,15,16,17,18,19,20,21,22,23,24,25))assertDoesNotThrow(()->DevelopmentV13Bootstrap.history(sources,facts.subList(0,n)));
         VenueBatchMigration.history(RuntimeMigrationSelection.sources(),RuntimeMigrationSelection.repositorySources().get(TournamentUnrankedSchemaVerifier.SCRIPT),facts.subList(0,23));
         var bad=new ArrayList<>(facts);var v15=bad.get(14);
         bad.set(14,new SeasonRegistrationCandidate.Applied(15,"15",BatchSchemaVerifier.SCRIPT,v15.checksum(),true,"SQL"));

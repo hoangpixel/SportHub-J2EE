@@ -12,7 +12,7 @@ public final class TeamMembershipRuntimePrerequisites {
     private final EntityManager em;
     private TeamMembershipRuntimePrerequisites(EntityManager em){this.em=em;}
     static void verify(Environment env){
-        if(RuntimeV24.active(env)){RuntimeV24.configured(env);return;}
+        if(CloudRuntime.active(env)){CloudRuntime.configured(env);return;}
         if(PortableDevelopmentGuard.active(env))PortableDevelopmentGuard.configured(env);
         if(!"true".equals(env.getProperty("sporthub.team.membership.rollout-approved")))
             throw new IllegalStateException("Membership runtime rollout requires separate owner approval");
@@ -24,7 +24,7 @@ public final class TeamMembershipRuntimePrerequisites {
     }
     public static void verifyDatabase(Environment env,DataSource ds){
         verify(env);
-        if(RuntimeV24.active(env)){RuntimeV24.verifyInstalled(env,ds);return;}
+        if(CloudRuntime.active(env)){CloudRuntime.verifyInstalled(env,ds);return;}
         if(DevelopmentV13Bootstrap.enabled(env)){DevelopmentV13Bootstrap.verifyInstalled(env,ds);return;}
         if(LocalV12Application.enabled(env)){LocalV12Application.verify(env,ds);return;}
         if(DevelopmentAutoMigration.enabled(env)){DevelopmentAutoMigration.verifyInstalled(env,ds);return;}

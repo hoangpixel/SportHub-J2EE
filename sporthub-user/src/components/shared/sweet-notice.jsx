@@ -36,7 +36,7 @@ export default function SweetNotice({ children, icon = 'error', ...props }) {
       await Swal.fire({
         target: document.body, icon, text,
         title: icon === 'error' ? 'Không thể hoàn tất' : icon === 'success' ? 'Thành công' : 'Thông báo',
-        confirmButtonText: 'Đã hiểu', confirmButtonColor: 'var(--primary)',
+        confirmButtonText: 'Đã hiểu',
         heightAuto: false,
       });
     }).catch(() => {}).finally(() => pending.delete(key));

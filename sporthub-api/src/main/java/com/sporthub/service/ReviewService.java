@@ -41,6 +41,10 @@ public class ReviewService {
         if (reviewRepository.existsByBookingId(booking.getId())) {
             throw new ConflictException("This booking already has a review");
         }
+        var now = bookingTime.now();
+        if (bookingTime.endsAt(booking).isAfter(now)) {
+            throw new ConflictException("All booked time slots must end before reviewing");
+        }
         Court court = courtRepository.findById(request.getCourtId())
                 .orElseThrow(() -> new ResourceNotFoundException("Court not found"));
         Review review = new Review();
@@ -49,7 +53,7 @@ public class ReviewService {
         review.setUser(booking.getUser());
         review.setRating(request.getRating());
         review.setComment(request.getComment());
-        review.setCreatedAt(bookingTime.now());
+        review.setCreatedAt(now);
         return toResponse(reviewRepository.save(review));
     }
 
@@ -59,7 +63,8 @@ public class ReviewService {
             throw new ResourceNotFoundException("Court not found");
         }
         return reviewRepository.findByCourtIdAndStatus(courtId, "VISIBLE",
-                BookingService.pageRequest(page, size)).map(this::toResponse);
+                BookingService.pageRequest(page, size).withSort(org.springframework.data.domain.Sort.by(
+                        org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id"))).map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
@@ -77,12 +82,15 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public java.util.List<com.sporthub.dto.response.CommunityReviewResponse> getCommunityReviews() {
-        return reviewRepository.findCommunityReviews(org.springframework.data.domain.PageRequest.of(0, 12));
+        return reviewRepository.findCommunityReviews(org.springframework.data.domain.PageRequest.of(0, 3));
     }
 
     private ReviewResponse toResponse(Review review) {
+        var profile = review.getUser().getProfile();
+        String name = profile == null ? null : profile.getFullName();
         return new ReviewResponse(review.getId(), review.getBooking().getId(), review.getCourt().getId(),
                 review.getUser().getId(), review.getUser().getUsername(), review.getRating(),
-                review.getComment(), review.getCreatedAt(), review.getUpdatedAt());
+                review.getComment(), review.getCreatedAt(), review.getUpdatedAt(),
+                name == null || name.isBlank() ? review.getUser().getUsername() : name.strip());
     }
 }

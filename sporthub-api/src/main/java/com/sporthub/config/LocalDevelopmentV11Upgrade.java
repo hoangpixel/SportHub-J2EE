@@ -44,7 +44,10 @@ final class LocalDevelopmentV11Upgrade {
     }
 
     static List<SeasonRegistrationCandidate.Applied> history(JdbcTemplate query){
-        return query.queryForList("SELECT installed_rank,version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank")
+        return history(query::queryForList);
+    }
+    static List<SeasonRegistrationCandidate.Applied> history(java.util.function.Function<String,List<Map<String,Object>>> query){
+        return query.apply("SELECT installed_rank,version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank")
                 .stream().map(r->new SeasonRegistrationCandidate.Applied(Math.toIntExact(WorkflowSchemaVerifier.number(r,"installed_rank")),WorkflowSchemaVerifier.text(r,"version"),
                         WorkflowSchemaVerifier.text(r,"script"),Math.toIntExact(WorkflowSchemaVerifier.number(r,"checksum")),WorkflowSchemaVerifier.number(r,"success")==1,WorkflowSchemaVerifier.text(r,"type"))).toList();
     }

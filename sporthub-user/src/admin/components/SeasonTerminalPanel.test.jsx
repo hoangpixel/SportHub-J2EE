@@ -22,7 +22,7 @@ it('an unresolved intent offers GET reconciliation without replaying POST',async
 });
 it('requires an authoritative preview and explicit confirmation, sends one versioned UUID command',async()=>{
   const saved=vi.fn();
-  client.get.mockResolvedValue({data:{scope:{status:'VERIFIED',seasonId:2,version:3},fingerprint:'A'.repeat(64)}});
+  client.get.mockResolvedValue({data:{scope:{status:'VERIFIED',sportId:2,seasonId:2,version:3},fingerprint:'A'.repeat(64)}});
   client.post.mockImplementation(async(path,command)=>({data:{protocol:'SEASON_LIFECYCLE_V2',commandId:command.commandId,operation:'FINALIZE',fingerprint:'B'.repeat(64),seasonId:'2',sportId:'2',version:4,status:'CLOSED'}}));
   render(<SeasonTerminalPanel season={season} onSaved={saved}/>);
   fireEvent.click(screen.getByRole('button',{name:'Kiểm tra điều kiện chốt mùa'}));
@@ -34,7 +34,7 @@ it('requires an authoritative preview and explicit confirmation, sends one versi
   expect(command).toEqual({commandId:expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),expectedVersion:3,evidenceFingerprint:'A'.repeat(64),confirmation:'FINALIZE_SEASON_V1'});
 });
 it('unknown POST outcome retains original intent and never resubmits it',async()=>{
-  client.get.mockResolvedValue({data:{scope:{status:'VERIFIED',seasonId:2,version:3},fingerprint:'A'.repeat(64)}});
+  client.get.mockResolvedValue({data:{scope:{status:'VERIFIED',sportId:2,seasonId:2,version:3},fingerprint:'A'.repeat(64)}});
   client.post.mockRejectedValue(new Error('timeout'));
   render(<SeasonTerminalPanel season={season} onSaved={()=>{}}/>);
   fireEvent.click(screen.getByRole('button',{name:'Kiểm tra điều kiện chốt mùa'}));await screen.findByRole('dialog');
@@ -42,4 +42,23 @@ it('unknown POST outcome retains original intent and never resubmits it',async()
   await screen.findByRole('alert');expect(client.post).toHaveBeenCalledOnce();expect(sessionStorage.getItem('season-finalize:21:2:2')).not.toBeNull();
   client.get.mockRejectedValue(new Error('missing receipt'));fireEvent.click(screen.getByRole('button',{name:'Tra cứu kết quả yêu cầu gốc'}));
   await waitFor(()=>expect(client.get).toHaveBeenCalledTimes(2));expect(client.post).toHaveBeenCalledOnce();
+});
+
+
+it('uses the real void preview and sends the verified version and explicit reason', async () => {
+  const saved = vi.fn();
+  client.get.mockResolvedValue({data:{scope:{status:'VERIFIED',sportId:2,seasonId:2,version:3},classification:'B',fingerprint:'A'.repeat(64)}});
+  client.post.mockImplementation(async (_, command) => ({data:{protocol:'SEASON_LIFECYCLE_V2',commandId:command.commandId,operation:'VOID',fingerprint:'B'.repeat(64),seasonId:'2',sportId:'2',version:4,status:'VOIDED'}}));
+  render(<SeasonTerminalPanel season={season} onSaved={saved}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Kiểm tra điều kiện hủy mùa'}));
+  await screen.findByRole('dialog',{name:'Xác nhận hủy mùa'});
+  const action = screen.getByRole('button',{name:'Hủy mùa rỗng'});
+  expect(client.get).toHaveBeenCalledExactlyOnceWith('/workflows/v2/sports/2/seasons/2/terminal-preview',{params:{operation:'VOID'}});
+  expect(action.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Lý do hủy mùa (1–500 ký tự)'),{target:{value:'Mùa không có trận'}});
+  fireEvent.click(action);
+  await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+  expect(client.post).toHaveBeenCalledExactlyOnceWith('/workflows/v2/sports/2/seasons/2/void',{
+    commandId:expect.any(String),expectedVersion:3,evidenceFingerprint:'A'.repeat(64),reason:'Mùa không có trận',
+  });
 });

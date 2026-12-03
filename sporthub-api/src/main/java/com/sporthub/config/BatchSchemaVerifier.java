@@ -12,8 +12,8 @@ public final class BatchSchemaVerifier {
     public static final String SHA="f786dd2955dafdef8f9c1f9ef1536c00493b3477e9dab1d12430e647f97eefeb";
     public static boolean enabled(Environment env){return env.getProperty("sporthub.batch.enabled",Boolean.class,false);}
     public static void verifyInstalled(Environment env,javax.sql.DataSource ds){
-        require(enabled(env)&&RuntimeV24.team(env));
-        if(RuntimeV24.active(env)){RuntimeV24.verifyInstalled(env,ds);return;}
+        require(enabled(env)&&CloudRuntime.team(env));
+        if(CloudRuntime.active(env)){CloudRuntime.verifyInstalled(env,ds);return;}
         DevelopmentV13Bootstrap.verifyInstalled(env,ds);
         require(new org.springframework.jdbc.core.JdbcTemplate(ds).queryForObject("SELECT COUNT(*) FROM flyway_schema_history",Long.class)==DevelopmentV13Bootstrap.targetVersion(env));
     }

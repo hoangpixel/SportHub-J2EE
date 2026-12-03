@@ -1,10 +1,8 @@
 package com.sporthub.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.sporthub.entity.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
-import org.springframework.transaction.support.TransactionTemplate;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -120,15 +118,16 @@ class VoucherManagementHttpIntegrationTest extends J2eeBookingHttpIntegrationTes
         }
         assertEquals(403,request(HttpMethod.PUT,path(v),fixture.bookerToken(),terms(v)).getStatusCode().value());
         assertEquals(403,request(HttpMethod.PUT,path(v),fixture.ownerToken(),terms(v)).getStatusCode().value());
-        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
-            var role=manager.createQuery("select r from Role r where r.name='OWNER'",Role.class).getSingleResult();
-            var permission=new Permission();permission.setCode("MANAGE_VOUCHERS");
-            var existing=manager.createQuery("select p from Permission p where p.code='MANAGE_VOUCHERS'",Permission.class).getResultList();
-            if(existing.isEmpty())manager.persist(permission);else permission=existing.getFirst();
-            var link=new RolePermission();link.setRole(role);link.setPermission(permission);link.setId(new RolePermissionId(role.getId(),permission.getId()));manager.persist(link);
-        });
-        var edited=terms(v);edited.put("name","Owner with grant");var allowed=request(HttpMethod.PUT,path(v),fixture.ownerToken(),edited);assertEquals(200,allowed.getStatusCode().value(),allowed.toString());
-        new TransactionTemplate(transactions).executeWithoutResult(tx->manager.createQuery("delete from RolePermission rp where rp.role.name='OWNER' and rp.permission.code='MANAGE_VOUCHERS'").executeUpdate());
+        grantOwnerVoucherManagement();
+        org.springframework.http.ResponseEntity<JsonNode> allowed;
+        try {
+            var edited = terms(v);
+            edited.put("name", "Owner with grant");
+            allowed = request(HttpMethod.PUT, path(v), fixture.ownerToken(), edited);
+            assertEquals(200, allowed.getStatusCode().value(), allowed.toString());
+        } finally {
+            revokeOwnerVoucherManagement();
+        }
         assertEquals(403,request(HttpMethod.PUT,path(v),fixture.ownerToken(),terms(allowed.getBody())).getStatusCode().value());
     }
 }

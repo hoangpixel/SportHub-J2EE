@@ -228,6 +228,84 @@ class J2eeBookingHttpIntegrationTest {
     }
 
     @Test
+    void ownerWithVoucherGrantCanManageVouchers() {
+        grantOwnerVoucherManagement();
+        try {
+            verifyOwnerVoucherOperations();
+        } finally {
+            revokeOwnerVoucherManagement();
+        }
+    }
+
+    protected void grantOwnerVoucherManagement() {
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var role = manager.createQuery("select r from Role r where r.name='OWNER'", Role.class).getSingleResult();
+            var permission = manager.createQuery("select p from Permission p where p.code='MANAGE_VOUCHERS'", Permission.class)
+                    .getResultStream().findFirst().orElseGet(() -> {
+                        var created = new Permission();
+                        created.setCode("MANAGE_VOUCHERS");
+                        manager.persist(created);
+                        return created;
+                    });
+            var link = new RolePermission();
+            link.setRole(role);
+            link.setPermission(permission);
+            link.setId(new RolePermissionId(role.getId(), permission.getId()));
+            manager.persist(link);
+        });
+    }
+
+    protected void revokeOwnerVoucherManagement() {
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> manager.createQuery(
+                "delete from RolePermission rp where rp.role.name='OWNER' and rp.permission.code='MANAGE_VOUCHERS'")
+                .executeUpdate());
+    }
+
+    private void verifyOwnerVoucherOperations() {
+        String code = ("OWNER_" + UUID.randomUUID().toString().substring(0, 8)).toUpperCase(java.util.Locale.ROOT);
+        var terms = new java.util.HashMap<String, Object>(Map.of("code", code, "discountType", "FIXED",
+                "discountValue", 10000, "startAt", NOW.minusDays(1).toString(), "endAt", NOW.plusDays(3).toString()));
+        String path = "/admin/vouchers";
+        String ownerToken = fixture.ownerToken();
+        assertEquals(403, request(HttpMethod.GET, path, fixture.bookerToken(), null).getStatusCode().value());
+        assertEquals(403, request(HttpMethod.POST, path, fixture.bookerToken(), terms).getStatusCode().value());
+        var created = request(HttpMethod.POST, path, ownerToken, terms);
+        assertEquals(201, created.getStatusCode().value(), created.toString());
+        var list = request(HttpMethod.GET, path + "?keyword=" + code, ownerToken, null);
+        assertEquals(code, list.getBody().path("content").path(0).path("code").asText());
+        String voucherPath = path + "/" + created.getBody().path("id").asLong();
+        var detail = request(HttpMethod.GET, voucherPath, ownerToken, null);
+        assertEquals(200, detail.getStatusCode().value());
+        terms.put("expectedRevision", detail.getBody().path("revision").asText());
+        terms.put("discountValue", 15000);
+        var edited = request(HttpMethod.PUT, voucherPath, ownerToken, terms);
+        assertEquals(200, edited.getStatusCode().value(), edited.toString());
+        assertEquals(15000, edited.getBody().path("discountValue").asInt());
+        assertEquals(200, request(HttpMethod.GET, voucherPath + "/usages", ownerToken, null).getStatusCode().value());
+        for (String state : List.of("INACTIVE", "ACTIVE")) {
+            var updated = request(HttpMethod.PUT, voucherPath + "/status?status=" + state, ownerToken, null);
+            assertEquals(200, updated.getStatusCode().value());
+            assertEquals(state, updated.getBody().path("status").asText());
+        }
+    }
+
+    @Test
+    void publicVenueEndpointsReturnTheNumberOfCourts() {
+        var court = request(HttpMethod.GET, "/courts/" + fixture.courtId(), null, null);
+        long venueId = court.getBody().path("venueId").asLong();
+        assertTrue(venueId > 0);
+        var courts = request(HttpMethod.GET, "/courts?venueId=" + venueId, null, null);
+        long totalCourts = courts.getBody().path("totalElements").asLong();
+        assertTrue(totalCourts > 0);
+        var detail = request(HttpMethod.GET, "/venues/" + venueId, null, null);
+        assertEquals(totalCourts, detail.getBody().path("totalCourts").asLong(-1));
+        var list = request(HttpMethod.GET, "/venues?size=100", null, null);
+        assertTrue(java.util.stream.StreamSupport.stream(list.getBody().path("content").spliterator(), false)
+                .anyMatch(row -> row.path("id").asLong() == venueId
+                        && row.path("totalCourts").asLong(-1) == totalCourts));
+    }
+
+    @Test
     void realHttpBookingPaymentCompletionReviewAndDashboard() {
         long id = create();
         assertEquals(409, request(HttpMethod.POST, "/bookings", fixture.bookerToken(), booking(fixture.courtId(), "")).getStatusCode().value());
@@ -240,7 +318,24 @@ class J2eeBookingHttpIntegrationTest {
         doReturn(fixture.date().atTime(20, 0)).when(time).now();
         assertEquals(200, request(HttpMethod.PUT, "/bookings/" + id + "/complete", fixture.ownerToken(), null).getStatusCode().value());
         assertEquals(403, request(HttpMethod.POST, "/reviews", fixture.strangerToken(), review).getStatusCode().value());
-        assertEquals(201, request(HttpMethod.POST, "/reviews", fixture.bookerToken(), review).getStatusCode().value());
+        var fractionalReview = new java.util.HashMap<String, Object>(review);
+        fractionalReview.put("rating", 4.5);
+        assertEquals(400, request(HttpMethod.POST, "/reviews", fixture.bookerToken(), fractionalReview).getStatusCode().value());
+        var createdReview = request(HttpMethod.POST, "/reviews", fixture.bookerToken(), review);
+        assertEquals(201, createdReview.getStatusCode().value());
+        long reviewId = createdReview.getBody().path("id").asLong();
+        String ownerReviewPath = "/owner/reviews/" + reviewId + "/status";
+        var otherOwner = J2eeBookingFixtures.create(context, NOW);
+        var hide = Map.of("status", "HIDDEN");
+        assertEquals(403, request(HttpMethod.PUT, ownerReviewPath, otherOwner.ownerToken(), hide).getStatusCode().value());
+        assertEquals(403, request(HttpMethod.PUT, ownerReviewPath, fixture.bookerToken(), hide).getStatusCode().value());
+        assertEquals(403, request(HttpMethod.PUT, "/admin/reviews/" + reviewId + "/status", fixture.ownerToken(), hide).getStatusCode().value());
+        var hidden = request(HttpMethod.PUT, ownerReviewPath, fixture.ownerToken(), hide);
+        assertEquals(200, hidden.getStatusCode().value());
+        assertEquals("HIDDEN", hidden.getBody().path("status").asText());
+        var visible = request(HttpMethod.PUT, ownerReviewPath, fixture.ownerToken(), Map.of("status", "VISIBLE"));
+        assertEquals(200, visible.getStatusCode().value());
+        assertEquals("VISIBLE", visible.getBody().path("status").asText());
         assertEquals(409, request(HttpMethod.POST, "/reviews", fixture.bookerToken(), review).getStatusCode().value());
         var rating = request(HttpMethod.GET, "/courts/" + fixture.courtId() + "/rating", null, null);
         assertEquals(5.0, rating.getBody().asDouble());

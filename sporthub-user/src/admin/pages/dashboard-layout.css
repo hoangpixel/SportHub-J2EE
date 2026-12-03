@@ -1,13 +1,14 @@
 /* Keep the existing dashboard components; scope sizing fixes to this page. */
 .dashboard-page{min-width:0}
-.dashboard-page .league-hero{grid-template-columns:210px minmax(0,1fr);align-items:center;gap:24px;min-height:0;padding:28px 4.5%;background:radial-gradient(ellipse at 0% 100%,#b9d98d40,transparent 52%),linear-gradient(115deg,#f8fcf4 0%,#eef7e5 52%,#e3f0d4 100%);border-bottom:1px solid #d5e5c6}
-html:not(.dark) .dashboard-page .hero-copy h1{color:#244b22 !important}
-html:not(.dark) .dashboard-page .hero-copy .eyebrow{color:#5f7c4e !important}
-html:not(.dark) .dashboard-page .league-ball{background:linear-gradient(145deg,#f7fcee,#d9edbf);color:#4d7c0f;border-color:#b6d492;box-shadow:0 10px 26px #5b8c2820}
-html:not(.dark) .dashboard-page .league-plus{color:#65a30d}
-html:not(.dark) .dashboard-page .hero-copy .subpage-heading-mark{background:#65a30d;box-shadow:0 0 0 4px #65a30d12}
-html:not(.dark) .dashboard-page .hero-match-grid>p{color:#456338}
-html:not(.dark) .dashboard-page .league-hero .match-card{border-color:#d7e5cd;box-shadow:0 5px 18px #3e69230d}
+.dashboard-page .workspace-tab .notification-dot{top:-4px;right:-8px;padding-inline:2px}
+.dashboard-page .league-hero{grid-template-columns:210px minmax(0,1fr);align-items:center;gap:24px;min-height:0;padding:28px 4.5%;background:linear-gradient(115deg,var(--card),var(--accent));border-bottom:1px solid var(--border)}
+html:not(.dark) .dashboard-page .hero-copy h1{color:var(--foreground) !important}
+html:not(.dark) .dashboard-page .hero-copy .eyebrow{color:var(--primary) !important}
+html:not(.dark) .dashboard-page .league-ball{background:var(--brand-lime);color:var(--brand-forest);border-color:var(--border)}
+html:not(.dark) .dashboard-page .league-plus{color:var(--primary)}
+html:not(.dark) .dashboard-page .hero-copy .subpage-heading-mark{background:var(--primary);box-shadow:0 0 0 4px var(--accent)}
+html:not(.dark) .dashboard-page .hero-match-grid>p{color:var(--muted-foreground)}
+html:not(.dark) .dashboard-page .league-hero .match-card{border-color:var(--border);box-shadow:0 5px 18px #3e69230d}
 .dashboard-page .hero-copy{justify-content:center;min-width:0}
 .dashboard-page .hero-copy h1{line-height:1.4;margin-bottom:0}
 .dashboard-page .hero-match-grid{grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px;min-width:0}

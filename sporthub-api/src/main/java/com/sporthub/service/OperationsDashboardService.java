@@ -16,7 +16,8 @@ public class OperationsDashboardService {
  private static final String BOOKING_FROM=" FROM booking_details d JOIN bookings b ON b.id=d.booking_id JOIN courts c ON c.id=d.court_id JOIN venues v ON v.id=c.venue_id JOIN sports s ON s.id=c.sport_id ";
  // Allocate the booking's discounted value to each detail; never multiply a booking total by its slot count.
  private static final String VALUE="CASE WHEN b.status IN ('CONFIRMED','PAID','COMPLETED') AND b.subtotal>0 THEN d.unit_price*b.total_amount/b.subtotal ELSE 0 END";
- public record Snapshot(LocalDate today,LocalDate from,LocalDate to,Instant generatedAt,String scope,boolean canViewBookings,boolean canViewTournaments,boolean canViewMatches,long venueCount,long activeVenues,long courtCount,Long todayBookings,Long periodBookings,BigDecimal confirmedValue,BigDecimal averageConfirmedBookingValue,List<Map<String,Object>> daily,List<Map<String,Object>> bySport,List<Map<String,Object>> byVenue,List<Map<String,Object>> bookings,List<Map<String,Object>> tournaments,List<Map<String,Object>> matches,List<Map<String,Object>> teams){}
+ public record Snapshot(LocalDate today,LocalDate from,LocalDate to,Instant generatedAt,String scope,boolean canViewBookings,boolean canViewTournaments,boolean canViewMatches,long venueCount,long activeVenues,long courtCount,Long todayBookings,Long periodBookings,BigDecimal confirmedValue,BigDecimal averageConfirmedBookingValue,List<Map<String,Object>> daily,List<Map<String,Object>> bySport,List<Map<String,Object>> byVenue,List<Map<String,Object>> bookings,List<Map<String,Object>> tournaments,List<Map<String,Object>> matches,List<Map<String,Object>> teams,List<HourlyOccupancy> hourlyOccupancy){}
+ public record HourlyOccupancy(String time, int rate, long bookedSeconds, long availableSeconds) {}
  private record Scope(boolean admin,String label,String venues,boolean bookings,boolean tournaments,boolean matches){}
  private Scope scope(Authentication auth){
   if(auth==null||!auth.isAuthenticated())throw new ForbiddenException("Vui lòng đăng nhập.");
@@ -53,10 +54,74 @@ public class OperationsDashboardService {
   }
   String tournamentScope=scope.admin?"1=1":scope.venues;
   if(scope.tournaments){tournaments=jdbc.queryForList("SELECT t.id,t.name,t.status,s.name AS sportName,t.start_date AS startDate,t.end_date AS endDate,v.name AS venueName,t.max_teams AS maxTeams,(SELECT COUNT(*) FROM tournament_teams e WHERE e.tournament_id=t.id AND e.registration_status='APPROVED') AS approvedTeams FROM tournaments t JOIN sports s ON s.id=t.sport_id LEFT JOIN venues v ON v.id=t.venue_id WHERE "+tournamentScope+" AND t.status IN ('ONGOING','UPCOMING') ORDER BY CASE t.status WHEN 'ONGOING' THEN 0 ELSE 1 END,t.start_date,t.id LIMIT 12");}
-  if(scope.matches){matches=jdbc.queryForList("SELECT m.id,t.id AS tournamentId,t.name AS tournamentName,a.name AS homeName,b.name AS awayName,m.team1_score AS homeScore,m.team2_score AS awayScore,m.status,m.scheduled_start_at AS scheduledStartAt,c.name AS courtName FROM matches m JOIN tournaments t ON t.id=m.tournament_id LEFT JOIN venues v ON v.id=t.venue_id LEFT JOIN courts c ON c.id=m.court_id LEFT JOIN tournament_teams ea ON ea.id=m.tournament_team1_id LEFT JOIN teams a ON a.id=ea.team_id LEFT JOIN tournament_teams eb ON eb.id=m.tournament_team2_id LEFT JOIN teams b ON b.id=eb.team_id WHERE "+tournamentScope+" AND t.status='ONGOING' AND m.status IN ('IN_PROGRESS','SCHEDULED','CREATED') ORDER BY CASE m.status WHEN 'IN_PROGRESS' THEN 0 WHEN 'SCHEDULED' THEN 1 ELSE 2 END,m.scheduled_start_at,m.id LIMIT 12");}
+  if(scope.matches){matches=jdbc.queryForList("SELECT m.id,t.id AS tournamentId,t.name AS tournamentName,a.name AS homeName,b.name AS awayName,a.logo_url AS homeLogoUrl,b.logo_url AS awayLogoUrl,m.team1_score AS homeScore,m.team2_score AS awayScore,m.status,m.scheduled_start_at AS scheduledStartAt,c.name AS courtName FROM matches m JOIN tournaments t ON t.id=m.tournament_id LEFT JOIN venues v ON v.id=t.venue_id LEFT JOIN courts c ON c.id=m.court_id LEFT JOIN tournament_teams ea ON ea.id=m.tournament_team1_id LEFT JOIN teams a ON a.id=ea.team_id LEFT JOIN tournament_teams eb ON eb.id=m.tournament_team2_id LEFT JOIN teams b ON b.id=eb.team_id WHERE "+tournamentScope+" AND t.status='ONGOING' AND m.status IN ('IN_PROGRESS','SCHEDULED','CREATED') ORDER BY CASE m.status WHEN 'IN_PROGRESS' THEN 0 WHEN 'SCHEDULED' THEN 1 ELSE 2 END,m.scheduled_start_at,m.id LIMIT 12");}
   if(scope.tournaments){teams=jdbc.queryForList("SELECT a.id,a.name,s.name AS sportName,COUNT(DISTINCT t.id) AS tournaments FROM tournament_teams e JOIN teams a ON a.id=e.team_id JOIN tournaments t ON t.id=e.tournament_id JOIN sports s ON s.id=t.sport_id LEFT JOIN venues v ON v.id=t.venue_id WHERE "+tournamentScope+" AND e.registration_status='APPROVED' GROUP BY a.id,a.name,s.name ORDER BY tournaments DESC,a.id LIMIT 9");}
-  return new Snapshot(today,from,today,Instant.now(),scope.label,scope.bookings,scope.tournaments,scope.matches,venues,active,courts,todayCount,periodCount,total,average,daily,sports,venueStats,bookings,tournaments,matches,teams);
+  var occupancy = scope.bookings ? hourlyOccupancy(scope, from, today) : List.<HourlyOccupancy>of();
+  return new Snapshot(today,from,today,Instant.now(),scope.label,scope.bookings,scope.tournaments,scope.matches,venues,active,courts,todayCount,periodCount,total,average,daily,sports,venueStats,bookings,tournaments,matches,teams,occupancy);
  }
+
+ private record CourtDay(long courtId, LocalDate date) {}
+ private record OperatingHours(long courtId, int weekday, int start, int end) {}
+ private record BookingWindow(CourtDay day, int start, int end) {}
+
+ private List<HourlyOccupancy> hourlyOccupancy(Scope scope, LocalDate from, LocalDate to) {
+  String openCourts = " WHERE " + scope.venues + " AND v.status='ACTIVE' AND c.status='AVAILABLE'";
+  var schedules = jdbc.query("""
+      SELECT c.id, cs.day_of_week, cs.open_time, cs.close_time, v.open_time AS venue_open, v.close_time AS venue_close
+      FROM court_schedules cs JOIN courts c ON c.id=cs.court_id JOIN venues v ON v.id=c.venue_id
+      """ + openCourts + " AND COALESCE(cs.is_active, cs.available)=TRUE",
+      (row, index) -> new OperatingHours(row.getLong("id"),row.getInt("day_of_week"),
+          Math.max(seconds(row.getObject("open_time"), 0), seconds(row.getObject("venue_open"), 0)),
+          Math.min(seconds(row.getObject("close_time"), 86400), seconds(row.getObject("venue_close"), 86400))));
+  if (schedules.isEmpty()) return List.of();
+
+  var bookings = jdbc.query("""
+      SELECT d.court_id, d.booking_date, ts.start_time, ts.end_time
+      FROM booking_details d JOIN bookings b ON b.id=d.booking_id JOIN time_slots ts ON ts.id=d.time_slot_id
+      JOIN courts c ON c.id=d.court_id JOIN venues v ON v.id=c.venue_id
+      """ + openCourts + " AND d.booking_date BETWEEN ? AND ? AND b.status IN ('CONFIRMED','PAID','COMPLETED')"
+          + " ORDER BY d.booking_date, d.court_id, ts.start_time",
+      (row, index) -> new BookingWindow(new CourtDay(row.getLong("court_id"),row.getObject("booking_date", LocalDate.class)),
+          seconds(row.getObject("start_time"), 0), seconds(row.getObject("end_time"), 0)), from, to);
+  var byDay = new HashMap<CourtDay,List<BookingWindow>>();
+  bookings.forEach(window -> byDay.computeIfAbsent(window.day(), key -> new ArrayList<>()).add(window));
+
+  var available = new long[24];
+  var booked = new long[24];
+  for (LocalDate day=from; !day.isAfter(to); day=day.plusDays(1)) {
+   for (var schedule : schedules) {
+    if (schedule.weekday()!=day.getDayOfWeek().getValue() || schedule.start()>=schedule.end()) continue;
+    var windows = byDay.getOrDefault(new CourtDay(schedule.courtId(), day), List.of());
+    for (int hour=schedule.start()/3600; hour<24 && hour*3600<schedule.end(); hour++) {
+     int start=Math.max(schedule.start(),hour*3600), end=Math.min(schedule.end(),(hour+1)*3600);
+     available[hour]+=end-start;
+     booked[hour]+=occupiedSeconds(windows,start,end);
+    }
+   }
+  }
+  var result = new ArrayList<HourlyOccupancy>();
+  for (int hour=0; hour<24; hour++) {
+   if (available[hour]==0) continue;
+   String label=String.format(Locale.ROOT,"%02d:00–%02d:00",hour,hour+1);
+   result.add(new HourlyOccupancy(label,(int)Math.round(100.0*booked[hour]/available[hour]),booked[hour],available[hour]));
+  }
+  return List.copyOf(result);
+ }
+
+ // Windows are sorted by start. Count covered seconds once, even for overlapping bookings.
+ private static int occupiedSeconds(List<BookingWindow> windows, int start, int end) {
+  int countedUntil=start, occupied=0;
+  for (var window : windows) {
+   if (window.start()>=end) break;
+   int coveredStart=Math.max(countedUntil,window.start()), coveredEnd=Math.min(end,window.end());
+   if (coveredEnd<=coveredStart) continue;
+   occupied+=coveredEnd-coveredStart;
+   countedUntil=coveredEnd;
+  }
+  return occupied;
+ }
+
+ private static int seconds(Object time, int fallback) {return time==null?fallback:localTime(time).toSecondOfDay();}
  private static Object[] join(LocalDate day,List<Object> values){var args=new ArrayList<Object>();args.add(day);args.addAll(values);return args.toArray();}
  private static LocalTime localTime(Object value){return value instanceof LocalTime t?t:((java.sql.Time)value).toLocalTime();}
  private long count(String sql,Object... args){return jdbc.queryForObject(sql,Long.class,args);}

@@ -1,6 +1,6 @@
-# Triển khai SportHub J2EE với baseline V24
+# Triển khai SportHub J2EE V25
 
-Quy trình này dành cho lần triển khai đầu tiên trên EC2. Hoàn thành diễn tập import và khởi động trên một Compose project cô lập trước khi mở ingress. Kiểm tra bản backup, bản quyền tài nguyên và hạn mức của tài khoản cloud trước khi triển khai.
+Database mới bắt đầu từ baseline V24 đã duyệt rồi nâng lên V25. Database cloud đang ở V24 bắt đầu tại mục [Nâng từ V24 lên V25](#4-nâng-từ-v24-lên-v25), dùng dữ liệu hiện hữu. Hoàn thành diễn tập trên Compose project cô lập trước khi mở ingress. Nhánh tích hợp hiện chỉ phục vụ review, deployment cloud sẽ thực hiện sau nghiệm thu phần cập nhật tiếp theo.
 
 ## 1. Chuẩn bị EC2
 
@@ -64,7 +64,55 @@ mysql_import < "$PRIVATE/v24-import.sql" &&
 
 Đối chiếu 24 dòng Flyway thành công với checksum V1–V24, 99 bảng, 115 trigger, hai view và một hàm chỉ đọc metadata. Kiểm tra definer, foreign keys, grants và 11 bảng Batch do V23 tạo trong lineage tích hợp. Nếu gặp lỗi, lưu evidence trong thư mục riêng và dừng tại bước lỗi. DBA cần đánh giá trước khi thử lại với volume mới.
 
-## 4. Bảo mật tài khoản và cấu hình Backend
+## 4. Nâng từ V24 lên V25
+
+1. Xác minh đúng Compose project, MySQL UUID, schema và 24 migration thành công. Với cloud đang phục vụ dữ liệu, xác minh V24 bằng image V24 đã nghiệm thu, sau đó chặn ingress và dừng backend cùng các worker ghi dữ liệu. Giữ image V24 và frontend hiện tại để rollback. Với lần cài mới, hoàn tất bước import và dùng V24 đã nghiệm thu để kiểm tra lineage.
+2. Dùng DBA tạo backup private của **schema hiện hữu** gồm dữ liệu, Flyway history, triggers, views và hàm metadata. Ví dụ chạy MySQL client trong container MySQL với kết nối socket:
+
+```bash
+umask 077
+dc exec -T mysql sh -ec 'MYSQL_PWD="$(cat /run/secrets/mysql-root-password)" exec mysqldump --protocol=socket -uroot --single-transaction --no-tablespaces --routines --triggers --events --set-gtid-purged=OFF --hex-blob sporthub_production' > "$PRIVATE/pre-v25.sql"
+sha256sum "$PRIVATE/pre-v25.sql"
+```
+
+Kiểm tra mã thoát, lưu hash và diễn tập restore trong volume riêng trước khi nâng production. Giữ các tài khoản và grants dùng khi restore, gồm definer và app principal. Schema có tên khác phải được đổi đồng bộ trong lệnh và grants bên dưới.
+
+3. Provision account tạm `sporthub_migrator@%` trên mạng Compose riêng. Cấp mật khẩu mới qua kênh private. Cấp CREATE đúng schema, REFERENCES đúng hai bảng và quyền cập nhật Flyway history riêng cho migrator. App principal tiếp tục dùng quyền runtime hiện tại.
+
+```sql
+GRANT CREATE ON `sporthub\_production`.* TO 'sporthub_migrator'@'%';
+GRANT REFERENCES ON sporthub_production.booking_details TO 'sporthub_migrator'@'%';
+GRANT REFERENCES ON sporthub_production.users TO 'sporthub_migrator'@'%';
+GRANT SELECT, INSERT, UPDATE ON sporthub_production.flyway_schema_history TO 'sporthub_migrator'@'%';
+```
+
+4. Build image mới theo commit đã duyệt. Nạp mật khẩu migrator vào `SPORTHUB_UPGRADE_PASSWORD` qua kênh riêng và truyền tên biến, schema cùng UUID đã xác minh vào runner. Runner yêu cầu đúng V24 có checksum hợp lệ, bảng attendance chưa tồn tại và chỉ V25 pending. Nó chạy Flyway chính thức với cùng bộ source đã pin mà runtime dùng.
+
+```bash
+dc build backend
+dc run --rm --no-deps -e SPORTHUB_UPGRADE_PASSWORD --entrypoint java backend \
+  -Dloader.main=com.sporthub.config.CloudSchemaUpgrade -cp /app/app.jar \
+  org.springframework.boot.loader.launch.PropertiesLauncher V24_TO_V25 sporthub_production "$MYSQL_UUID"
+unset SPORTHUB_UPGRADE_PASSWORD
+```
+
+Chỉ tiếp tục khi exit code bằng 0 và log có `CLOUD_V25_UPGRADE_PASS`. Nếu DDL đã thực hiện một phần, giữ log/volume, dừng và kiểm tra history. Khi cần rollback DB, restore backup V24 sang volume riêng, xác minh rồi mới đổi image và kết nối. Không chạy lại tự động hoặc sửa Flyway history.
+
+5. DBA cấp DML mới cho app, xác nhận account migrator chỉ dùng cho đợt nâng cấp rồi thu hồi. SELECT đã có qua grant cấp schema. V25 chỉ ghi thêm hoặc cập nhật trạng thái attendance.
+
+```sql
+GRANT INSERT, UPDATE ON sporthub_production.booking_attendance TO 'sporthub_app'@'%';
+DROP USER 'sporthub_migrator'@'%';
+```
+
+6. Khởi động image V25 bằng profile `runtime`. Kiểm tra đủ 25 dòng Flyway, 100 bảng, 115 trigger, 2 view và bridge metadata hiện hữu. Kiểm tra booking và attendance theo role trước khi deploy bundle Vercel. Khi rollback từ V25 về image V24, cần khôi phục database V24 tương ứng vì image V24 từ chối history V25.
+
+### Quyền nghiệp vụ và dữ liệu mẫu
+
+- `PermissionSeeder` thêm `MODERATE_REVIEWS`, `MANAGE_TOURNAMENTS`, `DELETE_TOURNAMENTS` và `MANAGE_MATCHES` vào mặc định cho role OWNER **mới tạo**, không gán lại cho OWNER đã tồn tại. Production không chạy seeder. Dùng quản trị quyền theo phạm vi đã duyệt. Rà soát riêng edit, cancel, operations và Match xuyên venue trước khi cấp các quyền quản lý giải cho OWNER dùng chung trên cloud.
+- `docs/database/dev-seeds/sporthub-local-demo.sql` và hai script `seed_local_demo*.py` chỉ dành cho local. Chúng tạo dữ liệu nghiệp vụ mô phỏng, dựa vào tài khoản demo, localhost và mốc thời gian thử. File sân bóng OSM là dữ liệu tham khảo có ghi nguồn ODbL, có thể đưa vào danh mục bằng luồng import riêng sau khi duyệt quyền sử dụng, chất lượng, chủ địa điểm và trạng thái đặt sân. Hình logo mẫu có thể dùng làm asset giao diện sau khi rà soát, độc lập với dữ liệu nghiệp vụ. Giữ V25 migration làm thay đổi schema duy nhất trong đợt này.
+
+## 5. Bảo mật tài khoản và cấu hình Backend
 
 Baseline chứa 23 tài khoản demo. Trước khi bật backend ra Internet, khóa cả 23 tài khoản trên bản import, thu hồi thông tin xác thực cũ bằng `credential_version`, và chuẩn bị một tài khoản admin thực với email quản trị và mật khẩu riêng. Runtime sẽ từ chối startup nếu còn tài khoản demo ACTIVE. Giữ nguyên lịch sử và các tham chiếu nghiệp vụ. Rà soát dữ liệu mẫu công khai và quyền admin/owner/staff trước khi mở ingress.
 
@@ -73,9 +121,9 @@ Baseline chứa 23 tài khoản demo. Trước khi bật backend ra Internet, kh
 
 Hoàn thiện `runtime.env` theo [mẫu production](../deploy/runtime.env.example). Bắt buộc điền DB_URL, DB_USERNAME, DB_PASSWORD, SPORTHUB_RUNTIME_SCHEMA, SPORTHUB_RUNTIME_PRINCIPAL, SPORTHUB_RUNTIME_DEFINER, SPORTHUB_RUNTIME_SERVER_UUID, SPORTHUB_RUNTIME_MYSQL_VERSION, JWT_SECRET và FRONTEND_ORIGIN. Compose đọc file theo định dạng raw để giữ nguyên ký tự đặc biệt trong secret. Điền giá trị sau dấu bằng và tránh bọc trong dấu nháy. Giá trị UUID lấy từ đúng instance đã provision. FRONTEND_ORIGIN là origin HTTPS chính xác, không có đường dẫn hay dấu slash cuối. DB_URL dùng service `mysql`, cổng 3306, schema chính xác và bốn tùy chọn JDBC có trong mẫu. TLS DB được tắt cho kết nối bên trong mạng riêng của Compose này.
 
-Production chỉ dùng profile `runtime`. Flyway dùng đúng 24 source đã pin và chỉ gọi `validate()`. Hibernate giữ `ddl-auto=validate`. Schema verifier yêu cầu history đúng và metadata khớp. Các capability Team, Rank, Season, Tournament và Batch được nối vào readiness đã xác thực. Flyway migrate, SQL init, seeder, metadata Batch init và hai scheduler tự động bị tắt. File `.env` backend local và `.env.local` frontend local dùng riêng cho môi trường phát triển.
+Production chỉ dùng profile `runtime`. Flyway dùng đúng 25 source đã pin và chỉ gọi `validate()` khi startup. Hibernate giữ `ddl-auto=validate`. Schema verifier yêu cầu history đúng và metadata khớp, gồm cột, khóa và index của `booking_attendance`. Các capability Team, Rank, Season, Tournament và Batch được nối vào readiness đã xác thực. Flyway migrate, SQL init, seeder, metadata Batch init và hai scheduler tự động bị tắt. File `.env` backend local và `.env.local` frontend local dùng riêng cho môi trường phát triển.
 
-## 5. Khởi động Backend
+## 6. Khởi động Backend
 
 ```bash
 dc up -d --build backend
@@ -85,11 +133,11 @@ curl --fail --silent --show-error http://127.0.0.1:8080/api/sports -o /dev/null
 
 Compose giới hạn mỗi service ở 1,5 GiB RAM và 1,25 CPU trên máy 2 vCPU. JVM heap tối đa 768 MiB. Backend chạy UID 10001 với filesystem chỉ đọc ngoài `/tmp`, port publish chỉ bind loopback. Logs xoay vòng 3 file mỗi service, 10 MiB/file. Theo dõi RAM, EBS, connection pool và thời gian chạy Batch trong diễn tập. [Compose service configuration](https://docs.docker.com/reference/compose-file/services/)
 
-## 6. Nginx và HTTPS
+## 7. Nginx và HTTPS
 
 Trỏ DNS API về EC2. Cấp chứng chỉ TLS bằng quy trình ACME phù hợp trước khi bật site HTTPS. Dùng [mẫu Nginx](../deploy/nginx/sporthub-api.conf.example), thay hostname và đường dẫn chứng chỉ, chạy `nginx -t` rồi reload. Nếu phải dùng HTTP challenge, cấu hình route challenge trước khi bật redirect. REST đi qua `/api/`, WebSocket qua `/ws-support` với upgrade headers. Kiểm tra CORS cho origin Vercel chính thức và xác nhận origin khác bị từ chối, kể cả đối với WebSocket.
 
-## 7. Frontend Vercel và dịch vụ ngoài
+## 8. Frontend Vercel và dịch vụ ngoài
 
 Chọn Root Directory `sporthub-user`, Node.js 22, install `npm ci`, build `npm run build` và output `dist`. Vercel giữ SPA rewrite cho deep links. Điền cả `VITE_API_URL` và `VITE_API_BASE_URL` với `https://<api-domain>/api`. URL WebSocket phải suy ra `wss://<api-domain>/ws-support`. Build lại sau khi đổi VITE variables. Giữ production origin cố định. [Vercel package managers](https://vercel.com/docs/package-managers)
 
@@ -105,9 +153,9 @@ Chọn Root Directory `sporthub-user`, Node.js 22, install `npm ci`, build `npm 
 
 Trong rehearsal, để các khóa nhà cung cấp trống và giữ các flag gửi thư/thanh toán tắt. Các biến VITE công khai trong bundle. Giữ mọi secret trong backend hoặc kho bí mật.
 
-## 8. Smoke test và rollback
+## 9. Smoke test và rollback
 
-1. Dùng project riêng `sporthub-v24-deploy-test`, tên schema/volume riêng và port loopback chưa dùng, ví dụ 18080. Kiểm tra đủ 24 migrations, bảng, view, triggers và grants sau import.
+1. Dùng project, schema, volume riêng và cổng loopback chưa dùng. Kiểm tra đủ 24 migrations sau import baseline, rồi 25 migrations, bảng, view, triggers và grants sau nâng.
 2. Chạy backend với runtime principal. Kiểm tra startup, Hibernate, HTTP, CORS và WebSocket. Xác nhận các capability Authentication, Team, Rank/Season, Tournament, Venue/Court/Staff, Open Play, Booking/Payment/Voucher/Review và Batch ACCOUNT/SPORT. Xác minh phân quyền bằng tài khoản test và giữ các tích hợp có side effect tắt.
 3. So sánh checksum/history, số dòng demo và metadata trước/sau startup và một lần restart. Trong bản rehearsal riêng, kiểm tra history thiếu/sai làm startup từ chối. Kiểm tra deep link Vercel sau khi build.
-4. Nếu deployment lỗi, chặn traffic và giữ log. Với schema V24 nguyên vẹn, quay về image backend và bản frontend đã xác minh. Nếu cần rollback DB, khôi phục backup đã diễn tập sang volume riêng rồi kiểm tra trước khi đổi kết nối. Giữ volume gốc và history để điều tra.
+4. Nếu deployment lỗi, chặn traffic và giữ log. Quay về image backend và bản frontend tương thích schema đã xác minh. Nếu cần rollback DB, khôi phục backup đã diễn tập sang volume riêng rồi kiểm tra trước khi đổi kết nối. Giữ volume gốc và history để điều tra.

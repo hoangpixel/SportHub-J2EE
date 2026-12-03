@@ -49,6 +49,7 @@ class ReviewServiceTest {
         Booking booking = completedBooking();
         when(courtRepository.findById(1L)).thenReturn(Optional.of(booking.getDetails().getFirst().getCourt()));
         when(bookingTime.now()).thenReturn(NOW);
+        when(bookingTime.endsAt(booking)).thenReturn(NOW);
         when(reviewRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         assertEquals(5, reviewService.createReview(request()).rating());
         verify(bookingService).requireBooker(booking);
@@ -79,6 +80,15 @@ class ReviewServiceTest {
     }
 
     @Test
+    void rejectsCompletedBookingWhileAnySlotIsStillRunning() {
+        Booking booking = completedBooking();
+        when(bookingTime.now()).thenReturn(NOW);
+        when(bookingTime.endsAt(booking)).thenReturn(NOW.plusMinutes(1));
+        assertThrows(ConflictException.class, () -> reviewService.createReview(request()));
+        verify(reviewRepository, never()).save(any());
+    }
+
+    @Test
     void rejectsInvalidRating() {
         CreateReviewRequest request = request();
         request.setRating(6);
@@ -92,6 +102,7 @@ class ReviewServiceTest {
         when(reviewRepository.findByCourtIdAndStatus(eq(1L), eq("VISIBLE"), any()))
                 .thenReturn(org.springframework.data.domain.Page.empty());
         assertTrue(reviewService.getCourtReviews(1L, 0, 10).isEmpty());
-        verify(reviewRepository).findByCourtIdAndStatus(1L, "VISIBLE", BookingService.pageRequest(0, 10));
+        verify(reviewRepository).findByCourtIdAndStatus(1L, "VISIBLE", BookingService.pageRequest(0, 10).withSort(org.springframework.data.domain.Sort.by(
+                org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id")));
     }
 }

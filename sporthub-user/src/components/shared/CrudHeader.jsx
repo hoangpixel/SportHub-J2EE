@@ -41,7 +41,7 @@ export const CrudHeader = ({
         {onAddClick && (
           <Button
             onClick={onAddClick}
-            className="bg-primary hover:bg-primary/80 text-primary-foreground font-medium flex items-center gap-2 shadow-sm"
+            className="font-medium flex items-center gap-2 shadow-sm"
           >
             <Plus className="h-4 w-4" />
             <span>{addLabel}</span>

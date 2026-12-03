@@ -3,7 +3,7 @@ import { jwtDecode } from 'jwt-decode';
 /**
  * Extract auth claims (roles, permissions, user info) from JWT token & localStorage
  */
-export function getAuthClaims() {
+export function getAuthClaims({ mergeStoredUser = true } = {}) {
   const token = localStorage.getItem('accessToken');
   if (!token || token === 'undefined' || token === 'null') {
     return {
@@ -85,7 +85,7 @@ export function getAuthClaims() {
 
   // Fallback / merge with stored user object if needed
   try {
-    const storedUserStr = localStorage.getItem('user');
+    const storedUserStr = mergeStoredUser ? localStorage.getItem('user') : null;
     if (storedUserStr) {
       const storedUser = JSON.parse(storedUserStr);
       if (storedUser.roles && Array.isArray(storedUser.roles)) {

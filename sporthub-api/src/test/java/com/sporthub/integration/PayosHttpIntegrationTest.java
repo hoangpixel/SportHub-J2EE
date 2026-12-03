@@ -102,7 +102,10 @@ class PayosHttpIntegrationTest extends J2eeBookingHttpIntegrationTest {
         var rating=request(HttpMethod.GET,"/venues/"+fixture.venueId()+"/rating",null,null);
         assertEquals(4,rating.getBody().path("averageRating").asInt());assertEquals(1,rating.getBody().path("reviewCount").asInt());
         assertEquals(200,request(HttpMethod.PUT,"/admin/reviews/"+id+"/status",fixture.adminToken(),Map.of("status","HIDDEN")).getStatusCode().value());
-        assertEquals(0,request(HttpMethod.GET,"/venues/"+fixture.venueId()+"/rating",null,null).getBody().path("reviewCount").asInt());
+        var hiddenRating = request(HttpMethod.GET, "/venues/" + fixture.venueId() + "/rating", null, null).getBody();
+        assertEquals(1, hiddenRating.path("reviewCount").asInt());
+        assertEquals(0, hiddenRating.path("publicReviewCount").asInt());
+        assertEquals(4, hiddenRating.path("averageRating").asInt());
     }
 
     @Test void durableOrderSurvivesProviderTimeoutAndConcurrentRetries() throws Exception {

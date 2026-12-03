@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader, StatusBadge, paymentStatusMeta } from '@/components/shared';
 import api from '@/config/axiosClient';
-import { hasRole } from '@/services/authz';
+import { getAuthClaims } from '@/services/authz';
 
 const field = 'contract-input block w-full rounded-lg border bg-background p-2.5';
 const instant = (value) => new Date(value + '+07:00').toISOString();
@@ -77,8 +77,9 @@ function PayrollForm({ contract, periods, busy, error, onSubmit }) {
 
 export default function ContractsPage() {
   const { allowed } = useOwnerOperations();
-  const admin = hasRole(['ROLE_ADMIN']);
-  const owner = !admin && hasRole(['ROLE_OWNER']);
+  const { roles } = getAuthClaims({ mergeStoredUser: false });
+  const admin = roles.includes('ROLE_ADMIN');
+  const owner = !admin && roles.includes('ROLE_OWNER');
   const [data, setData] = useState({ plans: [], billing: [], staff: [], payroll: [] });
   const [busy, setBusy] = useState(false);
   const sending=useRef(false);
@@ -263,7 +264,7 @@ export default function ContractsPage() {
             </dl>
           <div className="col-span-full flex flex-wrap items-center justify-between gap-3"><p className="text-sm font-semibold">Còn lại: {money(period.remaining_amount,period.currency)} · Hạn trả: {contractDate(period.due_at)}</p><PayrollState period={period}/><PayrollDetails id={period.id} revision={revision} label={period.staff_username}/></div>
           {owner && Number(period.paid_amount) < Number(period.net_amount) && <CrudFormDialog headerIcon={<Wallet size={22}/>} description={`Ghi nhận khoản đã chuyển cho ${period.staff_username}. Số dư kỳ lương: ${money(period.remaining_amount,period.currency)}.`} title="Ghi nhận trả lương" triggerVariant="default"
-            triggerClassName="justify-self-start bg-primary text-primary-foreground hover:bg-primary/80"
+            triggerClassName="justify-self-start"
             triggerContent={<><Wallet aria-hidden="true" />Ghi nhận trả lương</>}
             busy={busy} error={error} className="grid gap-4 sm:grid-cols-2"
             onSubmit={submit((v) => run('/owner/payroll/' + period.id + '/payments', {

@@ -14,17 +14,20 @@ const client = axios.create({ baseURL: axiosClient.defaults.baseURL, timeout: 20
 const session = (token) => ({ headers: { Authorization: 'Bearer ' + token } });
 export const adminReviewApi = {
   profile: (token) => client.get('/users/me', session(token)).then(({ data }) => data),
-  list: (scope, page, token, size = 10) => {
+  list: (scope, page, token, size = 10, { venueId, signal } = {}) => {
     if (!['owner', 'admin'].includes(scope)) return Promise.reject(new Error('Phạm vi Review chưa được hỗ trợ.'));
-    return client.get('/' + scope + '/reviews', { ...session(token), params: { page, size } }).then(({ data }) => data);
+    return client.get('/' + scope + '/reviews', { ...session(token), params: { page, size, venueId }, signal }).then(({ data }) => data);
   },
-  status: (id, status, token) => client.put('/admin/reviews/' + id + '/status', { status }, session(token)).then(({ data }) => data),
+  status: (scope, id, status, token) => {
+    if (!['owner', 'admin'].includes(scope)) return Promise.reject(new Error('Phạm vi Review chưa được hỗ trợ.'));
+    return client.put('/' + scope + '/reviews/' + id + '/status', { status }, session(token)).then(({ data }) => data);
+  },
 };
 
 export function reviewManagementAccess(profile) {
   const roles = profile.roles || [], permissions = profile.permissions || [];
-  if (roles.includes('ADMIN')) return permissions.includes('MODERATE_REVIEWS') ? { scope: 'admin' } : { denied: true };
-  if (roles.includes('OWNER')) return permissions.includes('VIEW_OWNER_DASHBOARD') ? { scope: 'owner' } : { denied: true };
+  if (roles.includes('ADMIN')) return permissions.includes('MODERATE_REVIEWS') ? { scope: 'admin', canModerate: true } : { denied: true };
+  if (roles.includes('OWNER')) return permissions.includes('VIEW_OWNER_DASHBOARD') ? { scope: 'owner', canModerate: permissions.includes('MODERATE_REVIEWS') } : { denied: true };
   return roles.includes('STAFF') ? { unsupported: true } : { denied: true };
 }
 
@@ -50,12 +53,12 @@ export function mapReviewPage(dto) {
 
 // There is no managed detail endpoint. A row may move to another page while
 // moderation is in flight, so verify it across the current authorized list.
-export async function readBackReview(id, token, currentPage) {
+export async function readBackReview(scope, id, token, currentPage) {
   const existing = currentPage.rows.find((row) => row.id === id);
   if (existing) return existing;
   for (let page = 0; ; page++) {
     if (token !== reviewSessionToken()) throw new Error('Phiên đăng nhập đã thay đổi.');
-    const result = mapReviewPage(await adminReviewApi.list('admin', page, token, 100));
+    const result = mapReviewPage(await adminReviewApi.list(scope, page, token, 100));
     const review = result.rows.find((row) => row.id === id);
     if (review) return review;
     if (result.last || page + 1 >= result.totalPages) return null;

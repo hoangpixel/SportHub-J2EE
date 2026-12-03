@@ -76,14 +76,18 @@ public class PermissionSeeder {
 
                 Permissions.VIEW_VOUCHERS,
                 Permissions.CREATE_REVIEW,
+                Permissions.MODERATE_REVIEWS,
 
                 Permissions.VIEW_TEAMS,
                 Permissions.CREATE_TEAM,
 
                 Permissions.VIEW_TOURNAMENTS,
                 Permissions.REGISTER_TOURNAMENT,
+                Permissions.MANAGE_TOURNAMENTS,
+                Permissions.DELETE_TOURNAMENTS,
 
                 Permissions.VIEW_MATCHES,
+                Permissions.MANAGE_MATCHES,
 
                 Permissions.VIEW_OWNER_DASHBOARD,
 

@@ -1,6 +1,5 @@
 import AvatarPreview from '@/components/shared/avatar-preview';
 import SearchableSelect from '@/components/shared/searchable-select';
-import '@/components/shared/parity-theme.css';
 import TeamLogo from '@/components/teams/TeamLogo';
 import TeamMembersPanel from '@/components/teams/TeamMembersPanel';
 import TeamLogoPicker from '@/components/teams/TeamLogoPicker';
@@ -112,7 +111,7 @@ export default function UserMyTeamsPage() {
   }
   const statusText = value => value === 'ACTIVE' ? 'Hoạt động' : value === 'INACTIVE' ? 'Vô hiệu hóa' : value;
   const membersPanel = <TeamMembersPanel key={view === 'detail' ? team?.id ?? 'loading' : 'inbox'} teamId={view === 'detail' ? team?.id ?? null : null} onOwnerTeam={setEditableTeam} onLockChange={setMemberLocked}/>;
-  return <div className="py-8"><div className="source-parity mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+  return <div className="py-8"><div className="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
     <section aria-label="Đội của tôi" className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
         <div><span className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">ĐỘI CỦA TÔI</span>

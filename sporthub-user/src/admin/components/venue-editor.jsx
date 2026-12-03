@@ -10,10 +10,12 @@ import ImageCropper from '@/admin/components/image-cropper';
 import { getVietnamProvinces, getVietnamWards } from '@/services/vietnam-address';
 import { Upload } from 'lucide-react';
 import { getAuthClaims, hasRole } from '@/services/authz';
+import useCurrentUserProfile from '@/hooks/use-current-user-profile';
 import api from '@/config/axiosClient';
 import { VenueImage } from './venue-ui';
 import { cleanVenueDescription, facilityNamesFromDescription, packVenueDescriptionWithFacilities } from '@/services/venue-facilities.mjs';
 import { VenueLocationPanel } from '@/components/shared/venue-location-panel';
+import { SportPicker } from '@/components/shared/sport-picker';
 import { venueCoordinatePayload } from '@/services/venue-map.mjs';
 
 const fields = [
@@ -40,6 +42,8 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
   const [street, setStreet] = useState(venue?.address || '');
   const { username } = getAuthClaims();
   const admin = hasRole(['ROLE_ADMIN']);
+  const profile = useCurrentUserProfile(admin ? null : localStorage.getItem('accessToken'));
+  const ownerName = profile?.fullName?.trim() || venue?.ownerUsername || username;
   const [owners, setOwners] = useState([]);
   const [ownerId, setOwnerId] = useState(String(venue?.ownerId || ''));
   const [ownerError, setOwnerError] = useState('');
@@ -61,7 +65,7 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
         page++;
       } while (!result.last);
       if (!controller.signal.aborted) setOwners(all);
-    })().catch(() => { if (!controller.signal.aborted) setOwnerError('Không tải được danh sách Owner.'); })
+    })().catch(() => { if (!controller.signal.aborted) setOwnerError('Không tải được danh sách chủ sở hữu.'); })
       .finally(() => { if (!controller.signal.aborted) setLoadingOwners(false); });
     return () => controller.abort();
   }, [admin, ownerRevision]);
@@ -141,6 +145,7 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
   ];
 
   const changeAddress = (name, value) => {
+    if (value === address[name]) return;
     setError('');
     if (name === 'city') {
       setAddress({ city: value, district: '', ward: '' });
@@ -158,7 +163,7 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
     if (!allowed || submitting.current || imageError) return;
     const data = Object.fromEntries(new FormData(event.currentTarget));
     if (admin) {
-      if (!ownerId || loadingOwners || ownerError) { setError('Vui lòng chọn Owner đang hoạt động.'); return; }
+      if (!ownerId || loadingOwners || ownerError) { setError('Vui lòng chọn chủ sở hữu đang hoạt động.'); return; }
       data.ownerId = Number(ownerId);
     }
     if (venue && facilityNamesFromDescription(venue.description).length) data.description = packVenueDescriptionWithFacilities(data.description, facilityNamesFromDescription(venue.description));
@@ -231,14 +236,21 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
           <label className="venue-field"><span>Tên cơ sở <b>*</b></span><Input name="name" required maxLength={200} placeholder="Nhập tên cơ sở..." defaultValue={venue?.name || ''} /></label>
           <label className="venue-field"><span>Số điện thoại</span><Input name="phone" type="tel" maxLength={20} placeholder="Nhập hotline cơ sở..." defaultValue={venue?.phone || ''} /></label>
           <label className="venue-field"><span>Mô tả chi tiết</span><textarea name="description" rows={3} placeholder="Nhập giới thiệu, mô tả về cơ sở vật chất..." defaultValue={cleanVenueDescription(venue?.description || '')} /></label>
-          {addressFields.map((field) => <label key={field.name} className="venue-field">
-            <span>{field.label} <b>*</b></span>
-            <select name={field.name} value={address[field.name]} disabled={field.disabled} required onChange={(event) => changeAddress(field.name, event.target.value)}>
-              <option value="">{loadingProvinces || (field.name === 'ward' && loadingWards) ? 'Đang tải...' : `Chọn ${field.label.toLowerCase()}...`}</option>
-              {address[field.name] && !field.options.some((option) => option.name === address[field.name]) && <option value={address[field.name]}>{address[field.name]} (đã lưu)</option>}
-              {field.options.map((option) => <option key={option.code} value={option.name}>{option.name}</option>)}
-            </select>
-          </label>)}
+          {addressFields.map((field) => {
+            const saved = address[field.name];
+            const options = field.options.map((option) => ({ id: option.name, name: option.name }));
+            const value = saved ? options.find((option) => option.id === saved) ?? { id: saved, name: `${saved} (đã lưu)` } : null;
+            if (value && !options.some((option) => option.id === value.id)) options.unshift(value);
+            const loading = loadingProvinces || (field.name === 'ward' && loadingWards);
+            return <div key={field.name} className="venue-field">
+              <span aria-hidden="true">{field.label} <b>*</b></span>
+              <SportPicker sports={options} value={value} onChange={(option) => changeAddress(field.name, option.id)}
+                label={field.label} searchLabel={`Tìm ${field.label.toLocaleLowerCase('vi')}`}
+                placeholder={loading ? 'Đang tải…' : `Chọn ${field.label.toLocaleLowerCase('vi')}…`}
+                disabled={saving || !allowed || field.disabled} loading={loading}
+                hideLabel showHint={false} triggerClassName="h-9 py-0 text-[13px] font-medium" />
+            </div>;
+          })}
           {(provinceError || wardError) && <SweetNotice>{provinceError || wardError}<Button type="button" variant="outline" onClick={() => setAddressRevision((value) => value + 1)}>Tải lại địa chỉ</Button></SweetNotice>}
           <label className="venue-field"><span>Số nhà, Tên đường <b>*</b></span><Input name="address" required maxLength={255} placeholder="VD: 123 Nguyễn Huệ" value={street} onChange={event => setStreet(event.target.value)} /></label>
           <div className="venue-field"><span>Vị trí trên bản đồ</span><VenueLocationPanel latitude={coordinates.latitude} longitude={coordinates.longitude}
@@ -261,12 +273,13 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
           {admin ? <div className="venue-field">
             <label htmlFor="venue-owner">Chủ sở hữu <b>*</b></label>
             <select id="venue-owner" required value={ownerId} disabled={loadingOwners || Boolean(ownerError)} onChange={event => setOwnerId(event.target.value)}>
-              <option value="">{loadingOwners ? 'Đang tải Owner...' : 'Chọn Owner...'}</option>
-              {owners.map(owner => <option key={owner.id} value={owner.id}>{owner.username} · {owner.email}</option>)}
+              <option value="">{loadingOwners ? 'Đang tải chủ sở hữu…' : 'Chọn chủ sở hữu…'}</option>
+              {owners.map(owner => <option key={owner.id} value={owner.id}>
+                {owner.fullName?.trim() || owner.username} · {owner.phone?.trim() || 'Chưa có số điện thoại'}
+              </option>)}
             </select>
-            <small>Chọn tài khoản Owner quản lý cơ sở này.</small>
             {ownerError && <SweetNotice>{ownerError}<Button type="button" variant="outline" onClick={() => setOwnerRevision(v => v + 1)}>Thử lại</Button></SweetNotice>}
-          </div> : <label className="venue-field"><span>Chủ sở hữu</span><Input readOnly value={venue?.ownerUsername || username || ''} /><small>Cơ sở thuộc tài khoản Owner của bạn.</small></label>}
+          </div> : <label className="venue-field"><span>Chủ sở hữu</span><Input readOnly value={ownerName || ''} /></label>}
           <label className="venue-field"><span>Trạng thái</span><select disabled value={venue?.status || 'ACTIVE'}><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Tạm ngưng</option><option value="PENDING">Chờ duyệt</option></select><small>Đổi trạng thái bằng thao tác riêng tại trang chi tiết cơ sở.</small></label>
           {error && <SweetNotice>{error}</SweetNotice>}
         </fieldset>

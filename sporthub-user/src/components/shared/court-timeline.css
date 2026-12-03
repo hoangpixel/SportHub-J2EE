@@ -1,0 +1,79 @@
+.venue-schedule-wrap {
+  --schedule-peak-color: color-mix(in srgb, var(--warning) 65%, var(--foreground));
+  --schedule-peak-bg: color-mix(in srgb, var(--warning) 20%, var(--card));
+  min-width: 0;
+  max-height: 65vh;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+  padding: 16px 0;
+  scrollbar-width: auto;
+  scrollbar-color: #929292 var(--card);
+}
+
+.venue-schedule-wrap::-webkit-scrollbar { height: 16px; }
+.venue-schedule-wrap::-webkit-scrollbar-track { background: var(--card); }
+.venue-schedule-wrap::-webkit-scrollbar-thumb { border: 3px solid var(--card); border-radius: 999px; background: #929292; }
+.venue-schedule-table { min-width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.venue-schedule-table th,
+.venue-schedule-table td {
+  height: 56px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 2px;
+  text-align: center;
+}
+.venue-schedule-table thead th {
+  position: sticky;
+  top: -16px;
+  z-index: 2;
+  height: 54px;
+  overflow: hidden;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font: 500 11px monospace;
+  white-space: nowrap;
+}
+.venue-schedule-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  padding: 9px 12px;
+  background: var(--card);
+  box-shadow: 2px 0 5px -2px #0000000f;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.venue-schedule-table thead th:first-child { z-index: 4; font-family: inherit; font-weight: 600; }
+.venue-schedule-table tbody th b { display: block; font-size: 14px; font-weight: 600; }
+.venue-schedule-table tbody th small { color: var(--muted-foreground); font-size: 11px; font-weight: 400; }
+.venue-schedule-table .venue-hour-evening { background: var(--schedule-peak-bg); color: var(--foreground); }
+.venue-schedule-table .venue-hour-now { color: var(--foreground); }
+.venue-current-badge {
+  display: table;
+  margin: 0 auto 3px;
+  border-radius: 999px;
+  padding: 1px 6px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: 500 9px/12px system-ui, sans-serif;
+}
+.venue-schedule-state {
+  display: flex;
+  height: 50px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  padding: 4px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.venue-schedule-state[data-state="booked"] { background: color-mix(in srgb, var(--primary) 20%, var(--card)); color: var(--foreground); }
+.venue-schedule-state[data-state="current"] { background: var(--schedule-peak-bg); color: var(--schedule-peak-color); }
+.dark .venue-schedule-wrap {
+  --schedule-peak-color: color-mix(in srgb, var(--warning) 70%, var(--foreground));
+  --schedule-peak-bg: color-mix(in srgb, var(--warning) 12%, var(--card));
+}

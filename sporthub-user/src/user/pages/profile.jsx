@@ -1,7 +1,6 @@
 import AvatarPreview from '@/components/shared/avatar-preview';
 import AccountLayout from '../components/account-layout';
 import PrivateTextPreview from '@/components/shared/private-text-preview';
-import '@/components/shared/parity-theme.css';
 import ProfileRankSummary from '@/user/components/profile-rank-summary';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';

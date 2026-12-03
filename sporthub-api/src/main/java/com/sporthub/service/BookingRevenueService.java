@@ -44,7 +44,7 @@ public class BookingRevenueService {
         var params = new HashMap<String,Object>();
         String pWhere = " where p.orderCode is not null and p.paidAt is not null and p.status in ('COMPLETED','PARTIALLY_REFUNDED','REFUNDED')";
         String bWhere = " where exists (select d.id from BookingDetail d where d.booking=b";
-        String rWhere = " where r.status='VISIBLE'";
+        String rWhere = " where 1=1";
         if (scope.equals("owner")) {
             params.put("actor",actor); pWhere += " and p.revenueOwnerId=:actor";
             bWhere += " and d.court.venue.owner.id=:actor"; rWhere += " and r.court.venue.owner.id=:actor";

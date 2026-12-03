@@ -97,8 +97,8 @@ it('Season history uses real empty catalog while administration cannot enable mu
   expect(await screen.findByText(/Chưa có thành tích mùa giải phù hợp/)).toBeTruthy();
   first.unmount(); mount(<RankSeasonsPage />);
   expect(screen.queryByRole('button',{name:/Reset Elo 50%/})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Tạo mùa'}));
-  expect(screen.getByRole('button',{name:'Tạo mùa'}).disabled).toBe(true);
+  expect(screen.getByText('Bạn không có quyền quản lý mùa.')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Tạo mùa'})).toBeNull();
   expect(getMyMatchHistory).not.toHaveBeenCalled();
 });
 

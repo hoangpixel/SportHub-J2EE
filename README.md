@@ -1,5 +1,7 @@
 # SportHub-J2EE — hướng dẫn chạy dự án cho nhóm
 
+Nếu đang dùng schema dev đã có Flyway V24, có thể nạp [dữ liệu demo cho Rank, giải đấu và sân bóng TP.HCM](docs/database/dev-seeds/LOCAL_DEMO_V24.md).
+
 ## Startup development V15 hiện hành — 02/12/2026
 
 Nhánh `feat/spring-batch-accounts`: entrypoint `SporthubApiApplication` chọn mặc định **V1–V15 + runtime Rank/Season/Team/Tournament và Spring Batch** chỉ cho profile `dev` thông thường. Không cần thêm cờ Batch hoặc cờ chọn V13. Cấu hình datasource/JWT riêng trong `sporthub-api/.env`, từ thư mục đó chạy:

@@ -42,8 +42,8 @@ public final class WorkflowRuntimeReady {
     public static WorkflowRuntimeReady verifyLocalV11(Environment env,EntityManager em,PlatformTransactionManager manager,DataSource ds){
         LocalV11WorkflowConfiguration.approval(env);
         WorkflowSchemaVerifier.unit(em,manager,ds);
-        var target=RuntimeV24.active(env)?RuntimeV24.configured(env):DevelopmentV13Bootstrap.runtime(env)?DevelopmentV13Bootstrap.runtimeTarget(env,ds):LocalV12Application.enabled(env)?LocalV12Application.target(env):DevelopmentAutoMigration.identity(env,ds,new JdbcTemplate(ds));
-        if(!RuntimeV24.team(env)&&!LocalV11WorkflowConfiguration.SERVER_UUID.equals(target.uuid()))throw new IllegalStateException("LOCAL_V11_WORKFLOW_SERVER_MISMATCH");
+        var target=CloudRuntime.active(env)?CloudRuntime.configured(env):DevelopmentV13Bootstrap.runtime(env)?DevelopmentV13Bootstrap.runtimeTarget(env,ds):LocalV12Application.enabled(env)?LocalV12Application.target(env):DevelopmentAutoMigration.identity(env,ds,new JdbcTemplate(ds));
+        if(!CloudRuntime.team(env)&&!LocalV11WorkflowConfiguration.SERVER_UUID.equals(target.uuid()))throw new IllegalStateException("LOCAL_V11_WORKFLOW_SERVER_MISMATCH");
         verifyLocalUnit(env,em,(org.springframework.orm.jpa.JpaTransactionManager)manager,ds,target);
         return new WorkflowRuntimeReady(em,RuntimeMigrationSelection.sources(),null,target,manager,ds);
     }
@@ -54,7 +54,7 @@ public final class WorkflowRuntimeReady {
         verifyLocalUnit(env,candidate,(org.springframework.orm.jpa.JpaTransactionManager)manager,ds,localTarget);
     }
     private static void verifyLocalUnit(Environment env,EntityManager em,org.springframework.orm.jpa.JpaTransactionManager manager,DataSource ds,TournamentResultSchemaVerifier.Target target){
-        if(RuntimeV24.team(env)||LocalV12Application.enabled(env))TournamentResultSchemaVerifier.production(em,manager,ds,target,q->RankTerminalSchemaVerifier.verifySelected(env,q,RuntimeMigrationSelection.sources(),RuntimeMigrationSelection.repositorySources().get(TournamentUnrankedSchemaVerifier.SCRIPT),target));
+        if(CloudRuntime.team(env)||LocalV12Application.enabled(env))TournamentResultSchemaVerifier.production(em,manager,ds,target,q->RankTerminalSchemaVerifier.verifySelected(env,q,RuntimeMigrationSelection.sources(),RuntimeMigrationSelection.repositorySources().get(TournamentUnrankedSchemaVerifier.SCRIPT),target));
         else TournamentResultSchemaVerifier.verifyLocalWorkflowUnit(env,em,manager,ds,target);
     }
     public void requireUnit(EntityManager candidate){if(candidate!=em)throw new IllegalStateException("V2_PERSISTENCE_PROXY_CHANGED");}

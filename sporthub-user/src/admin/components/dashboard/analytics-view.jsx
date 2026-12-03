@@ -41,7 +41,7 @@ export function AnalyticsView({data,range='7d',onRangeChange,loading,error}) {
     const revenueByDay=data.daily.map(d=>({...d,day:dashboardDate(d.day),revenue:Number(d.confirmedValue)}));
     const bookingsBySport=data.bySport.map(s=>({sport:s.name,name:s.name,value:Number(s.bookings)}));
     const venueRevenue=data.byVenue.slice(0,4).map((v,i)=>({...v,revenue:Number(v.confirmedValue),fill:SPORT_COLORS[i%SPORT_COLORS.length]}));
-    const hourlyOccupancy=[];
+    const hourlyOccupancy=data.hourlyOccupancy ?? [];
     const totalRevenue=Number(data.confirmedValue),totalBookings=data.periodBookings,avgBookingValue=Number(data.averageConfirmedBookingValue);
     const totalSportBookings=bookingsBySport.reduce((sum,s)=>sum+s.value,0);
 
@@ -334,7 +334,7 @@ export function AnalyticsView({data,range='7d',onRangeChange,loading,error}) {
                                     Tỷ lệ lấp đầy theo Khung giờ
                                 </CardTitle>
                                 <CardDescription className="text-xs">
-                                    Chưa có dữ liệu công suất được xác minh
+                                    Thời lượng đã đặt trên thời lượng sân mở theo lịch
                                 </CardDescription>
                             </div>
                             <span className="flex items-center gap-1 text-xs font-semibold text-warning-ink">
@@ -343,7 +343,8 @@ export function AnalyticsView({data,range='7d',onRangeChange,loading,error}) {
                         </div>
                     </CardHeader>
                     <CardContent>
-                        <div className="h-64 w-full relative"><p className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">Chưa có dữ liệu tỷ lệ lấp đầy theo khung giờ.</p>
+                        {hourlyOccupancy.length === 0 ? <p className="flex h-64 items-center justify-center text-center text-xs text-muted-foreground">Chưa có dữ liệu tỷ lệ lấp đầy theo khung giờ.</p>
+                            : <div className="w-full" style={{ height: Math.max(256, hourlyOccupancy.length * 21 + 34) }}>
                             <ResponsiveContainer width="100%" height="100%">
                                 <BarChart
                                     data={hourlyOccupancy}
@@ -370,17 +371,10 @@ export function AnalyticsView({data,range='7d',onRangeChange,loading,error}) {
                                     <Tooltip
                                         formatter={(val) => [`${val}% công suất`, 'Tỷ lệ lấp đầy']}
                                     />
-                                    <Bar dataKey="rate" radius={[0, 4, 4, 0]}>
-                                        {hourlyOccupancy.map((entry, index) => (
-                                            <Cell
-                                                key={`hour-${index}`}
-                                                fill={entry.peak ? '#f59e0b' : '#3b82f6'}
-                                            />
-                                        ))}
-                                    </Bar>
+                                    <Bar dataKey="rate" fill="#3b82f6" radius={[0, 4, 4, 0]} />
                                 </BarChart>
                             </ResponsiveContainer>
-                        </div>
+                        </div>}
                     </CardContent>
                 </Card>
 

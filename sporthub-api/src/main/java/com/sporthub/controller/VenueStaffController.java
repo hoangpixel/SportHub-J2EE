@@ -1,6 +1,7 @@
 package com.sporthub.controller;
 
 import com.sporthub.constant.Roles;
+import com.sporthub.dto.request.VenueFacilitiesRequest;
 import com.sporthub.dto.response.StaffVenueResponse;
 import com.sporthub.dto.response.VenuePersonResponse;
 import com.sporthub.dto.response.VenueStaffResponse;
@@ -19,6 +20,7 @@ import com.sporthub.service.VenueService;
 import com.sporthub.entity.Venue;
 import com.sporthub.entity.User;
 import com.sporthub.enums.UserStatus;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.data.domain.PageRequest;
@@ -179,6 +181,15 @@ public class VenueStaffController {
     @PreAuthorize("hasRole('STAFF') and hasAuthority(T(com.sporthub.constant.Permissions).VIEW_VENUES)")
     public VenueResponse assignedVenue(@PathVariable Long id) {
         return venueService.getAssignedVenue(authHelper.getCurrentUserId(), id);
+    }
+
+    @PutMapping("/operations/venues/{id}/facilities")
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @PreAuthorize("(hasAnyRole('ADMIN','OWNER') and hasAuthority('UPDATE_OWN_VENUE'))"
+            + " or (hasRole('STAFF') and hasAuthority('OPERATE_COURTS') and hasAuthority('VIEW_VENUES'))")
+    public VenueResponse updateFacilities(@PathVariable Long id, @Valid @RequestBody VenueFacilitiesRequest request,
+            Authentication authentication) {
+        return venueService.updateFacilities(id, request.facilities(), authentication);
     }
 
     private Venue getVenue(Long id) {

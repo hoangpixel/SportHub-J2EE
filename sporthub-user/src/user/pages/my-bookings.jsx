@@ -1,17 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { BookingPanel, BookingCard, BookingError } from '@/user/components/booking-ui';
+import { ArrowUpRight, CalendarDays, CheckCircle2, Clock3, MapPin, Plus, Search, Ticket, Users } from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { BookingCard, BookingError } from '@/user/components/booking-ui';
 import { bookingApi, money, apiError } from '@/services/bookingService';
-import { reviewApi, reviewedBookingIds, reviewError } from '@/services/reviewService';
+import { reviewApi, reviewsByBooking, reviewError } from '@/services/reviewService';
 import { displayOpenPlayTime, openPlayApi } from '@/services/open-play';
 import OpenPlayPublishDialog from '@/user/components/open-play-publish-dialog';
+import BookingCheckInQr from '@/user/components/booking-check-in-qr';
+import { selectionRanges } from '@/user/components/court-schedule-view.mjs';
+import './my-bookings.css';
+
+const statuses = {
+  PENDING: 'Chờ thanh toán', CONFIRMED: 'Đã xác nhận', PAID: 'Đã thanh toán',
+  COMPLETED: 'Hoàn tất', CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn',
+};
+const statusKey = status => status === 'CANCELED' ? 'CANCELLED' : status;
 
 const serverTime = (value) => value ? value.replace('T', ' ').slice(0, 19) + ' (Asia/Ho_Chi_Minh)' : '—';
 
 export default function UserMyBookingsPage() {
   const navigate = useNavigate();
   const [page, setPage] = useState(0);
+  const [tab, setTab] = useState('');
+  const [search, setSearch] = useState('');
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -41,8 +53,8 @@ export default function UserMyBookingsPage() {
   useEffect(() => {
     let active = true;
     setReviewState({ loading: true });
-    Promise.all([reviewApi.profile(), reviewedBookingIds()])
-      .then(([profile, ids]) => { if (active) setReviewState({ profile, ids }); })
+    Promise.all([reviewApi.profile(), reviewsByBooking()])
+      .then(([profile, reviews]) => { if (active) setReviewState({ profile, reviews }); })
       .catch((failure) => { if (active) setReviewState({ error: reviewError(failure) }); });
     return () => { active = false; };
   }, [revision, reviewRevision]);
@@ -56,9 +68,9 @@ export default function UserMyBookingsPage() {
   }, [page, revision]);
   const previewCancel = async (id) => {
     if (requestInFlight.current) return;
-    requestInFlight.current = true; setBusy(true); setQuote(null); setError(''); setCancelError('');
+    requestInFlight.current = true; setBusy(true); setQuote(null); setCancelError('');
     try { setQuote(await bookingApi.cancellationQuote(id)); }
-    catch (failure) { setError(apiError(failure)); }
+    catch (failure) { setCancelError(apiError(failure)); }
     finally { requestInFlight.current = false; setBusy(false); }
   };
   const cancel = async () => {
@@ -86,43 +98,106 @@ export default function UserMyBookingsPage() {
     }
     finally { requestInFlight.current = false; setBusy(false); }
   };
-  return <BookingPanel title="Lịch đặt của tôi">
-    <Link to="/venues" className="text-primary">Tìm sân và đặt lịch</Link>
-    <Link to="/payment-history" className="text-primary">Lịch sử thanh toán / hoàn tiền</Link>
+  const bookings = result?.content ?? [];
+  const query = search.trim().toLocaleLowerCase('vi');
+  const visible = bookings.filter(booking => {
+    const openPlay = openPlayBookings.get(String(booking.id));
+    return (!tab || statusKey(booking.status) === tab)
+      && [booking.bookingCode, ...booking.details.map(slot => slot.courtName),
+        openPlay?.courtName, openPlay?.venueName, openPlay?.sportName].join(' ').toLocaleLowerCase('vi').includes(query);
+  });
+  const confirmed = bookings.filter(booking => ['CONFIRMED', 'PAID'].includes(booking.status)).length;
+  const eligible = bookings.filter(booking => {
+    const openPlay = openPlayBookings.get(String(booking.id));
+    return openPlay?.openPlayEligible && !openPlay.openPlayId;
+  }).length;
+  return <div className="mb-page">
+    <header className="mb-heading">
+      <div><span className="mb-eyebrow">SPORTHUB / LỊCH CỦA BẠN</span>
+        <h1>Lịch đặt của tôi<span>.</span></h1><p>Giữ lịch chơi trong tầm tay. Sẵn sàng cho buổi hẹn trên sân.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Link to="/payment-history" className="text-xs font-semibold text-primary hover:underline">Lịch sử thanh toán / hoàn tiền</Link>
+        <Link className="mb-book-link" to="/venues"><Plus size={16} aria-hidden="true" />Đặt sân mới</Link>
+      </div>
+    </header>
+    <div className="mb-stats">
+      <div><span className="mb-stat-icon"><Ticket size={20} /></span><span>Tổng lượt đặt<strong>{result?.totalElements ?? (result?.last && page === 0 ? bookings.length : '—')}</strong></span></div>
+      <div><span className="mb-stat-icon"><CheckCircle2 size={20} /></span><span>Đã xác nhận / thanh toán trên trang<strong>{result ? confirmed : '—'}</strong></span></div>
+      <div><span className="mb-stat-icon mb-stat-lime"><Users size={20} /></span><span>Có thể mở kèo trên trang<strong>{openPlayError || !result ? '—' : eligible}</strong></span></div>
+    </div>
+    <section className="mb-filter" aria-label="Bộ lọc lịch đặt">
+      <label className="mb-search"><span>Tìm lịch đặt</span><div><Search size={17} aria-hidden="true" />
+        <input aria-label="Tìm mã đặt sân" placeholder="Mã đặt sân, tên sân hoặc cơ sở…" value={search} onChange={event => setSearch(event.target.value)} />
+      </div></label>
+      <label className="mb-status-filter"><span>Trạng thái</span>
+        <select value={tab} onChange={event => setTab(event.target.value)}>
+          <option value="">Tất cả trạng thái</option>{Object.entries(statuses).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+    </section>
+    <div className="mb-results"><h2>Lịch đã đặt</h2><span>{loading ? 'Đang tải dữ liệu…' : `${visible.length} lượt phù hợp trên trang`}</span></div>
     <BookingError message={error} />
     <BookingError message={cancelError} />
     <BookingError message={openPlayError} />
-    {reviewState.loading && <p role="status">Đang kiểm tra trạng thái đánh giá...</p>}
-    {reviewState.error && <div><BookingError message={reviewState.error} /><Button variant="outline" onClick={() => setReviewRevision((value) => value + 1)}>Tải lại trạng thái đánh giá</Button></div>}
-    {loading ? <p role="status">Đang tải booking...</p> : result?.content.map((booking) => {
+    {reviewState.loading && <p role="status" className="mb-3 text-xs text-muted-foreground">Đang kiểm tra trạng thái đánh giá...</p>}
+    {reviewState.error && <div className="mb-3 space-y-2"><BookingError message={reviewState.error} /><Button variant="outline" onClick={() => setReviewRevision(value => value + 1)}>Tải lại trạng thái đánh giá</Button></div>}
+    {loading ? <p role="status" className="mb-empty">Đang tải lịch đặt…</p>
+      : !visible.length && !error && <div className="mb-empty"><CalendarDays size={32} /><h3>Chưa có lịch đặt phù hợp</h3>
+        <p>Thử thay đổi bộ lọc hoặc chọn một sân cho buổi chơi tiếp theo.</p>
+        {(search || tab) && <Button variant="outline" onClick={() => { setSearch(''); setTab(''); }}>Xóa bộ lọc</Button>}
+      </div>}
+    {!loading && !error && <ul className="mb-list">{visible.map(booking => {
       const openPlay = openPlayBookings.get(String(booking.id));
-      return <BookingCard key={booking.id}>
-      <h2 className="font-bold break-all">{booking.bookingCode}</h2>
-      <p>{booking.bookingDate} · <strong>{booking.status}</strong></p>
-      {booking.details.map((detail) => <p key={detail.timeSlotId}>{detail.courtName} · {detail.startTime.slice(0, 5)} – {detail.endTime.slice(0, 5)}</p>)}
-      <p>Tổng tiền: {money(booking.totalAmount)} · Voucher: {booking.voucherCode || 'Không sử dụng'}</p>
-      {booking.cancellationReason && <p>Lý do hủy: {booking.cancellationReason}</p>}
-      {openPlay?.startAt && <p>{displayOpenPlayTime(openPlay)}</p>}
-      <div className="flex flex-wrap gap-3">
-        <Button asChild variant="outline"><Link to={'/payment?bookingId=' + booking.id}>Chi tiết / thanh toán</Link></Button>
-        {['PENDING', 'CONFIRMED'].includes(booking.status) && <Button variant="outline" disabled={busy} onClick={() => previewCancel(booking.id)}>Xem mức hoàn và hủy</Button>}
-        {openPlay?.openPlayId ? <Button asChild variant="outline"><Link to={'/open-play/' + openPlay.openPlayId}>Xem kèo</Link></Button>
-          : openPlay?.openPlayEligible && <Button variant="outline" onClick={() => setPublishBooking(openPlay)}>Tìm thêm người</Button>}
-        {booking.status === 'COMPLETED' && reviewState.ids && String(booking.userId) === String(reviewState.profile.id) && (
-          reviewState.ids.has(String(booking.id)) ? <span className="text-sm text-muted-foreground">Đã đánh giá</span> :
-            [...new Map(booking.details.map((detail) => [detail.courtId, detail])).values()].map((detail) => <Button key={detail.courtId} asChild><Link to={'/review-court/write?bookingId=' + booking.id + '&courtId=' + detail.courtId}>Đánh giá {detail.courtName}</Link></Button>)
-        )}
-      </div>
-    </BookingCard>;
-    })}
+      const review = reviewState.reviews?.get(String(booking.id));
+      const reviewLink = '/review-court?bookingId=' + booking.id;
+      const details = booking.details;
+      const courts = [...new Map(details.map(detail => [detail.courtId, detail])).values()];
+      const date = booking.bookingDate || openPlay?.startAt?.slice(0, 10);
+      const status = statusKey(booking.status);
+      const courtName = courts.map(detail => detail.courtName).filter(Boolean).join(', ') || openPlay?.courtName || 'Lượt đặt sân';
+      const ranges = courts.length === 1 ? selectionRanges(details) : '';
+      const schedule = ranges || (openPlay?.startAt && displayOpenPlayTime(openPlay));
+      return <li key={booking.id} className="mb-booking-card">
+        <div className="mb-date" aria-hidden="true"><span>THÁNG {date?.slice(5, 7) || '—'}</span><strong>{date?.slice(8, 10) || '—'}</strong><small>{date?.slice(0, 4)}</small></div>
+        <div className="mb-booking-content">
+          <div className="mb-card-top">
+            {openPlay?.sportName && <span className="mb-sport">{openPlay.sportName}</span>}
+            <span className={'mb-status mb-status-' + status}><span />{statuses[status] || booking.status}</span>
+          </div>
+          <h3>{courtName}</h3>
+          {openPlay?.venueName && <p className="mb-venue"><MapPin size={14} />{openPlay.venueName}</p>}
+          {schedule && <p className="mb-time"><Clock3 size={14} />{schedule} <small>(giờ Việt Nam)</small></p>}
+          <p className="mb-code"><Ticket size={12} /><span>Mã đặt sân: <span>{booking.bookingCode}</span></span></p>
+          {booking.voucherCode && <p className="mb-code">Mã giảm giá: {booking.voucherCode}</p>}
+          {booking.cancellationReason && <p className="mb-code">Lý do hủy: {booking.cancellationReason}</p>}
+        </div>
+        <div className="mb-booking-action">
+          <div className="mb-price"><span>Tổng tiền đặt sân</span><strong>{Number(booking.totalAmount).toLocaleString('vi-VN')} <small>VND</small></strong></div>
+          <Link className="mb-view-play" to={'/payment?bookingId=' + booking.id}>Chi tiết / thanh toán<ArrowUpRight size={14} aria-hidden="true" /></Link>
+          {openPlay?.openPlayId ? <Link className="mb-view-play" to={'/open-play/' + openPlay.openPlayId}><Users size={15} />Xem kèo</Link>
+            : openPlay?.openPlayEligible ? <Button className="mb-create-play" onClick={() => setPublishBooking(openPlay)}><Users size={15} />Tìm thêm người</Button>
+              : openPlay?.openPlayReason && <p className="mb-reason">{openPlay.openPlayReason}</p>}
+          {status === 'CONFIRMED' && <BookingCheckInQr bookingId={booking.id} />}
+          {['PENDING', 'CONFIRMED'].includes(status) && <Button variant="outline" disabled={busy} onClick={() => previewCancel(booking.id)}>Xem mức hoàn và hủy</Button>}
+          {status === 'COMPLETED' && reviewState.reviews && String(booking.userId) === String(reviewState.profile.id) && (
+            review ? <div className="flex flex-wrap gap-2">
+              <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} to={reviewLink}>Xem đánh giá</Link>
+              <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} to={reviewLink + '&edit=1'}>Sửa đánh giá</Link>
+            </div>
+              : courts.map(detail => <Link key={detail.courtId} className={buttonVariants({ className: 'h-auto min-h-8 whitespace-normal text-center' })}
+                to={'/review-court/write?bookingId=' + booking.id + '&courtId=' + detail.courtId}>Viết đánh giá{courts.length > 1 ? " · " + detail.courtName : ""}</Link>)
+          )}
+        </div>
+      </li>;
+    })}</ul>}
     {publishBooking && <OpenPlayPublishDialog key={publishBooking.id} booking={publishBooking}
       onDismiss={() => setPublishBooking(null)} onPublished={(session) => {
         setPublishBooking(null);
         setRevision((value) => value + 1);
         navigate('/open-play/' + session.id);
       }} />}
-    {!loading && result?.content.length === 0 && <p>Chưa có booking.</p>}
-    {quote && <BookingCard>
+    {quote && <div className="mt-4"><BookingCard>
       <h2 className="font-bold">Hủy toàn bộ booking #{quote.bookingId}</h2>
       <p>Đã trả: {money(quote.paidAmount)} · Tỷ lệ hoàn: {quote.refundPercentage}%</p>
       <p>Hoàn dự kiến: {money(quote.refundAmount)} · Giữ lại: {money(quote.retainedAmount)}</p>
@@ -131,9 +206,9 @@ export default function UserMyBookingsPage() {
       <p className="text-sm">Chính sách {quote.policyVersion}: tỷ lệ và số tiền do server tính. Nếu mức hoàn thay đổi, bạn phải xác nhận lại. Với payOS, đây là yêu cầu hoàn tiền chờ đối soát; chỉ ghi nhận đã hoàn khi có bằng chứng chuyển tiền.</p>
       <div className="flex gap-3"><Button disabled={busy || !quote.cancellationEnabled} onClick={cancel}>Xác nhận hủy booking</Button>
         <Button variant="outline" disabled={busy} onClick={() => setQuote(null)}>Giữ booking</Button></div>
-    </BookingCard>}
-    <div className="flex gap-3"><Button variant="outline" disabled={loading || busy || page === 0} onClick={() => setPage((value) => value - 1)}>Trang trước</Button>
+    </BookingCard></div>}
+    <div className="mt-4 flex flex-wrap items-center gap-3"><Button variant="outline" disabled={loading || busy || page === 0} onClick={() => setPage((value) => value - 1)}>Trang trước</Button>
       <span>Trang {page + 1}</span><Button variant="outline" disabled={loading || busy || !result || result.last} onClick={() => setPage((value) => value + 1)}>Trang sau</Button>
       <Button variant="outline" disabled={loading || busy} onClick={() => setRevision((value) => value + 1)}>Tải lại</Button></div>
-  </BookingPanel>;
+  </div>;
 }

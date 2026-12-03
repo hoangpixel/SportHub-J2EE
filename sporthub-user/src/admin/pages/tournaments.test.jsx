@@ -203,6 +203,7 @@ it('503 stays unavailable and an unknown write is not replayed after closing', a
   }).mockRejectedValueOnce(Error('timeout'));
   render(<TournamentsPage />);
   let d = await open('Sửa Server Cup');
+  await waitFor(() => expect(within(d).getByRole('button', { name: 'Lưu giải đấu' }).disabled).toBe(false));
   fireEvent.submit(d.querySelector('form'));
   await screen.findByText('Chưa triển khai schema V6 được duyệt. Chức năng ghi hiện chưa khả dụng.');
   expect(api.updateTournament).toHaveBeenCalledTimes(1);

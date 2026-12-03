@@ -5,7 +5,8 @@ import Page from '@/admin/pages/tournaments';
 import client from '@/config/axiosClient';
 vi.mock('@/config/axiosClient',()=>({default:{get:vi.fn(),post:vi.fn()}}));
 vi.mock('@/services/sportService',()=>({getSports:async()=>({data:{content:[{id:6,name:'Pickleball',status:'ACTIVE',defaultMatchDurationMinutes:30}],totalPages:1}})}));
-vi.mock('@/services/authz',()=>({getAuthClaims:()=>({userId:10,isAuthenticated:true}),hasPermission:()=>permitted}));
+vi.mock('@/services/authz',()=>({getAuthClaims:()=>({userId:10,isAuthenticated:true,
+ roles:['ROLE_ADMIN'],permissions:permitted?['MANAGE_TOURNAMENTS']:[]}),hasPermission:()=>permitted}));
 let tournament,entries,closed,inventoryFailure,permitted;
 const frozen={userId:'8',fullName:'Nguyễn Văn An',membershipId:'5',generation:'1',ranked:false,rankId:null,enrollmentId:null,rating:null,tier:null};
 beforeEach(()=>{
@@ -121,8 +122,9 @@ it.each(['receipt','readback','state','timeout'])('CLOSE %s failure retains unkn
 });
 it('available capability never replaces registration permission or invents summary counts',async()=>{
  permitted=false;render(<MemoryRouter><Page/></MemoryRouter>);fireEvent.click(await screen.findByRole('button',{name:'Xem ACC_V11_FULL_FLOW_01'}));const dialog=await screen.findByRole('dialog');
- expect(within(dialog).getByText('Tổng số đăng ký').parentElement.textContent).toContain('Chưa tải');
- fireEvent.click(within(dialog).getByRole('tab',{name:'Đăng ký & duyệt đội'}));await within(dialog).findByText('Bạn không có quyền quản lý đăng ký giải.');
- expect(within(dialog).getByRole('button',{name:'Tải lại đăng ký'}).disabled).toBe(true);expect(within(dialog).queryByRole('button',{name:'Xem và duyệt'})).toBeNull();
+ expect(within(dialog).queryByText('Tổng số đăng ký')).toBeNull();
+ expect(within(dialog).queryByRole('tab',{name:'Đăng ký & duyệt đội'})).toBeNull();
+ expect(within(dialog).queryByRole('button',{name:'Tải lại đăng ký'})).toBeNull();
+ expect(within(dialog).queryByRole('button',{name:'Xem và duyệt'})).toBeNull();
  expect(client.get.mock.calls.some(([u])=>u.endsWith('/registrations'))).toBe(false);expect(client.post).not.toHaveBeenCalled();
 });

@@ -1,4 +1,3 @@
-import '@/components/shared/parity-theme.css';
 import {AdminReadState} from '@/admin/components/admin-read-state';
 import { finalizeNotice, technicalView, runtimeModeText } from '@/services/season-admin-copy';
 import './season-admin.css';
@@ -70,7 +69,7 @@ export function RuntimeNotice({mode}) {
 }
 
 function MonitoringHeader({ scheduler = false, children }) {
-  return <header className='space-y-4'><Link to='/admin/rank-seasons' className={`${linkClass} text-sm`}><ArrowLeft size={16} aria-hidden='true' />Quản lý mùa giải</Link><div className='flex flex-wrap items-start justify-between gap-4'><div className='max-w-2xl space-y-2'><p className='text-sm font-semibold text-primary'>CÔNG CỤ QUẢN TRỊ NÂNG CAO</p><h1 className='text-2xl font-bold tracking-tight sm:text-3xl'>{scheduler ? 'Theo dõi lịch tự động' : 'Kiểm tra điều kiện mùa giải'}</h1><p className='text-sm leading-relaxed text-muted-foreground sm:text-base'>{scheduler ? 'Theo dõi quá trình tự động chuyển trạng thái mùa giải theo thời gian đã thiết lập.' : 'Xem tình trạng dữ liệu và các điều kiện cần đáp ứng trước khi hoàn tất mùa giải.'}</p>{scheduler && <p className='text-sm text-muted-foreground'>Lịch tự động chỉ hỗ trợ chuyển mùa từ Sắp diễn ra sang Đang diễn ra và từ Đang diễn ra sang Đang đối soát. Hệ thống không tự chốt mùa hoặc giảm điểm Elo.</p>}</div>{children}</div></header>;
+  return <header className='space-y-4'><Link to='/admin/rank-seasons' className={`${linkClass} text-sm`}><ArrowLeft size={16} aria-hidden='true' />Quản lý mùa giải</Link><div className='flex flex-wrap items-start justify-between gap-4'><div className='season-heading-accent max-w-2xl space-y-2'><p className='text-sm font-semibold text-primary'>CÔNG CỤ QUẢN TRỊ NÂNG CAO</p><h1 className='text-2xl font-bold tracking-tight sm:text-3xl'>{scheduler ? 'Theo dõi lịch tự động' : 'Kiểm tra điều kiện mùa giải'}</h1><p className='text-sm leading-relaxed text-muted-foreground sm:text-base'>{scheduler ? 'Theo dõi quá trình tự động chuyển trạng thái mùa giải theo thời gian đã thiết lập.' : 'Xem tình trạng dữ liệu và các điều kiện cần đáp ứng trước khi hoàn tất mùa giải.'}</p>{scheduler && <p className='text-sm text-muted-foreground'>Lịch tự động chỉ hỗ trợ chuyển mùa từ Sắp diễn ra sang Đang diễn ra và từ Đang diễn ra sang Đang đối soát. Hệ thống không tự chốt mùa hoặc giảm điểm Elo.</p>}</div>{children}</div></header>;
 }
 
 export function Findings({ findings = [] }) {
@@ -154,7 +153,7 @@ function SeasonReadiness({ data }) {
 }
 
 export function ReadinessView({ data, sports = [], unavailable=false }) {
-  if(unavailable)return <div className="space-y-5 [overflow-wrap:anywhere]"><ReadinessOverview data={{}} unavailable/><RuntimeNotice/><Card><CardContent className="space-y-3"><h2 className="text-lg font-semibold">Kết quả theo môn</h2><p className="text-sm text-muted-foreground">Java chưa có API readiness. Không thể kết luận số môn, baseline, activation proof hoặc tính nhất quán dữ liệu.</p></CardContent></Card></div>;
+  if(unavailable)return <div className="space-y-5 [overflow-wrap:anywhere]"><ReadinessOverview data={{}} unavailable/><RuntimeNotice/><Card><CardContent className="space-y-3"><h2 className="text-lg font-semibold">Kết quả theo môn</h2><p className="text-sm text-muted-foreground">Chưa có dữ liệu kiểm tra theo môn từ máy chủ. Điều kiện chốt hoặc hủy được kiểm tra tại trang chi tiết mùa.</p></CardContent></Card></div>;
   const isSeason = !!data.seasonId;
   const empty = !isSeason && (data.total === 0 || data.dataReadiness === 'NOT_ESTABLISHED_NO_DATA' || (data.items?.length > 0 && data.total === data.items.length && data.items.every(s => s.seasonCount === 0)));
   return <div className='space-y-5 [overflow-wrap:anywhere]'>{!isSeason && <ReadinessOverview data={data} />}<RuntimeNotice mode={data.runtimeMode}/><div className='space-y-2'><p className='text-xs text-muted-foreground'>Đánh giá lúc {localDate(data.capturedAtUtc)}</p>{!empty && <><h2 className='text-lg font-semibold'>{readinessText(data.dataReadiness)[0]}</h2><p className='text-sm leading-relaxed text-muted-foreground'>{needsReview(data.dataReadiness) ? 'Dữ liệu có mục cần đối soát. Xem các ghi nhận bên dưới; quyền hoàn tất được xác minh riêng tại trang chi tiết mùa.' : readinessText(data.dataReadiness)[1]}</p></>}</div>{empty && <Card><CardContent className='space-y-2 py-5'><CircleHelp className='text-muted-foreground' aria-hidden='true' /><h2 className='font-semibold'>Chưa có dữ liệu mùa giải để kiểm tra.</h2><p className='text-sm text-muted-foreground'>Chưa thể kết luận điều kiện dữ liệu. Bạn có thể xem danh sách mùa giải để kiểm tra lịch đã tạo.</p></CardContent></Card>}{isSeason ? <SeasonReadiness data={data} /> : <section aria-label='Kết quả theo môn' className='space-y-4'>{data.items?.map(s => <SportResult key={s.id} sport={s} sports={sports} />)}</section>}</div>;
@@ -189,7 +188,7 @@ export function ReadinessPanel({ id, revision, onData, onForbidden }) {
 }
 
 export function RankReadinessPage() {
-  return <div className='source-parity season-admin mx-auto max-w-6xl space-y-7'><MonitoringHeader /><ReadinessPanel /></div>;
+  return <div className='season-admin mx-auto max-w-6xl space-y-7'><MonitoringHeader /><ReadinessPanel /></div>;
 }
 
 const steps = [
@@ -213,7 +212,7 @@ export function SchedulerView({ data, unavailable=false }) {
           icon={Server}
           label='Máy chủ đang phản hồi'
           value={unavailable?'Chưa xác định':'Máy chủ hiện tại'}
-          hint={unavailable?'Java chưa có API scheduler':'Thông tin chỉ phản ánh máy chủ trả lời yêu cầu này'} /><Metric
+          hint={unavailable?'Máy chủ chưa cung cấp trạng thái lịch tự động':'Thông tin chỉ phản ánh máy chủ trả lời yêu cầu này'} /><Metric
           icon={Clock3}
           label='Lần kiểm tra gần nhất'
           value={tick ? localDate(tick.completedAtUtc || tick.startedAtUtc) : unavailable?'Chưa xác định':'Chưa có lần kiểm tra nào được ghi nhận'} /></div>
@@ -236,5 +235,5 @@ export function SchedulerView({ data, unavailable=false }) {
 
 export function RankSchedulerPage() {
   const state = useSeasonRead(api.scheduler);
-  return <div className='source-parity season-admin mx-auto max-w-6xl space-y-7'><MonitoringHeader scheduler><Button variant='outline' onClick={state.retry} disabled={state.loading}><RefreshCw size={16} aria-hidden='true' />{state.loading ? 'Đang kiểm tra…' : 'Kiểm tra lại'}</Button></MonitoringHeader><div aria-busy={state.loading}><AdminReadState {...state} />{state.data?<SchedulerView data={state.data}/>:!state.loading&&<SchedulerView data={{}} unavailable/>}</div></div>;
+  return <div className='season-admin mx-auto max-w-6xl space-y-7'><MonitoringHeader scheduler><Button variant='outline' onClick={state.retry} disabled={state.loading}><RefreshCw size={16} aria-hidden='true' />{state.loading ? 'Đang kiểm tra…' : 'Kiểm tra lại'}</Button></MonitoringHeader><div aria-busy={state.loading}><AdminReadState {...state} />{state.data?<SchedulerView data={state.data}/>:!state.loading&&<SchedulerView data={{}} unavailable/>}</div></div>;
 }

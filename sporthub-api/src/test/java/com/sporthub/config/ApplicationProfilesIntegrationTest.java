@@ -25,10 +25,11 @@ class ApplicationProfilesIntegrationTest {
             "DB_AUTO_MIGRATE_V15=true","TEAM_RANK_RUNTIME_ENABLED=true","sporthub.batch.enabled=true")
             .run(ctx->{assertNull(ctx.getStartupFailure());var env=ctx.getEnvironment();shared(env);
                 assertEquals("UTC",env.getProperty("spring.jpa.properties.hibernate.jdbc.time_zone"));
-                assertEquals(24,DevelopmentV13Bootstrap.targetVersion(env));
-                var sources=DevelopmentV13Bootstrap.sources(env);assertEquals(24,sources.size());
+                assertEquals(25,DevelopmentV13Bootstrap.targetVersion(env));
+                var sources=DevelopmentV13Bootstrap.sources(env);assertEquals(25,sources.size());
                 assertEquals("V23__shared_spring_batch.sql",sources.keySet().stream().skip(22).findFirst().orElseThrow());
                 assertEquals("V24__booking_payment_voucher_review_payos.sql",sources.keySet().stream().skip(23).findFirst().orElseThrow());
+                assertEquals(BookingAttendanceMigration.SCRIPT,sources.keySet().stream().skip(24).findFirst().orElseThrow());
             });
     }
     @Test void runtimeCannotInheritV15FromDeveloperEnvironment() {

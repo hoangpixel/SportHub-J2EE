@@ -80,6 +80,9 @@ class BookingApiTest {
     void ownerCanReadScopedReviewList() throws Exception {
         mockMvc.perform(get("/api/owner/reviews")).andExpect(status().isOk());
         verify(reviewManagementService).ownerReviews(0, 10);
+        mockMvc.perform(get("/api/owner/reviews").param("venueId", "12").param("page", "1"))
+                .andExpect(status().isOk());
+        verify(reviewManagementService).ownerVenueReviews(12L, 1, 10);
     }
 
     @Test
@@ -104,9 +107,11 @@ class BookingApiTest {
     @WithMockUser(authorities = {"ROLE_ADMIN", "MODERATE_REVIEWS"})
     void administratorCanListAndHideReviews() throws Exception {
         mockMvc.perform(get("/api/admin/reviews")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/reviews").param("venueId", "12")).andExpect(status().isOk());
         mockMvc.perform(put("/api/admin/reviews/5/status").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"status\":\"HIDDEN\"}")).andExpect(status().isOk());
         verify(reviewManagementService).adminReviews(0, 10);
+        verify(reviewManagementService).adminVenueReviews(12L, 0, 10);
         verify(reviewManagementService).updateStatus(5L, "HIDDEN");
     }
 
