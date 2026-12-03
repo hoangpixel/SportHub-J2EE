@@ -32,7 +32,11 @@ public final class BookingParityMigration {
             throw new IllegalStateException("Booking parity requires an explicit isolated migrate target with seeders OFF");
     }
     static Map<String, byte[]> sources() {
-        var sources = new LinkedHashMap<>(DevelopmentV13Bootstrap.sources());
+        // This historical, isolated Booking lineage already used versions 14/15.
+        // Team runtime now owns different migrations at those versions. Never
+        // import its forward suffix into this provider or rewrite applied history.
+        var sources = new LinkedHashMap<>(RuntimeMigrationSelection.repositorySources());
+        sources.put(RankTerminalSchemaVerifier.SCRIPT, RankTerminalSchemaVerifier.source());
         try (var in = new ClassPathResource("db/dat-migration/" + SCRIPT).getInputStream()) {
             sources.put(SCRIPT, in.readAllBytes());
         } catch (Exception e) { throw new IllegalStateException("Booking V14 source unavailable", e); }
