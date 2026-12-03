@@ -25,7 +25,7 @@ test('uses server quote and requires an explicit second confirmation after price
   const next = { ...quote, subtotal: 120000, totalAmount: 120000, revision: 'b'.repeat(64), slots: [{ ...quote.slots[0], price: 120000 }] };
   bookingApi.create.mockRejectedValueOnce({ response: { status: 409, data: { code: 'QUOTE_CHANGED', currentQuote: next } } }).mockResolvedValueOnce({ id: 5 });
   mount();
-  fireEvent.click(await screen.findByRole('button', { name: 'Tạo booking và thanh toán' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Đặt sân và thanh toán' }));
   const confirm = await screen.findByRole('button', { name: 'Xác nhận báo giá mới' });
   expect(screen.getByLabelText('Tổng tiền dự kiến').textContent).toBe('120000đ');expect(bookingApi.create).toHaveBeenCalledTimes(1);
   fireEvent.click(confirm);await screen.findByText('Payment destination');
@@ -34,7 +34,7 @@ test('uses server quote and requires an explicit second confirmation after price
 });
 test('lost response and reload replay exactly the frozen body without obtaining a new quote', async () => {
   bookingApi.create.mockRejectedValueOnce(new Error('response lost')).mockResolvedValueOnce({ id: 8 });
-  const first = mount();fireEvent.click(await screen.findByRole('button', { name: 'Tạo booking và thanh toán' }));
+  const first = mount();fireEvent.click(await screen.findByRole('button', { name: 'Đặt sân và thanh toán' }));
   await screen.findByRole('button', { name: 'Thử lại yêu cầu' });
   const original = bookingApi.create.mock.calls[0][0];first.unmount();mount();
   const retry = await screen.findByRole('button', { name: 'Thử lại yêu cầu' });
@@ -47,7 +47,7 @@ test('an unavailable voucher cannot be silently removed and paid without user ac
   mount();expect((await screen.findByLabelText('Tổng tiền dự kiến')).textContent).toBe('100000đ');
   fireEvent.change(screen.getByLabelText('Mã giảm giá'), { target: { value: 'EXPIRED' } });
   fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));await screen.findByText('Voucher expired');
-  expect(screen.getByRole('button', { name: 'Tạo booking và thanh toán' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Đặt sân và thanh toán' }).disabled).toBe(true);
   expect(bookingApi.create).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button', { name: 'Bỏ mã' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo booking và thanh toán' }).disabled).toBe(false));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Đặt sân và thanh toán' }).disabled).toBe(false));
 });

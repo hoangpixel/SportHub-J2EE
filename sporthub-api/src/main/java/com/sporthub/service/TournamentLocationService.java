@@ -14,11 +14,85 @@ import org.springframework.web.server.ResponseStatusException;
 public class TournamentLocationService {
     @PersistenceContext private EntityManager em;
     private final JdbcTemplate jdbc;private final TournamentSchemaVerifier schema;
-    public TournamentLocationService(JdbcTemplate jdbc,TournamentSchemaVerifier schema){this.jdbc=jdbc;this.schema=schema;}
+    private final ContractScope contracts;
+    public TournamentLocationService(JdbcTemplate jdbc,TournamentSchemaVerifier schema,ContractScope contracts){this.jdbc=jdbc;this.schema=schema;this.contracts=contracts;}
     public record Selection(Long venueId,Long defaultCourtId){public Selection{if(venueId!=null&&venueId<=0||defaultCourtId!=null&&(defaultCourtId<=0||venueId==null))throw new IllegalArgumentException("INVALID_TOURNAMENT_LOCATION");}}
     public record Location(Long venueId,String venueName,Long defaultCourtId,String defaultCourtName,boolean defaultCourtSupported){}
-    public record Capabilities(boolean venueSupported,boolean defaultCourtSupported,String reason){}
-    public Capabilities capabilities(){boolean supported=version()==7;return new Capabilities(true,supported,supported?null:"DEFAULT_COURT_REQUIRES_REVIEWED_V7_ROLLOUT");}
+    public record Capabilities(boolean venueSupported,boolean defaultCourtSupported,String reason,boolean venueRequired){}
+    public record VenueOption(Long id,String name,String status){}
+    public record VenueOptions(List<VenueOption> content,int number,long totalElements,int totalPages){}
+
+    public Capabilities capabilities(long actor) {
+        boolean supported = version() == 7;
+        return new Capabilities(true, supported, supported ? null : "DEFAULT_COURT_REQUIRES_REVIEWED_V7_ROLLOUT",
+                !role(actor).equals("ADMIN"));
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public VenueOptions venues(long actor, int page, int size) {
+        if (page < 0 || size < 1 || size > 100 || page > Integer.MAX_VALUE / size)
+            throw new IllegalArgumentException("INVALID_TOURNAMENT_LOCATION_PAGE");
+        String role = role(actor);
+        boolean admin = role.equals("ADMIN");
+        Set<Long> ownerIds = admin ? Set.of() : ownerIds(role, actor, false);
+        if (!admin && ownerIds.isEmpty()) return new VenueOptions(List.of(), page, 0, 0);
+
+        String where = " from Venue v where v.status='ACTIVE'" + (admin ? "" : " and v.owner.id in :owners");
+        var count = em.createQuery("select count(v)" + where, Long.class);
+        var venues = em.createQuery("select v" + where + " order by v.name, v.id", Venue.class);
+        if (!admin) {
+            count.setParameter("owners", ownerIds);
+            venues.setParameter("owners", ownerIds);
+        }
+        var rows = venues.setFirstResult(page * size).setMaxResults(size).getResultList();
+        long total = count.getSingleResult();
+        return new VenueOptions(rows.stream().map(v -> new VenueOption(v.getId(), v.getName(), v.getStatus())).toList(),
+                page, total, Math.toIntExact((total + size - 1) / size));
+    }
+
+    public void requireVenueScope(long actor, Tournament existing, Venue selected) {
+        String role = role(actor);
+        if (role.equals("ADMIN")) return;
+        if (selected == null) throw new IllegalArgumentException("TOURNAMENT_VENUE_REQUIRED");
+        Set<Long> allowedOwners = ownerIds(role, actor, true);
+        requireAllowedVenue(selected, allowedOwners);
+        if (!"ACTIVE".equals(selected.getStatus())) throw new ConflictException("TOURNAMENT_LOCATION_UNAVAILABLE");
+
+        if (existing == null) return;
+        Venue previous = existing.getVenue();
+        if (previous != null) {
+            if (!previous.getId().equals(selected.getId())) requireAllowedVenue(previous, allowedOwners);
+        } else if (existing.getCreatedBy() == null || !Objects.equals(existing.getCreatedBy().getId(), actor)) {
+            throw new ForbiddenException("TOURNAMENT_VENUE_FORBIDDEN");
+        }
+    }
+
+    public void requireVenueScope(long actor, Tournament tournament) {
+        requireVenueScope(actor, tournament, tournament.getVenue());
+    }
+
+    private void requireAllowedVenue(Venue venue, Set<Long> allowedOwners) {
+        em.refresh(venue, LockModeType.PESSIMISTIC_READ);
+        if (!allowedOwners.contains(venue.getOwner().getId())) {
+            throw new ForbiddenException("TOURNAMENT_VENUE_FORBIDDEN");
+        }
+    }
+
+    private Set<Long> ownerIds(String role, long actor, boolean lock) {
+        return role.equals("OWNER") ? Set.of(actor) : Set.copyOf(contracts.activeEmployers(actor, lock));
+    }
+
+    private String role(long actor) {
+        var roles = jdbc.queryForList("""
+                SELECT r.name FROM roles r JOIN user_roles ur ON ur.role_id=r.id
+                JOIN users u ON u.id=ur.user_id AND u.status='ACTIVE'
+                WHERE ur.user_id=?
+                """, String.class, actor);
+        for (String role : List.of("ADMIN", "OWNER", "STAFF")) {
+            if (roles.contains(role)) return role;
+        }
+        throw new ForbiddenException("TOURNAMENT_VENUE_FORBIDDEN");
+    }
     private int version(){try{return schema.version();}catch(IllegalStateException|org.springframework.dao.DataAccessException invalid){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"TOURNAMENT_SCHEMA_NOT_READY");}}
     /** After Sport/actor/Tournament/state locks; validate all identity/status before any metadata write. */
     public Venue validateAndLock(long sportId,Selection selection){

@@ -22,10 +22,10 @@ it('routes the existing Google authentication component into the login session',
 
 it('opens the password reset flow and returns to the unchanged login screen', async () => {
   render(<MemoryRouter><ModernAuthSlider /></MemoryRouter>);
-  await userEvent.click(screen.getByText('Forgot Your Password?'));
+  await userEvent.click(screen.getByText('Quên mật khẩu?'));
   expect(screen.getByLabelText('Email đã đăng ký')).toBeTruthy();
   await userEvent.click(screen.getByRole('button', { name: 'Quay lại đăng nhập' }));
-  expect(screen.getByText('Forgot Your Password?')).toBeTruthy();
+  expect(screen.getByText('Quên mật khẩu?')).toBeTruthy();
   expect(screen.getAllByRole('button', { name: 'Google API sign in' })).toHaveLength(1);
 });
 
@@ -33,10 +33,10 @@ it('does not log an Axios login error that contains a password in its config', a
   vi.spyOn(authService, 'login').mockRejectedValue({ config: { data: { password: 'synthetic-login-private-value' } } });
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
   render(<MemoryRouter><ModernAuthSlider /></MemoryRouter>);
-  const form = within(screen.getByRole('heading', { name: 'Sign In' }).closest('form'));
-  await userEvent.type(form.getByPlaceholderText('Email'), 'person@example.invalid');
-  await userEvent.type(form.getByPlaceholderText('Password'), 'synthetic-login-private-value');
-  await userEvent.click(form.getByRole('button', { name: 'Sign In' }));
+  const form = within(screen.getByRole('heading', { name: 'Đăng nhập' }).closest('form'));
+  await userEvent.type(form.getByLabelText('Tài khoản hoặc email'), 'person@example.invalid');
+  await userEvent.type(form.getByLabelText('Mật khẩu đăng nhập'), 'synthetic-login-private-value');
+  await userEvent.click(form.getByRole('button', { name: 'Đăng nhập' }));
   await waitFor(() => expect(showErrorAlert).toHaveBeenCalled());
   expect(logged).not.toHaveBeenCalled();
 });
@@ -69,7 +69,7 @@ it('submits the explicit username and preserves backend duplicate error without 
   await userEvent.type(screen.getByLabelText('Email đăng ký'),'abc@example.invalid');
   await userEvent.type(screen.getByLabelText('Mật khẩu đăng ký'),'Synthetic-password');
   await userEvent.type(screen.getByLabelText('Xác nhận mật khẩu'),'Synthetic-password');
-  await userEvent.click(within(screen.getByLabelText('Họ tên').closest('form')).getByRole('button',{name:'Sign Up'}));
+  await userEvent.click(within(screen.getByLabelText('Họ tên').closest('form')).getByRole('button',{name:'Đăng ký'}));
   await waitFor(()=>expect(register).toHaveBeenCalledWith(expect.objectContaining({username:'test01',email:'abc@example.invalid'})));
   expect(showErrorAlert).toHaveBeenCalledWith('Đăng ký thất bại','Tên đăng nhập đã tồn tại');
   expect(screen.getByText('Tên đăng nhập đã tồn tại. Hãy chọn tên khác.')).toBeTruthy();
@@ -78,12 +78,12 @@ it('submits the explicit username and preserves backend duplicate error without 
 it('missing username and mismatched confirmation show field errors without a POST',async()=>{
  const register=vi.spyOn(authService,'register');render(<MemoryRouter><ModernAuthSlider initialSignUp/></MemoryRouter>);
  const form=screen.getByLabelText('Họ tên').closest('form');await userEvent.type(screen.getByLabelText('Họ tên'),'Test Name');await userEvent.type(screen.getByLabelText('Email đăng ký'),'123@example.invalid');await userEvent.type(screen.getByLabelText('Mật khẩu đăng ký'),'Synthetic-password');await userEvent.type(screen.getByLabelText('Xác nhận mật khẩu'),'different-password');
- await userEvent.click(within(form).getByRole('button',{name:'Sign Up'}));expect(screen.getByText('Vui lòng nhập tên đăng nhập.')).toBeTruthy();expect(screen.getByText('Mật khẩu xác nhận không khớp.')).toBeTruthy();expect(register).not.toHaveBeenCalled();expect(showSuccessAlert).not.toHaveBeenCalled();
+ await userEvent.click(within(form).getByRole('button',{name:'Đăng ký'}));expect(screen.getByText('Vui lòng nhập tên đăng nhập.')).toBeTruthy();expect(screen.getByText('Mật khẩu xác nhận không khớp.')).toBeTruthy();expect(register).not.toHaveBeenCalled();expect(showSuccessAlert).not.toHaveBeenCalled();
 });
 it('backend field validation is attached to the matching input',async()=>{
  vi.spyOn(authService,'register').mockRejectedValue({response:{status:400,data:{message:'Dữ liệu không hợp lệ',errors:{username:'Tên đăng nhập không hợp lệ'}}}});
  render(<MemoryRouter><ModernAuthSlider initialSignUp/></MemoryRouter>);for(const [label,value]of [['Họ tên','Test Name'],['Tên đăng nhập','test01'],['Email đăng ký','123@example.invalid'],['Mật khẩu đăng ký','Synthetic-password'],['Xác nhận mật khẩu','Synthetic-password']])await userEvent.type(screen.getByLabelText(label),value);
- await userEvent.click(within(screen.getByLabelText('Họ tên').closest('form')).getByRole('button',{name:'Sign Up'}));await screen.findByText('Tên đăng nhập không hợp lệ');expect(screen.getByLabelText('Tên đăng nhập').getAttribute('aria-invalid')).toBe('true');expect(showSuccessAlert).not.toHaveBeenCalled();
+ await userEvent.click(within(screen.getByLabelText('Họ tên').closest('form')).getByRole('button',{name:'Đăng ký'}));await screen.findByText('Tên đăng nhập không hợp lệ');expect(screen.getByLabelText('Tên đăng nhập').getAttribute('aria-invalid')).toBe('true');expect(showSuccessAlert).not.toHaveBeenCalled();
 });
 
 function AuthRouterProbe() {
@@ -111,7 +111,7 @@ it('synchronizes both auth routes/panels across real route-wrapper remounts and 
   expect(JSON.parse(screen.getByTestId('auth-route').textContent)).toMatchObject({ path: '/login', state });
   await userEvent.type(screen.getByLabelText('Tài khoản hoặc email'), 'fixture@example.invalid');
   await userEvent.type(screen.getByLabelText('Mật khẩu đăng nhập'), 'Synthetic-password');
-  await userEvent.click(within(screen.getByLabelText('Mật khẩu đăng nhập').closest('form')).getByRole('button', { name: 'Sign In' }));
+  await userEvent.click(within(screen.getByLabelText('Mật khẩu đăng nhập').closest('form')).getByRole('button', { name: 'Đăng nhập' }));
   expect(await screen.findByRole('heading', { name: 'Intended return' })).toBeTruthy();
 });
 it('uses the URL for direct register entry and Back/Forward without native history manipulation', async () => {
@@ -131,7 +131,7 @@ it('keeps registration-success email prefill across the real auth route remount 
   await userEvent.type(screen.getByLabelText('Email đăng ký'),'fixture@example.invalid');
   await userEvent.type(screen.getByLabelText('Mật khẩu đăng ký'),'Synthetic-password');
   await userEvent.type(screen.getByLabelText('Xác nhận mật khẩu'),'Synthetic-password');
-  await userEvent.click(within(screen.getByLabelText('Họ tên').closest('form')).getByRole('button',{name:'Sign Up'}));
+  await userEvent.click(within(screen.getByLabelText('Họ tên').closest('form')).getByRole('button',{name:'Đăng ký'}));
   await waitFor(()=>expect(JSON.parse(screen.getByTestId('auth-route').textContent).path).toBe('/login'));
   expect(screen.getByLabelText('Tài khoản hoặc email').value).toBe('fixture@example.invalid');
   expect(screen.getByLabelText('Mật khẩu đăng nhập').value).toBe('');
@@ -143,7 +143,7 @@ it('returns password login to the exact shared Open Play session',async()=>{
   render(<MemoryRouter initialEntries={[{pathname:'/login',state:{from:{pathname:'/open-play/9'}}}]}><Routes><Route path="/login" element={<UserLoginPage/>}/><Route path="/open-play/:id" element={<h1>Shared Open Play destination</h1>}/></Routes></MemoryRouter>);
   await userEvent.type(screen.getByLabelText('Tài khoản hoặc email'),'fixture@example.invalid');
   await userEvent.type(screen.getByLabelText('Mật khẩu đăng nhập'),'Synthetic-password');
-  await userEvent.click(within(screen.getByLabelText('Mật khẩu đăng nhập').closest('form')).getByRole('button',{name:'Sign In'}));
+  await userEvent.click(within(screen.getByLabelText('Mật khẩu đăng nhập').closest('form')).getByRole('button',{name:'Đăng nhập'}));
   expect(await screen.findByRole('heading',{name:'Shared Open Play destination'})).toBeTruthy();
 });
 it('passes the Open Play return route into the existing Google login completion',async()=>{

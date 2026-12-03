@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/services/utils';
-import { positiveId, requireReviewBooking, reviewApi, reviewedBookingIds, reviewError } from '@/services/reviewService';
+import { positiveId, requireReviewBooking, reviewApi, reviewedBookingIds, reviewsByBooking, reviewError } from '@/services/reviewService';
 
 function Message({ error }) {
   return error ? <p role="alert" className="text-sm text-destructive break-words">{error}</p> : null;
@@ -16,8 +16,8 @@ function Stars({ rating }) {
     <Star key={star} className={cn('size-3.5', star <= rating ? 'fill-warning text-warning' : 'text-muted-foreground')} />)}</div>;
 }
 
-function ReviewItem({ review, own = false, onEdited }) {
-  const [editing, setEditing] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
+function ReviewItem({ review, own = false, startEditing = false, onEdited }) {
+  const [editing, setEditing] = useState(startEditing), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [rating, setRating] = useState(review.rating), [comment, setComment] = useState(review.comment || '');
   const save = async (event) => {
     event.preventDefault(); if (busy) return; setBusy(true); setError('');
@@ -27,7 +27,7 @@ function ReviewItem({ review, own = false, onEdited }) {
   };
   return <article className="p-4 rounded-xl border border-border/80 space-y-2 min-w-0">
     <div className="flex flex-wrap justify-between gap-2 text-xs">
-      <strong>{review.username}</strong><time>{review.createdAt?.replace('T', ' ').slice(0, 16)}</time>
+      <strong>{review.author || review.username}</strong><time>{review.createdAt?.replace('T', ' ').slice(0, 16)}</time>
     </div>
     <Stars rating={review.rating} />
     <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">{review.comment || 'Không có nhận xét.'}</p>
@@ -67,7 +67,7 @@ function PublicReviews({ courtId, revision }) {
   return <section aria-label="Đánh giá công khai" className="space-y-4">
     {state.loading ? <p role="status">Đang tải đánh giá công khai...</p> : state.error ? <><Message error={state.error} /><Button variant="outline" onClick={() => setRetry(retry + 1)}>Tải lại đánh giá</Button></> : <>
       <h3 className="font-bold">{state.court.name}</h3>
-      {state.venueRating && <p className="text-sm">Cơ sở: {state.venueRating.averageRating == null ? 'Chưa có điểm' : Number(state.venueRating.averageRating).toFixed(1) + '/5'} · {state.venueRating.reviewCount} đánh giá công khai</p>}
+      {state.venueRating && <p className="text-sm">Cơ sở: {state.venueRating.averageRating == null ? 'Chưa có điểm' : Number(state.venueRating.averageRating).toFixed(1) + '/5'} · {state.venueRating.reviewCount} đánh giá</p>}
       <div className="flex items-center gap-6 p-4 rounded-xl bg-muted">
         <span className="text-4xl font-black" data-testid="average-rating">{typeof state.average === 'number' ? state.average.toFixed(1) : '—'}</span>
         <div><Stars rating={Number(state.average) || 0} /><p className="text-xs mt-1">{state.result.totalElements} đánh giá hiển thị</p></div>
@@ -105,22 +105,28 @@ function CourtPicker({ onSelect }) {
   </section>;
 }
 
-function ReviewHistory({ revision }) {
+function ReviewHistory({ revision, bookingId, startEditing }) {
   const [page, setPage] = useState(0);
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState({ loading: true });
   useEffect(() => {
     let active = true;
     setState({ loading: true });
-    reviewApi.mine(page).then((result) => { if (active) setState({ result }); })
+    const request = bookingId
+      ? reviewsByBooking().then(reviews => {
+        const review = reviews.get(String(bookingId));
+        return { content: review ? [review] : [] };
+      })
+      : reviewApi.mine(page);
+    request.then((result) => { if (active) setState({ result }); })
       .catch((error) => { if (active) setState({ error: reviewError(error), unauthorized: error.response?.status === 401 }); });
     return () => { active = false; };
-  }, [page, revision, retry]);
+  }, [page, revision, retry, bookingId]);
   return <section aria-label="Lịch sử đánh giá" className="space-y-4">
     <h3 className="font-bold">Đánh giá của tôi</h3>
     {state.loading ? <p role="status">Đang tải lịch sử đánh giá...</p> : state.error ? <><Message error={state.error} />{state.unauthorized ? <Link to="/login" className="text-primary">Đăng nhập lại</Link> : <Button variant="outline" onClick={() => setRetry(retry + 1)}>Tải lại lịch sử</Button>}</> : <>
-      {state.result.content.length === 0 ? <p>Bạn chưa có đánh giá nào.</p> : state.result.content.map((review) => <ReviewItem key={review.id + ':' + retry} review={review} own onEdited={() => setRetry(retry + 1)} />)}
-      <Pagination page={page} result={state.result} onPage={setPage} />
+      {state.result.content.length === 0 ? <p>{bookingId ? 'Chưa có đánh giá cho lượt đặt sân này.' : 'Bạn chưa có đánh giá nào.'}</p> : state.result.content.map((review) => <ReviewItem key={review.id + ':' + retry} review={review} own startEditing={startEditing && retry === 0} onEdited={() => setRetry(value => value + 1)} />)}
+      {bookingId ? <Link className="text-sm text-primary" to="/my-bookings">Về lịch đặt của tôi</Link> : <Pagination page={page} result={state.result} onPage={setPage} />}
     </>}
   </section>;
 }
@@ -201,6 +207,8 @@ export default function UserReviewPage({ writeMode = false }) {
   const [params, setParams] = useSearchParams();
   const courtId = positiveId(params.get('courtId'));
   const bookingId = positiveId(params.get('bookingId'));
+  const reviewBookingId = writeMode ? null : bookingId;
+  const startEditing = params.get('edit') === '1';
   const token = localStorage.getItem('accessToken');
   const [revision, setRevision] = useState(0);
   return <div className="py-8"><div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 space-y-6">
@@ -209,12 +217,12 @@ export default function UserReviewPage({ writeMode = false }) {
       <p className="text-xs text-muted-foreground mt-0.5">Chia sẻ cảm nhận để giúp cộng đồng người chơi và nâng cao chất lượng dịch vụ.</p></div>
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
       <div className="lg:col-span-6 space-y-6 min-w-0"><Card className="rounded-2xl border-border shadow-sm"><CardContent className="p-6 space-y-4">
-        {writeMode ? <ReviewForm key={bookingId + ':' + courtId + ':' + token} bookingId={bookingId} courtId={courtId} onCreated={() => setRevision((value) => value + 1)} /> : <>
+        {reviewBookingId ? <p className="text-sm">Đánh giá lượt đặt sân của bạn</p> : writeMode ? <ReviewForm key={bookingId + ':' + courtId + ':' + token} bookingId={bookingId} courtId={courtId} onCreated={() => setRevision((value) => value + 1)} /> : <>
           <h3 className="font-bold">Chọn sân xem đánh giá</h3><CourtPicker onSelect={(id) => setParams({ courtId: String(id) })} />
           <p className="text-sm">Để viết đánh giá, chọn booking đã hoàn tất trong <Link to="/my-bookings" className="text-primary">Lịch đặt của tôi</Link>.</p>
         </>}
       </CardContent></Card>
-        {token ? <Card className="rounded-2xl border-border shadow-sm"><CardContent className="p-6"><ReviewHistory key={token + ':' + revision} revision={revision} /></CardContent></Card> : <p className="text-sm"><Link className="text-primary" to="/login">Đăng nhập</Link> để xem lịch sử đánh giá của bạn.</p>}
+        {token ? <Card className="rounded-2xl border-border shadow-sm"><CardContent className="p-6"><ReviewHistory key={[token, revision, reviewBookingId, startEditing].join(':')} revision={revision} bookingId={reviewBookingId} startEditing={startEditing} /></CardContent></Card> : <p className="text-sm"><Link className="text-primary" to="/login">Đăng nhập</Link> để xem lịch sử đánh giá của bạn.</p>}
       </div>
       <div className="lg:col-span-6 min-w-0"><Card className="rounded-2xl border-border shadow-sm"><CardContent className="p-6 space-y-6">
         <h2 className="font-bold text-base">Đánh giá từ người chơi</h2>

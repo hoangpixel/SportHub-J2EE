@@ -105,7 +105,7 @@ test('Review browser regression with isolated API fixtures', async (t) => {
     });
     await scenario('completed own booking opens from My Bookings with correct IDs and reloads safely', {}, async ({ page }) => {
       await page.goto(base + '/my-bookings');
-      await page.getByRole('link', { name: 'Đánh giá Test court', exact: true }).click();
+      await page.getByRole('link', { name: 'Viết đánh giá', exact: true }).click();
       assert.ok(page.url().endsWith(writeUrl));
       await expect(submit(page)).toBeEnabled();
       await page.reload();
@@ -115,7 +115,7 @@ test('Review browser regression with isolated API fixtures', async (t) => {
     for (const status of ['PENDING', 'CONFIRMED']) await scenario(status + ' cannot open review form or show write link', { booking: { status } }, async ({ page }) => {
       await page.goto(base + '/my-bookings');
       await expect(page.getByText('TEST-PRIVATE-BOOKING')).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Đánh giá Test court', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Viết đánh giá', exact: true })).toHaveCount(0);
       await page.goto(base + writeUrl);
       await expect(form(page).getByRole('alert')).toContainText('COMPLETED');
       await expect(submit(page)).toHaveCount(0);
@@ -150,8 +150,14 @@ test('Review browser regression with isolated API fixtures', async (t) => {
       await expect(submit(page)).toHaveCount(0);
       assert.equal(calls.filter((call) => call.path === '/reviews').length, 0);
       await page.goto(base + '/my-bookings');
-      await expect(page.getByText('Đã đánh giá', { exact: true })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Đánh giá Test court', exact: true })).toHaveCount(0);
+      const view = page.getByRole('link', { name: 'Xem đánh giá', exact: true });
+      const edit = page.getByRole('link', { name: 'Sửa đánh giá', exact: true });
+      await expect(view).toHaveAttribute('href', '/review-court?bookingId=71');
+      await expect(edit).toHaveAttribute('href', '/review-court?bookingId=71&edit=1');
+      await edit.click();
+      await expect(history(page).getByText('Đã ẩn', { exact: false })).toBeVisible();
+      await expect(history(page).getByRole('combobox', { name: 'Số sao chỉnh sửa' })).toHaveValue('4');
+      await expect(page.getByRole('link', { name: 'Viết đánh giá', exact: true })).toHaveCount(0);
     });
     await scenario('eligibility history failure never becomes permission to write', { route: async ({ path, json }) => {
       if (path === '/reviews/my') { await json({}, 503); return true; }
@@ -161,7 +167,7 @@ test('Review browser regression with isolated API fixtures', async (t) => {
       await expect(submit(page)).toHaveCount(0);
       await page.goto(base + '/my-bookings');
       await expect(page.getByRole('button', { name: 'Tải lại trạng thái đánh giá' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Đánh giá Test court', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Viết đánh giá', exact: true })).toHaveCount(0);
     });
     await scenario('rating 1-5, 2000 char limit, single POST under double click, refresh lists and duplicate guard', { route: async ({ path }) => {
       if (path === '/reviews') await new Promise((done) => setTimeout(done, 350));

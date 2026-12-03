@@ -66,11 +66,11 @@ export default function App() {
       {/* ===== User Facing Routes ===== */}
       <Route path="/account-links" element={<ProtectedRoute><Navigate to="/profile" replace/></ProtectedRoute>} />
       <Route path="/profile/season-history" element={<ProtectedRoute><UserLayout><ProfileHistoryPage /></UserLayout></ProtectedRoute>} />
-      <Route path="/admin/ranks" element={<AccessRoute allowedPermissions={['VIEW_USER_SPORT_RANKS']}><AdminShell><AdminRanksPage/></AdminShell></AccessRoute>}/>
-      <Route path="/admin/rank-seasons" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankSeasonsPage/></AdminShell></AccessRoute>}/>
-      <Route path="/admin/rank-seasons/readiness" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankReadinessPage/></AdminShell></AccessRoute>}/>
-      <Route path="/admin/rank-seasons/scheduler" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankSchedulerPage/></AdminShell></AccessRoute>}/>
-      <Route path="/admin/rank-seasons/:id" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankSeasonDetailPage/></AdminShell></AccessRoute>}/>
+      <Route path="/admin/ranks" element={<AccessRoute adminPage="/admin/ranks"><AdminShell><AdminRanksPage/></AdminShell></AccessRoute>}/>
+      <Route path="/admin/rank-seasons" element={<AccessRoute adminPage="/admin/rank-seasons"><AdminShell><RankSeasonsPage/></AdminShell></AccessRoute>}/>
+      <Route path="/admin/rank-seasons/readiness" element={<AccessRoute adminPage="/admin/rank-seasons"><AdminShell><RankReadinessPage/></AdminShell></AccessRoute>}/>
+      <Route path="/admin/rank-seasons/scheduler" element={<AccessRoute adminPage="/admin/rank-seasons"><AdminShell><RankSchedulerPage/></AdminShell></AccessRoute>}/>
+      <Route path="/admin/rank-seasons/:id" element={<AccessRoute adminPage="/admin/rank-seasons"><AdminShell><RankSeasonDetailPage/></AdminShell></AccessRoute>}/>
       <Route path="/profile/seasons" element={<Navigate to="/profile/season-history" replace/>}/>
       <Route path="/profile/matches" element={<Navigate to="/match-history" replace/>}/>
       <Route path="/leaderboard" element={<Navigate to="/ranks" replace/>}/>
@@ -97,27 +97,27 @@ export default function App() {
       <Route path="/match-history" element={<ProtectedRoute><UserLayout><UserMatchHistoryPage /></UserLayout></ProtectedRoute>} />
 
       {/* ===== Admin Routes ===== */}
-      <Route path="/admin" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><DashboardPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/open-play" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_VENUES']}><AdminShell><OpenPlayManagementPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/booking-revenue" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_ADMIN_DASHBOARD', 'VIEW_OWNER_DASHBOARD']}><AdminShell><BookingRevenuePage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/venue-bookings" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS']}><AdminShell><VenueBookingsPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/bookings" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS']}><AdminShell><BookingsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin" element={<AccessRoute adminPage="/admin"><AdminShell><DashboardPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/open-play" element={<AccessRoute adminPage="/admin/open-play"><AdminShell><OpenPlayManagementPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/booking-revenue" element={<AccessRoute adminPage="/admin/booking-revenue"><AdminShell><BookingRevenuePage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/venue-bookings" element={<AccessRoute adminPage="/admin/bookings"><AdminShell><VenueBookingsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/bookings" element={<AccessRoute adminPage="/admin/bookings"><AdminShell><VenueBookingsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/bookings/operations" element={<AccessRoute adminPage="/admin/bookings/operations"><AdminShell><BookingsPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/messages" element={<SupportAccessRoute><AdminShell><MessagesPage /></AdminShell></SupportAccessRoute>} />
-      <Route path="/admin/permissions" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_ROLES', 'VIEW_PERMISSIONS']} requireAllPermissions><AdminShell><PermissionsPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/payments" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_PAYMENTS']}><AdminShell><PaymentsPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/reviews" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['MODERATE_REVIEWS', 'VIEW_OWNER_DASHBOARD']}><AdminShell><ReviewsPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/schedule" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_COURTS']}><AdminShell><SchedulePage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/teams" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_TEAMS']}><AdminShell><TeamsPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/matches" element={<AccessRoute allowedRoles={['ROLE_ADMIN','ROLE_OWNER','ROLE_STAFF']} allowedPermissions={['VIEW_MATCHES','MANAGE_MATCHES']}><AdminShell><MatchesPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/tournaments" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_TOURNAMENTS','MANAGE_TOURNAMENTS']}><AdminShell><TournamentsPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/contracts" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><ContractsPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/rank-seasons" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankSeasonsPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/tournaments/:id" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_TOURNAMENTS','MANAGE_TOURNAMENTS']}><AdminShell><TournamentDetailPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/users" element={<AccessRoute allowedRoles={['ROLE_ADMIN']} allowedPermissions={['VIEW_USERS']}><AdminShell><UsersPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/sports" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_SPORTS']}><AdminShell><SportsPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/venues" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_VENUES']}><AdminShell><VenuesPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/venues/:id" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_VENUES']}><AdminShell><VenueDetailPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/vouchers" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_VOUCHERS', 'MANAGE_VOUCHERS']}><AdminShell><VouchersPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/permissions" element={<AccessRoute adminPage="/admin/permissions"><AdminShell><PermissionsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/payments" element={<AccessRoute adminPage="/admin/payments"><AdminShell><PaymentsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/reviews" element={<AccessRoute adminPage="/admin/reviews"><AdminShell><ReviewsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/schedule" element={<AccessRoute adminPage="/admin/schedule"><AdminShell><SchedulePage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/teams" element={<AccessRoute adminPage="/admin/teams"><AdminShell><TeamsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/matches" element={<AccessRoute adminPage="/admin/matches"><AdminShell><MatchesPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/tournaments" element={<AccessRoute adminPage="/admin/tournaments"><AdminShell><TournamentsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/contracts" element={<AccessRoute adminPage="/admin/contracts"><AdminShell><ContractsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/tournaments/:id" element={<AccessRoute adminPage="/admin/tournaments"><AdminShell><TournamentDetailPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/users" element={<AccessRoute adminPage="/admin/users"><AdminShell><UsersPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/sports" element={<AccessRoute adminPage="/admin/sports"><AdminShell><SportsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/venues" element={<AccessRoute adminPage="/admin/venues"><AdminShell><VenuesPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/venues/:id" element={<AccessRoute adminPage="/admin/venues"><AdminShell><VenueDetailPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/vouchers" element={<AccessRoute adminPage="/admin/vouchers"><AdminShell><VouchersPage /></AdminShell></AccessRoute>} />
 
       {/* ===== Fallback ===== */}
       <Route path="*" element={<Navigate to="/" replace />} />

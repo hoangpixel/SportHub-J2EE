@@ -7,24 +7,17 @@ import { Clock, MapPin, Plus, Eye, Pencil, LandPlot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/shared';
-import { getAuthClaims, hasPermission, hasRole, canManageVenue } from '@/services/authz';
-import { getManagementVenues, getManagementVenueCourts as getVenueCourts, venueError } from '@/services/venueService';
+import { hasPermission, hasRole, canManageVenue } from '@/services/authz';
+import { getManagementVenues, venueError } from '@/services/venueService';
 import { getSports } from '@/services/sportService';
 import VenueEditor from '@/admin/components/venue-editor';
 import VenueDeleteButton from '@/admin/components/venue-delete-button';
 import { VenueImage, VenueStatus, VenuePagination, venueAddress } from '@/admin/components/venue-ui';
+import VenueRating from '@/components/shared/venue-rating';
 
-function VenueCard({ venue, username, onEdit, onDeleted }) {
+function VenueCard({ venue, onEdit, onDeleted }) {
   const { allowed } = useOwnerOperations();
-  const [count, setCount] = useState(null);
   const canEdit = allowed && canManageVenue(venue, 'UPDATE_OWN_VENUE');
-  useEffect(() => {
-    const controller = new AbortController();
-    getVenueCourts(venue.id, 0, controller.signal)
-      .then(({ data }) => { if (!controller.signal.aborted) setCount(data.totalElements); })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [venue.id]);
   return <article className="venue-card">
     <Link to={`/admin/venues/${venue.id}`} className="venue-card-cover">
       <VenueImage src={venue.imageUrl} name={venue.name} />
@@ -34,8 +27,8 @@ function VenueCard({ venue, username, onEdit, onDeleted }) {
       <Link to={`/admin/venues/${venue.id}`} className="venue-card-name">{venue.name}</Link>
       <p className="venue-card-location"><MapPin />{venueAddress(venue) || 'Chưa cập nhật địa chỉ'}</p>
       <div className="venue-card-meta"><span><Clock />{venue.openTime?.slice(0, 5) || '—'} – {venue.closeTime?.slice(0, 5) || '—'}</span>
-        <span><LandPlot className="text-primary" />{count == null ? 'Chưa tải số sân' : `${count} sân`}</span></div>
-      <div className="venue-card-review"><span className="unrated-stars" aria-hidden="true">☆☆☆☆☆</span><span>Chưa có dữ liệu đánh giá</span></div>
+        <span><LandPlot className="text-primary" />{venue.totalCourts == null ? 'Chưa tải số sân' : `${venue.totalCourts} sân`}</span></div>
+      <div className="venue-card-review"><VenueRating averageRating={venue.averageRating} reviewCount={venue.reviewCount ?? venue.publicReviewCount} /></div>
       {!canEdit && <p className="mt-2 text-xs text-muted-foreground">{hasPermission('UPDATE_OWN_VENUE')
         ? (allowed ? 'Bạn không phải chủ cơ sở này.' : 'Chưa đủ điều kiện vận hành theo hợp đồng.')
         : 'Tài khoản chưa có quyền chỉnh sửa cơ sở.'}</p>}
@@ -62,7 +55,6 @@ export default function VenuesPage() {
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState(null);
-  const { username } = getAuthClaims();
 
   useEffect(() => {
     const timer = setTimeout(() => { setKeyword(search.trim()); setPage(0); }, 300);
@@ -103,7 +95,7 @@ export default function VenuesPage() {
     {sportError && <SweetNotice>{sportError} <button className="underline" onClick={refresh}>Thử lại</button></SweetNotice>}
     {loading ? <p className="venue-empty" role="status">Đang tải dữ liệu từ máy chủ...</p> : error ? <SweetNotice>{error} <button onClick={refresh} className="underline">Thử lại</button></SweetNotice> : <>
       {!result.content.length && <p className="venue-empty">Không tìm thấy cơ sở nào phù hợp.</p>}
-      <section className="venue-card-grid" aria-label="Danh sách cơ sở">{result.content.map((venue) => <VenueCard key={`${venue.id}-${revision}`} venue={venue} username={username} onEdit={() => setEditor({ venue })} onDeleted={() => { if (result.content.length === 1 && page > 0) setPage(page - 1); refresh(); }} />)}</section>
+      <section className="venue-card-grid" aria-label="Danh sách cơ sở">{result.content.map((venue) => <VenueCard key={venue.id} venue={venue} onEdit={() => setEditor({ venue })} onDeleted={() => { if (result.content.length === 1 && page > 0) setPage(page - 1); refresh(); }} />)}</section>
       <VenuePagination page={page} totalPages={result.totalPages} loading={loading} onChange={setPage} />
     </>}
     {editor && <VenueEditor venue={editor.venue} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); refresh(); }} />}

@@ -15,6 +15,12 @@ public class TournamentManagementController {
     @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAnyAuthority('VIEW_TOURNAMENTS','MANAGE_TOURNAMENTS')")
     @GetMapping("/location-capabilities") public com.sporthub.service.TournamentLocationService.Capabilities locationCapabilities(Authentication auth){return service.locationCapabilities(actor(auth));}
     @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAnyAuthority('VIEW_TOURNAMENTS','MANAGE_TOURNAMENTS')")
+    @GetMapping("/location-venues") public com.sporthub.service.TournamentLocationService.VenueOptions locationVenues(
+            Authentication auth, @RequestParam(name="page",defaultValue="0") int page,
+            @RequestParam(name="size",defaultValue="50") int size) {
+        return service.locationVenues(actor(auth), page, size);
+    }
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAnyAuthority('VIEW_TOURNAMENTS','MANAGE_TOURNAMENTS')")
     @GetMapping public Listing list(Authentication auth,@RequestParam(defaultValue="") String keyword,@RequestParam(required=false) Long sportId,@RequestParam(required=false) String status,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){return service.list(actor(auth),keyword,sportId,status,page,size);}
     @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN','OWNER','STAFF') and hasAnyAuthority('VIEW_TOURNAMENTS','MANAGE_TOURNAMENTS')")
     @GetMapping("/{id}") public View detail(Authentication auth,@PathVariable long id){return service.detail(actor(auth),id);}

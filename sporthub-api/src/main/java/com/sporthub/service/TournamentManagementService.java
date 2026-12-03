@@ -145,7 +145,13 @@ public class TournamentManagementService {
     }
 
     @Transactional(readOnly = true)
-    public TournamentLocationService.Capabilities locationCapabilities(long actor){authorize(actor,false);return locations.capabilities();}
+    public TournamentLocationService.Capabilities locationCapabilities(long actor){authorize(actor,false);return locations.capabilities(actor);}
+
+    @Transactional(readOnly = true)
+    public TournamentLocationService.VenueOptions locationVenues(long actor, int page, int size) {
+        authorize(actor, false);
+        return locations.venues(actor, page, size);
+    }
 
     @Transactional(readOnly = true)
     public Listing list(long actor, String query, Long sport, String status, int page, int size) {
@@ -187,13 +193,15 @@ public class TournamentManagementService {
         var previous = receipt(request.commandId(), fingerprint);
         if (previous != null)
             return previous;
+        var venue = input.location() == null ? null : locations.validateAndLock(input.sportId(), input.location());
+        locations.requireVenueScope(actor, null, venue);
         if(seasonBinding!=null)seasonBinding.validate(input.startDate(),input.endDate(),null);
         duration(sport);
         var row = new Tournament();
         row.setSport(sport);
         row.setCreatedBy(em.getReference(User.class, actor));
         apply(row, input, sport);
-        if(input.location()!=null)row.setVenue(locations.validateAndLock(input.sportId(),input.location()));
+        row.setVenue(venue);
         row.setStatus("UPCOMING");
         row.setAutoGenerateBracket(false);
         em.persist(row);
@@ -229,7 +237,9 @@ public class TournamentManagementService {
         if(seasonBinding!=null)seasonBinding.validate(input.startDate(),input.endDate(),id);
         var state = state(id, true);
         unchanged(row, state, request.expectedVersion());
-        if(input.location()!=null){var venue=locations.validateAndLock(input.sportId(),input.location());locations.beforeVenueChange(row);row.setVenue(venue);}
+        var venue = input.location() == null ? row.getVenue() : locations.validateAndLock(input.sportId(), input.location());
+        locations.requireVenueScope(actor, row, venue);
+        if(input.location()!=null){locations.beforeVenueChange(row);row.setVenue(venue);}
         apply(row, input, row.getSport());
         em.flush();
         if(input.location()!=null)locations.afterFlush(row,input.location());
@@ -387,6 +397,10 @@ public class TournamentManagementService {
     }
 
     void requireOperationalWrite(long actor){requireV6();authorize(actor,true);}
+
+    void requireOperationalVenue(long actor, Tournament tournament) {
+        locations.requireVenueScope(actor, tournament);
+    }
 
     private void requireV6() {
         try { schema.verify(); }

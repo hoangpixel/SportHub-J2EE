@@ -10,7 +10,37 @@ import { courtError, getCourts, getCourtPrices } from '@/services/courtService';
 import { cleanVenueDescription, facilityNamesFromDescription } from '@/services/venue-facilities.mjs';
 import { SportImage } from '@/components/shared/sport-image';
 import { minimumCourtPrice } from '@/user/components/venue-detail-view.mjs';
+import CourtReviews from '@/components/shared/court-reviews';
+import VenueRating from '@/components/shared/venue-rating';
+import { reviewApi } from '@/services/reviewService';
 import './venue-detail.css';
+
+function VenueCourtReviews({ venueId }) {
+  const [state, setState] = useState({ courts: [], loading: true });
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ courts: [], loading: true });
+    async function load() {
+      const courts = [];
+      let page = 0;
+      let result;
+      do {
+        controller.signal.throwIfAborted();
+        result = await reviewApi.courts({ venueId, sortBy: 'name', direction: 'asc', size: 100, page: page++ }, controller.signal);
+        courts.push(...result.content);
+      } while (page < result.totalPages);
+      return courts;
+    }
+    load().then(courts => {
+      if (!controller.signal.aborted) setState({ courts });
+    }).catch(error => {
+      if (!controller.signal.aborted) setState({ courts: [], error: courtError(error) });
+    });
+    return () => controller.abort();
+  }, [venueId, revision]);
+  return <CourtReviews {...state} onRetry={() => setRevision(value => value + 1)} />;
+}
 
 function VenueCourtPrice({ court }) {
   const [prices, setPrices] = useState(null);
@@ -72,6 +102,7 @@ export default function UserVenueDetailPage() {
       <span className="font-semibold text-foreground">{venue.name}</span>
     </nav>
     <header className="space-y-1.5"><h1 className="text-3xl font-extrabold tracking-tight text-foreground">{venue.name}</h1>
+      <VenueRating averageRating={venue.averageRating} reviewCount={venue.reviewCount ?? venue.publicReviewCount} />
       <p className="max-w-2xl whitespace-pre-line break-words text-xs text-muted-foreground">{description || 'Chưa có mô tả cơ sở.'}</p>
     </header>
     <div className="user-venue-gallery">
@@ -98,5 +129,6 @@ export default function UserVenueDetailPage() {
         </Card>)}</div>}
       {result.totalPages > 1 && <nav aria-label="Phân trang sân" className="flex items-center justify-center gap-3"><Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</Button><span>{page + 1}/{result.totalPages}</span><Button variant="outline" disabled={page + 1 >= result.totalPages} onClick={() => setPage(page + 1)}>Sau</Button></nav>}
     </section>
+    <VenueCourtReviews key={id} venueId={id} />
   </div>;
 }

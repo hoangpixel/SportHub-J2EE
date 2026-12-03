@@ -1,4 +1,3 @@
-import '@/components/shared/parity-theme.css';
 import TeamUnavailableDetail from './TeamUnavailableDetail';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -111,7 +110,7 @@ export default function TeamWorkspace({ admin = false }) {
   const active = team?.status === 'ACTIVE';
   const showForm = view === 'create' || (teamId && team && view === 'edit');
 
-  return <section className="source-parity space-y-6" aria-label={admin ? 'Quản lý đội thể thao' : 'Đội của tôi'}>
+  return <section className="space-y-6" aria-label={admin ? 'Quản lý đội thể thao' : 'Đội của tôi'}>
     <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
       <div><span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">{admin ? 'ĐỘI THỂ THAO' : 'ĐỘI CỦA TÔI'}</span>
         <h1 className="text-2xl font-black sm:text-3xl">{admin ? 'Quản lý đội thể thao' : 'Cùng đồng đội, tiến xa hơn.'}</h1>

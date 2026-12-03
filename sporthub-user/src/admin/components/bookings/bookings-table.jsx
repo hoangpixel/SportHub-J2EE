@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Eye, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -11,18 +11,45 @@ import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { StatusBadge } from '@/components/shared';
+import { timeMinutes } from '@/admin/components/schedule/schedule-grid-utils.mjs';
+import { selectionRanges } from '@/user/components/court-schedule-view.mjs';
 import { BookingManagementError } from './booking-error';
 import { adminBookingApi, bookingAccess, bookingActions, bookingMoney, bookingState, bookingStates, bookingTimestamp, mapManagedBooking } from '@/services/adminBookingService';
 
 function StateBadge({ status }) {
   const meta = bookingState(status);
-  return <StatusBadge tone={meta.tone}>{meta.label} · {status}</StatusBadge>;
+  return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
+}
+
+function BookingTimeSummary({ slots }) {
+  const court = slots[0];
+  if (!court) return <span className="text-muted-foreground">Chưa có lịch</span>;
+  if (slots.some(slot => slot.courtId !== court.courtId)) {
+    return <span className="text-muted-foreground">Xem lịch trong chi tiết</span>;
+  }
+  const ranges = selectionRanges(slots);
+  const minutes = slots.reduce((sum, slot) => sum + timeMinutes(slot.endTime) - timeMinutes(slot.startTime), 0);
+  const duration = [
+    Math.floor(minutes / 60) ? Math.floor(minutes / 60) + ' giờ' : '',
+    minutes % 60 ? minutes % 60 + ' phút' : '',
+  ].filter(Boolean).join(' ');
+  return <div className="max-w-52 space-y-0.5 whitespace-normal">
+    <span className="line-clamp-1 font-semibold [overflow-wrap:anywhere]" title={court.courtName}>{court.courtName}</span>
+    <p className="line-clamp-2 font-medium tabular-nums text-primary" title={ranges}>{ranges}</p>
+    {duration && <p className="text-xs text-muted-foreground">{duration}</p>}
+  </div>;
 }
 
 export function BookingsTable({ rows, result, loading, error, access, page, onPage, onRefresh }) {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState(null);
+  const detailOpener = useRef(null);
+
+  function openDetails(booking, opener) {
+    detailOpener.current = opener;
+    setSelection({ id: booking.id, scope: access.scope });
+  }
   const normalized = query.trim().toLocaleLowerCase('vi-VN');
   const visible = rows.filter((booking) => (filter === 'all' || booking.status === filter) &&
     [booking.code, booking.id, booking.userId, ...booking.slots.map((slot) => slot.courtName)].some((value) => String(value ?? '').toLocaleLowerCase('vi-VN').includes(normalized)));
@@ -44,16 +71,21 @@ export function BookingsTable({ rows, result, loading, error, access, page, onPa
     <Card><CardContent className="min-w-0 p-0">
       <Table>
         <TableHeader><TableRow>
-          <TableHead className="pl-4">Mã phiếu</TableHead><TableHead>Người đặt</TableHead><TableHead>Sân / slot</TableHead><TableHead>Ngày chơi</TableHead>
+          <TableHead className="pl-4">Mã phiếu</TableHead><TableHead>Người đặt</TableHead><TableHead>Sân và giờ chơi</TableHead><TableHead>Ngày chơi</TableHead>
           <TableHead className="text-right">Sau voucher</TableHead><TableHead>Trạng thái</TableHead><TableHead className="pr-4 text-right">Tạo lúc</TableHead>
         </TableRow></TableHeader>
         <TableBody>
           {loading ? <TableRow><TableCell colSpan={7} className="p-8 text-center"><p role="status">Đang tải booking...</p></TableCell></TableRow>
             : error ? <TableRow><TableCell colSpan={7} className="p-8 text-center">Không tải được danh sách. Hãy thử tải lại.</TableCell></TableRow>
-              : visible.map((booking) => <TableRow key={booking.id} className="cursor-pointer" onClick={() => setSelection({ id: booking.id, scope: access.scope })}>
-                <TableCell className="pl-4 font-mono font-semibold"><button className="text-left underline-offset-4 hover:underline" onClick={(event) => { event.stopPropagation(); setSelection({ id: booking.id, scope: access.scope }); }} aria-label={'Xem booking ' + booking.code}>{booking.code}</button></TableCell>
+              : visible.map((booking) => <TableRow key={booking.id} className="cursor-pointer" onClick={(event) => openDetails(booking, event.currentTarget.querySelector('button'))}>
+                <TableCell className="pl-4">
+                  <p className="max-w-40 truncate font-mono text-xs font-semibold sm:max-w-52" title={booking.code}>{booking.code}</p>
+                  <button type="button" className="mt-0.5 inline-flex items-center gap-1 rounded py-1 text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                    onClick={(event) => { event.stopPropagation(); openDetails(booking, event.currentTarget); }}
+                    aria-haspopup="dialog" aria-label={'Xem booking ' + booking.code}><Eye size={13} aria-hidden="true" />Xem chi tiết</button>
+                </TableCell>
                 <TableCell><div className="flex items-center gap-2"><Avatar className="size-7"><AvatarFallback className="bg-accent text-[10px] text-accent-foreground">#{booking.userId}</AvatarFallback></Avatar><span>User #{booking.userId}</span></div></TableCell>
-                <TableCell><div className="space-y-1">{booking.slots.map((slot, index) => <div key={index}><span className="font-medium">{slot.courtName}</span><p className="font-mono text-xs text-muted-foreground">{slot.startTime}–{slot.endTime}</p></div>)}</div></TableCell>
+                <TableCell><BookingTimeSummary slots={booking.slots} /></TableCell>
                 <TableCell className="font-mono">{booking.date}</TableCell>
                 <TableCell className="text-right font-mono"><span className="font-semibold">{bookingMoney(booking.total)}</span><p className="text-xs text-muted-foreground">Giảm: {bookingMoney(booking.discount)}</p></TableCell>
                 <TableCell><StateBadge status={booking.status} /></TableCell>
@@ -68,11 +100,11 @@ export function BookingsTable({ rows, result, loading, error, access, page, onPa
       <span>Trang {page + 1}/{Math.max(result?.totalPages || 0, 1)} · {result ? result.totalElements + ' booking trong phạm vi' : 'Chưa có dữ liệu tổng'}</span>
       <Button variant="outline" disabled={loading || !result || result.last || page + 1 >= result.totalPages} onClick={() => { setSelection(null); onPage(page + 1); }}>Trang sau</Button>
     </div>
-    {selection && <BookingSheet key={selection.id + ':' + selection.scope} selection={selection} onClose={() => setSelection(null)} onRefresh={onRefresh} />}
+    {selection && <BookingSheet key={selection.id + ':' + selection.scope} selection={selection} openerRef={detailOpener} onClose={() => setSelection(null)} onRefresh={onRefresh} />}
   </div>;
 }
 
-function BookingSheet({ selection, onClose, onRefresh }) {
+function BookingSheet({ selection, openerRef, onClose, onRefresh }) {
   const [state, setState] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
   const [action, setAction] = useState(null);
@@ -139,7 +171,7 @@ function BookingSheet({ selection, onClose, onRefresh }) {
     }
   };
   return <Sheet open onOpenChange={(open) => { if (!open && !inFlight.current) onClose(); }}>
-    <SheetContent showCloseButton={!busy} className="flex w-full flex-col gap-0 overflow-y-auto sm:max-w-md">
+    <SheetContent finalFocus={openerRef} showCloseButton={!busy} className="flex w-full flex-col gap-0 overflow-y-auto sm:max-w-md">
       <SheetHeader>
         <SheetTitle>Chi tiết booking #{selection.id}</SheetTitle>
         <SheetDescription>Dữ liệu hiện tại từ server · giờ Asia/Ho_Chi_Minh (UTC+07)</SheetDescription>

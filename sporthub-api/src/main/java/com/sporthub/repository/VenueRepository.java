@@ -53,6 +53,17 @@ public interface VenueRepository
     @Query("SELECT COUNT(c) FROM Court c WHERE c.venue.id = :venueId")
     long countCourts(@Param("venueId") Long venueId);
 
+    interface CourtCount {
+        Long getVenueId();
+        Long getTotalCourts();
+    }
+
+    @Query("""
+        SELECT c.venue.id AS venueId, COUNT(c) AS totalCourts
+        FROM Court c WHERE c.venue.id IN :venueIds GROUP BY c.venue.id
+        """)
+    List<CourtCount> countCourtsByVenueIds(@Param("venueIds") List<Long> venueIds);
+
     @Query("SELECT COUNT(t) FROM Tournament t WHERE t.venue.id = :venueId")
     long countTournaments(@Param("venueId") Long venueId);
 

@@ -68,7 +68,7 @@ test('Booking Management browser fixtures', async (t) => {
   }
   try {
     for (const role of ['OWNER', 'ADMIN']) await scenario(role + ' uses correct endpoint, page/size and real fields', { role }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings');
+      await page.goto(base + '/admin/bookings/operations');
       await expect(page.getByRole('button', { name: 'Xem booking ' + fixture.bookingCode })).toBeVisible();
       const listCalls = calls.filter((call) => ['/owner/bookings', '/admin/bookings'].includes(call.path));
       assert.ok(listCalls.length > 0);
@@ -83,38 +83,38 @@ test('Booking Management browser fixtures', async (t) => {
       await expect(sheet(page).getByText('Actual DTO note')).toBeVisible();
     });
     await scenario('Staff never calls Owner/Admin booking or mutation API', { role: 'STAFF' }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings');
+      await page.goto(base + '/admin/bookings/operations');
       await expect(page.getByRole('status')).toContainText('Staff chưa được hỗ trợ');
       assert.equal(calls.filter((call) => call.path.includes('/bookings')).length, 0);
       await expect(page.getByRole('table')).toHaveCount(0);
     });
     await scenario('stale Admin JWT cannot override current Staff profile', { profile: profile('STAFF'), claims: profile('ADMIN') }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings'); await expect(page.getByRole('status')).toContainText('Staff chưa được hỗ trợ');
+      await page.goto(base + '/admin/bookings/operations'); await expect(page.getByRole('status')).toContainText('Staff chưa được hỗ trợ');
       assert.equal(calls.filter((call) => call.path.includes('/bookings')).length, 0);
     });
     await scenario('Owner missing list permission is denied without API fallback', { profile: profile('OWNER', ['MANAGE_BOOKINGS']) }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings'); await expect(page.getByRole('alert')).toContainText('chưa có vai trò');
+      await page.goto(base + '/admin/bookings/operations'); await expect(page.getByRole('alert')).toContainText('chưa có vai trò');
       assert.equal(calls.filter((call) => call.path.includes('/bookings')).length, 0);
     });
     await scenario('Admin missing MANAGE cannot fall back to Owner endpoint', { profile: { ...profile('ADMIN', ['VIEW_OWNER_BOOKINGS']), roles: ['ADMIN', 'OWNER'] } }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings'); await expect(page.getByRole('alert')).toBeVisible();
+      await page.goto(base + '/admin/bookings/operations'); await expect(page.getByRole('alert')).toBeVisible();
       assert.equal(calls.filter((call) => call.path.includes('/bookings')).length, 0);
     });
     await scenario('read-only Owner can list/detail but not mutate', { profile: profile('OWNER', ['VIEW_OWNER_BOOKINGS']) }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings'); await open(page);
+      await page.goto(base + '/admin/bookings/operations'); await open(page);
       await expect(completeButton(page)).toBeDisabled(); await expect(cancelButton(page)).toBeDisabled();
       assert.equal(calls.filter((call) => call.method === 'PUT').length, 0);
     });
     await scenario('User route access denied', { role: 'USER' }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings'); await expect(page).toHaveURL(base + '/');
+      await page.goto(base + '/admin/bookings/operations'); await expect(page).toHaveURL(base + '/');
       assert.equal(calls.filter((call) => call.path.includes('/bookings')).length, 0);
     });
     await scenario('guest must log in', { guest: true }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings'); await expect(page).toHaveURL(base + '/login');
+      await page.goto(base + '/admin/bookings/operations'); await expect(page).toHaveURL(base + '/login');
       assert.equal(calls.length, 0);
     });
     await scenario('status mapping includes EXPIRED; search/filter limited to current page', { rows: Object.keys({ PENDING: 1, EXPIRED: 1, CONFIRMED: 1, COMPLETED: 1, CANCELLED: 1 }).map((status, index) => ({ ...fixture, id: 71 + index, bookingCode: status + '-CODE', status })) }, async ({ page }) => {
-      await page.goto(base + '/admin/bookings');
+      await page.goto(base + '/admin/bookings/operations');
       await expect(page.getByRole('button', { name: 'Xem booking EXPIRED-CODE' })).toBeVisible();
       await page.getByRole('tab', { name: /Hết hạn/ }).click();
       await expect(page.getByRole('button', { name: /^Xem booking/ })).toHaveCount(1);
@@ -127,42 +127,42 @@ test('Booking Management browser fixtures', async (t) => {
     await scenario('server pagination fetches next page without fake global filtering', { route: async ({ path, url, json }) => {
       if (path === '/owner/bookings') { const number = Number(url.searchParams.get('page')); await json(paged([{ ...fixture, bookingCode: 'PAGE-' + number }], number, 2)); return true; }
     } }, async ({ page }) => {
-      await page.goto(base + '/admin/bookings'); await page.getByRole('button', { name: 'Trang sau' }).click();
+      await page.goto(base + '/admin/bookings/operations'); await page.getByRole('button', { name: 'Trang sau' }).click();
       await expect(page.getByRole('button', { name: 'Xem booking PAGE-1' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Trang sau' })).toBeDisabled();
       await page.getByRole('button', { name: 'Trang trước' }).click();
       await expect(page.getByRole('button', { name: 'Xem booking PAGE-0' })).toBeVisible();
     });
     await scenario('empty list is distinct from API error', { rows: [] }, async ({ page }) => {
-      await page.goto(base + '/admin/bookings'); await expect(page.getByText('Chưa có booking trong trang/phạm vi này.')).toBeVisible();
+      await page.goto(base + '/admin/bookings/operations'); await expect(page.getByText('Chưa có booking trong trang/phạm vi này.')).toBeVisible();
       await expect(page.getByRole('alert')).toHaveCount(0);
     });
     for (const status of [401, 403, 404, 503]) await scenario('list HTTP ' + status + ' shows no fake data', { route: async ({ path, json }) => {
       if (path === '/owner/bookings') { await json({}, status); return true; }
     } }, async ({ page }) => {
-      await page.goto(base + '/admin/bookings'); await expect(page.getByRole('alert')).toBeVisible();
+      await page.goto(base + '/admin/bookings/operations'); await expect(page.getByRole('alert')).toBeVisible();
       await expect(page.getByRole('button', { name: /^Xem booking/ })).toHaveCount(0);
       if (status === 401) await expect(page.getByRole('link', { name: 'Đăng nhập lại' })).toBeVisible();
     });
     await scenario('detail 403 never displays payload or allows mutations', { route: async ({ path, json }) => {
       if (path === '/bookings/71') { await json({ bookingCode: 'FOREIGN-PRIVATE' }, 403); return true; }
     } }, async ({ page }) => {
-      await page.goto(base + '/admin/bookings'); await page.getByRole('button', { name: 'Xem booking ' + fixture.bookingCode }).click();
+      await page.goto(base + '/admin/bookings/operations'); await page.getByRole('button', { name: 'Xem booking ' + fixture.bookingCode }).click();
       await expect(sheet(page).getByRole('alert')).toBeVisible();
       await expect(sheet(page).getByText('FOREIGN-PRIVATE')).toHaveCount(0);
       await expect(completeButton(page)).toHaveCount(0);
     });
     for (const status of ['PENDING', 'EXPIRED', 'COMPLETED', 'CANCELLED']) await scenario('cannot complete booking in ' + status, { booking: { status } }, async ({ page }) => {
-      await page.goto(base + '/admin/bookings'); await open(page); await expect(completeButton(page)).toBeDisabled();
+      await page.goto(base + '/admin/bookings/operations'); await open(page); await expect(completeButton(page)).toBeDisabled();
     });
     await scenario('cannot complete before final noncontiguous slot end; UTC+07 independent of browser zone', { booking: { bookingDate: date(2) } }, async ({ page }) => {
-      await page.goto(base + '/admin/bookings'); await open(page); await expect(completeButton(page)).toBeDisabled();
+      await page.goto(base + '/admin/bookings/operations'); await open(page); await expect(completeButton(page)).toBeDisabled();
       await expect(cancelButton(page)).toBeEnabled();
     });
     await scenario('complete confirmation does not mutate until confirmed; double click sends one PUT; reload persists', { route: async ({ path }) => {
       if (path.endsWith('/complete')) await new Promise((done) => setTimeout(done, 400));
     } }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings'); await open(page); await completeButton(page).click();
+      await page.goto(base + '/admin/bookings/operations'); await open(page); await completeButton(page).click();
       await expect(confirm(page)).toBeVisible(); assert.equal(calls.filter((call) => call.method === 'PUT').length, 0);
       await confirm(page).getByRole('button', { name: 'Quay lại' }).click(); await completeButton(page).click();
       await confirm(page).getByRole('button', { name: 'Xác nhận lưu' }).evaluate((button) => { button.click(); button.click(); });
@@ -174,7 +174,7 @@ test('Booking Management browser fixtures', async (t) => {
       await expect(sheet(page).getByText('Hoàn thành · COMPLETED')).toBeVisible();
     });
     await scenario('cancel reason required/max500, correct body, audit reread and reload', { booking: { bookingDate: date(2) } }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings'); await open(page); await cancelButton(page).click();
+      await page.goto(base + '/admin/bookings/operations'); await open(page); await cancelButton(page).click();
       const input = confirm(page).getByRole('textbox', { name: 'Lý do hủy (bắt buộc)' });
       const save = confirm(page).getByRole('button', { name: 'Xác nhận lưu' });
       await expect(save).toBeDisabled(); await input.fill('   '); await expect(save).toBeDisabled();
@@ -187,7 +187,7 @@ test('Booking Management browser fixtures', async (t) => {
     for (const status of [400, 401, 403, 404, 409]) await scenario('mutation HTTP ' + status + ' locks retry until server recheck', { route: async ({ path, json }) => {
       if (path.endsWith('/complete')) { await json({ message: 'Cannot complete', errors: { payment: 'Completed payment required' } }, status); return true; }
     } }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings'); await open(page); await completeButton(page).click();
+      await page.goto(base + '/admin/bookings/operations'); await open(page); await completeButton(page).click();
       await confirm(page).getByRole('button', { name: 'Xác nhận lưu' }).click();
       await expect(sheet(page).getByRole('alert')).toBeVisible();
       if (await completeButton(page).count()) await expect(completeButton(page)).toBeDisabled();
@@ -197,7 +197,7 @@ test('Booking Management browser fixtures', async (t) => {
     await scenario('unpaid or concurrently changed booking is not completed on 409', { route: async ({ path, json, saved, setSaved }) => {
       if (path.endsWith('/complete')) { setSaved({ ...saved, status: 'CANCELLED' }); await json({}, 409); return true; }
     } }, async ({ page }) => {
-      await page.goto(base + '/admin/bookings'); await open(page); await completeButton(page).click();
+      await page.goto(base + '/admin/bookings/operations'); await open(page); await completeButton(page).click();
       await confirm(page).getByRole('button', { name: 'Xác nhận lưu' }).click();
       await expect(sheet(page).getByRole('alert')).toBeVisible(); await verifyButton(page).click();
       await expect(sheet(page).getByText('Đã hủy · CANCELLED')).toBeVisible(); await expect(completeButton(page)).toBeDisabled();
@@ -205,7 +205,7 @@ test('Booking Management browser fixtures', async (t) => {
     await scenario('lost mutation response after commit requires fresh GET, never blind retry', { route: async ({ path, route, saved, setSaved }) => {
       if (path.endsWith('/complete')) { setSaved({ ...saved, status: 'COMPLETED' }); await route.abort('failed'); return true; }
     } }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings'); await open(page); await completeButton(page).click();
+      await page.goto(base + '/admin/bookings/operations'); await open(page); await completeButton(page).click();
       await confirm(page).getByRole('button', { name: 'Xác nhận lưu' }).click();
       await expect(sheet(page).getByRole('alert')).toContainText('Mất kết nối'); await expect(completeButton(page)).toBeDisabled();
       await verifyButton(page).click(); await expect(sheet(page).getByText('Hoàn thành · COMPLETED')).toBeVisible();
@@ -214,14 +214,14 @@ test('Booking Management browser fixtures', async (t) => {
     await scenario('actual axios timeout does not repeat mutation', { route: async ({ path, route }) => {
       if (path.endsWith('/complete')) { await new Promise((done) => setTimeout(done, 21000)); try { await route.abort('timedout'); } catch {} return true; }
     } }, async ({ page, calls }) => {
-      await page.goto(base + '/admin/bookings'); await open(page); await completeButton(page).click();
+      await page.goto(base + '/admin/bookings/operations'); await open(page); await completeButton(page).click();
       await confirm(page).getByRole('button', { name: 'Xác nhận lưu' }).click();
       await expect(sheet(page).getByRole('alert')).toContainText('quá thời gian chờ', { timeout: 25000 });
       await expect(completeButton(page)).toBeDisabled();
       assert.equal(calls.filter((call) => call.method === 'PUT').length, 1);
     });
     await scenario('mobile renders without document overflow; detail stays usable', {}, async ({ page }) => {
-      await page.setViewportSize({ width: 390, height: 844 }); await page.goto(base + '/admin/bookings');
+      await page.setViewportSize({ width: 390, height: 844 }); await page.goto(base + '/admin/bookings/operations');
       await expect(page.getByRole('button', { name: 'Xem booking ' + fixture.bookingCode })).toBeVisible();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: resolve(output, 'booking-mobile-list.png'), fullPage: true });

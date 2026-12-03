@@ -5,8 +5,8 @@ import OpenPlayCard from '@/user/components/open-play-card';
 import {SportImage} from '@/components/shared/sport-image';
 import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
-import {ArrowUpRight,Search,SlidersHorizontal,Users,Plus,MapPin,RotateCcw,ArrowDown,Trophy} from 'lucide-react';
-import {Button} from '@/components/ui/button';
+import {Search,SlidersHorizontal,Users,Plus,MapPin,RotateCcw,ArrowDown,Trophy} from 'lucide-react';
+import {Button,buttonVariants} from '@/components/ui/button';
 import {hasPermission,isAuthenticated} from '@/services/authz';
 import {openPlayAvailability,openPlayApi,openPlayLevels} from '@/services/open-play';
 
@@ -48,7 +48,7 @@ export default function UserOpenPlayPage() {
       <div className="op-results-bar"><p>{sessions?<><strong>{visible.length}</strong> kèo phù hợp <span>· {nearby.position?'Gần bạn nhất trước':'Sắp diễn ra trước'}</span></>:'Đang tìm những buổi chơi dành cho bạn…'}</p><Button variant="ghost" onClick={()=>setRevision(n=>n+1)} className="op-refresh"><RotateCcw size={14} aria-hidden="true"/>Tải lại</Button></div>
       {error&&<div className="op-empty"><SweetNotice>{error}</SweetNotice><Button variant="outline" onClick={()=>setRevision(n=>n+1)}>Thử lại</Button></div>}
       {!sessions&&!error&&<div className="op-session-grid" role="status" aria-label="Đang tải kèo">{[1,2,3].map(n=><div className="op-skeleton" key={n}><div/><span/><span/><span/></div>)}</div>}
-      {sessions&&visible.length===0&&<div className="op-empty"><span className="op-empty-icon"><Users size={30} strokeWidth={1.5}/></span><h3>{filtered?'Chưa tìm thấy kèo hợp gu':'Sân đã sẵn sàng. Chờ bạn mở kèo!'}</h3><p>{filtered?'Thử đổi ngày, môn thể thao hoặc mở rộng bộ lọc.':'Mở kèo từ lịch đặt sân và rủ thêm những người bạn mới.'}</p>{filtered?<Button variant="outline" onClick={reset}>Xóa bộ lọc</Button>:<Button asChild className="op-join-button"><Link to="/my-bookings">Xem lịch đặt của tôi<ArrowUpRight size={16}/></Link></Button>}</div>}
+      {sessions&&visible.length===0&&<div className="op-empty"><span className="op-empty-icon"><Users size={30} strokeWidth={1.5}/></span><h3>{filtered?'Chưa tìm thấy kèo hợp gu':'Sân đã sẵn sàng. Chờ bạn mở kèo!'}</h3><p>{filtered?'Thử đổi ngày, môn thể thao hoặc mở rộng bộ lọc.':'Mở kèo từ lịch đặt sân và rủ thêm những người bạn mới.'}</p>{filtered?<Button variant="outline" onClick={reset}>Xóa bộ lọc</Button>:<Link className={buttonVariants({className:"op-join-button"})} to="/my-bookings">Xem lịch đặt của tôi</Link>}</div>}
       <ul className="op-session-grid">{visible.map(session=><li key={session.id}><OpenPlayCard distance={nearby.position?distanceLabel(distanceKm(nearby.position,location(session))):null} session={session} onChanged={updated=>setSessions(current=>current.map(item=>item.id===updated.id?updated:item))}/></li>)}</ul>
     </section>
     <aside className="op-community-note"><span><Users size={21} aria-hidden="true"/></span><p><strong>Chung sân. Chung tinh thần.</strong><br/>Đến đúng giờ, tôn trọng đồng đội và cùng tạo nên một buổi chơi thật vui.</p><span className="op-note-mark" aria-hidden="true">PLAY TOGETHER ↗</span></aside>

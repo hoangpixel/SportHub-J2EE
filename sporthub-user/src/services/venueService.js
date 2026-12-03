@@ -31,6 +31,8 @@ export const getVenueCourts = (venueId, page, signal) =>
   axiosClient.get('/courts', { params: { venueId, page, size: 10 }, signal });
 export const createVenue = (data) => axiosClient.post('/owner/venues', data);
 export const updateVenue = (id, data) => axiosClient.put(`/owner/venues/${id}`, data);
+export const updateVenueFacilities = (id, facilities, signal) =>
+  axiosClient.put(`/operations/venues/${id}/facilities`, { facilities }, { signal });
 export const deleteVenue = (id) => axiosClient.delete(`/owner/venues/${id}`);
 export const setVenueStatus = (id, status) => axiosClient.put(`/owner/venues/${id}/status`, { status });
 

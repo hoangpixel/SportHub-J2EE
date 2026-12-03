@@ -1,4 +1,3 @@
-import '@/components/shared/parity-theme.css';
 import { Link } from 'react-router-dom';
 import ProfileSeasonHistory from '../components/profile-season-history';
 import RankPanel from '../components/rank-panel';
@@ -12,7 +11,7 @@ import {initializeMyRanks} from '@/services/rankInitializationService';
 export default function RanksPage() {
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0);const lock=useRef(false);
   async function initialize(){if(lock.current)return;lock.current=true;setBusy(true);setNotice('');try{const result=await initializeMyRanks();setNotice(result.deferredSportIds.length?`Một số môn chưa tiếp nhận Rank mới: ${result.deferredSportIds.join(', ')}. Khi mùa hợp lệ, bấm bổ sung lại; Rank/Elo cũ được giữ nguyên.`:'Đã bổ sung Rank đủ điều kiện. Rank/Elo cũ được giữ nguyên.');setRevision(n=>n+1);}catch(e){setNotice(e?.response?.status===401||e?.response?.status===403?'Vui lòng kiểm tra đăng nhập và quyền tài khoản.':'Chưa xác nhận được kết quả bổ sung Rank. Hãy tải lại bảng Rank để kiểm tra; hệ thống không tự gửi lại.');}finally{lock.current=false;setBusy(false);}}
-  return <div className="source-parity mx-auto w-full min-w-0 max-w-6xl space-y-7 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+  return <div className="mx-auto w-full min-w-0 max-w-6xl space-y-7 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
     <header className="space-y-3">
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground"><Trophy aria-hidden="true" className="size-4" />Xếp hạng SportHub</div>
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Bảng xếp hạng theo mùa</h1>

@@ -1,5 +1,6 @@
 import { PageHeader } from '@/components/shared';
 import { ScheduleGrid } from '@/admin/components/schedule/schedule-grid';
+import '@/components/shared/court-timeline.css';
 import './schedule.css';
 
 export default function SchedulePage() {

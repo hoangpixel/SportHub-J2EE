@@ -78,6 +78,8 @@ export function tournamentError(error, mutation = false) {
     SPORT_DURATION_NOT_CONFIGURED: 'Môn thể thao chưa được cấu hình thời lượng trận đấu.',
   };
   const reason = error?.response?.data?.message;
+  if (status === 400 && reason === 'TOURNAMENT_VENUE_REQUIRED') return 'Vui lòng chọn cơ sở tổ chức trong phạm vi của tài khoản.';
+  if (status === 403 && reason === 'TOURNAMENT_VENUE_FORBIDDEN') return 'Tài khoản không được tổ chức giải tại cơ sở hiện tại hoặc cơ sở đã chọn.';
   if (status === 409 && reasons[reason]) return `${reasons[reason]} (${reason})`;
   if (status === 400 && error.response?.data?.message==='UNSUPPORTED_TEAM_COUNT') return 'Số đội thực tế chưa được hỗ trợ. Chỉ hỗ trợ 3–12, 16, 24 hoặc 32 đội, không vượt sức chứa.';
   if (status === 400) return 'Thông tin chưa hợp lệ. Kiểm tra các trường và định dạng.';

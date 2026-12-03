@@ -58,11 +58,12 @@ function ReviewManagement({ token }) {
   const changePage = (value) => { if (mutationLock.current) return; setVenue(null); setCourt(null); setState({ loading: true }); setSelected(null); setPage(value); };
 
   async function moderate() {
-    if (mutationLock.current || !confirmation || state.access?.scope !== 'admin' || token !== reviewSessionToken()) return;
+    if (mutationLock.current || !confirmation || !state.access?.canModerate || token !== reviewSessionToken()) return;
     mutationLock.current = true; setBusy(true); setNotice('');
     const action = confirmation;
+    const scope = state.access.scope;
     let failure = null;
-    try { await adminReviewApi.status(action.id, action.status, token); } catch (error) { failure = error; }
+    try { await adminReviewApi.status(scope, action.id, action.status, token); } catch (error) { failure = error; }
     if (!current()) return;
     // Read back even on errors: a PUT may commit before its response is lost.
     // Never repeat a mutation automatically.
@@ -70,9 +71,9 @@ function ReviewManagement({ token }) {
     try {
       const access = reviewManagementAccess(await adminReviewApi.profile(token));
       if (!current()) return;
-      if (access.scope !== 'admin') { setState({ access }); setNotice('Quyền đã thay đổi. Chưa xác minh được kết quả thao tác.'); return; }
-      const result = mapReviewPage(await adminReviewApi.list('admin', page, token));
-      const saved = await readBackReview(action.id, token, result);
+      if (!access.canModerate || access.scope !== scope) { setState({ access }); setNotice('Quyền đã thay đổi. Chưa xác minh được kết quả thao tác.'); return; }
+      const result = mapReviewPage(await adminReviewApi.list(scope, page, token));
+      const saved = await readBackReview(scope, action.id, token, result);
       if (!current()) return;
       setState({ access, result });
       const observed = saved ? 'Trạng thái đọc lại từ server: ' + saved.status + '.' : 'Không tìm thấy đánh giá trong danh sách được phép xem.';
@@ -127,7 +128,7 @@ function ReviewManagement({ token }) {
                 <TableCell className="py-4 align-top"><ReviewBadge status={row.status} /></TableCell>
                 <TableCell className="py-4 pr-4 align-top"><div className="flex flex-wrap justify-end gap-1">
                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelected(row.id)}>Chi tiết</Button>
-                  {state.access?.scope === 'admin' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmation({ id: row.id, status: row.status === 'VISIBLE' ? 'HIDDEN' : 'VISIBLE' })}>
+                  {state.access?.canModerate && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmation({ id: row.id, status: row.status === 'VISIBLE' ? 'HIDDEN' : 'VISIBLE' })}>
                     {row.status === 'VISIBLE' ? <><EyeOff size={14} />Ẩn</> : <><Eye size={14} />Hiện lại</>}
                   </Button>}
                 </div></TableCell>
@@ -151,7 +152,7 @@ function ReviewManagement({ token }) {
       </dl><p className="whitespace-pre-wrap break-words text-sm">{selection.comment || 'Không có bình luận.'}</p></div>
     </SheetContent></Sheet>}
     <Dialog open={Boolean(confirmation)} onOpenChange={(open) => { if (!open && !busy) setConfirmation(null); }}><DialogContent showCloseButton={!busy}>
-      <DialogHeader><DialogTitle>Xác nhận kiểm duyệt</DialogTitle><DialogDescription>Chuyển đánh giá #{confirmation?.id} sang {confirmation?.status}? Đánh giá HIDDEN không hiển thị và không tính điểm trên trang công khai; vẫn được giữ trong lịch sử.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>Xác nhận kiểm duyệt</DialogTitle><DialogDescription>Đánh giá #{confirmation?.id} sẽ {confirmation?.status === 'HIDDEN' ? 'được ẩn khỏi danh sách công khai. Điểm đánh giá vẫn được tính vào điểm trung bình.' : 'hiển thị lại trong danh sách công khai.'}</DialogDescription></DialogHeader>
       <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setConfirmation(null)}>Hủy</Button><Button disabled={busy} onClick={moderate}>{busy ? 'Đang kiểm tra kết quả...' : 'Xác nhận đổi trạng thái'}</Button></DialogFooter>
     </DialogContent></Dialog>
   </div>;

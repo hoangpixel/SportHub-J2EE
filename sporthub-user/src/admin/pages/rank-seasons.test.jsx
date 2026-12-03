@@ -1,5 +1,6 @@
 import {beforeEach, expect, it, vi} from 'vitest';
 import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router-dom';
 import RankSeasonsPage, {SeasonDetail} from './rank-seasons';
 import client from '@/config/axiosClient';
@@ -31,7 +32,9 @@ beforeEach(()=>{
   });
 });
 async function createForm() {
-  fireEvent.click(await screen.findByRole('button',{name:'Tạo mùa'}));
+  const opener = await screen.findByRole('button',{name:'Tạo mùa'});
+  await waitFor(() => expect(opener.disabled).toBe(false));
+  fireEvent.click(opener);
   const dialog=screen.getByRole('dialog');
   for(const [name,value] of [['Môn thể thao','6'],['Số mùa','1'],['Tên mùa giải','Mùa kiểm thử'],['Bắt đầu (giờ Việt Nam)','2026-11-30T07:00'],['Kết thúc (giờ Việt Nam)','2026-12-05T07:00']])
     fireEvent.change(within(dialog).getByLabelText(name),{target:{value}});
@@ -65,18 +68,18 @@ it.each([400,403,409,503])('shows actual create HTTP %s rejection without legacy
   fireEvent.click(within(dialog).getByRole('button',{name:'Tạo mùa'}));
   await waitFor(()=>expect(screen.getAllByRole('alert').length).toBeGreaterThan(0));
   expect(client.post).toHaveBeenCalledTimes(1);expect(rows).toEqual([]);expect(sessionStorage.length).toBe(0);
+  expect(within(dialog).getByLabelText('Tên mùa giải').value).toBe('Mùa kiểm thử');
   expect(screen.queryByRole('link',{name:'Xem chi tiết mùa 1: Mùa kiểm thử'})).toBeNull();
 });
 it('capability OFF and revoked frontend permission keep writes unavailable',async()=>{
   available=false; const first=mount();
   await screen.findByText(/Chức năng quản lý mùa hiện chưa khả dụng/);
   expect(client.get.mock.calls.some(([url])=>url.endsWith('/seasons'))).toBe(false);
-  fireEvent.click(screen.getByRole('button',{name:'Tạo mùa'}));
-  const dialog=screen.getByRole('dialog');fireEvent.submit(dialog.querySelector('form'));
-  expect(within(dialog).getByRole('button',{name:'Tạo mùa'}).disabled).toBe(true);
+  expect(screen.getByRole('button',{name:'Tạo mùa'}).disabled).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(client.post).not.toHaveBeenCalled();first.unmount();
   available=true;hasPermission.mockReturnValue(false);mount();
-  expect(screen.getByRole('button',{name:'Tạo mùa'}).disabled).toBe(true);
+  expect(screen.queryByRole('button',{name:'Tạo mùa'})).toBeNull();
   await screen.findByRole('alert');expect(client.post).not.toHaveBeenCalled();
 });
 it('unknown POST remains blocked across remount; only explicit GET reconciliation releases it',async()=>{
@@ -148,8 +151,46 @@ it.each([403,503])('failed authoritative GET %s displays the error and never fal
   const get=client.get.getMockImplementation();
   client.get.mockImplementation((url,options)=>url.endsWith('/seasons')?Promise.reject({response:{status}}):get(url,options));
   mount();const error=await screen.findByRole('alert');
-  expect(error.textContent).toContain(status===403?'không có quyền':'chưa khả dụng');
+  expect(error.textContent).toContain(status===403?'không có quyền':'Không thể tải dữ liệu mùa giải');
   expect(client.post).not.toHaveBeenCalled();
   expect(client.get.mock.calls.every(([url])=>url.startsWith('/workflows/v2/'))).toBe(true);
   expect(screen.queryByText('Chưa có dữ liệu mùa.')).toBeNull();
+});
+
+
+it('keeps the tools collapsed and restores keyboard focus after closing the create dialog', async () => {
+  const user = userEvent.setup();
+  mount();
+  const toggle = screen.getByText('Công cụ quản trị nâng cao');
+  expect(toggle.parentElement.open).toBe(false);
+  await user.click(toggle);
+  expect(toggle.parentElement.open).toBe(true);
+  expect(screen.getByRole('link', {name:'Kiểm tra điều kiện'}).getAttribute('href')).toBe('/admin/rank-seasons/readiness');
+  const opener = screen.getByRole('button', {name:'Tạo mùa'});
+  await waitFor(() => expect(opener.disabled).toBe(false));
+  opener.focus();
+  await user.keyboard('{Enter}');
+  await screen.findByRole('dialog', {name:'Tạo mùa xếp hạng'});
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(document.activeElement).toBe(opener));
+});
+
+it('retries a failed list and preserves the reference column order with the actual enrollment count', async () => {
+  const get = client.get.getMockImplementation();
+  let fail = true;
+  client.get.mockImplementation((url, options) => {
+    if (fail && url.endsWith('/seasons')) return Promise.reject({response:{status:503}});
+    return get(url, options);
+  });
+  rows = [fixture({enrolledUsers:'17'})];
+  mount();
+  const retry = await screen.findByRole('button', {name:'Thử lại'});
+  expect(screen.queryByRole('table')).toBeNull();
+  fail = false;
+  fireEvent.click(retry);
+  const table = await screen.findByRole('table', {name:'Danh sách mùa giải xếp hạng'});
+  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
+    'Mùa','Môn','Trạng thái','Thời gian địa phương','Người chơi đầu mùa','Phiên bản dữ liệu','Thao tác',
+  ]);
+  expect(within(table).getByText('17 đã ghi nhận')).toBeTruthy();
 });

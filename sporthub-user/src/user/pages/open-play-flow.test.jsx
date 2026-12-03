@@ -10,7 +10,7 @@ import {isAuthenticated} from '@/services/authz';
 import {bookingApi} from '@/services/bookingService';
 vi.mock('@/services/authz',()=>({isAuthenticated:vi.fn(()=>true)}));
 vi.mock('@/services/bookingService',async original=>({...await original(),bookingApi:{mine:vi.fn()}}));
-vi.mock('@/services/reviewService',()=>({reviewApi:{profile:async()=>({id:1})},reviewedBookingIds:async()=>new Set(),reviewError:()=>''}));
+vi.mock('@/services/reviewService',()=>({reviewApi:{profile:async()=>({id:1})},reviewsByBooking:async()=>new Map(),reviewError:()=>''}));
 vi.mock('@/services/open-play',async original=>({...await original(),openPlayApi:{get:vi.fn(),list:vi.fn(),myBookings:vi.fn(),publish:vi.fn(),join:vi.fn(),leave:vi.fn()}}));
 const session=(patch={})=>({id:9,title:'Cầu lông tối',sportName:'Cầu lông',level:'ANY',venueName:'SportHub',courtName:'Sân 1',address:'HCM',host:'Huy',capacity:4,existingGroupSize:2,joinedAccounts:0,participants:2,remainingSlots:2,status:'OPEN',canJoin:true,canLeave:true,hostViewer:false,joined:false,feePerPersonVnd:50000,startAt:'2099-12-02T18:00:00',endAt:'2099-12-02T19:00:00',joinDeadline:'2099-12-02T17:30:00',...patch});
 const booking=(patch={})=>({id:10,bookingCode:'SH10',status:'CONFIRMED',courtName:'Sân 1',venueName:'SportHub',sportName:'Cầu lông',startAt:'2099-12-02T18:00:00',endAt:'2099-12-02T19:00:00',defaultJoinDeadline:'2099-12-02T17:30:00',totalAmount:100000,openPlayEligible:true,openPlayId:null,openPlayMaxCapacity:8,...patch});

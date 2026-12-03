@@ -215,18 +215,18 @@ export function ModernAuthSlider({ initialSignUp = false }) {
         {/* Sign Up Form Panel */}
         <div className="auth-form-container auth-sign-up">
           <form onSubmit={handleSignUpSubmit} noValidate>
-            <h1>Create Account</h1>
+            <h1>Tạo tài khoản</h1>
 
             <div className="w-full my-3">{isActive && <GoogleSignIn onSuccess={data => finishLogin(data, navigate, location.state?.from?.pathname)} />}</div>
 
-            <span className="auth-subtext">or use your email for registration</span>
+            <span className="auth-subtext">Hoặc đăng ký bằng email</span>
 
             <label htmlFor="auth-register-name" className="w-full text-left text-xs font-semibold mt-2">Họ tên</label>
             <input
               id="auth-register-name"
               autoComplete="name"
               type="text"
-              placeholder="Name"
+              placeholder="Nhập họ và tên"
               value={signUpName}
               onChange={(e) => setSignUpName(e.target.value)}
               required
@@ -243,7 +243,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               aria-invalid={!!fieldErrors.email} aria-describedby={fieldErrors.email?'auth-register-email-error':undefined}
               autoComplete="email"
               type="email"
-              placeholder="Email"
+              placeholder="Nhập địa chỉ email"
               value={signUpEmail}
               onChange={(e) => setSignUpEmail(e.target.value)}
               required
@@ -256,7 +256,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               aria-invalid={!!fieldErrors.password} aria-describedby={fieldErrors.password?'auth-register-password-error':undefined}
               autoComplete="new-password"
               type="password"
-              placeholder="Password"
+              placeholder="Nhập mật khẩu"
               value={signUpPassword}
               onChange={(e) => setSignUpPassword(e.target.value)}
               required
@@ -264,7 +264,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
             />
             {fieldError('password')}
             <label htmlFor="auth-register-confirm" className="w-full text-left text-xs font-semibold mt-2">Xác nhận mật khẩu</label>
-            <input id="auth-register-confirm" type="password" autoComplete="new-password" value={signUpConfirm} onChange={e=>setSignUpConfirm(e.target.value)} required disabled={isLoading} aria-invalid={!!fieldErrors.confirmPassword} aria-describedby={fieldErrors.confirmPassword?'auth-register-confirmPassword-error':undefined}/>
+            <input id="auth-register-confirm" type="password" placeholder="Nhập lại mật khẩu" autoComplete="new-password" value={signUpConfirm} onChange={e=>setSignUpConfirm(e.target.value)} required disabled={isLoading} aria-invalid={!!fieldErrors.confirmPassword} aria-describedby={fieldErrors.confirmPassword?'auth-register-confirmPassword-error':undefined}/>
             {fieldError('confirmPassword')}
 
             {errorMessage && isActive && (
@@ -274,8 +274,8 @@ export function ModernAuthSlider({ initialSignUp = false }) {
             )}
 
             <button type="submit" className="auth-btn-main flex items-center justify-center gap-2" disabled={isLoading}>
-              {isLoading && <Loader2 className="size-3.5 animate-spin text-white" />}
-              <span className="text-white font-extrabold tracking-wider">{isLoading ? 'Processing...' : 'Sign Up'}</span>
+              {isLoading && <Loader2 className="size-3.5 animate-spin" />}
+              <span className="font-extrabold tracking-wider">{isLoading ? 'Đang đăng ký…' : 'Đăng ký'}</span>
             </button>
 
             {/* Mobile-only toggle fallback */}
@@ -286,7 +286,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
                 onClick={handleToggleSignIn}
                 className="font-bold text-primary hover:underline"
               >
-                Sign In
+                Đăng nhập
               </button>
             </div>
           </form>
@@ -295,17 +295,17 @@ export function ModernAuthSlider({ initialSignUp = false }) {
         {/* Sign In Form Panel */}
         <div className="auth-form-container auth-sign-in">
           <form onSubmit={handleSignInSubmit}>
-            <h1>Sign In</h1>
+            <h1>Đăng nhập</h1>
 
             <div className="w-full my-3">{!isActive && <GoogleSignIn onSuccess={data => finishLogin(data, navigate, location.state?.from?.pathname)} />}</div>
 
-            <span className="auth-subtext">or use your email password</span>
+            <span className="auth-subtext">Hoặc đăng nhập bằng mật khẩu</span>
 
             <label htmlFor="auth-login-email" className="w-full text-left text-xs font-semibold mt-2">Tài khoản hoặc email</label>
             <input
               id="auth-login-email"
               type="text"
-              placeholder="Email"
+              placeholder="Nhập tên đăng nhập hoặc email"
               value={signInEmail}
               onChange={(e) => setSignInEmail(e.target.value)}
               required
@@ -316,7 +316,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
             <input
               id="auth-login-password"
               type="password"
-              placeholder="Password"
+              placeholder="Nhập mật khẩu"
               value={signInPassword}
               onChange={(e) => setSignInPassword(e.target.value)}
               required
@@ -325,7 +325,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
             />
 
             <a href="#forgot" className="auth-forgot-link" onClick={handleForgotPassword}>
-              Forgot Your Password?
+              Quên mật khẩu?
             </a>
 
             {errorMessage && !isActive && (
@@ -335,8 +335,8 @@ export function ModernAuthSlider({ initialSignUp = false }) {
             )}
 
             <button type="submit" className="auth-btn-main flex items-center justify-center gap-2" disabled={isLoading}>
-              {isLoading && <Loader2 className="size-3.5 animate-spin text-white" />}
-              <span className="text-white font-extrabold tracking-wider">{isLoading ? 'Signing In...' : 'Sign In'}</span>
+              {isLoading && <Loader2 className="size-3.5 animate-spin" />}
+              <span className="font-extrabold tracking-wider">{isLoading ? 'Đang đăng nhập…' : 'Đăng nhập'}</span>
             </button>
 
             {/* Mobile-only toggle fallback */}
@@ -347,7 +347,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
                 onClick={handleToggleSignUp}
                 className="font-bold text-primary hover:underline"
               >
-                Sign Up
+                Đăng ký
               </button>
             </div>
           </form>
@@ -358,29 +358,29 @@ export function ModernAuthSlider({ initialSignUp = false }) {
           <div className="auth-toggle">
             {/* Left toggle panel (visible when Sign Up is active) */}
             <div className="auth-toggle-panel auth-toggle-left">
-              <h1>Welcome Back!</h1>
-              <p>Enter your personal details to use all of site features</p>
+              <h1>Chào mừng trở lại!</h1>
+              <p>Đăng nhập để tiếp tục sử dụng SportHub.</p>
               <button
                 type="button"
                 className="auth-btn-hidden"
                 id="login"
                 onClick={handleToggleSignIn}
               >
-                Sign In
+                Đăng nhập
               </button>
             </div>
 
             {/* Right toggle panel (visible when Sign In is active) */}
             <div className="auth-toggle-panel auth-toggle-right">
-              <h1>Hello, Friend!</h1>
-              <p>Register with your personal details to use all of site features</p>
+              <h1>Chào bạn!</h1>
+              <p>Tạo tài khoản để đặt sân, tìm kèo và tham gia giải đấu.</p>
               <button
                 type="button"
                 className="auth-btn-hidden"
                 id="register"
                 onClick={handleToggleSignUp}
               >
-                Sign Up
+                Đăng ký
               </button>
             </div>
           </div>

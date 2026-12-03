@@ -25,15 +25,26 @@ public class ReviewManagementController {
     @GetMapping("/owner/reviews")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_OWNER_DASHBOARD)")
     public Page<ManagedReviewResponse> ownerReviews(@RequestParam(defaultValue = "0") int page,
-                                                    @RequestParam(defaultValue = "10") int size) {
-        return reviewManagementService.ownerReviews(page, size);
+                                                    @RequestParam(defaultValue = "10") int size,
+                                                    @RequestParam(required = false) Long venueId) {
+        return venueId == null ? reviewManagementService.ownerReviews(page, size)
+                : reviewManagementService.ownerVenueReviews(venueId, page, size);
+    }
+
+    @PutMapping("/owner/reviews/{id}/status")
+    @PreAuthorize("hasRole('OWNER') and hasAuthority(T(com.sporthub.constant.Permissions).MODERATE_REVIEWS) and hasAuthority(T(com.sporthub.constant.Permissions).VIEW_OWNER_DASHBOARD)")
+    public ManagedReviewResponse updateOwnerStatus(@PathVariable Long id,
+                                                    @Valid @RequestBody UpdateReviewStatusRequest request) {
+        return reviewManagementService.updateOwnerStatus(id, request.status());
     }
 
     @GetMapping("/admin/reviews")
     @PreAuthorize("hasRole('ADMIN') and hasAuthority(T(com.sporthub.constant.Permissions).MODERATE_REVIEWS)")
     public Page<ManagedReviewResponse> adminReviews(@RequestParam(defaultValue = "0") int page,
-                                                    @RequestParam(defaultValue = "10") int size) {
-        return reviewManagementService.adminReviews(page, size);
+                                                    @RequestParam(defaultValue = "10") int size,
+                                                    @RequestParam(required = false) Long venueId) {
+        return venueId == null ? reviewManagementService.adminReviews(page, size)
+                : reviewManagementService.adminVenueReviews(venueId, page, size);
     }
 
     @PutMapping("/admin/reviews/{id}/status")

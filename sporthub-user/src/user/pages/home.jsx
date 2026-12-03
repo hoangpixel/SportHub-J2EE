@@ -34,12 +34,12 @@ import { useVenueDirectory, useSportDirectory } from '@/services/use-venue-direc
 import { venueSummary } from '@/services/venue-directory.mjs';
 import { DirectoryStatus } from '@/components/shared/directory-status';
 import { SportImage } from '@/components/shared/sport-image';
+import VenueRating from '@/components/shared/venue-rating';
 import { cn } from '@/services/utils';
 import AddressFilters from '@/components/shared/AddressFilters';
 import {
   ScrollReveal,
   AnimatedCounter,
-  TypewriterText,
   ScrollProgressBar,
   ScrollToTopButton
 } from '@/components/shared/ScrollReveal';
@@ -139,8 +139,8 @@ export default function UserHomePage() {
     },
     {
       icon: Users,
-      title: 'Open Play đang thử nghiệm',
-      desc: 'Không lo thiếu người thi đấu. Dễ dàng tìm bạn cùng trình độ hoặc gia nhập các trận giao lưu đang mở ngay tại quận của bạn.',
+      title: 'Tìm bạn chơi qua Open Play',
+      desc: 'Xem các kèo đang mở, chọn khung giờ phù hợp và tham gia khi còn chỗ.',
     },
     {
       icon: ShieldCheck,
@@ -155,23 +155,22 @@ export default function UserHomePage() {
   ];
 
 
-  // Các câu hỏi người chơi thực tế quan tâm
   const faqs = [
     {
-      q: 'Nếu trời mưa đối với sân ngoài trời thì được xử lý ra sao?',
-      a: 'Đối với các sân ngoài trời (bóng đá, tennis, pickleball ngoài trời), nếu thời tiết mưa to không thể thi đấu, bạn sẽ được chủ sân xác nhận dời lịch sang buổi khác hoặc hoàn trả 100% tiền cọc về tài khoản.',
+      q: 'Nếu trời mưa và sân ngoài trời không thể sử dụng thì sao?',
+      a: 'Liên hệ cơ sở để xác nhận tình trạng sân và hỏi về phương án đổi giờ. Nếu cần hủy, mở Booking của tôi và chọn Xem mức hoàn và hủy để kiểm tra số tiền được hoàn trước khi xác nhận.',
     },
     {
-      q: 'Tôi muốn đặt lịch cố định hàng tuần (lịch cứng) được không?',
-      a: 'Đặt lịch định kỳ chưa được mở trên phiên bản hiện tại. Bạn có thể đặt từng ngày từ lịch sân, kiểm tra giá và khung giờ còn trống cho từng lượt.',
+      q: 'Làm sao để đặt cùng một khung giờ mỗi tuần?',
+      a: 'Mở lịch của cơ sở, chọn ngày bạn muốn chơi rồi đặt khung giờ còn trống. Đặt riêng cho từng tuần để kiểm tra tình trạng sân và giá của từng lượt.',
     },
     {
-      q: 'Đến sân thi đấu thì check-in nhận sân như thế nào?',
-      a: 'Sau khi thanh toán thành công, bạn sẽ nhận được một mã đặt sân kèm mã QR trong mục "Lịch đặt của tôi". Bạn chỉ cần mở điện thoại đưa mã này cho nhân viên quầy là được nhận sân ngay.',
+      q: 'Tôi check-in như thế nào khi đến sân?',
+      a: 'Trong Booking của tôi, mở booking đã xác nhận và bấm Hiện mã QR check-in để nhân viên quét. Nếu không mở được mã, hãy cho nhân viên biết tên người đặt và giờ đã đặt để họ tra cứu.',
     },
     {
-      q: 'Tôi không có đủ người, làm sao để tham gia chơi thể thao?',
-      a: 'Mục Open Play hiện là bản demo, chưa lưu lượt tham gia hoặc rời kèo. Hãy dùng đặt sân riêng nếu bạn cần giữ khung giờ thật.',
+      q: 'Chưa đủ người chơi thì tôi có thể tham gia ở đâu?',
+      a: 'Vào Open Play, chọn kèo còn chỗ theo môn, địa điểm hoặc giờ chơi. Xem chi phí và thời hạn đăng ký rồi bấm Tham gia.',
     },
   ];
 
@@ -457,6 +456,8 @@ export default function UserHomePage() {
                       {venue.name}
                     </Link>
 
+                    <VenueRating averageRating={venue.averageRating} reviewCount={venue.reviewCount ?? venue.publicReviewCount} />
+
                     <p className="text-xs text-muted-foreground flex items-center gap-1.5 truncate">
                       <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
                       <span>{venue.address}</span>
@@ -549,15 +550,15 @@ export default function UserHomePage() {
       {/* 7. BANNER GIẢI ĐẤU NỔI BẬT (Split Animation: Trái vào từ trái, Phải vào từ phải) */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <ScrollReveal animation="zoom-in" duration={750}>
-          <div className="relative rounded-3xl overflow-hidden bg-slate-950 text-white p-8 sm:p-12 shadow-md border border-white/10">
+          <div className="relative rounded-3xl overflow-hidden bg-brand-forest text-white p-8 sm:p-12 shadow-md border border-white/10">
             <div className="grid md:grid-cols-2 gap-8 items-center relative z-10">
               <ScrollReveal animation="fade-right" delay={120} duration={650} className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="bg-white text-slate-950 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-xs">
+                  <span className="bg-white text-brand-forest px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-xs">
                     GIẢI ĐẤU PHONG TRÀO
                   </span>
-                  <span className="inline-flex items-center gap-1.5 bg-emerald-500/25 border border-emerald-400/60 text-emerald-300 font-bold px-3 py-1 rounded-full text-xs shadow-[0_0_12px_rgba(16,185,129,0.35)] backdrop-blur-md">
-                    <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="inline-flex items-center gap-1.5 bg-brand-lime/10 border border-brand-lime/40 text-brand-lime font-bold px-3 py-1 rounded-full text-xs backdrop-blur-md">
+                    <span className="size-2 rounded-full bg-brand-lime animate-pulse" />
                     Đang mở đăng ký
                   </span>
                 </div>
@@ -584,7 +585,7 @@ export default function UserHomePage() {
                 <div className="pt-2">
                   <Link
                     to={'/tournaments/' + (featuredTournament?.id || 1)}
-                    className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-white text-slate-950 font-bold hover:bg-slate-100 transition-all text-xs cursor-pointer shadow-xs hover:scale-105 active:scale-95"
+                    className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-brand-lime text-brand-forest font-bold hover:bg-brand-lime-hover transition-all text-xs cursor-pointer shadow-xs hover:scale-105 active:scale-95"
                   >
                     <span>Xem chi tiết & Đăng ký đội</span>
                     <ArrowRight className="size-4 shrink-0" />
@@ -748,6 +749,7 @@ export default function UserHomePage() {
                   <button
                     type="button"
                     onClick={() => setOpenFaqIndex(isOpen ? -1 : idx)}
+                    aria-expanded={isOpen}
                     className="w-full p-4.5 text-left flex items-center justify-between gap-4 font-bold text-sm text-foreground cursor-pointer min-h-[58px]"
                   >
                     <span className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -755,13 +757,7 @@ export default function UserHomePage() {
                         0{idx + 1}
                       </span>
                       <span className="flex-1 text-sm font-bold text-foreground leading-snug">
-                        <TypewriterText
-                          text={faq.q}
-                          speed={36}
-                          delay={idx * 220 + 120}
-                          cursor={true}
-                          hideCursorOnComplete={true}
-                        />
+                        {faq.q}
                       </span>
                     </span>
                     <ChevronDown
@@ -773,17 +769,7 @@ export default function UserHomePage() {
                   </button>
                   {isOpen && (
                     <div className="px-5 pb-5 text-xs text-muted-foreground leading-relaxed border-t border-border/60 pt-3 animate-in fade-in slide-in-from-top-1 duration-200">
-                      <TypewriterText
-                        text={faq.a}
-                        speed={14}
-                        delay={60}
-                        cursor={true}
-                        cursorClassName="bg-emerald-500 dark:bg-emerald-400"
-                        hideCursorOnComplete={true}
-                        autoStart={true}
-                        allowSkipOnClick={true}
-                        className="text-xs text-muted-foreground leading-relaxed"
-                      />
+                      {faq.a}
                     </div>
                   )}
                 </div>
@@ -817,7 +803,7 @@ export default function UserHomePage() {
                   className="inline-flex items-center justify-center gap-2 h-10 px-6 rounded-full font-bold bg-muted text-foreground hover:bg-muted/80 border border-border transition-all text-xs cursor-pointer hover:scale-105 active:scale-95"
                 >
                   <Users className="size-4 shrink-0" />
-                  <span>Xem demo Open Play</span>
+                  <span>Open Play</span>
                 </Link>
               </div>
             </ScrollReveal>

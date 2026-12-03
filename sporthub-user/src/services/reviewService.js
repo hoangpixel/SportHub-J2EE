@@ -9,10 +9,10 @@ const data = (response) => response.data;
 
 export const reviewApi = {
   latest: (signal) => client.get('/reviews/public/latest', { signal }).then(data),
-  courts: (params) => client.get('/courts', { params }).then(data),
+  courts: (params, signal) => client.get('/courts', { params, signal }).then(data),
   court: (id) => client.get(`/courts/${id}`).then(data),
-  publicReviews: (id, page = 0) => client.get(`/courts/${id}/reviews`, { params: { page, size: 10 } }).then(data),
-  rating: (id) => client.get(`/courts/${id}/rating`).then(data),
+  publicReviews: (id, page = 0, size = 10, signal) => client.get(`/courts/${id}/reviews`, { params: { page, size }, signal }).then(data),
+  rating: (id, signal) => client.get(`/courts/${id}/rating`, { signal }).then(data),
   profile: () => client.get('/users/me', privateConfig()).then(data),
   booking: (id) => client.get(`/bookings/${id}`, privateConfig()).then(data),
   mine: (page = 0, size = 10) => client.get('/reviews/my', { ...privateConfig(), params: { page, size } }).then(data),
@@ -27,15 +27,19 @@ export function positiveId(value) {
 
 // Include every page and HIDDEN reviews: uniqueness is per booking, regardless
 // of court or visibility. A failed request must never become an empty list.
-export async function reviewedBookingIds() {
-  const ids = new Set();
+export async function reviewsByBooking() {
+  const reviews = new Map();
   let page = 0;
   let result;
   do {
     result = await reviewApi.mine(page++, 100);
-    result.content.forEach((review) => ids.add(String(review.bookingId)));
+    result.content.forEach((review) => reviews.set(String(review.bookingId), review));
   } while (!result.last && page < result.totalPages);
-  return ids;
+  return reviews;
+}
+
+export async function reviewedBookingIds() {
+  return new Set((await reviewsByBooking()).keys());
 }
 
 export function requireReviewBooking(booking, profile, courtId, reviewedIds) {

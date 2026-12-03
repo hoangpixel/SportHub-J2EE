@@ -97,7 +97,7 @@ export default function ForgotPassword({ initialEmail = '', onBack }) {
     });
   };
   const inputClass = 'w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60';
-  const buttonClass = 'flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50';
+  const buttonClass = 'flex w-full items-center justify-center gap-2 rounded-xl bg-brand-lime px-4 py-3 text-sm font-semibold text-brand-forest hover:bg-brand-lime-hover disabled:opacity-50';
   return <main className="min-h-screen bg-background px-4 py-10 text-foreground sm:py-20">
     <section aria-labelledby="reset-title" aria-busy={busy} className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
       <button type="button" onClick={onBack} className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft size={16} />Quay lại đăng nhập</button>

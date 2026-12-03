@@ -241,7 +241,7 @@ export const FormModal = ({
             <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
               Hủy
             </Button>
-            <Button type="submit" disabled={isLoading} className="bg-primary hover:bg-primary/80 text-primary-foreground cursor-pointer">
+            <Button type="submit" disabled={isLoading} className="cursor-pointer">
               {isLoading ? 'Đang lưu...' : isEditMode ? 'Cập nhật' : 'Tạo mới'}
             </Button>
           </DialogFooter>

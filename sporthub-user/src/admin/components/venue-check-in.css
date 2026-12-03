@@ -1,0 +1,192 @@
+.venue-check-in {
+  min-width: 0;
+  overflow: clip;
+  container-type: inline-size;
+}
+
+.venue-check-in-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+}
+
+.venue-check-in-mark {
+  display: grid;
+  flex: 0 0 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border));
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--primary) 11%, var(--card));
+  color: var(--primary);
+}
+
+.venue-check-in-heading h2 {
+  margin-right: auto;
+  font-size: 19px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.venue-check-in .venue-check-in-scan {
+  min-height: 42px;
+  padding-inline: 16px;
+  background: var(--brand-lime);
+  color: var(--brand-forest);
+  font-weight: 750;
+}
+
+.venue-check-in .venue-check-in-scan:hover {
+  background: var(--brand-lime-hover);
+}
+
+.venue-check-in-body {
+  display: grid;
+  gap: 16px;
+  padding: 20px 24px 24px;
+}
+
+.venue-check-in-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, .32fr) minmax(9rem, .28fr);
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--muted) 65%, var(--card));
+}
+
+.venue-check-in-filters label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.venue-check-in .venue-check-in-filters input,
+.venue-check-in .venue-check-in-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  background-color: var(--card);
+  font-weight: 500;
+}
+
+.venue-module .venue-check-in-search input {
+  padding-inline-start: 37px;
+}
+
+.venue-check-in-row {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr) minmax(0, .65fr) minmax(0, 17rem);
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px 15px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.venue-check-in-guest,
+.venue-check-in-court {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.venue-check-in-time,
+.venue-check-in-status {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.venue-check-in-time {
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.venue-check-in-time svg {
+  color: var(--primary);
+}
+
+.venue-check-in-status {
+  border-radius: 999px;
+}
+
+.venue-check-in-status::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.venue-check-in-status[data-status='READY'],
+.venue-check-in-status[data-status='IN_USE'] {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  color: var(--primary);
+}
+
+.venue-check-in-status[data-status='LATE'],
+.venue-check-in-status[data-status='NO_SHOW'] {
+  background: color-mix(in srgb, var(--destructive) 9%, var(--card));
+  color: var(--destructive);
+}
+
+.venue-check-in-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.venue-check-in-camera,
+.venue-check-in-matches {
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+}
+
+.venue-check-in-camera {
+  width: min(100%, 540px);
+  justify-self: center;
+}
+
+@container (max-width: 800px) {
+  .venue-check-in-heading { padding: 14px; }
+  .venue-check-in-body { padding: 14px; }
+  .venue-check-in-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .venue-check-in-search { grid-column: 1 / -1; }
+  .venue-check-in-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .venue-check-in-guest { grid-area: 1 / 1; }
+  .venue-check-in-time { justify-self: end; }
+  .venue-check-in-actions { grid-column: 2; }
+}
+
+@container (max-width: 420px) {
+  .venue-check-in-heading { gap: 8px; }
+  .venue-check-in-heading h2 { font-size: 16px; }
+  .venue-check-in-mark { flex-basis: 36px; height: 36px; }
+  .venue-check-in .venue-check-in-scan { padding-inline: 10px; }
+  .venue-check-in-actions { grid-column: 1 / -1; justify-content: space-between; }
+}
+
+@container (max-width: 350px) {
+  .venue-check-in-filters { grid-template-columns: minmax(0, 1fr); }
+}

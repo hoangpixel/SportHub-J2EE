@@ -73,14 +73,14 @@ test('Refund Policy A browser fixtures', async (t) => {
       await preview(page).click(); await confirm(page).click();
       await expect(page.getByRole('alert')).toContainText('Mức hoàn đã thay đổi');
       assert.equal(calls.filter((c) => c.method === 'PUT').length, 0);
-      await confirm(page).click(); await expect(page.getByText('CANCELLED', { exact: true })).toBeVisible();
+      await confirm(page).click(); await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
       assert.deepEqual(calls.find((c) => c.method === 'PUT').body, { expectedRefundAmount: 81000 });
-      await page.reload(); await expect(page.getByText('CANCELLED', { exact: true })).toBeVisible();
+      await page.reload(); await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
     });
     await scenario('double click sends one PUT with actual after-voucher amount', {}, async ({ page, calls }) => {
       await preview(page).click(); await expect(confirm(page)).toBeEnabled();
       await confirm(page).evaluate((button) => { button.click(); button.click(); });
-      await expect(page.getByText('CANCELLED', { exact: true })).toBeVisible();
+      await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
       assert.equal(calls.filter((c) => c.method === 'PUT').length, 1);
       assert.deepEqual(calls.find((c) => c.method === 'PUT').body, { expectedRefundAmount: 90000 });
     });
@@ -99,9 +99,9 @@ test('Refund Policy A browser fixtures', async (t) => {
     });
     await scenario('lost response after commit reads saved state and never repeats PUT', { lostResponse: true }, async ({ page, calls }) => {
       await preview(page).click(); await confirm(page).click();
-      await expect(page.getByText('CANCELLED', { exact: true })).toBeVisible();
+      await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
       await expect(page.getByRole('alert')).toContainText('Chưa xác định kết quả');
-      await page.reload(); await expect(page.getByText('CANCELLED', { exact: true })).toBeVisible();
+      await page.reload(); await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
       assert.equal(calls.filter((c) => c.method === 'PUT').length, 1);
     });
     await scenario('network loss during latest quote issues no mutation', { preflightNetwork: true }, async ({ page, calls }) => {
@@ -111,7 +111,7 @@ test('Refund Policy A browser fixtures', async (t) => {
     });
     await scenario('unpaid active hold cancels for zero and shows no paidAt claim', { booking: { status: 'PENDING' }, quote: { paidAt: null, freeCancellationUntil: null, paidAmount: 0, refundPercentage: 0, refundAmount: 0, retainedAmount: 0 } }, async ({ page, calls }) => {
       await preview(page).click(); await expect(page.getByText(/Thanh toán thành công:/)).toHaveCount(0);
-      await confirm(page).click(); await expect(page.getByText('CANCELLED', { exact: true })).toBeVisible();
+      await confirm(page).click(); await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
       assert.deepEqual(calls.find((c) => c.method === 'PUT').body, { expectedRefundAmount: 0 });
     });
     await scenario('provider disabled quote cannot submit', { quote: { cancellationEnabled: false } }, async ({ page, calls }) => {

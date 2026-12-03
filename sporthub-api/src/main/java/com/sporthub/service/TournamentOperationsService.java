@@ -76,6 +76,7 @@ public class TournamentOperationsService {
         require(old!=null,"TOURNAMENT_DATES_REQUIRED");
         require(jdbc.queryForObject("SELECT COUNT(*) FROM matches WHERE tournament_id=? AND status NOT IN ('CREATED','SCHEDULED','COMPLETED','CANCELLED')",Long.class,id)==0,"UNRESOLVED_MATCH_STATUS");
         if(operation.equals("EXTEND")){
+            management.requireOperationalVenue(actor, t);
             validateExtension(old,command.endDate(),LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")));
             var bindings=jdbc.queryForList("SELECT season_id FROM tournament_season_bindings WHERE tournament_id=?",id);
             require(bindings.size()==1,"EXISTING_TOURNAMENT_BINDING_REQUIRED");

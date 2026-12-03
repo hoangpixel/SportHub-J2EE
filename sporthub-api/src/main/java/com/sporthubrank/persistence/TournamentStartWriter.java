@@ -30,6 +30,10 @@ public final class TournamentStartWriter {
     private final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     public TournamentStartWriter(EntityManager em,JpaTransactionManager manager,RegistrationWorkflowV2 registrations,TournamentStartReadiness ready,Clock clock){this.em=Objects.requireNonNull(em);this.manager=Objects.requireNonNull(manager);this.registrations=Objects.requireNonNull(registrations);this.ready=Objects.requireNonNull(ready);ready.requireUnit(em,manager);this.tx=new WorkflowTransaction(em,manager,ready::recheck);this.clock=Objects.requireNonNull(clock);}
     private java.util.function.LongFunction<com.sporthub.service.TournamentResultWorkflow.View> currentStructureVerifier;
+    private java.util.function.BiConsumer<Long,Tournament> venueScope = (actor, tournament) -> {};
+    public void configureVenueScope(java.util.function.BiConsumer<Long,Tournament> scope) {
+        venueScope = Objects.requireNonNull(scope);
+    }
     public void configureCurrentStructureVerifier(java.util.function.LongFunction<com.sporthub.service.TournamentResultWorkflow.View> verifier) {
         if (currentStructureVerifier!=null) throw new IllegalStateException("STRUCTURE_VERIFIER_ALREADY_CONFIGURED");
         currentStructureVerifier=Objects.requireNonNull(verifier);
@@ -56,6 +60,7 @@ public final class TournamentStartWriter {
             }
             if(command==null)throw new ResourceNotFoundException("Tournament structure not found");
             require(rows("SELECT tournament_id FROM tournament_starts WHERE command_id=:c","c",command.commandId()).isEmpty(),"START_COMMAND_CONFLICT");
+            venueScope.accept(actor,current);
             var prepared=prepare(tournament,scope,current,users,command.expectedVersion());
             long season=prepared.season();var plan=prepared.plan();var entries=plan.entrants();Instant at=prepared.at();
             String generation=generation(plan),fingerprint=intent(actor,tournament,command);
@@ -82,6 +87,7 @@ public final class TournamentStartWriter {
             for(Row route:rows("SELECT team_id FROM tournament_teams WHERE tournament_id=:id ORDER BY team_id","id",tournament))scope.team(route.n("team_id"));
             var saved=rows("SELECT * FROM tournament_starts WHERE tournament_id=:id FOR UPDATE","id",tournament);
             if(!saved.isEmpty()){var result=check("EXISTING_STRUCTURE_CONFLICT",()->readback(saved.getFirst(),current,scope).structure());return new Inspection(true,false,Long.toString(tournament),result.version(),result.entrants().size(),result.fixtures().size(),true,result.options(),List.of("ALREADY_STARTED"));}
+            venueScope.accept(actor,current);
             var prepared=prepare(tournament,scope,current,users,null);
             return new Inspection(true,true,Long.toString(tournament),Long.toString(prepared.version()),prepared.plan().entrants().size(),prepared.plan().fixtures().size(),false,prepared.plan().options(),List.of());
         });}catch(NotReady blocked){return new Inspection(true,false,Long.toString(tournament),null,null,null,false,null,List.of(blocked.code));}

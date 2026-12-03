@@ -29,4 +29,8 @@ public class VenueResponse {
     private String status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private Double averageRating;
+    private long publicReviewCount;
+    private long reviewCount;
+    private Long totalCourts;
 }
