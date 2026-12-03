@@ -13,13 +13,20 @@ import { Swords, Trophy, X, Minus, Flag, CircleHelp, Users, ShieldAlert, Calenda
 const results={WIN:'Thắng',LOSS:'Thua',DRAW:'Hòa',FORFEIT:'Xử lý bỏ cuộc'};
 export function MatchResultBadge({result}) {
   const styles={
-    WIN:'border-emerald-700 bg-emerald-600 text-white dark:border-emerald-400 dark:bg-emerald-700',
-    LOSS:'border-rose-700 bg-rose-600 text-white dark:border-rose-400 dark:bg-rose-700',
-    DRAW:'border-amber-300 bg-amber-100 text-amber-950 dark:border-amber-600 dark:bg-amber-900 dark:text-amber-100',
-    FORFEIT:'border-slate-600 bg-slate-600 text-white dark:border-slate-400 dark:bg-slate-700',
+    WIN:'border-emerald-200/80 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200',
+    LOSS:'border-rose-200/80 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200',
+    DRAW:'border-amber-200/80 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200',
+    FORFEIT:'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200',
   };
   const Icon=({WIN:Trophy,LOSS:X,DRAW:Minus,FORFEIT:Flag})[result]??CircleHelp;
-  return <Badge variant="outline" className={`h-auto min-h-8 gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold shadow-sm ${styles[result]??'border-border bg-muted text-foreground'}`}><Icon aria-hidden="true"/>{results[result]??'Chưa xác minh'}</Badge>;
+  return (
+    <Badge variant="outline" className={`h-auto min-h-7 gap-1.5 rounded-md border px-2 py-1 text-xs font-semibold ${styles[result] ?? 'border-border bg-muted text-muted-foreground'}`}>
+      <span className="grid size-4 shrink-0 place-items-center rounded-sm bg-current/10">
+        <Icon className="size-3" aria-hidden="true" />
+      </span>
+      {results[result] ?? 'Chưa xác minh'}
+    </Badge>
+  );
 }
 export function MatchPlayedTime({value}) {
   const full=recordedTime(value);

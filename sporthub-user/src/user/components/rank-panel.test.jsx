@@ -81,7 +81,7 @@ it('handles an empty sports list without rank calls', async () => {
 it('shows API default 0/IRON and empty leaderboard without invented users or pagination', async () => {
   getMyRank.mockResolvedValue({ data: { ...mine, ratingPoints: 0, rankTier: 'IRON', wins: 0, losses: 0, rankedMatches: 0 } });
   getLeaderboard.mockResolvedValue({ data: { content: [], totalPages: 0, totalElements: 0 } }); mount(); await screen.findByText('Chưa có người chơi được xếp hạng');
-  expect(within(summary()).getByText('IRON')).not.toBeNull(); expect(within(summary()).getAllByText('0')).toHaveLength(4); expect(screen.queryByRole('table')).toBeNull();
+  expect(within(summary()).getByText('Sắt')).not.toBeNull(); expect(within(summary()).getAllByText('0')).toHaveLength(4); expect(screen.queryByRole('table')).toBeNull();
   expect(screen.queryByRole('navigation', { name: 'Phân trang bảng xếp hạng' })).toBeNull();
 });
 it('does not fabricate 0/IRON when the personal rank response is missing', async () => {
@@ -129,8 +129,23 @@ it('keeps long names accessible and provides mobile tier layout and semantic col
   const name = 'Người chơi có tên rất dài '.repeat(8); getLeaderboard.mockResolvedValue({ data: { content: [{ ...players[0], fullName: name }], totalPages: 1 } }); mount();
   const table = await screen.findByRole('table', { name: 'Xếp hạng người chơi môn Tennis' }); expect(table.querySelector('[title]').getAttribute('title')).toBe(name);
   expect(table.classList.contains('table-fixed')).toBe(true); expect(table.querySelectorAll('th[scope="col"]')).toHaveLength(8);
-  expect(table.querySelector('td.sm\\:table-cell').classList.contains('hidden')).toBe(true); expect(table.querySelector('div.sm\\:hidden').textContent).toContain('SILVER');
+  expect(table.querySelector('td.sm\\:table-cell').classList.contains('hidden')).toBe(true); expect(table.querySelector('div.sm\\:hidden').textContent).toContain('Bạc');
 });
 it('omits optional ranked match count if absent from the API', async () => {
   getMyRank.mockResolvedValue({ data: { ...mine, rankedMatches: undefined } }); mount(); await screen.findByText('Alice Sport'); expect(within(summary()).queryByText('Trận ranked')).toBeNull();
+});
+
+
+it('opens the rank image when hovering the tier name in the leaderboard', async () => {
+  const user = userEvent.setup();
+  mount();
+  const table = await screen.findByRole('table', { name: 'Xếp hạng người chơi môn Tennis' });
+  const tierCell = table.querySelector('td.sm\\:table-cell');
+  const trigger = within(tierCell).getByRole('button', { name: 'Bậc Bạc' });
+  expect(within(tierCell).getAllByRole('button')).toHaveLength(1);
+  await user.hover(within(trigger).getByText('Bạc'));
+  const preview = await screen.findByRole('dialog', { name: 'Bậc Bạc' });
+  expect(preview.querySelector('img').getAttribute('src')).toContain('bac.png');
+  await user.unhover(trigger);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Bậc Bạc' })).toBeNull());
 });

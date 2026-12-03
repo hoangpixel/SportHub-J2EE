@@ -1,5 +1,3 @@
-import SweetNotice from '@/components/shared/sweet-notice';
-import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useState, useEffect } from 'react';
 import { ShieldCheck, Eye, EyeOff, CheckCircle2, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -8,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AccountLayout from '../components/account-layout';
 import { userService } from '@/services/userService';
-import { showToast, showSuccessAlert } from '@/services/toast';
+import { showToast, showSuccessAlert, showErrorAlert } from '@/services/toast';
 import { cn } from '@/services/utils';
 
 export default function UserChangePasswordPage() {
@@ -43,6 +41,7 @@ export default function UserChangePasswordPage() {
 
     if (newPassword !== confirmPassword) {
       setErrorMessage('Mật khẩu xác nhận không khớp với mật khẩu mới.');
+      showErrorAlert('Chưa khớp mật khẩu', 'Mật khẩu xác nhận không khớp với mật khẩu mới.');
       return;
     }
 
@@ -80,6 +79,7 @@ export default function UserChangePasswordPage() {
       }
       setErrorMessage(msg);
       try { const profile = await userService.getProfile(); setHasPassword(profile.hasPassword !== false); } catch { /* Preserve known state. */ }
+      showErrorAlert('Đổi mật khẩu thất bại', msg);
     } finally {
       setIsLoading(false);
     }
@@ -100,12 +100,12 @@ export default function UserChangePasswordPage() {
               <Card className="lg:col-span-2 rounded-2xl border-border shadow-sm">
                 <CardContent className="p-6 sm:p-8">
                   {errorMessage && (
-                    <SweetNotice>
+                    <div role="alert" className="mb-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium">
                       {errorMessage}
-                    </SweetNotice>
+                    </div>
                   )}
 
-                  {hasPassword !== null && <CrudFormDialog title="Đổi mật khẩu" busy={isLoading} error={errorMessage} onSubmit={handleSubmit} className="space-y-4">
+                  {hasPassword !== null && <form onSubmit={handleSubmit} className="space-y-4">
                     {hasPassword && <div className="space-y-1.5">
                       <Label htmlFor="old-password" className="text-xs font-semibold">Mật khẩu hiện tại</Label>
                       <div className="relative">
@@ -197,7 +197,7 @@ export default function UserChangePasswordPage() {
                       {isLoading && <Loader2 className="size-4 animate-spin" />}
                       {isLoading ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
                     </Button>
-                  </CrudFormDialog>}
+                  </form>}
                 </CardContent>
               </Card>
 

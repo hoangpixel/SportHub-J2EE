@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { rankTierLabel } from '@/services/rank-appearance';
 import { getAdminRanks, getAdminRank, RANK_TIERS, rankReadError } from '@/services/adminRankService';
 import { getSports } from '@/services/sportService';
 
@@ -72,9 +73,9 @@ export default function AdminRanksPage() {
             <option value="">Tất cả môn</option>{sports.items.map(s => <option key={String(s.id)} value={String(s.id)}>{s.name}</option>)}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm">Tier
+        <label className="flex flex-col gap-1 text-sm">Bậc
           <select className={selectClass} value={draft.tier} onChange={e => setDraft({ ...draft, tier: e.target.value })}>
-            <option value="">Tất cả Tier</option>{RANK_TIERS.map(t => <option key={t}>{t}</option>)}
+            <option value="">Tất cả bậc</option>{RANK_TIERS.map(t => <option key={t} value={t}>{rankTierLabel(t)}</option>)}
           </select>
         </label>
         <Button type="submit">Áp dụng</Button>
@@ -88,10 +89,10 @@ export default function AdminRanksPage() {
         <p className="text-sm text-muted-foreground">{list.data.totalElements} Rank đã lưu. Tài khoản chưa có Rank không xuất hiện trong danh sách.</p>
         {!list.data.content.length ? <p>Không có Rank phù hợp. Không tạo dữ liệu thay thế.</p> : <div className="overflow-x-auto">
           <table className="w-full text-left text-sm"><caption className="sr-only">Danh sách Rank đã lưu</caption>
-            <thead><tr>{['Tài khoản', 'Môn', 'Elo', 'Tier', 'Thắng', 'Thua', 'Hòa', 'Thao tác'].map(h => <th key={h} scope="col" className="whitespace-nowrap border-b p-3">{h}</th>)}</tr></thead>
+            <thead><tr>{['Tài khoản', 'Môn', 'Elo', 'Bậc', 'Thắng', 'Thua', 'Hòa', 'Thao tác'].map(h => <th key={h} scope="col" className="whitespace-nowrap border-b p-3">{h}</th>)}</tr></thead>
             <tbody>{list.data.content.map(r => <tr key={r.id} className="border-b">
               <td className="p-3"><p className="font-medium">{r.fullName || r.username}</p><p>{r.username}</p><p className="text-xs text-muted-foreground">{r.email}</p></td>
-              <td className="p-3">{r.sportName}</td><td className="p-3">{r.ratingPoints}</td><td className="p-3">{r.rankTier}</td>
+              <td className="p-3">{r.sportName}</td><td className="p-3">{r.ratingPoints}</td><td className="p-3">{rankTierLabel(r.rankTier)}</td>
               <td className="p-3">{r.wins}</td><td className="p-3">{r.losses}</td><td className="p-3">{r.draws}</td>
               <td className="p-3"><Button variant="outline" onClick={() => setSelected(r.id)} aria-label={'Xem Rank của ' + r.username}>Chi tiết</Button></td>
             </tr>)}</tbody>
@@ -104,11 +105,11 @@ export default function AdminRanksPage() {
       </>}
     </CardContent></Card>
     <Dialog open={selected !== null} onOpenChange={open => { if (!open) setSelected(null); }}>
-      <DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Chi tiết Rank</DialogTitle><DialogDescription>Thông tin Rank đã lưu; không hỗ trợ chỉnh Elo hoặc Tier.</DialogDescription></DialogHeader>
+      <DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Chi tiết Rank</DialogTitle><DialogDescription>Thông tin Rank đã lưu; không hỗ trợ chỉnh Elo hoặc bậc.</DialogDescription></DialogHeader>
         {detail.loading && <p role="status">Đang tải chi tiết…</p>}
         {detail.error && <p role="alert">{detail.error}</p>}
         {detail.data && <><dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {[['Tài khoản', detail.data.username], ['Họ tên', detail.data.fullName || 'Chưa có'], ['Email', detail.data.email], ['Môn thể thao', detail.data.sportName], ['Elo', detail.data.ratingPoints], ['Tier', detail.data.rankTier], ['Trận xếp hạng', detail.data.rankedMatches], ['Thắng / Thua / Hòa', detail.data.wins + ' / ' + detail.data.losses + ' / ' + detail.data.draws], ['Ngày tạo', detail.data.createdAt || 'Chưa có'], ['Cập nhật', detail.data.updatedAt || 'Chưa có']].map(([label, value]) => <div key={label}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value}</dd></div>)}
+          {[['Tài khoản', detail.data.username], ['Họ tên', detail.data.fullName || 'Chưa có'], ['Email', detail.data.email], ['Môn thể thao', detail.data.sportName], ['Elo', detail.data.ratingPoints], ['Bậc', rankTierLabel(detail.data.rankTier)], ['Trận xếp hạng', detail.data.rankedMatches], ['Thắng / Thua / Hòa', detail.data.wins + ' / ' + detail.data.losses + ' / ' + detail.data.draws], ['Ngày tạo', detail.data.createdAt || 'Chưa có'], ['Cập nhật', detail.data.updatedAt || 'Chưa có']].map(([label, value]) => <div key={label}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value}</dd></div>)}
         </dl><p className="text-sm text-muted-foreground">Lịch sử Rank: chưa có nguồn đọc được xác minh. Không suy diễn lịch sử từ thống kê.</p></>}
         <Button variant="outline" onClick={() => setSelected(null)}>Đóng</Button>
       </DialogContent>

@@ -18,15 +18,27 @@ function EmblemImage({tier,pixels,decorative=false,className,responsive=false}) 
     {src&&failed!==src?<img src={src} width={pixels} height={pixels} alt="" style={fittedStyle} className="object-contain" loading="lazy" decoding="async" onError={()=>setFailed(src)}/>:<CircleHelp className="h-3/5 w-3/5 text-muted-foreground" aria-hidden="true"/>}
   </span>;
 }
+export function RankPreview({tier, children, className, style}) {
+  const {label} = getRankAsset(tier);
+  return <ImagePreview title={`Bậc ${label}`} className={className} style={style}
+    preview={<EmblemImage tier={tier} pixels={230} responsive decorative/>}>
+    {children}
+  </ImagePreview>;
+}
+
 export function RankEmblem({tier,size='md',decorative=false,enablePreview=true,className}) {
-  const pixels=sizes[size]??sizes.md,{label}=getRankAsset(tier);
+  const pixels=sizes[size]??sizes.md;
   if(!enablePreview)return <EmblemImage tier={tier} pixels={pixels} decorative={decorative} className={className}/>;
-  return <ImagePreview title={`Bậc ${label}`} className={className} style={{width:pixels,height:pixels}} preview={<EmblemImage tier={tier} pixels={230} responsive decorative/>}><EmblemImage tier={tier} pixels={pixels} decorative/></ImagePreview>;
+  return <RankPreview tier={tier} className={className} style={{width:pixels,height:pixels}}><EmblemImage tier={tier} pixels={pixels} decorative/></RankPreview>;
 }
 
 export function RankBadge({tier,size='md',elo,className}) {
   const {src,label}=getRankAsset(tier);
-  return <span data-rank-tier={src?tier:'UNKNOWN'} title={`Bậc ${label}`} style={getRankAppearance(tier).style} className={cn('rank-visual rank-tier inline-flex max-w-full items-center gap-2 rounded-lg border px-2 py-1 font-semibold leading-tight',className)}>
-    <RankEmblem tier={tier} size={size} decorative/><span className="min-w-0 break-words">{label}{elo!=null&&<span className="mt-1 block text-sm"><EloValue value={elo} tier={tier}/> Elo</span>}</span>
+  return <span data-rank-tier={src?tier:'UNKNOWN'} className="inline-flex max-w-full">
+    <RankPreview tier={tier} style={getRankAppearance(tier).style}
+      className={cn('rank-visual rank-tier max-w-full gap-2 rounded-lg border px-2 py-1 font-semibold leading-tight',className)}>
+      <RankEmblem tier={tier} size={size} decorative enablePreview={false}/>
+      <span className="min-w-0 break-words">{label}{elo!=null&&<span className="mt-1 block text-sm"><EloValue value={elo} tier={tier}/> Elo</span>}</span>
+    </RankPreview>
   </span>;
 }

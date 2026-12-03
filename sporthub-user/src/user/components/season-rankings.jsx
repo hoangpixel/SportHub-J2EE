@@ -1,3 +1,4 @@
+import { rankTierLabel } from '@/services/rank-appearance';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -114,7 +115,7 @@ export default function SeasonRankings() {
         const rank = item.final ?? item.current;
         return <li key={item.season.id} className="py-3">
           <h3 className="font-semibold">{item.season.name}</h3>
-          {rank ? <p>Hạng {rank.position} · {rank.rankTier} · {rank.ratingPoints} điểm · {rank.rankedMatches} trận
+          {rank ? <p>Hạng {rank.position} · {rankTierLabel(rank.rankTier)} · {rank.ratingPoints} điểm · {rank.rankedMatches} trận
             {rank.nextSeasonInitialRating != null && <> · {rank.nextSeasonInitialRating} điểm chuyển tiếp</>}
           </p> : <p>{item.dataStatus === 'SCHEDULED' ? 'Mùa chưa bắt đầu.' : 'Chưa có kết quả cá nhân.'}</p>}
         </li>;
@@ -147,7 +148,7 @@ export default function SeasonRankings() {
           <td className="p-2">{row.position}</td>
           <td className="p-2 font-medium">{row.playerName}</td>
           <td className="p-2">{row.ratingPoints}</td>
-          <td className="p-2">{row.rankTier}</td>
+          <td className="p-2">{rankTierLabel(row.rankTier)}</td>
           <td className="p-2">{row.wins} / {row.draws} / {row.losses}</td>
           {board.dataStatus === 'FINAL' && <td className="p-2">{row.nextSeasonInitialRating}</td>}
         </tr>)}</tbody>
