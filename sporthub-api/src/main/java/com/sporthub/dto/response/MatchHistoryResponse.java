@@ -27,4 +27,7 @@ public class MatchHistoryResponse {
     private Boolean ranked;
     private String homePlayers;
     private String awayPlayers;
+    @lombok.Setter private String ownTeamName;
+    @lombok.Setter private String evidenceStatus;
+    public MatchHistoryResponse(Long matchId,String sportName,String tournamentName,String roundName,String opponentName,String score,MatchResult result,Integer ratingBefore,Integer ratingChange,Integer ratingAfter,String rankTierBefore,String rankTierAfter,LocalDateTime playedAt,Long seasonId,Boolean ranked,String homePlayers,String awayPlayers){this(matchId,sportName,tournamentName,roundName,opponentName,score,result,ratingBefore,ratingChange,ratingAfter,rankTierBefore,rankTierAfter,playedAt,seasonId,ranked,homePlayers,awayPlayers,null,null);}
 }

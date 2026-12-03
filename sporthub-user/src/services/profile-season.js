@@ -27,6 +27,7 @@ export async function defaultProfileSeason(api,sportId) {
   return latest.items[0]??null; // can select a real season even without own achievement
 }
 export async function ownSelectedSeason(api,sportId,seasonId) {
+  if(api.own)return api.own(sportId,seasonId);
   for await(const items of historyPages(api,sportId)) {
     const entry=items.find(e=>(!sportId||Number(e.season.sportId)===Number(sportId))&&Number(e.season.id)===Number(seasonId));
     if(entry)return entry;

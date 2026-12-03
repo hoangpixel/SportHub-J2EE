@@ -1,4 +1,5 @@
 import api from '@/config/axiosClient';
+import {validateResults} from './tournamentResultsService';
 const MAX=9223372036854775807n;
 export function serverId(value){const s=typeof value==='string'?value:Number.isSafeInteger(value)?String(value):'';if(!/^[1-9][0-9]*$/.test(s)||BigInt(s)>MAX)throw Error('INVALID_V2_ID');return s;}
 const uuid=s=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s);
@@ -21,6 +22,7 @@ export function validateMatch(data,t,m){
  return data;
 }
 export async function readMatch(t,m){return validateMatch((await api.get(root(t,m)+'/result-v2',options)).data,t,m);}
+export async function readCompetition(t,m){const data=validateResults((await api.get(root(t,m)+'/competition-results-v2',options)).data);if(data.tournamentId!==serverId(t)||!data.matches.some(row=>row.matchId===serverId(m)))reject();return data;}
 export async function frozenPlayers(entry){
  const {data}=await api.get('/staff/matches/roster/'+serverId(entry),options);
  if(!Array.isArray(data)||!data.length||data.length>100)reject();const ids=data.map(serverId);if(new Set(ids).size!==ids.length)reject();return ids;

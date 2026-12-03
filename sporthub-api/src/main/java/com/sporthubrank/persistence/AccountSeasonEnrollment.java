@@ -56,12 +56,29 @@ public final class AccountSeasonEnrollment {
             result.put(sport,RankCreationPolicy.seasonBarrier(sport,rows.stream().map(RankSeasonEntity::snapshot).toList()));}
         return Collections.unmodifiableMap(result);
     }
+    public Map<Long,List<Season>> lockAccountInventory(Collection<Long> orderedSports){
+        requireOwningContext(em);var result=new LinkedHashMap<Long,List<Season>>();long previous=0;
+        for(long sport:orderedSports){if(sport<=previous)throw new IllegalStateException("ASCENDING_SPORTS_REQUIRED");previous=sport;
+            var rows=em.createQuery("select s from RankSeasonEntity s where s.sportId=:sport order by s.id",RankSeasonEntity.class).setParameter("sport",sport).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+            rows.forEach(s->em.refresh(s,LockModeType.PESSIMISTIC_WRITE));result.put(sport,rows.stream().map(RankSeasonEntity::snapshot).toList());
+        }return Collections.unmodifiableMap(result);
+    }
+    public record AccountPlan(Instant occurred,Map<Long,Optional<Season>> admitted,List<Long> deferred){}
+    public AccountPlan accountPlan(Map<Long,List<Season>> locked){
+        requireOwningContext(em);Instant occurred=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        var admitted=new LinkedHashMap<Long,Optional<Season>>();var deferred=new ArrayList<Long>();
+        locked.forEach((sport,seasons)->{if(RankCreationPolicy.admitsAccountRank(sport,seasons,occurred))admitted.put(sport,RankCreationPolicy.seasonBarrier(sport,seasons));else deferred.add(sport);});
+        return new AccountPlan(occurred,Collections.unmodifiableMap(admitted),List.copyOf(deferred));
+    }
     public void complete(Rank rank,boolean created,Optional<Season> active){
+        completeAt(rank,created,active,clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+    }
+    public void completeAt(Rank rank,boolean created,Optional<Season> active,Instant occurred){
         requireOwningContext(em);
         if(active.isEmpty())return;Season season=active.get();
         var rows=em.createQuery("select e from UserSeasonEnrollmentEntity e where e.seasonId=:season and e.userId=:user",UserSeasonEnrollmentEntity.class).setParameter("season",season.id()).setParameter("user",rank.userId()).getResultList();
         if(!created){if(rows.size()!=1)throw new com.sporthub.exception.ConflictException("EXISTING_RANK_ENROLLMENT_REQUIRED");RankCreationPolicy.requireMatchingEnrollment(season,rank,rows.getFirst().snapshot());return;}
         if(!rows.isEmpty())throw new com.sporthub.exception.ConflictException("NEW_RANK_ENROLLMENT_CONFLICT");
-        var baseline=RankCreationPolicy.newRankEnrollment(season,rank,clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS));em.persist(UserSeasonEnrollmentEntity.from(baseline));em.flush();
+        var baseline=RankCreationPolicy.newRankEnrollment(season,rank,occurred);em.persist(UserSeasonEnrollmentEntity.from(baseline));em.flush();
     }
 }

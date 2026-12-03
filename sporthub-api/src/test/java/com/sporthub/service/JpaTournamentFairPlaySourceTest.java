@@ -20,6 +20,17 @@ class JpaTournamentFairPlaySourceTest {
     }
     @AfterEach void cleanup(){f.cleanup();}
     JpaTournamentResultStore.FairPlay fact(){return source.require(4,9);}
+    @Test void immutableFactSupportsVerifiedReadSnapshotWithoutWeakeningWriterOwner(){
+        var sync=org.springframework.transaction.support.TransactionSynchronizationManager.class;
+        org.springframework.transaction.support.TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
+        org.springframework.transaction.support.TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(4);
+        assertEquals(0,f.recorder.verifiedFactSnapshot(4,9,JpaTournamentFairPlayRecorderTest.ID,3).home());
+        assertThrows(IllegalStateException.class,this::fact); // Existing writable Match owner is still mandatory.
+        verify(f.em,never()).flush();assertEquals(2,f.writes);
+        f.storedReceipt=null;assertThrows(RuntimeException.class,()->f.recorder.verifiedFactSnapshot(4,9,JpaTournamentFairPlayRecorderTest.ID,3));
+        org.springframework.transaction.support.TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
+        assertThrows(IllegalStateException.class,()->f.recorder.verifiedFactSnapshot(4,9,JpaTournamentFairPlayRecorderTest.ID,3));
+    }
     @Test void genuineZeroNegativeSealedReceiptAndOriginalIdentity(){var fact=fact();assertEquals(0,fact.home());assertEquals(-2,fact.away());assertEquals(JpaTournamentFairPlayRecorderTest.ID,fact.sourceCommandId());assertTrue(fact.canonicalEvidence().contains("FAIR_PLAY_SOURCE_V1"));assertEquals(2,f.writes);verify(f.em,never()).flush();}
     @Test void laterRevocationOrInactiveAttesterDoesNotRewriteOriginalFact(){f.grant=false;f.active=false;SecurityContextHolder.clearContext();f.physical.put("status","COMPLETED");f.state.put("version",4L);assertEquals(0,source.historical(4,9,JpaTournamentFairPlayRecorderTest.ID,3).home());verify(f.ledger,never()).rows(startsWith("SELECT p.id"),any(Object[].class));}
     @Test void missingDuplicateOrIncompleteReportFailsClosed(){doReturn(List.of()).when(f.ledger).rows(startsWith("SELECT command_id,expected_match_version"),any(Object[].class));assertThrows(RuntimeException.class,this::fact);doReturn(List.of(f.row(Map.of()),f.row(Map.of()))).when(f.ledger).rows(startsWith("SELECT command_id,expected_match_version"),any(Object[].class));assertThrows(RuntimeException.class,this::fact);}

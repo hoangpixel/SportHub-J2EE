@@ -29,11 +29,11 @@ export function SeasonPicker({ sportId, value, onChange, resetLabel='Về mùa h
   const changeOpen=next=>{setOpen(next);if(next){setQuery('');setRequest({search:'',page:1});}};
 
   return <div className="space-y-2 min-w-0">
-    <span id={labelId} className="text-sm font-semibold">Chọn mùa giải</span>
+    <span id={labelId} className="block text-sm font-semibold">Chọn mùa giải</span>
     <Combobox.Root items={options} value={value} onValueChange={choose} open={open} onOpenChange={changeOpen}
       filter={null} inputValue={query} onInputValueChange={(text,event)=>{if(['input-change','input-clear'].includes(event.reason))setQuery(text);}}
       itemToStringLabel={seasonOptionLabel} isItemEqualToValue={(a,b)=>a.id===b.id}>
-      <Combobox.Trigger disabled={!loadSeasons} title={!loadSeasons?'Java chưa có danh sách mùa được phê duyệt':undefined} ref={trigger} aria-labelledby={`${labelId} ${valueId}`} className={cn(buttonVariants({variant:'outline',size:'lg'}),'h-12 w-full justify-between gap-3 px-3 text-left')}>
+      <Combobox.Trigger disabled={!loadSeasons&&!sportId} ref={trigger} aria-labelledby={`${labelId} ${valueId}`} className={cn(buttonVariants({variant:'outline',size:'lg'}),'h-12 w-full justify-between gap-3 px-3 text-left')}>
         <span id={valueId} className="min-w-0 truncate" title={value?seasonOptionLabel(value):placeholder}>{value?`${includeSportName?`${value.sportName||`Môn #${value.sportId}`} · `:''}${seasonOptionLabel(value)}`:placeholder}</span>
         <ChevronDown size={18} className="shrink-0 text-muted-foreground" aria-hidden="true"/>
       </Combobox.Trigger>
@@ -52,7 +52,7 @@ export function SeasonPicker({ sportId, value, onChange, resetLabel='Về mùa h
             <Combobox.List aria-label="Kết quả tìm mùa giải" className="min-h-16 max-h-[min(18rem,40dvh)] overflow-y-auto p-1">
               {season=><Combobox.Item key={season.id} value={season} className="flex cursor-pointer items-start gap-2 rounded-lg px-3 py-3 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground">
                 <span className="mt-0.5 w-4 shrink-0"><Combobox.ItemIndicator><Check size={16} aria-hidden="true"/></Combobox.ItemIndicator></span>
-                <span className="min-w-0"><span className="line-clamp-2 font-semibold break-words [overflow-wrap:anywhere]" title={season.name}>{season.name}</span><span className="mt-1 block text-xs text-muted-foreground">{includeSportName?`${season.sportName||`Môn #${season.sportId}`} · `:''}Mùa {season.seasonNumber} · {Object.hasOwn(seasonLabels,season.status)?seasonLabels[season.status]:'Chưa xác định trạng thái'}</span></span>
+                <span className="min-w-0"><span className="line-clamp-2 font-semibold break-words [overflow-wrap:anywhere]" title={season.name}>{season.name}</span><span className="mt-1 block text-xs text-muted-foreground">{includeSportName?`${season.sportName||`Môn #${season.sportId}`} · `:''}Mùa {season.seasonNumber} · {Object.hasOwn(seasonLabels,season.status)?seasonLabels[season.status]:'Chưa xác định trạng thái'}</span>{season.startAt&&season.endAt&&<span className="mt-1 block text-xs text-muted-foreground">{new Date(season.startAt).toLocaleDateString('vi-VN')} → {new Date(season.endAt).toLocaleDateString('vi-VN')}</span>}</span>
               </Combobox.Item>}
             </Combobox.List>
             <div className="shrink-0 space-y-3 border-t p-3">

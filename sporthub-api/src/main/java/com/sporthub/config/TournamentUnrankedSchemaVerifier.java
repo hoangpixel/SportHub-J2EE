@@ -65,14 +65,18 @@ public final class TournamentUnrankedSchemaVerifier {
         verifyForward(query,eleven,bytes,target,null);
     }
     static void verifyForward(Function<String,List<Map<String,Object>>> query,Map<String,byte[]> eleven,byte[] bytes,TournamentResultSchemaVerifier.Target target,String terminal){
+        verifyForward(query,eleven,bytes,target,terminal,false);
+    }
+    static void verifyForward(Function<String,List<Map<String,Object>>> query,Map<String,byte[]> eleven,byte[] bytes,TournamentResultSchemaVerifier.Target target,String terminal,boolean seasonTime){
         var expected=model(eleven,bytes);
         WorkflowSchemaModel extension=terminal==null?null:RankTerminalSchemaVerifier.extend(expected,terminal);
+        if(seasonTime){require(terminal!=null);SeasonTimeSchemaVerifier.extend(expected);}
         TournamentResultSchemaVerifier.identity(query.apply(TournamentResultSchemaVerifier.IDENTITY),target);
         var charset=query.apply("SELECT DEFAULT_CHARACTER_SET_NAME AS charset,DEFAULT_COLLATION_NAME AS collation FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=DATABASE()");
         require(charset.size()==1&&"utf8mb4".equals(WorkflowSchemaVerifier.text(charset.getFirst(),"charset"))&&"utf8mb4_0900_ai_ci".equals(WorkflowSchemaVerifier.text(charset.getFirst(),"collation")));
         var rows=query.apply("SELECT installed_rank,version,script,checksum,success,type FROM flyway_schema_history ORDER BY installed_rank");
         var facts=rows.stream().map(r->new SeasonRegistrationCandidate.Applied((int)WorkflowSchemaVerifier.number(r,"installed_rank"),WorkflowSchemaVerifier.text(r,"version"),WorkflowSchemaVerifier.text(r,"script"),(int)WorkflowSchemaVerifier.number(r,"checksum"),WorkflowSchemaVerifier.number(r,"success")==1,WorkflowSchemaVerifier.text(r,"type"))).toList();
-        if(terminal==null)history(eleven,bytes,facts);else RankTerminalSchemaVerifier.history(eleven,bytes,facts);
+        if(seasonTime)SeasonTimeSchemaVerifier.history(eleven,bytes,facts);else if(terminal==null)history(eleven,bytes,facts);else RankTerminalSchemaVerifier.history(eleven,bytes,facts);
         TournamentResultSchemaVerifier.verifyObjects(query,expected,target.schema());
         var names=new HashSet<>(expected.allTriggers);names.add("tr_unranked_mode_guard");if(extension!=null)extension.triggers.forEach(t->names.add(t.name()));
         var triggers=query.apply("SELECT TRIGGER_NAME,DEFINER FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()");
@@ -100,6 +104,9 @@ public final class TournamentUnrankedSchemaVerifier {
         private Ready(Environment env,EntityManager em,JpaTransactionManager manager,DataSource ds,TournamentResultSchemaVerifier.Target target){this.env=env;this.entityManager=em;this.factory=em.getEntityManagerFactory();this.manager=manager;this.ds=ds;this.target=target;}
         @Override public void require(EntityManager em,JpaTransactionManager tx){
             requireUnit(em,tx);byte[] bytes=approved(env);var sources=RuntimeMigrationSelection.sources();TournamentResultSchemaVerifier.production(em,manager,ds,target,q->RankTerminalSchemaVerifier.verifySelected(env,q,sources,bytes,target));
+        }
+        @Override public void requireReadSnapshot(EntityManager em,JpaTransactionManager tx){
+            requireUnit(em,tx);byte[] bytes=approved(env);var sources=RuntimeMigrationSelection.sources();TournamentResultSchemaVerifier.productionSnapshot(em,manager,ds,target,q->RankTerminalSchemaVerifier.verifySelected(env,q,sources,bytes,target));
         }
         @Override public void requireUnit(EntityManager em,JpaTransactionManager tx){WorkflowSchemaModel.require(em!=null&&em.getEntityManagerFactory()==factory&&tx==manager&&tx.getDataSource()==ds&&target.equals(target(env,ds)));}
         @Override public void recheck(){require(entityManager,manager);}

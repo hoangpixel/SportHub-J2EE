@@ -10,7 +10,7 @@ export const dataLabels = {
   BASELINE_OR_PROVENANCE_UNAVAILABLE: 'Chưa xác minh được dữ liệu đầu mùa và nguồn gốc thống kê mùa.',
   AMBIGUOUS_CURRENT_SEASON: 'Có nhiều mùa hiện tại; cần quản trị viên đối soát.',
   SNAPSHOT_UNAVAILABLE: 'Chưa có bản ghi kết quả cuối mùa hợp lệ.', NO_SNAPSHOT_FOR_USER: 'Bạn không có bản ghi kết quả trong mùa này.',
-  NOT_ENROLLED: 'Bạn chưa tham gia mùa này.',
+  NOT_ENROLLED: 'Bạn chưa tham gia mùa giải này.',
 };
 export const canManageSeasons = claims => claims.isAuthenticated && claims.permissions.includes('MANAGE_RANK_SEASONS');
 export function localToUtc(value) {
@@ -46,7 +46,7 @@ export function seasonError(error) {
   if (['ECONNABORTED','ETIMEDOUT'].includes(error.code)) return 'Yêu cầu quá thời gian chờ. Hãy làm mới trạng thái trước khi thử lại.';
   const status = error.response?.status;
   const labels = { 400:'Dữ liệu nhập không hợp lệ.',401:'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',403:'Bạn không còn quyền quản lý mùa.',404:'Không tìm thấy dữ liệu.',409:'Dữ liệu hoặc điều kiện đã thay đổi. Đã yêu cầu tải lại trạng thái mới nhất.' };
-  return labels[status] || 'Dữ liệu hoặc runtime mùa chưa khả dụng. Không thực hiện thao tác.';
+  return status===403?'Bạn không có quyền xem hoặc thực hiện thao tác này.':labels[status] || 'Không thể tải dữ liệu mùa giải lúc này. Vui lòng thử lại.';
 }
 // One explicit attempt only. Even failed/conflicting responses may follow a committed command.
 export async function runSeasonCommand(command, refresh) {

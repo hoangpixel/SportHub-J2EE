@@ -15,6 +15,12 @@ import org.springframework.web.bind.annotation.*;
 public class TeamController {
     private final TeamService teams;
     public TeamController(TeamService teams) { this.teams = teams; }
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private com.sporthub.service.AzureBlobStorageService storage;
+    public record Logo(String url){}
+    @PostMapping(value="/logo",consumes="multipart/form-data")
+    public Logo logo(Authentication auth,@RequestParam(required=false) Long teamId,@RequestPart("file") org.springframework.web.multipart.MultipartFile file){
+        return new Logo(teams.uploadLogo(actor(auth),teamId,file,storage));
+    }
     @GetMapping("/me")
     public Page<TeamResponse> mine(Authentication auth, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) { return teams.mine(actor(auth), page, size); }

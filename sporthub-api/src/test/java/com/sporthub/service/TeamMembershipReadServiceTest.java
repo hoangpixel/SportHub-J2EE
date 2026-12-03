@@ -24,6 +24,7 @@ class TeamMembershipReadServiceTest {
         service=new TeamMembershipReadService(guard,tx);ReflectionTestUtils.setField(service,"em",em);
         when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus(true));
         query("SELECT id FROM users",List.of(1L));query("SELECT owner_user_id",Collections.singletonList(new Object[]{1L,"ACTIVE"}));
+        query("SELECT p.id",List.of());
     }
     Query query(String prefix,List<?> result){
         var q=mock(Query.class);when(em.createNativeQuery(startsWith(prefix))).thenReturn(q);
@@ -42,12 +43,13 @@ class TeamMembershipReadServiceTest {
         }
     }
     @Test void memberListReturnsOnlyPersistedRowsAndBoundedPreconditions(){
-        Object[] row={7L,3L,2L,"member","Public name","Team", "ACTIVE",1L,2L,"Football","ACTIVE",null,"MEMBER"};
-        var members=query("SELECT m.id",Collections.singletonList(row));var count=query("SELECT COUNT(*) FROM team_members",List.of());when(count.getSingleResult()).thenReturn(1L);
+        Object[] row={7L,3L,2L,"member","Public name","Team", "ACTIVE",1L,2L,"Football","ACTIVE","https://example.invalid/team.png","MEMBER","https://example.invalid/player.png","Current sender","2026-12-02T12:00:00.123456"};
+        var members=query("SELECT m.id",Collections.singletonList(row));var count=query("SELECT COUNT(*) FROM team_members",List.of());when(count.getSingleResult()).thenReturn(21L,20L,1L);
         var result=service.members(1,3,0,20);var member=result.members().getContent().getFirst();
-        assertEquals(2,member.userId());assertEquals("Public name",member.displayName());assertEquals(Status.ACTIVE,member.status());assertEquals("Football",member.sportName());assertEquals("ACTIVE",member.teamStatus());assertNull(member.logoUrl());
+        assertEquals(2,member.userId());assertEquals("Public name",member.displayName());assertEquals(Status.ACTIVE,member.status());assertEquals("Football",member.sportName());assertEquals("ACTIVE",member.teamStatus());
+        assertEquals("https://example.invalid/player.png",member.avatarUrl());assertEquals("https://example.invalid/team.png",member.logoUrl());
         assertEquals(1,member.invitationGeneration());assertEquals(2,member.version());assertEquals(1,result.actorUserId());assertEquals(1,result.ownerUserId());
-        assertEquals("MEMBER",member.teamRole());
+        assertEquals("MEMBER",member.teamRole());assertEquals("Current sender",member.invitedByName());assertEquals("2026-12-02T12:00:00.123456",member.invitedAt());assertEquals(20L,result.activeTotal());assertEquals(1L,result.invitedTotal());assertEquals(21,result.members().getTotalElements());
         verify(members).setParameter("team",3L);verify(members).setMaxResults(20);verify(em,never()).persist(any());verify(tx).commit(any());
     }
     @Test void lookupIsOwnerOnlyAndDoesNotEnumerateEmailsForUnrelatedUsers(){
@@ -61,6 +63,7 @@ class TeamMembershipReadServiceTest {
         var result=service.lookup(1,3," person@example.invalid ");assertEquals(2,result.userId());assertEquals(3,result.invitationGeneration());assertEquals(8,result.expectedVersion());
         verify(users).setParameter("email","person@example.invalid");verify(em,never()).persist(any());
     }
+    @Test void persistedManagerCanLookUpByUsernameWithoutBecomingOwner(){query("SELECT owner_user_id",Collections.singletonList(new Object[]{99L,"ACTIVE"}));query("SELECT p.id",List.of(7L));query("SELECT u.id",Collections.singletonList(new Object[]{2L,"invitee","Actual user","ACTIVE","https://example.invalid/avatar.png"}));query("SELECT status,invitation_generation",List.of());var result=service.lookup(1,3,"invitee");assertEquals(2,result.userId());assertNotNull(result.avatarUrl());verify(em,never()).persist(any());}
     @Test void duplicateAndInactiveInviteesAreRejected(){
         query("SELECT u.id",Collections.singletonList(new Object[]{2L,"invitee","Actual user","ACTIVE"}));
         query("SELECT status,invitation_generation",Collections.singletonList(new Object[]{"INVITED",1L,1L}));
@@ -69,7 +72,7 @@ class TeamMembershipReadServiceTest {
         assertThrows(ConflictException.class,()->service.lookup(1,3,"person@example.invalid"));verify(em,never()).persist(any());
     }
     @Test void invitedInboxUsesAuthenticatedActorScope(){
-        var rows=query("SELECT m.id",Collections.singletonList(new Object[]{8L,3L,1L,"me","Me","Team","INVITED",2L,4L,"Football","ACTIVE",null,"MEMBER"}));
+        var rows=query("SELECT m.id",Collections.singletonList(new Object[]{8L,3L,1L,"me","Me","Team","INVITED",2L,4L,"Football","ACTIVE",null,"MEMBER",null}));
         var count=query("SELECT COUNT(*) FROM team_members",List.of());when(count.getSingleResult()).thenReturn(1L);
         assertEquals(Status.INVITED,service.invitations(1,0,20).getContent().getFirst().status());verify(rows).setParameter("actor",1L);
     }

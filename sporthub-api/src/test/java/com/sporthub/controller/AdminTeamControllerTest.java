@@ -11,6 +11,12 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class AdminTeamControllerTest {
+    @Test void administrativeCreateAuthenticatesActorAndRejectsActorInjection()throws Exception{
+        when(teams.createForOwner(eq(99L),eq(7L),any())).thenReturn(new TeamResponse(8,3,"Sport",7,"Team",null,null,"ACTIVE",null,null,"Owner"));
+        mvc.perform(post("/api/admin/teams").principal(auth).contentType("application/json").content("{\"ownerUserId\":7,\"sportId\":3,\"name\":\"Team\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.ownerUserId").value(7));verify(teams).createForOwner(eq(99L),eq(7L),any());
+        mvc.perform(post("/api/admin/teams").principal(auth).contentType("application/json").content("{\"actorUserId\":1,\"ownerUserId\":7,\"sportId\":3,\"name\":\"Team\"}")) .andExpect(status().isBadRequest());
+    }
     final TeamService teams=mock(TeamService.class);
     final org.springframework.test.web.servlet.MockMvc mvc=MockMvcBuilders.standaloneSetup(new AdminTeamController(teams)).setControllerAdvice(new TeamErrors()).build();
     final UsernamePasswordAuthenticationToken auth=new UsernamePasswordAuthenticationToken(new CustomUserDetails(99L,"admin","test@invalid.test","",true,List.of()),null,List.of());

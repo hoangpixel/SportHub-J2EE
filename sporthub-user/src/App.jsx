@@ -48,7 +48,6 @@ import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AccessRoute from '@/components/auth/AccessRoute';
 import RanksPage from '@/user/pages/ranks';
 import MatchesPage from '@/admin/pages/matches';
-import AccountLinksPage from '@/user/pages/account-links';
 
 export default function App() {
   return (
@@ -59,7 +58,7 @@ export default function App() {
       <Route path="/register" element={<UserRegisterPage />} />
 
       {/* ===== User Facing Routes ===== */}
-      <Route path="/account-links" element={<ProtectedRoute><UserLayout><AccountLinksPage /></UserLayout></ProtectedRoute>} />
+      <Route path="/account-links" element={<ProtectedRoute><Navigate to="/profile" replace/></ProtectedRoute>} />
       <Route path="/profile/season-history" element={<ProtectedRoute><UserLayout><ProfileHistoryPage /></UserLayout></ProtectedRoute>} />
       <Route path="/admin/ranks" element={<AccessRoute allowedPermissions={['VIEW_USER_SPORT_RANKS']}><AdminShell><AdminRanksPage/></AdminShell></AccessRoute>}/>
       <Route path="/admin/rank-seasons" element={<AccessRoute allowedPermissions={['MANAGE_RANK_SEASONS']}><AdminShell><RankSeasonsPage/></AdminShell></AccessRoute>}/>

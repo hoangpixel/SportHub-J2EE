@@ -12,8 +12,14 @@ import org.springframework.web.bind.annotation.*;
 /** Administrative reads only. Existing metadata and Membership writers retain their own authority. */
 @RestController @RequestMapping("/api/admin/teams")
 public class AdminTeamController {
+    public record CreateRequest(long ownerUserId,Long sportId,String name,String description,String logoUrl){
+        public CreateRequest{if(ownerUserId<=0)throw new IllegalArgumentException("OWNER_REQUIRED");new com.sporthub.dto.request.TeamRequests.Create(sportId,name,description,logoUrl);}
+        @com.fasterxml.jackson.annotation.JsonAnySetter public void unknown(String name,Object value){throw new IllegalArgumentException("UNKNOWN_ADMIN_TEAM_FIELD");}
+    }
     private final TeamService teams;
     public AdminTeamController(TeamService teams) { this.teams = teams; }
+    @GetMapping("/owner-options") public Object owners(Authentication auth,@RequestParam String keyword){return response(teams.ownerOptions(actor(auth),keyword));}
+    @PostMapping public Object create(Authentication auth,@RequestBody CreateRequest request){return response(teams.createForOwner(actor(auth),request.ownerUserId(),new com.sporthub.dto.request.TeamRequests.Create(request.sportId(),request.name(),request.description(),request.logoUrl())));}
     @GetMapping public ResponseEntity<Page<AdminView>> list(Authentication auth,
             @RequestParam(required=false) String keyword, @RequestParam(required=false) Long sportId,
             @RequestParam(required=false) String status, @RequestParam(defaultValue="0") int page,

@@ -80,7 +80,7 @@ class DevelopmentDemoAccountSeederOfflineTest {
     }
     @Test void allNewAccountsUseSameConfiguredInputIndependentBcryptHashesAndAtomicRoleProfileCreation() {
         var f=new Fixture();f.approve();var result=f.seed.execute();assertTrue(f.committed);assertEquals("COMMITTED",result.mode());assertEquals(23,result.created().size());assertTrue(result.skipped().isEmpty());
-        assertEquals(46,f.ranks.size());
+        assertEquals(42,f.ranks.size());
         var order=inOrder(f.rankInitialization,f.em);order.verify(f.rankInitialization).prepare();order.verify(f.em).createQuery(startsWith("select u from User"),eq(User.class));
         assertEquals(23,f.encoder.count);assertTrue(f.encoder.sameInput);assertEquals(23,f.users.size());assertEquals(23,f.links.size());
         assertEquals(23,f.users.stream().map(User::getPasswordHash).distinct().count());
@@ -90,16 +90,50 @@ class DevelopmentDemoAccountSeederOfflineTest {
         var wrong=new Fixture();wrong.approve();wrong.liveSchema="other_database";assertThrows(IllegalStateException.class,()->wrong.seed.execute());verify(wrong.em,never()).persist(any());
     }
     @Test void repeatSeederCreatesOnlyMissingRanksPreservingAllAccountDataAndNonzeroRating(){
-        var f=new Fixture();f.approve();f.seed.execute();assertEquals(46,f.ranks.size());
+        var f=new Fixture();f.approve();f.seed.execute();assertEquals(42,f.ranks.size());
         var hashes=f.users.stream().map(User::getPasswordHash).toList();var profiles=f.users.stream().map(User::getProfile).toList();var links=List.copyOf(f.links);
         var nonzero=new com.sporthub.domain.ranking.RankCreationPolicy.Rank(1,1,1,-351,"IRON",9,2,6,1);f.ranks.put("1:1",nonzero);f.ranks.remove("1:3");
-        var second=f.seed.execute();assertTrue(second.created().isEmpty());assertEquals(23,second.skipped().size());assertEquals(46,f.ranks.size());assertSame(nonzero,f.ranks.get("1:1"));
+        var second=f.seed.execute();assertTrue(second.created().isEmpty());assertEquals(23,second.skipped().size());assertEquals(42,f.ranks.size());assertSame(nonzero,f.ranks.get("1:1"));
         assertEquals(hashes,f.users.stream().map(User::getPasswordHash).toList());assertEquals(profiles,f.users.stream().map(User::getProfile).toList());assertEquals(links,f.links);assertEquals(23,f.encoder.count);
-        verify(f.rankScope,times(46)).initialize(any(User.class));verify(f.tx,times(2)).commit(any());
+        verify(f.rankScope,times(42)).initialize(any(User.class));verify(f.tx,times(2)).commit(any());
     }
     @Test void rankFailureNeverReportsSeederCommitted(){
         var f=new Fixture();f.approve();doThrow(new IllegalStateException("injected Rank failure")).when(f.rankScope).initialize(any());
         assertThrows(IllegalStateException.class,()->f.seed.execute());verify(f.tx).rollback(any());verify(f.tx,never()).commit(any());assertFalse(f.committed);
+    }
+    @Test void athleteScopeIsCanonicalActiveDemoUserOrOwnerOnly(){
+        var canonical=roles();long id=1;int eligible=0;
+        for(var s:DevelopmentDemoAccounts.accounts()){
+            var u=existing(s,canonical.stream().filter(r->s.role().equals(r.getName())).findFirst().orElseThrow(),id++);
+            boolean plays=Set.of("USER","OWNER").contains(s.role());assertEquals(plays,DevelopmentDemoAccounts.initializesRank(u));if(plays)eligible++;
+            u.setStatus(com.sporthub.enums.UserStatus.INACTIVE);assertFalse(DevelopmentDemoAccounts.initializesRank(u));
+        }assertEquals(21,eligible);
+        var outsider=existing(new DevelopmentDemoAccounts.Specification("external","external@example.com","External","USER"),canonical.getFirst(),99);
+        assertFalse(DevelopmentDemoAccounts.initializesRank(outsider));
+    }
+    @Test void backfillExistingAccountsAndPartialSportsPreservesPositiveEloAndCounters(){
+        var f=new Fixture();f.approve();long id=1;var canonical=roles();
+        for(var spec:DevelopmentDemoAccounts.accounts())f.users.add(existing(spec,canonical.stream().filter(r->spec.role().equals(r.getName())).findFirst().orElseThrow(),id++));
+        var nonzero=new com.sporthub.domain.ranking.RankCreationPolicy.Rank(90,1,1,450,EloPolicy.tier(450),10,4,5,1);f.ranks.put("1:1",nonzero);
+        var before=f.users.stream().map(u->List.of(u.getId(),u.getPasswordHash(),u.getProfile(),u.getUserRoles().getFirst())).toList();
+        var first=f.seed.execute();assertTrue(first.created().isEmpty());assertEquals(42,f.ranks.size());assertSame(nonzero,f.ranks.get("1:1"));
+        for(var rank:f.ranks.values())if(rank!=nonzero){assertEquals(0,rank.ratingPoints());assertEquals(EloPolicy.tier(0),rank.rankTier());assertEquals(0,rank.rankedMatches());assertEquals(0,rank.wins());assertEquals(0,rank.losses());assertEquals(0,rank.draws());}
+        var saved=new HashMap<>(f.ranks);f.seed.execute();assertEquals(saved,f.ranks);assertEquals(before,f.users.stream().map(u->List.of(u.getId(),u.getPasswordHash(),u.getProfile(),u.getUserRoles().getFirst())).toList());
+        assertEquals(0,f.encoder.count);verify(f.em,never()).persist(any());
+    }
+    @Test void teamV14StartupActuallyBackfillsWhenAll23AccountsAlreadyExist()throws Exception{
+        var f=new Fixture();f.approve();f.env.withProperty("DB_AUTO_MIGRATE_V13","true").withProperty("TEAM_RANK_RUNTIME_ENABLED","true").withProperty("app.demo-accounts.enabled","true");
+        var canonical=roles();long id=1;for(var spec:DevelopmentDemoAccounts.accounts())f.users.add(existing(spec,canonical.stream().filter(r->spec.role().equals(r.getName())).findFirst().orElseThrow(),id++));
+        var ds=mock(javax.sql.DataSource.class);var target=new com.sporthub.config.PortableDevelopmentGuard.Target("jdbc:mysql://localhost:3306/"+f.liveSchema,f.liveSchema,3306);
+        var runner=new com.sporthub.seeder.LocalDemoAccountStartup(f.env,ds,f.tx,f.encoder,VALIDATOR,f.rankInitialization);org.springframework.test.util.ReflectionTestUtils.setField(runner,"em",f.em);
+        try(var portable=mockStatic(com.sporthub.config.PortableDevelopmentGuard.class,i->Set.of("configured","connection","verifyV11DemoAccounts").contains(i.getMethod().getName())?null:i.callRealMethod());
+            var queries=mockConstruction(JdbcTemplate.class,(q,c)->when(q.queryForObject("SELECT @@server_uuid",String.class)).thenReturn("00000000-0000-0000-0000-000000000001"))){
+            portable.when(()->com.sporthub.config.PortableDevelopmentGuard.configured(any())).thenReturn(target);
+            portable.when(()->com.sporthub.config.PortableDevelopmentGuard.connection(any(),eq(ds),eq(false))).thenAnswer(i->null);
+            runner.run();assertEquals(42,f.ranks.size());assertEquals(0,f.encoder.count);assertEquals(23,f.users.size());
+            var saved=new HashMap<>(f.ranks);runner.run();assertEquals(saved,f.ranks);assertEquals(23,f.users.size());assertEquals(0,f.encoder.count);
+            portable.verify(()->com.sporthub.config.PortableDevelopmentGuard.verifyV11DemoAccounts(f.env,ds),times(2));verify(f.rankInitialization,times(2)).prepare();verify(f.rankScope,times(42)).initialize(any());verify(f.em,never()).persist(any());
+        }
     }
     static class Fixture {
         final EntityManager em=mock(EntityManager.class);final PlatformTransactionManager tx=mock(PlatformTransactionManager.class);

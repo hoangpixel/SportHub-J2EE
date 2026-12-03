@@ -87,6 +87,17 @@ class JpaTeamMembershipWriterTest {
         writer = new JpaTeamMembershipWriter(new JpaTeamMembershipTransaction(em, tx, sports),
             em, Clock.fixed(NOW, ZoneOffset.UTC));
         login(10);
+        var permission=mock(Query.class);when(em.createNativeQuery(startsWith("SELECT p.id"))).thenReturn(permission);when(permission.setParameter(anyString(),any())).thenReturn(permission);when(permission.getResultList()).thenReturn(List.of());
+    }
+    @Test void persistedManagerInvitesAsRealActorAndRetryDoesNotWriteTwice(){
+        var permission=em.createNativeQuery("SELECT p.id");when(permission.getResultList()).thenReturn(List.of(1L));login(20);
+        var subject=new User();subject.setId(30L);subject.setStatus(UserStatus.ACTIVE);when(em.find(User.class,30L,LockModeType.PESSIMISTIC_WRITE)).thenReturn(subject);
+        var command=new JpaTeamMembershipWriter.Command(new UUID(0,772).toString(),Operation.INVITE,3,30,0,0,null);
+        var receipt=writer.execute(command);assertEquals(20,receipt.actorUserId());assertEquals(20,receipt.invitedByUserId());assertEquals(30,receipt.userId());assertEquals(Status.INVITED,receipt.status());assertEquals(receipt,writer.execute(command));assertEquals(1,audits.size());
+        when(permission.getResultList()).thenReturn(List.of());assertThrows(SecurityException.class,()->writer.execute(command));assertEquals(1,audits.size());
+        when(permission.getResultList()).thenReturn(List.of(1L));login(30);writer.execute(new JpaTeamMembershipWriter.Command(new UUID(0,773).toString(),Operation.ACCEPT,3,30,1,1,null));
+        login(20);var removed=writer.execute(new JpaTeamMembershipWriter.Command(new UUID(0,774).toString(),Operation.REMOVE,3,30,1,2,"Member requested removal"));assertEquals(Status.REMOVED,removed.status());assertEquals(20,removed.actorUserId());assertEquals(30L,removed.acceptedByUserId());
+        assertThrows(SecurityException.class,()->writer.execute(new JpaTeamMembershipWriter.Command(new UUID(0,775).toString(),Operation.REMOVE,3,10,1,2,"Owner")));
     }
     @AfterEach void clearPrincipal() { SecurityContextHolder.clearContext(); }
     static void login(long id) {

@@ -9,7 +9,8 @@ import java.util.Objects;
  * Inputs are TRUSTED snapshots, not HTTP payloads: the future owning transaction must obtain
  * authenticated actor, persisted account status, Team ownership and membership under canonical
  * Sport-first locks and revalidate them before committing state + audit. This class cannot prove
- * provenance of caller-constructed snapshots. No JWT authority/ADMIN fallback is accepted.
+ * provenance of caller-constructed snapshots. manageTeams must come from a current persisted
+ * grant checked by the owning writer; no JWT authority/ADMIN role fallback is accepted.
  * Exact accepted-command retries belong at the future receipt boundary BEFORE this fresh decision;
  * returning a Plan is neither a write nor a successful/idempotent persistence receipt.
  */
@@ -19,7 +20,9 @@ public final class TeamMembershipPolicy {
     public enum Status { INVITED, ACTIVE, DECLINED, CANCELLED, LEFT, REMOVED }
     public enum Operation { INVITE, ACCEPT, DECLINE, CANCEL, LEAVE, REMOVE }
     public record Team(long id, long ownerUserId, boolean active) {}
-    public record Account(long id, boolean active) {}
+    public record Account(long id, boolean active,boolean manageTeams) {
+        public Account(long id,boolean active){this(id,active,false);}
+    }
     public record Membership(long id, long teamId, long userId, Status status,
                              long invitationGeneration, long version) {}
     /** Null membershipId only for a proposed first invitation; no generated ID is fabricated. */
@@ -42,7 +45,7 @@ public final class TeamMembershipPolicy {
             throw new IllegalArgumentException("Positive identities and nonnegative preconditions required");
         if (!actor.active()) throw new SecurityException("Active authenticated actor required");
         boolean ownerCommand = operation == Operation.INVITE || operation == Operation.CANCEL || operation == Operation.REMOVE;
-        if (ownerCommand ? actor.id() != team.ownerUserId() : actor.id() != subject.id())
+        if (ownerCommand ? actor.id() != team.ownerUserId()&&!actor.manageTeams() : actor.id() != subject.id())
             throw new SecurityException(ownerCommand ? "Current Team owner required" : "Only the affected user may respond or leave");
 
         // Reuse .NET inactive-Team checks for invite/accept/leave/remove. Decline/cancel are

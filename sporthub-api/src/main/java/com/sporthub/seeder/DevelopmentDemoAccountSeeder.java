@@ -41,6 +41,9 @@ public final class DevelopmentDemoAccountSeeder {
     Result executeAccountsOnly(Runnable verifyInstalledSchema) {
         return execute(false,Objects.requireNonNull(verifyInstalledSchema));
     }
+    Result executeWithRanks(Runnable verifyInstalledSchema) {
+        return execute(true,Objects.requireNonNull(verifyInstalledSchema));
+    }
     private Result execute(boolean initializeRanks,Runnable verifyInstalledSchema) {
         // Default is a no-op; no DB/dependency resolution or shared-password retrieval for disabled/dry-run.
         if(!env.getProperty(PREFIX+"enabled",Boolean.class,false)||env.getProperty(PREFIX+"dry-run",Boolean.class,true))
@@ -73,7 +76,8 @@ public final class DevelopmentDemoAccountSeeder {
                 var link=new UserRole();link.setId(new UserRoleId(u.getId(),plan.role().getId()));link.setUser(u);link.setRole(plan.role());
                 em.persist(link);u.getUserRoles().add(link);created.add(u.getUsername());initialized.add(u);
             }
-            if(initializeRanks)initialized.stream().sorted(Comparator.comparing(User::getId)).forEach(rankScope::initialize);
+            if(initializeRanks)initialized.stream().filter(DevelopmentDemoAccounts::initializesRank)
+                .sorted(Comparator.comparing(User::getId)).forEach(rankScope::initialize);
             em.flush();return new Result("COMMITTED",created,specs.stream().map(DevelopmentDemoAccounts.Specification::username).filter(n->!created.contains(n)).toList());
         }); // Receipt is returned only after the transaction manager confirms commit.
     }

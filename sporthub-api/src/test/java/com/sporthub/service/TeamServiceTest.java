@@ -30,7 +30,7 @@ class TeamServiceTest {
         when(teams.findInventory(any(),any(),anyString(),any())).thenReturn(new PageImpl<>(List.of(team)));
         var result=service.inventory(99,"%_!",3L,"ACTIVE",0,20).getContent().getFirst();
         assertEquals(1,result.team().ownerUserId());assertEquals("Public owner name",result.team().ownerName());
-        assertTrue(result.canEditMetadata());assertFalse(result.canManageMembership());
+        assertTrue(result.canEditMetadata());assertTrue(result.canManageMembership());
         verify(teams).findInventory(3L,"ACTIVE","%!%!_!!%",PageRequest.of(0,20,Sort.by("id").ascending()));
         verify(grant).setParameter("code","VIEW_TEAMS");verify(em,never()).persist(any());
     }
@@ -44,7 +44,9 @@ class TeamServiceTest {
     @Test void globalDetailExposesMetadataCapabilityButNeverGivesAdminMembershipOwnership() {
         when(teams.findDetailed(7L)).thenReturn(Optional.of(team));
         // First actor has VIEW only; later reads keep VIEW while persisted ADMIN provides metadata authority.
-        when(grant.getResultList()).thenReturn(List.of(5L),List.of(),List.of(5L),List.of(5L));
+        var currentCode=new java.util.concurrent.atomic.AtomicReference<String>();
+        when(grant.setParameter(eq("code"),any())).thenAnswer(call->{currentCode.set(call.getArgument(1));return grant;});
+        when(grant.getResultList()).thenAnswer(call->"VIEW_TEAMS".equals(currentCode.get())?List.of(5L):List.of());
         var readonly=service.adminDetail(99,7);assertFalse(readonly.canEditMetadata());assertFalse(readonly.canManageMembership());
         when(adminRole.getResultList()).thenReturn(List.of(4L));
         var admin=service.adminDetail(99,7);assertTrue(admin.canEditMetadata());assertFalse(admin.canManageMembership());
@@ -70,12 +72,20 @@ class TeamServiceTest {
         when(actor.getResultList()).thenReturn(List.of(1L)); when(grant.getResultList()).thenReturn(List.of(5L));
         sport.setId(3L); sport.setName("Tennis"); sport.setStatus(SportStatus.ACTIVE); owner.setId(1L); owner.setUsername("owner-from-database");
         var profile = new UserProfile(); profile.setUser(owner); profile.setFullName("Public owner name"); owner.setProfile(profile);
+        profile.setAvatarUrl("https://example.invalid/owner.png");
         team.setId(7L); team.setName("Original"); team.setOwnerUser(owner); team.setSport(sport);
         when(sports.findLockedById(3L)).thenReturn(Optional.of(sport));
         when(teams.findSportId(7L)).thenReturn(Optional.of(3L));
         when(em.find(Team.class, 7L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(team);
         when(em.getReference(User.class, 1L)).thenReturn(owner);
     }
+    @Test void administrativeCreateUsesSelectedOwnerAndChecksBothPersistedGrants(){
+        doAnswer(call->{((Team)call.getArgument(0)).setId(8L);return null;}).when(em).persist(any(Team.class));
+        var result=service.createForOwner(99,1,new Create(3L,"Admin team",null,null));assertEquals(1,result.ownerUserId());
+        verify(grant).setParameter("code","CREATE_TEAM");verify(grant).setParameter("code","MANAGE_TEAMS");verify(actor).setParameter("actor",99L);verify(actor).setParameter("actor",1L);
+    }
+    @Test void ownerPortraitComesFromOwnerProfileNotTeamLogo(){team.setLogoUrl("https://example.invalid/team.png");when(teams.findDetailed(7L)).thenReturn(Optional.of(team));var response=service.detail(1,7);assertEquals("https://example.invalid/owner.png",response.ownerAvatarUrl());assertEquals("https://example.invalid/team.png",response.logoUrl());}
+    @Test void administrativeCreateCannotUseRevokedGrant(){when(grant.getResultList()).thenReturn(List.of());assertThrows(SecurityException.class,()->service.createForOwner(99,1,new Create(3L,"Team",null,null)));verify(em,never()).persist(any());}
     @Test void createLocksSportThenActorAndUsesPersistedGrantAndRealOwner() {
         doAnswer(call -> { ((Team)call.getArgument(0)).setId(8L); return null; }).when(em).persist(any(Team.class));
         var result = service.create(1, new Create(3L, "New Team", null, null));

@@ -10,10 +10,11 @@ export function teamDto(data) {
       || typeof data.name !== 'string' || !data.name.trim() || typeof data.sportName !== 'string'
       || typeof data.status !== 'string' || !data.status
       || (data.ownerName != null && typeof data.ownerName !== 'string')
+      || (data.ownerAvatarUrl != null && typeof data.ownerAvatarUrl !== 'string')
       || ![data.description, data.logoUrl, data.createdAt, data.updatedAt].every(value => value == null || typeof value === 'string')) throw invalidResponse();
   const { id, sportId, sportName, ownerUserId, name, description, logoUrl, status, createdAt, updatedAt } = data;
   return { id, sportId, sportName, ownerUserId, name, description: description ?? null, logoUrl: logoUrl ?? null,
-    status, createdAt: createdAt ?? null, updatedAt: updatedAt ?? null, ...(data.ownerName == null ? {} : { ownerName: data.ownerName }) };
+    status, createdAt: createdAt ?? null, updatedAt: updatedAt ?? null, ...(data.ownerName == null ? {} : { ownerName: data.ownerName }),...(data.ownerAvatarUrl==null?{}:{ownerAvatarUrl:data.ownerAvatarUrl}) };
 }
 function springPage(data, requestedPage) {
   if (!Array.isArray(data?.content) || !Number.isSafeInteger(data.totalElements) || data.totalElements < 0

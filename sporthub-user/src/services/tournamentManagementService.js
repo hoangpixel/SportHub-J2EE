@@ -70,6 +70,13 @@ export async function previewTournament(input, entrants) {
 export function tournamentError(error, mutation = false) {
   if(error?.message==='UNSUPPORTED_TEAM_COUNT')return 'Số đội thực tế chưa được hỗ trợ. Chỉ hỗ trợ 3–12, 16, 24 hoặc 32 đội, không vượt sức chứa.';
   const status = error?.response?.status;
+  const reasons = {
+    ACTIVE_SEASON_REQUIRED: 'Cần một mùa đang hoạt động cho môn thể thao này.',
+    TOURNAMENT_OUTSIDE_SEASON: 'Ngày thi đấu phải thuộc các ngày hoạt động của mùa; giờ từng trận phải nằm trong thời gian mùa.',
+    SPORT_DURATION_NOT_CONFIGURED: 'Môn thể thao chưa được cấu hình thời lượng trận đấu.',
+  };
+  const reason = error?.response?.data?.message;
+  if (status === 409 && reasons[reason]) return `${reasons[reason]} (${reason})`;
   if (status === 400 && error.response?.data?.message==='UNSUPPORTED_TEAM_COUNT') return 'Số đội thực tế chưa được hỗ trợ. Chỉ hỗ trợ 3–12, 16, 24 hoặc 32 đội, không vượt sức chứa.';
   if (status === 400) return 'Thông tin chưa hợp lệ. Kiểm tra các trường và định dạng.';
   if (status === 401) return 'Vui lòng đăng nhập lại.';
