@@ -21,11 +21,14 @@ public class RegistrationApiExceptionHandler {
 
     @ExceptionHandler(PessimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> locked(PessimisticLockingFailureException exception) {
-        return ResponseEntity.status(409).body(new ErrorResponse(409, "Registration is being updated; retry"));
+        return ResponseEntity.status(409)
+                .body(new ErrorResponse(409, "Registration is being updated; retry"));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ErrorResponse> invalidParameter(MethodArgumentTypeMismatchException exception) {
-        return ResponseEntity.badRequest().body(new ErrorResponse(400, "Invalid registration parameter"));
+    public ResponseEntity<ErrorResponse> invalidParameter(
+            MethodArgumentTypeMismatchException exception) {
+        return ResponseEntity.badRequest()
+                .body(new ErrorResponse(400, "Invalid registration parameter"));
     }
 }

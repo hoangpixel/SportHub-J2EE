@@ -10,10 +10,9 @@ import java.time.LocalTime;
 @Getter
 @Setter
 public class TimeSlotRequest {
-    @NotNull
-    private LocalTime startTime;
-    @NotNull
-    private LocalTime endTime;
+    @NotNull private LocalTime startTime;
+    @NotNull private LocalTime endTime;
+
     @NotNull
     @Pattern(regexp = "ACTIVE|INACTIVE")
     private String status = "ACTIVE";

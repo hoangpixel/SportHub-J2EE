@@ -1,8 +1,12 @@
 package com.sporthub.service.mail;
 
-/** Deliberately excludes provider messages, failed-message maps and original causes. */
 public final class MailDeliveryException extends RuntimeException {
-    public enum Failure { CONFIGURATION, AUTHENTICATION, CONNECTION, DELIVERY }
+    public enum Failure {
+        CONFIGURATION,
+        AUTHENTICATION,
+        CONNECTION,
+        DELIVERY
+    }
 
     private final Failure failure;
 
@@ -11,5 +15,7 @@ public final class MailDeliveryException extends RuntimeException {
         this.failure = failure;
     }
 
-    public Failure getFailure() { return failure; }
+    public Failure getFailure() {
+        return failure;
+    }
 }

@@ -38,22 +38,21 @@ class OwnerVenueImageControllerTest {
         }
 
         @Bean
-        OwnerVenueImageController controller(AzureBlobStorageService storageService, AuthHelper authHelper) {
-            return new OwnerVenueImageController(storageService, authHelper, mock(ContractScope.class));
+        OwnerVenueImageController controller(
+                AzureBlobStorageService storageService, AuthHelper authHelper) {
+            return new OwnerVenueImageController(
+                    storageService, authHelper, mock(ContractScope.class));
         }
     }
 
-    @Autowired
-    private OwnerVenueImageController controller;
+    @Autowired private OwnerVenueImageController controller;
 
-    @Autowired
-    private AzureBlobStorageService storageService;
+    @Autowired private AzureBlobStorageService storageService;
 
-    @Autowired
-    private AuthHelper authHelper;
+    @Autowired private AuthHelper authHelper;
 
-    private final MockMultipartFile image = new MockMultipartFile(
-            "file", "venue.png", "image/png", new byte[]{1, 2, 3});
+    private final MockMultipartFile image =
+            new MockMultipartFile("file", "venue.png", "image/png", new byte[] {1, 2, 3});
 
     @BeforeEach
     void setUp() {
@@ -66,15 +65,16 @@ class OwnerVenueImageControllerTest {
     }
 
     private void authenticate(String permission) {
-        SecurityContextHolder.getContext().setAuthentication(
-                new TestingAuthenticationToken("owner", "unused", permission));
+        SecurityContextHolder.getContext()
+                .setAuthentication(new TestingAuthenticationToken("owner", "unused", permission));
     }
 
     @Test
     void creatorCanUploadImage() {
         authenticate(Permissions.CREATE_VENUE);
         when(authHelper.getCurrentUserId()).thenReturn(7L);
-        when(storageService.uploadImage(image, "venues/7")).thenReturn("https://example.com/venue.png");
+        when(storageService.uploadImage(image, "venues/7"))
+                .thenReturn("https://example.com/venue.png");
 
         var response = controller.uploadImage(image);
 
@@ -87,9 +87,12 @@ class OwnerVenueImageControllerTest {
     void editorCanUploadImage() {
         authenticate(Permissions.UPDATE_OWN_VENUE);
         when(authHelper.getCurrentUserId()).thenReturn(8L);
-        when(storageService.uploadImage(image, "venues/8")).thenReturn("https://example.com/new.png");
+        when(storageService.uploadImage(image, "venues/8"))
+                .thenReturn("https://example.com/new.png");
 
-        assertEquals("https://example.com/new.png", controller.uploadImage(image).getBody().get("imageUrl"));
+        assertEquals(
+                "https://example.com/new.png",
+                controller.uploadImage(image).getBody().get("imageUrl"));
     }
 
     @Test
@@ -104,7 +107,8 @@ class OwnerVenueImageControllerTest {
     void uploadFailureIsNotReportedAsSuccess() {
         authenticate(Permissions.CREATE_VENUE);
         when(authHelper.getCurrentUserId()).thenReturn(7L);
-        when(storageService.uploadImage(image, "venues/7")).thenThrow(new IllegalArgumentException("Invalid image"));
+        when(storageService.uploadImage(image, "venues/7"))
+                .thenThrow(new IllegalArgumentException("Invalid image"));
 
         assertThrows(IllegalArgumentException.class, () -> controller.uploadImage(image));
     }

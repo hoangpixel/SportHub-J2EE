@@ -13,28 +13,58 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Read-only base-schema queries. No Season, enrollment, Rank initialization or rating math. */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)
 public class AdminRankService {
-    private static final Set<String> TIERS = Set.of("IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM",
-            "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER");
+    private static final Set<String> TIERS =
+            Set.of(
+                    "IRON",
+                    "BRONZE",
+                    "SILVER",
+                    "GOLD",
+                    "PLATINUM",
+                    "EMERALD",
+                    "DIAMOND",
+                    "MASTER",
+                    "GRANDMASTER",
+                    "CHALLENGER");
     private final AdminRankRepository ranks;
     @PersistenceContext private EntityManager em;
-    public AdminRankService(AdminRankRepository ranks) { this.ranks = ranks; }
 
-    public Page<AdminRankResponse> list(long actor, String keyword, Long sportId, String tier, int page, int size) {
+    public AdminRankService(AdminRankRepository ranks) {
+        this.ranks = ranks;
+    }
+
+    public Page<AdminRankResponse> list(
+            long actor, String keyword, Long sportId, String tier, int page, int size) {
         authorize(actor);
-        if (page < 0 || page > 10000 || size < 1 || size > 50 || (sportId != null && sportId <= 0)
-                || (tier != null && !TIERS.contains(tier))) throw new IllegalArgumentException("INVALID_RANK_FILTER");
+        if (page < 0
+                || page > 10000
+                || size < 1
+                || size > 50
+                || (sportId != null && sportId <= 0)
+                || (tier != null && !TIERS.contains(tier)))
+            throw new IllegalArgumentException("INVALID_RANK_FILTER");
         String value = keyword == null ? "" : keyword.strip();
         if (value.length() > 100 || value.codePoints().anyMatch(Character::isISOControl))
             throw new IllegalArgumentException("INVALID_RANK_SEARCH");
-        // Literal username/email prefix search. No leading wildcard or client-controlled sort.
-        String pattern = value.isEmpty() ? null : value.toLowerCase(Locale.ROOT)
-                .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-        return ranks.search(pattern, sportId, tier,
-                PageRequest.of(page, size, Sort.by(Sort.Order.desc("ratingPoints"), Sort.Order.asc("id"))));
+
+        String pattern =
+                value.isEmpty()
+                        ? null
+                        : value.toLowerCase(Locale.ROOT)
+                                        .replace("!", "!!")
+                                        .replace("%", "!%")
+                                        .replace("_", "!_")
+                                + "%";
+        return ranks.search(
+                pattern,
+                sportId,
+                tier,
+                PageRequest.of(
+                        page,
+                        size,
+                        Sort.by(Sort.Order.desc("ratingPoints"), Sort.Order.asc("id"))));
     }
 
     public AdminRankResponse detail(long actor, long id) {
@@ -44,13 +74,19 @@ public class AdminRankService {
     }
 
     private void authorize(long actor) {
-        // Current persisted ACTIVE account + exact grant on every read; no JWT/ADMIN shortcut.
-        if (actor <= 0 || em.createNativeQuery("""
+
+        if (actor <= 0
+                || em.createNativeQuery(
+                                """
                 SELECT p.id FROM users u JOIN user_roles ur ON ur.user_id=u.id
                 JOIN role_permissions rp ON rp.role_id=ur.role_id
                 JOIN permissions p ON p.id=rp.permission_id
                 WHERE u.id=:actor AND BINARY u.status='ACTIVE' AND BINARY p.code=:code
-                """).setParameter("actor", actor).setParameter("code", Permissions.VIEW_USER_SPORT_RANKS)
-                .setMaxResults(1).getResultList().isEmpty()) throw new SecurityException("Rank read grant required");
+                """)
+                        .setParameter("actor", actor)
+                        .setParameter("code", Permissions.VIEW_USER_SPORT_RANKS)
+                        .setMaxResults(1)
+                        .getResultList()
+                        .isEmpty()) throw new SecurityException("Rank read grant required");
     }
 }

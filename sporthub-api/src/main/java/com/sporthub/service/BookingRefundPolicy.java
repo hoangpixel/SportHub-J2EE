@@ -17,7 +17,8 @@ public class BookingRefundPolicy {
             throw new ConflictException("Invalid successful payment time");
         }
         Duration lead = Duration.between(paidAt, startsAt);
-        return lead.compareTo(Duration.ofMinutes(120)) >= 0 ? 20
+        return lead.compareTo(Duration.ofMinutes(120)) >= 0
+                ? 20
                 : lead.compareTo(Duration.ofMinutes(15)) >= 0 ? 15 : 5;
     }
 
@@ -36,8 +37,10 @@ public class BookingRefundPolicy {
         } else if (lead.compareTo(Duration.ofMinutes(120)) > 0) {
             base = Math.max(remainingPercentage(now, startsAt), 60);
         } else {
-            base = remaining.compareTo(Duration.ofMinutes(10)) < 0 ? 60
-                    : age.compareTo(Duration.ofMinutes(60)) <= 0 ? 80 : 70;
+            base =
+                    remaining.compareTo(Duration.ofMinutes(10)) < 0
+                            ? 60
+                            : age.compareTo(Duration.ofMinutes(60)) <= 0 ? 80 : 70;
         }
         Duration excess = age.minusMinutes(free);
         if (excess.compareTo(Duration.ofMinutes(5)) <= 0) return Math.max(base, 90);
@@ -62,11 +65,15 @@ public class BookingRefundPolicy {
     }
 
     public BigDecimal refundAmount(BigDecimal paidAmount, int percentage) {
-        if (paidAmount == null || paidAmount.signum() < 0 || paidAmount.stripTrailingZeros().scale() > 2
-                || percentage < 0 || percentage > 100) {
+        if (paidAmount == null
+                || paidAmount.signum() < 0
+                || paidAmount.stripTrailingZeros().scale() > 2
+                || percentage < 0
+                || percentage > 100) {
             throw new IllegalArgumentException("Invalid paid amount or refund percentage");
         }
-        return paidAmount.multiply(BigDecimal.valueOf(percentage))
+        return paidAmount
+                .multiply(BigDecimal.valueOf(percentage))
                 .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }
 }

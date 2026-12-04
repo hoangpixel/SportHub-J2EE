@@ -31,21 +31,36 @@ public class VenueGeocodingController {
 
     @PostMapping
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_VENUES)")
-    public ResponseEntity<?> search(@Valid @RequestBody VenueGeocodeRequest request, Authentication authentication) {
-        User user = userRepository.findWithRolesByUsername(authentication.getName())
-                .orElseThrow(() -> new ForbiddenException("Tài khoản không hợp lệ."));
-        if (user.getId() == null || user.getStatus() != UserStatus.ACTIVE || user.getUserRoles().stream()
-                .noneMatch(link -> Roles.ADMIN.equals(link.getRole().getName()) || Roles.OWNER.equals(link.getRole().getName()))) {
+    public ResponseEntity<?> search(
+            @Valid @RequestBody VenueGeocodeRequest request, Authentication authentication) {
+        User user =
+                userRepository
+                        .findWithRolesByUsername(authentication.getName())
+                        .orElseThrow(() -> new ForbiddenException("Tài khoản không hợp lệ."));
+        if (user.getId() == null
+                || user.getStatus() != UserStatus.ACTIVE
+                || user.getUserRoles().stream()
+                        .noneMatch(
+                                link ->
+                                        Roles.ADMIN.equals(link.getRole().getName())
+                                                || Roles.OWNER.equals(link.getRole().getName()))) {
             throw new ForbiddenException("Chỉ chủ cơ sở hoặc quản trị viên mới được tìm vị trí.");
         }
         try {
             return ResponseEntity.ok(new VenueGeocodeResponse(geocoder.search(request.query())));
         } catch (VenueGeocoderBusyException failure) {
-            return ResponseEntity.status(429).header(HttpHeaders.RETRY_AFTER, "2").body(new ErrorResponse(429,
-                    "Dịch vụ tìm địa chỉ đang bận. Vui lòng thử lại sau vài giây."));
+            return ResponseEntity.status(429)
+                    .header(HttpHeaders.RETRY_AFTER, "2")
+                    .body(
+                            new ErrorResponse(
+                                    429,
+                                    "Dịch vụ tìm địa chỉ đang bận. Vui lòng thử lại sau vài giây."));
         } catch (VenueGeocoderUnavailableException failure) {
-            return ResponseEntity.status(503).body(new ErrorResponse(503,
-                    "Không thể tìm địa chỉ lúc này. Bạn vẫn có thể chọn vị trí trên bản đồ."));
+            return ResponseEntity.status(503)
+                    .body(
+                            new ErrorResponse(
+                                    503,
+                                    "Không thể tìm địa chỉ lúc này. Bạn vẫn có thể chọn vị trí trên bản đồ."));
         }
     }
 }

@@ -9,10 +9,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "time_slots", uniqueConstraints = {
-    @UniqueConstraint(name = "uk_time_slots_start_end",
-        columnNames = {"start_time", "end_time"})
-})
+@Table(
+        name = "time_slots",
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_time_slots_start_end",
+                    columnNames = {"start_time", "end_time"})
+        })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -34,5 +37,4 @@ public class TimeSlot {
 
     @OneToMany(mappedBy = "timeSlot")
     private List<CourtPrice> prices = new ArrayList<>();
-
 }

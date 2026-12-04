@@ -31,11 +31,18 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(value = UserController.class, properties = {
-        "jwt.secret=YXBpLXRlc3Qtb25seS0yMDI2MTEyMC0wMTIzNDU2Nzg5LWFiY2RlZg==",
-        "jwt.expiration=3600000"
+@WebMvcTest(
+        value = UserController.class,
+        properties = {
+            "jwt.secret=YXBpLXRlc3Qtb25seS0yMDI2MTEyMC0wMTIzNDU2Nzg5LWFiY2RlZg==",
+            "jwt.expiration=3600000"
+        })
+@Import({
+    SecurityConfig.class,
+    JwtAuthenticationFilter.class,
+    JwtService.class,
+    CustomUserDetailsService.class
 })
-@Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtService.class, CustomUserDetailsService.class})
 class JwtAccountStatusTest {
     private static final String SECRET = "YXBpLXRlc3Qtb25seS0yMDI2MTEyMC0wMTIzNDU2Nzg5LWFiY2RlZg==";
 
@@ -50,7 +57,8 @@ class JwtAccountStatusTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"USER", "OWNER", "STAFF", "ADMIN"})
-    void existingJwtIsRejectedImmediatelyAfterDeactivationForEveryRole(String roleName) throws Exception {
+    void existingJwtIsRejectedImmediatelyAfterDeactivationForEveryRole(String roleName)
+            throws Exception {
         User account = account(roleName);
         String token = token(account);
         mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
@@ -73,9 +81,13 @@ class JwtAccountStatusTest {
     void tokenValidationRejectsDisabledDetailsEvenWithValidSignatureAndExpiry() {
         User account = account("USER");
         String token = token(account);
-        assertTrue(jwtService.isTokenValid(token, detailsService.loadUserByUsername(account.getUsername())));
+        assertTrue(
+                jwtService.isTokenValid(
+                        token, detailsService.loadUserByUsername(account.getUsername())));
         account.setStatus(UserStatus.INACTIVE);
-        assertFalse(jwtService.isTokenValid(token, detailsService.loadUserByUsername(account.getUsername())));
+        assertFalse(
+                jwtService.isTokenValid(
+                        token, detailsService.loadUserByUsername(account.getUsername())));
     }
 
     @Test
@@ -100,11 +112,12 @@ class JwtAccountStatusTest {
 
     @Test
     void expiredTokenStillReturnsUnauthorized() throws Exception {
-        String expired = Jwts.builder()
-                .subject("jwt-account")
-                .expiration(new Date(System.currentTimeMillis() - 60000))
-                .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(SECRET)))
-                .compact();
+        String expired =
+                Jwts.builder()
+                        .subject("jwt-account")
+                        .expiration(new Date(System.currentTimeMillis() - 60000))
+                        .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(SECRET)))
+                        .compact();
         mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + expired))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(users, userService);
@@ -112,8 +125,7 @@ class JwtAccountStatusTest {
 
     @Test
     void missingTokenStillReturnsUnauthorized() throws Exception {
-        mvc.perform(get("/api/users/me"))
-                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/users/me")).andExpect(status().isUnauthorized());
         verifyNoInteractions(users, userService);
     }
 
@@ -135,7 +147,9 @@ class JwtAccountStatusTest {
     }
 
     private String token(User account) {
-        return jwtService.generateToken(detailsService.loadUserByUsername(account.getUsername()),
-                account.getId(), account.getEmail());
+        return jwtService.generateToken(
+                detailsService.loadUserByUsername(account.getUsername()),
+                account.getId(),
+                account.getEmail());
     }
 }

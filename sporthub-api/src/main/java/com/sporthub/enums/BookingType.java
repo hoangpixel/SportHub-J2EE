@@ -1,5 +1,6 @@
 package com.sporthub.enums;
 
 public enum BookingType {
-    PRIVATE, OPEN_PLAY
+    PRIVATE,
+    OPEN_PLAY
 }

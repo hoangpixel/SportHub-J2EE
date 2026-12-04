@@ -11,49 +11,52 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserRepository
-    extends JpaRepository<User, Long>,
-        org.springframework.data.jpa.repository.JpaSpecificationExecutor<User> {
+        extends JpaRepository<User, Long>,
+                org.springframework.data.jpa.repository.JpaSpecificationExecutor<User> {
 
-  Optional<User> findByEmailIgnoreCase(String email);
+    Optional<User> findByEmailIgnoreCase(String email);
 
-  @org.springframework.data.jpa.repository.Query(
-      "select distinct u from User u join u.userRoles ur where ur.role.name='ADMIN' and"
-          + " u.status=com.sporthub.enums.UserStatus.ACTIVE")
-  java.util.List<User> findSupportAdmins();
+    @org.springframework.data.jpa.repository.Query(
+            "select distinct u from User u join u.userRoles ur where ur.role.name='ADMIN' and"
+                    + " u.status=com.sporthub.enums.UserStatus.ACTIVE")
+    java.util.List<User> findSupportAdmins();
 
-  @org.springframework.data.jpa.repository.Query(
-      "select u from User u where u.status=com.sporthub.enums.UserStatus.ACTIVE "
-      + "and exists(select ur from UserRole ur where ur.user=u and ur.role.name<>'USER') order by u.id")
-  java.util.List<User> findSupportEmailCandidates();
+    @org.springframework.data.jpa.repository.Query(
+            "select u from User u where u.status=com.sporthub.enums.UserStatus.ACTIVE "
+                    + "and exists(select ur from UserRole ur where ur.user=u and ur.role.name<>'USER') order by u.id")
+    java.util.List<User> findSupportEmailCandidates();
 
-  boolean existsByUsername(String username);
+    boolean existsByUsername(String username);
 
-  boolean existsByEmail(String email);
+    boolean existsByEmail(String email);
 
-  Optional<User> findByUsername(String username);
+    Optional<User> findByUsername(String username);
 
-  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-  @org.springframework.data.jpa.repository.Query("select u from User u where u.id = :id")
-  Optional<User> findLockedById(@org.springframework.data.repository.query.Param("id") Long id);
+    @org.springframework.data.jpa.repository.Lock(
+            jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select u from User u where u.id = :id")
+    Optional<User> findLockedById(@org.springframework.data.repository.query.Param("id") Long id);
 
-  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-  @org.springframework.data.jpa.repository.Query(
-      "select u from User u where u.username = :username")
-  Optional<User> findLockedByUsername(
-      @org.springframework.data.repository.query.Param("username") String username);
+    @org.springframework.data.jpa.repository.Lock(
+            jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query(
+            "select u from User u where u.username = :username")
+    Optional<User> findLockedByUsername(
+            @org.springframework.data.repository.query.Param("username") String username);
 
-  Optional<User> findByEmail(String email);
+    Optional<User> findByEmail(String email);
 
-  @EntityGraph(attributePaths = {"userRoles", "userRoles.role"})
-  Optional<User> findWithRolesByUsername(String username);
+    @EntityGraph(attributePaths = {"userRoles", "userRoles.role"})
+    Optional<User> findWithRolesByUsername(String username);
 
-  Page<User> findByUsernameContainingIgnoreCaseOrEmailContainingIgnoreCase(
-      String username, String email, Pageable pageable);
+    Page<User> findByUsernameContainingIgnoreCaseOrEmailContainingIgnoreCase(
+            String username, String email, Pageable pageable);
 
-  @EntityGraph(attributePaths = {"userRoles", "userRoles.role"})
-  Optional<User> findWithRolesById(Long id);
+    @EntityGraph(attributePaths = {"userRoles", "userRoles.role"})
+    Optional<User> findWithRolesById(Long id);
 
-    @Query("""
+    @Query(
+            """
             select distinct user from User user
             join user.userRoles userRole join userRole.role role
             left join fetch user.profile profile
@@ -63,11 +66,15 @@ public interface UserRepository
                    or lower(coalesce(profile.fullName, '')) like lower(concat('%', :keyword, '%')))
             order by user.username
             """)
-    List<User> findActivePeopleByRole(@Param("roleName") String roleName, @Param("keyword") String keyword,
+    List<User> findActivePeopleByRole(
+            @Param("roleName") String roleName,
+            @Param("keyword") String keyword,
             Pageable pageable);
-   Optional<User> findByUsernameIgnoreCaseOrEmailIgnoreCase(String username, String email);
 
-    @Query("""
+    Optional<User> findByUsernameIgnoreCaseOrEmailIgnoreCase(String username, String email);
+
+    @Query(
+            """
         select distinct user from User user
         join user.userRoles userRole join userRole.role role
         left join fetch user.profile profile
@@ -77,5 +84,6 @@ public interface UserRepository
                or lower(coalesce(profile.fullName, '')) like lower(concat('%', :keyword, '%')))
         order by user.username
         """)
-    List<User> findActiveEmployees(@Param("ids") List<Long> ids, @Param("keyword") String keyword, Pageable pageable);
+    List<User> findActiveEmployees(
+            @Param("ids") List<Long> ids, @Param("keyword") String keyword, Pageable pageable);
 }

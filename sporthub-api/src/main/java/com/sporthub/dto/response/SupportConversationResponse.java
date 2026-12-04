@@ -9,18 +9,18 @@ import lombok.Getter;
 @AllArgsConstructor
 public class SupportConversationResponse {
 
-  private Long venueId;
-  private Long tournamentId;
-  private Long id;
-  private SupportUserSummaryResponse customer;
-  private SupportUserSummaryResponse assignedStaff;
-  private String subject;
-  private SupportStatus status;
-  private LocalDateTime lastMessageAt;
-  private LocalDateTime createdAt;
-  private LocalDateTime updatedAt;
-  private Long initiatedByUserId;
-  private LocalDateTime assignedAt;
-  private LocalDateTime resolvedAt;
-  private LocalDateTime closedAt;
+    private Long venueId;
+    private Long tournamentId;
+    private Long id;
+    private SupportUserSummaryResponse customer;
+    private SupportUserSummaryResponse assignedStaff;
+    private String subject;
+    private SupportStatus status;
+    private LocalDateTime lastMessageAt;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+    private Long initiatedByUserId;
+    private LocalDateTime assignedAt;
+    private LocalDateTime resolvedAt;
+    private LocalDateTime closedAt;
 }

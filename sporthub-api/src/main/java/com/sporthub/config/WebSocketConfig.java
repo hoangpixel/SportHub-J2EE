@@ -14,33 +14,37 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 @RequiredArgsConstructor
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
-  private final WebSocketAuthInterceptor webSocketAuthInterceptor;
-  @org.springframework.beans.factory.annotation.Value("${FRONTEND_ORIGIN:http://localhost:5173}")
-  private String frontendOrigin = "http://localhost:5173";
+    private final WebSocketAuthInterceptor webSocketAuthInterceptor;
 
-  @Override
-  public void configureMessageBroker(MessageBrokerRegistry registry) {
-    registry.enableSimpleBroker("/queue");
-    registry.setApplicationDestinationPrefixes("/app");
-  }
+    @org.springframework.beans.factory.annotation.Value("${FRONTEND_ORIGIN:http://localhost:5173}")
+    private String frontendOrigin = "http://localhost:5173";
 
-  @Override
-  public void registerStompEndpoints(StompEndpointRegistry registry) {
-    registry.addEndpoint("/ws-support").setAllowedOrigins(frontendOrigin);
-  }
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry registry) {
+        registry.enableSimpleBroker("/queue");
+        registry.setApplicationDestinationPrefixes("/app");
+    }
 
-  @Override
-  public void configureClientInboundChannel(ChannelRegistration registration) {
-    registration.interceptors(webSocketAuthInterceptor);
-  }
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.addEndpoint("/ws-support").setAllowedOrigins(frontendOrigin);
+    }
 
-  @Override
-  public void configureClientOutboundChannel(ChannelRegistration registration) {
-    registration.interceptors(new org.springframework.messaging.support.ChannelInterceptor() {
-      @Override public org.springframework.messaging.Message<?> preSend(
-          org.springframework.messaging.Message<?> message, org.springframework.messaging.MessageChannel channel) {
-        return webSocketAuthInterceptor.filterOutbound(message);
-      }
-    });
-  }
+    @Override
+    public void configureClientInboundChannel(ChannelRegistration registration) {
+        registration.interceptors(webSocketAuthInterceptor);
+    }
+
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        registration.interceptors(
+                new org.springframework.messaging.support.ChannelInterceptor() {
+                    @Override
+                    public org.springframework.messaging.Message<?> preSend(
+                            org.springframework.messaging.Message<?> message,
+                            org.springframework.messaging.MessageChannel channel) {
+                        return webSocketAuthInterceptor.filterOutbound(message);
+                    }
+                });
+    }
 }

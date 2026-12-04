@@ -23,39 +23,57 @@ import java.util.List;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 public class BookingAttendanceController {
-    private static final String OPERATE = "hasAuthority('OPERATE_COURTS') and hasAnyRole('ADMIN','OWNER','STAFF')";
+    private static final String OPERATE =
+            "hasAuthority('OPERATE_COURTS') and hasAnyRole('ADMIN','OWNER','STAFF')";
     private final BookingAttendanceService attendance;
     private final AuthHelper auth;
 
     public record Scan(@NotBlank @Size(max = 140) String code) {}
-    public record Update(@Positive long bookingId, @NotNull LocalDate day, @NotNull BookingAttendanceService.Action action) {}
+
+    public record Update(
+            @Positive long bookingId,
+            @NotNull LocalDate day,
+            @NotNull BookingAttendanceService.Action action) {}
 
     @PostMapping("/bookings/{bookingId}/check-in-code")
     @PreAuthorize("hasAuthority('VIEW_OWN_BOOKINGS')")
     public ResponseEntity<BookingCheckInCode.Code> code(@PathVariable long bookingId) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
                 .body(attendance.customerCode(bookingId, auth.getCurrentUserId()));
     }
 
     @GetMapping("/operations/venues/{venueId}/attendance")
     @PreAuthorize(OPERATE)
-    public List<BookingAttendanceService.Session> list(@PathVariable long venueId, Authentication actor,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate day) {
+    public List<BookingAttendanceService.Session> list(
+            @PathVariable long venueId,
+            Authentication actor,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate day) {
         return attendance.list(actor, venueId, day);
     }
 
     @PostMapping("/operations/venues/{venueId}/attendance/scan")
     @PreAuthorize(OPERATE)
-    public List<BookingAttendanceService.Session> scan(@PathVariable long venueId, Authentication actor,
-            @Valid @RequestBody Scan request) {
+    public List<BookingAttendanceService.Session> scan(
+            @PathVariable long venueId, Authentication actor, @Valid @RequestBody Scan request) {
         return attendance.scan(actor, venueId, request.code());
     }
 
     @PutMapping("/operations/venues/{venueId}/attendance/{sessionId}")
     @PreAuthorize(OPERATE)
-    public BookingAttendanceService.Session update(@PathVariable long venueId, @PathVariable long sessionId,
-            Authentication actor, @Valid @RequestBody Update request) {
-        return attendance.update(actor, auth.getCurrentUserId(), venueId, request.bookingId(), sessionId,
-                request.day(), request.action());
+    public BookingAttendanceService.Session update(
+            @PathVariable long venueId,
+            @PathVariable long sessionId,
+            Authentication actor,
+            @Valid @RequestBody Update request) {
+        return attendance.update(
+                actor,
+                auth.getCurrentUserId(),
+                venueId,
+                request.bookingId(),
+                sessionId,
+                request.day(),
+                request.action());
     }
 }

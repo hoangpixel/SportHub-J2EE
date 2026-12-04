@@ -12,11 +12,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "tournaments", indexes = {
-    @Index(name = "idx_tournaments_sport", columnList = "sport_id"),
-    @Index(name = "idx_tournaments_venue", columnList = "venue_id"),
-    @Index(name = "idx_tournaments_status", columnList = "status")
-})
+@Table(
+        name = "tournaments",
+        indexes = {
+            @Index(name = "idx_tournaments_sport", columnList = "sport_id"),
+            @Index(name = "idx_tournaments_venue", columnList = "venue_id"),
+            @Index(name = "idx_tournaments_status", columnList = "status")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

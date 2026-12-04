@@ -32,129 +32,98 @@ public class AccessControlService {
     private final RolePermissionRepository rolePermissionRepository;
     private final UserRoleRepository userRoleRepository;
 
-    // ==========================================
-    // LẤY DANH SÁCH ROLE
-    // ==========================================
     @Transactional(readOnly = true)
     public List<AdminRoleResponse> getRoles() {
 
         List<Role> roles = roleRepository.findAll();
 
-        return roles.stream()
-                .map(this::toRoleResponse)
-                .toList();
+        return roles.stream().map(this::toRoleResponse).toList();
     }
 
-    // ==========================================
-    // LẤY DANH SÁCH PERMISSION
-    // ==========================================
     @Transactional(readOnly = true)
     public List<AdminPermissionResponse> getPermissions() {
 
         List<AdminPermissionResponse> result = new ArrayList<>();
 
-        // Full declared catalog requires real provisioned rows; reads never create them.
         for (String code : Permissions.CATALOG) {
 
-            Permission permission = permissionRepository
-                    .findByCode(code)
-                    .orElseThrow(() ->
-                            new IllegalStateException(
-                                    "Permission chưa được seed: " + code
-                            )
-                    );
+            Permission permission =
+                    permissionRepository
+                            .findByCode(code)
+                            .orElseThrow(
+                                    () ->
+                                            new IllegalStateException(
+                                                    "Permission chưa được seed: " + code));
 
             result.add(
                     new AdminPermissionResponse(
                             permission.getId(),
                             permission.getCode(),
-                            Permissions.catalogDescription(permission.getCode(), permission.getDescription())
-                    )
-            );
+                            Permissions.catalogDescription(
+                                    permission.getCode(), permission.getDescription())));
         }
 
         return result;
     }
 
-    // ==========================================
-    // CẬP NHẬT PERMISSION CỦA ROLE
-    // ==========================================
     @Transactional
     public AdminRoleResponse updateRolePermissions(
-            Long roleId,
-            UpdateRolePermissionsRequest request) {
+            Long roleId, UpdateRolePermissionsRequest request) {
 
-        Role role = roleRepository.findById(roleId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Không tìm thấy role có id = " + roleId
-                        )
-                );
+        Role role =
+                roleRepository
+                        .findById(roleId)
+                        .orElseThrow(
+                                () ->
+                                        new ResourceNotFoundException(
+                                                "Không tìm thấy role có id = " + roleId));
 
-        /*
-         * ADMIN là role hệ thống tối cao.
-         * Không cho sửa permission để tránh trường hợp
-         * tự thu hồi quyền quản trị rồi khóa chính mình.
-         */
         if (Roles.ADMIN.equals(role.getName())) {
-            throw new IllegalArgumentException(
-                    "Không thể thay đổi quyền của ADMIN"
-            );
+            throw new IllegalArgumentException("Không thể thay đổi quyền của ADMIN");
         }
 
-        // Loại permission code bị trùng
-        Set<String> uniqueCodes =
-                new LinkedHashSet<>(request.getPermissionCodes());
+        Set<String> uniqueCodes = new LinkedHashSet<>(request.getPermissionCodes());
 
-        /*
-         * Validate TOÀN BỘ permission trước khi xóa quyền cũ.
-         * Nếu có code sai thì dừng luôn.
-         */
         List<Permission> permissions = new ArrayList<>();
 
         for (String code : uniqueCodes) {
 
             if (!Permissions.CATALOG.contains(code)) {
-                throw new IllegalArgumentException(
-                        "Permission không hợp lệ: " + code
-                );
+                throw new IllegalArgumentException("Permission không hợp lệ: " + code);
             }
 
             Permission permission =
-                    permissionRepository.findByCode(code)
-                            .orElseThrow(() ->
-                                    new ResourceNotFoundException(
-                                            "Không tìm thấy permission: " + code
-                                    )
-                            );
+                    permissionRepository
+                            .findByCode(code)
+                            .orElseThrow(
+                                    () ->
+                                            new ResourceNotFoundException(
+                                                    "Không tìm thấy permission: " + code));
 
             permissions.add(permission);
         }
 
-        // Xóa toàn bộ permission hiện tại của role
-        List<RolePermission> oldPermissions =
-                rolePermissionRepository.findByRole_Id(roleId);
+        List<RolePermission> oldPermissions = rolePermissionRepository.findByRole_Id(roleId);
 
-        Set<Long> requestedIds = permissions.stream().map(Permission::getId)
-                .collect(java.util.stream.Collectors.toSet());
-        Set<Long> existingIds = oldPermissions.stream().map(link -> link.getPermission().getId())
-                .collect(java.util.stream.Collectors.toSet());
-        rolePermissionRepository.deleteAll(oldPermissions.stream()
-                .filter(link -> !requestedIds.contains(link.getPermission().getId())).toList());
+        Set<Long> requestedIds =
+                permissions.stream()
+                        .map(Permission::getId)
+                        .collect(java.util.stream.Collectors.toSet());
+        Set<Long> existingIds =
+                oldPermissions.stream()
+                        .map(link -> link.getPermission().getId())
+                        .collect(java.util.stream.Collectors.toSet());
+        rolePermissionRepository.deleteAll(
+                oldPermissions.stream()
+                        .filter(link -> !requestedIds.contains(link.getPermission().getId()))
+                        .toList());
 
-        // Gán lại permission mới
         for (Permission permission : permissions) {
             if (existingIds.contains(permission.getId())) continue;
 
-            RolePermission rolePermission =
-                    new RolePermission();
+            RolePermission rolePermission = new RolePermission();
 
-            rolePermission.setId(
-                    new RolePermissionId(
-                            role.getId(),
-                            permission.getId()
-                    )
-            );
+            rolePermission.setId(new RolePermissionId(role.getId(), permission.getId()));
 
             rolePermission.setRole(role);
             rolePermission.setPermission(permission);
@@ -165,36 +134,30 @@ public class AccessControlService {
         return toRoleResponse(role);
     }
 
-    // ==========================================
-    // MAP ROLE -> RESPONSE
-    // ==========================================
-        private AdminRoleResponse toRoleResponse(Role role) {
+    private AdminRoleResponse toRoleResponse(Role role) {
 
         List<String> permissions;
 
-        // Effective ADMIN authority; these codes do not assert persisted role_permission links.
         if (Roles.ADMIN.equals(role.getName())) {
-                permissions = java.util.stream.Stream.concat(Permissions.ADMIN_EFFECTIVE.stream(),
-                        rolePermissionRepository.findByRole_Id(role.getId()).stream()
-                                .map(RolePermission::getPermission).map(Permission::getCode)
-                                .filter(Permissions.VIEW_USER_SPORT_RANKS::equals)).distinct().toList();
+            permissions =
+                    java.util.stream.Stream.concat(
+                                    Permissions.ADMIN_EFFECTIVE.stream(),
+                                    rolePermissionRepository.findByRole_Id(role.getId()).stream()
+                                            .map(RolePermission::getPermission)
+                                            .map(Permission::getCode)
+                                            .filter(Permissions.VIEW_USER_SPORT_RANKS::equals))
+                            .distinct()
+                            .toList();
         } else {
-                permissions = rolePermissionRepository
-                        .findByRole_Id(role.getId())
-                        .stream()
-                        .map(RolePermission::getPermission)
-                        .map(Permission::getCode)
-                        .toList();
+            permissions =
+                    rolePermissionRepository.findByRole_Id(role.getId()).stream()
+                            .map(RolePermission::getPermission)
+                            .map(Permission::getCode)
+                            .toList();
         }
 
-        long userCount =
-                userRoleRepository.countByRole_Id(role.getId());
+        long userCount = userRoleRepository.countByRole_Id(role.getId());
 
-        return new AdminRoleResponse(
-                role.getId(),
-                role.getName(),
-                userCount,
-                permissions
-        );
-        }
+        return new AdminRoleResponse(role.getId(), role.getName(), userCount, permissions);
+    }
 }

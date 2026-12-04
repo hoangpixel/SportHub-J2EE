@@ -16,7 +16,8 @@ public interface VoucherUsageRepository extends JpaRepository<VoucherUsage, Long
     @EntityGraph(attributePaths = {"booking", "user"})
     Page<VoucherUsage> findByVoucherId(Long voucherId, Pageable pageable);
 
-    @Query("""
+    @Query(
+            """
             select count(usage) from VoucherUsage usage where usage.voucher.id = :voucherId
             and exists (select p.id from Payment p where p.booking = usage.booking
                 and p.status in (com.sporthub.enums.PaymentStatus.COMPLETED,
@@ -24,7 +25,8 @@ public interface VoucherUsageRepository extends JpaRepository<VoucherUsage, Long
             """)
     long countConsumed(@Param("voucherId") Long voucherId);
 
-    @Query("""
+    @Query(
+            """
             select count(usage) from VoucherUsage usage where usage.voucher.id = :voucherId
             and usage.booking.status in (com.sporthub.enums.BookingStatus.CONFIRMED, com.sporthub.enums.BookingStatus.COMPLETED)
             and not exists (select p.id from Payment p where p.booking = usage.booking
@@ -33,7 +35,8 @@ public interface VoucherUsageRepository extends JpaRepository<VoucherUsage, Long
             """)
     long countInconsistent(@Param("voucherId") Long voucherId);
 
-    @Query("""
+    @Query(
+            """
             select count(usage) from VoucherUsage usage join usage.booking booking
             where usage.voucher.id = :voucherId and (:userId is null or usage.user.id = :userId)
             and (exists (select payment.id from Payment payment where payment.booking = booking
@@ -48,10 +51,15 @@ public interface VoucherUsageRepository extends JpaRepository<VoucherUsage, Long
                          where detail.booking = booking and detail.bookingDate = :today
                          and detail.timeSlot.startTime <= :currentTime)))
             """)
-    long countReserved(@Param("voucherId") Long voucherId, @Param("userId") Long userId,
-                       @Param("holdCutoff") LocalDateTime holdCutoff, @Param("today") LocalDate today,
-                       @Param("currentTime") LocalTime currentTime);
-    @Query("""
+    long countReserved(
+            @Param("voucherId") Long voucherId,
+            @Param("userId") Long userId,
+            @Param("holdCutoff") LocalDateTime holdCutoff,
+            @Param("today") LocalDate today,
+            @Param("currentTime") LocalTime currentTime);
+
+    @Query(
+            """
             select usage.user.id from VoucherUsage usage join usage.booking booking
             where usage.voucher.id = :voucherId
             and (exists (select payment.id from Payment payment where payment.booking = booking
@@ -67,7 +75,11 @@ public interface VoucherUsageRepository extends JpaRepository<VoucherUsage, Long
                          and detail.timeSlot.startTime <= :currentTime)))
             group by usage.user.id having count(usage) > :limit
             """)
-    java.util.List<Long> findUsersOverReservedLimit(@Param("voucherId") Long voucherId,
-            @Param("holdCutoff") LocalDateTime holdCutoff, @Param("today") LocalDate today,
-            @Param("currentTime") LocalTime currentTime, @Param("limit") long limit, Pageable pageable);
+    java.util.List<Long> findUsersOverReservedLimit(
+            @Param("voucherId") Long voucherId,
+            @Param("holdCutoff") LocalDateTime holdCutoff,
+            @Param("today") LocalDate today,
+            @Param("currentTime") LocalTime currentTime,
+            @Param("limit") long limit,
+            Pageable pageable);
 }

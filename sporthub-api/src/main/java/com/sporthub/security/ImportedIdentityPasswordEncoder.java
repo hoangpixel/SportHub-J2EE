@@ -9,7 +9,6 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-/** Supports passwords imported from ASP.NET Identity while encoding new passwords with BCrypt. */
 public final class ImportedIdentityPasswordEncoder extends BCryptPasswordEncoder {
     @Override
     public boolean matches(CharSequence rawPassword, String encodedPassword) {
@@ -27,14 +26,18 @@ public final class ImportedIdentityPasswordEncoder extends BCryptPasswordEncoder
             int prf = header.getInt();
             int iterations = header.getInt();
             int saltLength = header.getInt();
-            String algorithm = switch (prf) {
-                case 0 -> "PBKDF2WithHmacSHA1";
-                case 1 -> "PBKDF2WithHmacSHA256";
-                case 2 -> "PBKDF2WithHmacSHA512";
-                default -> null;
-            };
-            if (algorithm == null || iterations < 1 || iterations > 1_000_000
-                    || saltLength < 16 || saltLength > 128
+            String algorithm =
+                    switch (prf) {
+                        case 0 -> "PBKDF2WithHmacSHA1";
+                        case 1 -> "PBKDF2WithHmacSHA256";
+                        case 2 -> "PBKDF2WithHmacSHA512";
+                        default -> null;
+                    };
+            if (algorithm == null
+                    || iterations < 1
+                    || iterations > 1_000_000
+                    || saltLength < 16
+                    || saltLength > 128
                     || payload.length - 13 - saltLength < 16
                     || payload.length - 13 - saltLength > 128) return false;
             return verify(rawPassword, payload, 13, saltLength, iterations, algorithm);
@@ -43,15 +46,21 @@ public final class ImportedIdentityPasswordEncoder extends BCryptPasswordEncoder
         }
     }
 
-    private boolean verify(CharSequence password, byte[] payload, int offset, int saltLength,
-            int iterations, String algorithm) {
+    private boolean verify(
+            CharSequence password,
+            byte[] payload,
+            int offset,
+            int saltLength,
+            int iterations,
+            String algorithm) {
         byte[] salt = Arrays.copyOfRange(payload, offset, offset + saltLength);
         byte[] expected = Arrays.copyOfRange(payload, offset + saltLength, payload.length);
         char[] characters = password.toString().toCharArray();
         var key = new PBEKeySpec(characters, salt, iterations, expected.length * 8);
         Arrays.fill(characters, '\0');
         try {
-            byte[] actual = SecretKeyFactory.getInstance(algorithm).generateSecret(key).getEncoded();
+            byte[] actual =
+                    SecretKeyFactory.getInstance(algorithm).generateSecret(key).getEncoded();
             try {
                 return MessageDigest.isEqual(expected, actual);
             } finally {

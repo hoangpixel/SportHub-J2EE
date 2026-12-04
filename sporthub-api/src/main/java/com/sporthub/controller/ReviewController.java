@@ -19,7 +19,8 @@ public class ReviewController {
 
     @PutMapping("/reviews/{id}")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).CREATE_REVIEW)")
-    public com.sporthub.dto.response.ManagedReviewResponse edit(@PathVariable Long id,
+    public com.sporthub.dto.response.ManagedReviewResponse edit(
+            @PathVariable Long id,
             @Valid @RequestBody com.sporthub.dto.request.UpdateReviewRequest request) {
         return reviewManagementService.edit(id, request);
     }
@@ -42,8 +43,10 @@ public class ReviewController {
     }
 
     @GetMapping("/courts/{courtId}/reviews")
-    public Page<ReviewResponse> byCourt(@PathVariable Long courtId,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+    public Page<ReviewResponse> byCourt(
+            @PathVariable Long courtId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
         return reviewService.getCourtReviews(courtId, page, size);
     }
 

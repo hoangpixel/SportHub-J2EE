@@ -23,23 +23,28 @@ public class PayosReconciliation {
     private final BookingTime time;
     private long afterId;
 
-    @Scheduled(initialDelayString = "${sporthub.payment.payos-reconciliation.interval-ms:8000}",
+    @Scheduled(
+            initialDelayString = "${sporthub.payment.payos-reconciliation.interval-ms:8000}",
             fixedDelayString = "${sporthub.payment.payos-reconciliation.interval-ms:8000}")
     public synchronized void tick() {
         if (!gateway.enabled()) return;
 
         var cutoff = time.now().minusMinutes(2);
-        var batch = payments.findPayosIntentsToCheck(afterId, cutoff, cutoff.minusDays(1), PageRequest.of(0, BATCH_SIZE));
+        var batch =
+                payments.findPayosIntentsToCheck(
+                        afterId, cutoff, cutoff.minusDays(1), PageRequest.of(0, BATCH_SIZE));
         if (batch.isEmpty() && afterId != 0) {
             afterId = 0;
-            batch = payments.findPayosIntentsToCheck(0, cutoff, cutoff.minusDays(1), PageRequest.of(0, BATCH_SIZE));
+            batch =
+                    payments.findPayosIntentsToCheck(
+                            0, cutoff, cutoff.minusDays(1), PageRequest.of(0, BATCH_SIZE));
         }
         for (long paymentId : batch) {
             afterId = paymentId;
             try {
                 service.reconcile(paymentId, cutoff);
             } catch (ConflictException unavailable) {
-                // Leave this payment pending. Stop the batch on a timeout, rate limit or invalid response.
+
                 log.debug("payOS lookup unavailable for local payment {}", paymentId);
                 return;
             }

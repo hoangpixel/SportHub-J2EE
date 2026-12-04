@@ -14,10 +14,12 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "court_prices", indexes = {
-    @Index(name = "idx_court_prices_court", columnList = "court_id"),
-    @Index(name = "idx_court_prices_time_slot", columnList = "time_slot_id")
-})
+@Table(
+        name = "court_prices",
+        indexes = {
+            @Index(name = "idx_court_prices_court", columnList = "court_id"),
+            @Index(name = "idx_court_prices_time_slot", columnList = "time_slot_id")
+        })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -59,5 +61,4 @@ public class CourtPrice {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
-
 }

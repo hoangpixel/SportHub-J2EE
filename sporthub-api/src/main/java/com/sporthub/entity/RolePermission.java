@@ -12,8 +12,7 @@ import lombok.Setter;
 @NoArgsConstructor
 public class RolePermission {
 
-    @EmbeddedId
-    private RolePermissionId id;
+    @EmbeddedId private RolePermissionId id;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("roleId")

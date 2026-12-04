@@ -4,8 +4,18 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class EloService {
-    private static final String[] TIERS = {"IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM",
-        "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"};
+    private static final String[] TIERS = {
+        "IRON",
+        "BRONZE",
+        "SILVER",
+        "GOLD",
+        "PLATINUM",
+        "EMERALD",
+        "DIAMOND",
+        "MASTER",
+        "GRANDMASTER",
+        "CHALLENGER"
+    };
 
     public int delta(double ownAverage, double opponentAverage, boolean won) {
         return delta(ownAverage, opponentAverage, won ? 1.0 : 0.0);

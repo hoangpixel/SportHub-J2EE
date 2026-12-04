@@ -24,7 +24,6 @@ public class AdminSportController {
 
     private final SportService sportService;
 
-    // Thêm mới môn thể thao
     @PostMapping
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).CREATE_SPORT)")
     public ResponseEntity<SportResponse> createSport(@Valid @RequestBody SportRequest request) {
@@ -32,22 +31,21 @@ public class AdminSportController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // Cập nhật thông tin môn thể thao
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_SPORT)")
-    public ResponseEntity<SportResponse> updateSport(@PathVariable Long id, @Valid @RequestBody SportRequest request) {
+    public ResponseEntity<SportResponse> updateSport(
+            @PathVariable Long id, @Valid @RequestBody SportRequest request) {
         SportResponse response = sportService.updateSport(id, request);
         return ResponseEntity.ok(response);
     }
 
-    // Cập nhật icon môn thể thao
     @PutMapping(value = "/{id}/icon", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).UPDATE_SPORT)")
-    public ResponseEntity<SportResponse> updateIcon(@PathVariable Long id, @RequestPart("file") MultipartFile file) {
+    public ResponseEntity<SportResponse> updateIcon(
+            @PathVariable Long id, @RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok(sportService.updateIcon(id, file));
     }
 
-    // Xóa môn thể thao
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).DELETE_SPORT)")
     public ResponseEntity<Map<String, String>> deleteSport(@PathVariable Long id) {

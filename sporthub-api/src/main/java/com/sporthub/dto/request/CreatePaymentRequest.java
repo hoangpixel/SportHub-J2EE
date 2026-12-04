@@ -9,9 +9,7 @@ import lombok.Setter;
 @Getter
 @Setter
 public class CreatePaymentRequest {
-    @NotNull @Positive
-    private Long bookingId;
+    @NotNull @Positive private Long bookingId;
 
-    @NotNull
-    private PaymentMethod paymentMethod;
+    @NotNull private PaymentMethod paymentMethod;
 }

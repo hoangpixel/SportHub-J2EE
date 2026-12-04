@@ -23,26 +23,24 @@ public class SportService {
     private final SportRepository sportRepository;
     private final AzureBlobStorageService azureBlobStorageService;
 
-    // Lấy danh sách môn thể thao (phân trang và tìm kiếm)
     @Transactional(readOnly = true)
     public Page<SportResponse> getAllSports(String keyword, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("id").ascending());
 
-        Page<Sport> sports = (keyword == null || keyword.isBlank())
-                ? sportRepository.findAll(pageable)
-                : sportRepository.findByNameContainingIgnoreCase(keyword, pageable);
+        Page<Sport> sports =
+                (keyword == null || keyword.isBlank())
+                        ? sportRepository.findAll(pageable)
+                        : sportRepository.findByNameContainingIgnoreCase(keyword, pageable);
 
         return sports.map(this::toResponse);
     }
 
-    // Lấy chi tiết môn thể thao theo ID
     @Transactional(readOnly = true)
     public SportResponse getSportById(Long id) {
         Sport sport = findSportById(id);
         return toResponse(sport);
     }
 
-    // Thêm mới môn thể thao
     @Transactional
     public SportResponse createSport(SportRequest request) {
         String name = request.getName().trim();
@@ -62,7 +60,6 @@ public class SportService {
         return toResponse(sport);
     }
 
-    // Cập nhật thông tin môn thể thao
     @Transactional
     public SportResponse updateSport(Long id, SportRequest request) {
         Sport sport = findSportById(id);
@@ -82,14 +79,12 @@ public class SportService {
         return toResponse(updatedSport);
     }
 
-    // Xóa môn thể thao
     @Transactional
     public void deleteSport(Long id) {
         Sport sport = findSportById(id);
         sportRepository.delete(sport);
     }
 
-    // Cập nhật icon môn thể thao
     @Transactional
     public SportResponse updateIcon(Long id, MultipartFile file) {
         Sport sport = findSportById(id);
@@ -101,13 +96,15 @@ public class SportService {
         return toResponse(updatedSport);
     }
 
-    // Tìm entity môn thể thao theo ID
     private Sport findSportById(Long id) {
-        return sportRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy môn thể thao có id = " + id));
+        return sportRepository
+                .findById(id)
+                .orElseThrow(
+                        () ->
+                                new ResourceNotFoundException(
+                                        "Không tìm thấy môn thể thao có id = " + id));
     }
 
-    // Chuyển đổi Entity sang Response DTO
     private SportResponse toResponse(Sport sport) {
         return new SportResponse(
                 sport.getId(),
@@ -117,7 +114,6 @@ public class SportService {
                 sport.getDefaultMatchDurationMinutes(),
                 sport.getStatus(),
                 sport.getCreatedAt(),
-                sport.getUpdatedAt()
-        );
+                sport.getUpdatedAt());
     }
 }

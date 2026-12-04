@@ -36,8 +36,8 @@ class JwtAuthenticationFilterTest {
     void setUp() {
         SecurityContextHolder.clearContext();
         jwtService = new JwtService();
-        ReflectionTestUtils.setField(jwtService, "jwtSecret",
-                Base64.getEncoder().encodeToString(new byte[32]));
+        ReflectionTestUtils.setField(
+                jwtService, "jwtSecret", Base64.getEncoder().encodeToString(new byte[32]));
         ReflectionTestUtils.setField(jwtService, "jwtExpiration", 60000L);
         filter = new JwtAuthenticationFilter(jwtService, userDetailsService);
     }
@@ -49,18 +49,21 @@ class JwtAuthenticationFilterTest {
 
     @ParameterizedTest
     @CsvSource({
-            "DISABLED, false", "LOCKED, false", "ACCOUNT_EXPIRED, false", "CREDENTIALS_EXPIRED, false",
-            "DISABLED, true", "LOCKED, true", "ACCOUNT_EXPIRED, true", "CREDENTIALS_EXPIRED, true"
+        "DISABLED, false", "LOCKED, false", "ACCOUNT_EXPIRED, false", "CREDENTIALS_EXPIRED, false",
+        "DISABLED, true", "LOCKED, true", "ACCOUNT_EXPIRED, true", "CREDENTIALS_EXPIRED, true"
     })
-    void issuedTokenIsRejectedWhenCurrentAccountBecomesInvalid(String status, boolean staleContext) throws Exception {
+    void issuedTokenIsRejectedWhenCurrentAccountBecomesInvalid(String status, boolean staleContext)
+            throws Exception {
         UserDetails active = account("USER").build();
         String token = jwtService.generateToken(active, 1L, "jwt@example.com");
         when(userDetailsService.loadUserByUsername("jwtuser")).thenReturn(active);
-        request(token, authentication -> {
-            assertNotNull(authentication);
-            assertTrue(authentication.isAuthenticated());
-            assertSame(active, authentication.getPrincipal());
-        });
+        request(
+                token,
+                authentication -> {
+                    assertNotNull(authentication);
+                    assertTrue(authentication.isAuthenticated());
+                    assertSame(active, authentication.getPrincipal());
+                });
 
         User.UserBuilder changed = account("USER");
         switch (status) {
@@ -87,12 +90,16 @@ class JwtAuthenticationFilterTest {
         UserDetails current = account(role).build();
         when(userDetailsService.loadUserByUsername("jwtuser")).thenReturn(current);
         String token = jwtService.generateToken(current, 1L, "jwt@example.com");
-        request(token, authentication -> {
-            assertNotNull(authentication);
-            assertTrue(authentication.isAuthenticated());
-            assertSame(current, authentication.getPrincipal());
-            assertEquals(Set.copyOf(current.getAuthorities()), Set.copyOf(authentication.getAuthorities()));
-        });
+        request(
+                token,
+                authentication -> {
+                    assertNotNull(authentication);
+                    assertTrue(authentication.isAuthenticated());
+                    assertSame(current, authentication.getPrincipal());
+                    assertEquals(
+                            Set.copyOf(current.getAuthorities()),
+                            Set.copyOf(authentication.getAuthorities()));
+                });
     }
 
     @Test
@@ -101,13 +108,20 @@ class JwtAuthenticationFilterTest {
         UserDetails current = account("USER").build();
         when(userDetailsService.loadUserByUsername("jwtuser")).thenReturn(current);
         seedStaleAuthentication();
-        request(token, authentication -> {
-            assertNotNull(authentication);
-            assertSame(current, authentication.getPrincipal());
-            assertEquals(Set.copyOf(current.getAuthorities()), Set.copyOf(authentication.getAuthorities()));
-            assertFalse(authentication.getAuthorities().stream()
-                    .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN")));
-        });
+        request(
+                token,
+                authentication -> {
+                    assertNotNull(authentication);
+                    assertSame(current, authentication.getPrincipal());
+                    assertEquals(
+                            Set.copyOf(current.getAuthorities()),
+                            Set.copyOf(authentication.getAuthorities()));
+                    assertFalse(
+                            authentication.getAuthorities().stream()
+                                    .anyMatch(
+                                            authority ->
+                                                    authority.getAuthority().equals("ROLE_ADMIN")));
+                });
         verify(userDetailsService).loadUserByUsername("jwtuser");
     }
 
@@ -134,7 +148,8 @@ class JwtAuthenticationFilterTest {
     void mismatchedUserDetailsCannotRetainStaleAuthentication() throws Exception {
         String token = jwtService.generateToken(account("USER").build(), 1L, "jwt@example.com");
         when(userDetailsService.loadUserByUsername("jwtuser"))
-                .thenReturn(User.withUsername("otheruser").password("unused").roles("USER").build());
+                .thenReturn(
+                        User.withUsername("otheruser").password("unused").roles("USER").build());
         seedStaleAuthentication();
         request(token, authentication -> assertNull(authentication));
         assertNull(SecurityContextHolder.getContext().getAuthentication());
@@ -153,8 +168,10 @@ class JwtAuthenticationFilterTest {
 
     private void seedStaleAuthentication() {
         UserDetails stale = account("ADMIN").build();
-        SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(stale, null, stale.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(
+                                stale, null, stale.getAuthorities()));
     }
 
     private void request(String token, Consumer<Authentication> assertion) throws Exception {
@@ -163,10 +180,13 @@ class JwtAuthenticationFilterTest {
             request.addHeader("Authorization", "Bearer " + token);
         }
         boolean[] continued = {false};
-        filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
-            continued[0] = true;
-            assertion.accept(SecurityContextHolder.getContext().getAuthentication());
-        });
+        filter.doFilter(
+                request,
+                new MockHttpServletResponse(),
+                (req, res) -> {
+                    continued[0] = true;
+                    assertion.accept(SecurityContextHolder.getContext().getAuthentication());
+                });
         assertTrue(continued[0]);
     }
 }

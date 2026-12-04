@@ -10,10 +10,12 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "teams", indexes = {
-    @Index(name = "idx_teams_owner_user", columnList = "owner_user_id"),
-    @Index(name = "idx_teams_sport", columnList = "sport_id")
-})
+@Table(
+        name = "teams",
+        indexes = {
+            @Index(name = "idx_teams_owner_user", columnList = "owner_user_id"),
+            @Index(name = "idx_teams_sport", columnList = "sport_id")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

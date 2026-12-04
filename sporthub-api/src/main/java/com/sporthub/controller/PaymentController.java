@@ -25,8 +25,9 @@ public class PaymentController {
 
     @GetMapping("/my")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_OWN_BOOKINGS)")
-    public Page<PaymentResponse> mine(@RequestParam(defaultValue = "0") int page,
-                                      @RequestParam(defaultValue = "10") int size) {
+    public Page<PaymentResponse> mine(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
         return paymentService.getMyPayments(page, size);
     }
 }

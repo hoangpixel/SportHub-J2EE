@@ -38,8 +38,12 @@ class ReviewManagementServiceTest {
     }
 
     private void admin() {
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                "admin", "unused", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(
+                                "admin",
+                                "unused",
+                                List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
     }
 
     private Review review() {
@@ -87,8 +91,12 @@ class ReviewManagementServiceTest {
 
     @Test
     void ownerCannotModerateEvenOwnCourtReview() {
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                "owner", "unused", List.of(new SimpleGrantedAuthority("ROLE_OWNER"))));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(
+                                "owner",
+                                "unused",
+                                List.of(new SimpleGrantedAuthority("ROLE_OWNER"))));
         assertThrows(ForbiddenException.class, () -> service.updateStatus(5L, "HIDDEN"));
         verifyNoInteractions(reviewRepository);
     }
@@ -96,7 +104,8 @@ class ReviewManagementServiceTest {
     @Test
     void adminCanListAllStatuses() {
         admin();
-        when(reviewRepository.findAll(any(org.springframework.data.domain.Pageable.class))).thenReturn(Page.empty());
+        when(reviewRepository.findAll(any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(Page.empty());
         assertTrue(service.adminReviews(0, 10).isEmpty());
     }
 

@@ -18,15 +18,18 @@ public class PaymentManagementController {
 
     @GetMapping("/owner/payments")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_PAYMENTS)")
-    public Page<PaymentResponse> ownerPayments(@RequestParam(defaultValue = "0") int page,
-                                                @RequestParam(defaultValue = "10") int size) {
+    public Page<PaymentResponse> ownerPayments(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
         return paymentService.getOwnerPayments(page, size);
     }
 
     @GetMapping("/admin/payments")
-    @PreAuthorize("hasRole('ADMIN') and hasAuthority(T(com.sporthub.constant.Permissions).VIEW_PAYMENTS)")
-    public Page<PaymentResponse> adminPayments(@RequestParam(defaultValue = "0") int page,
-                                                @RequestParam(defaultValue = "10") int size) {
+    @PreAuthorize(
+            "hasRole('ADMIN') and hasAuthority(T(com.sporthub.constant.Permissions).VIEW_PAYMENTS)")
+    public Page<PaymentResponse> adminPayments(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
         return paymentService.getAdminPayments(page, size);
     }
 }

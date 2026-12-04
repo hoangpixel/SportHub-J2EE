@@ -25,7 +25,8 @@ public class TournamentQueryController {
     }
 
     @GetMapping("/{id}/standings")
-    public ResponseEntity<List<TournamentStandingsService.Standing>> standings(@PathVariable long id) {
+    public ResponseEntity<List<TournamentStandingsService.Standing>> standings(
+            @PathVariable long id) {
         try {
             return ResponseEntity.ok(standings.standings(id));
         } catch (com.sporthub.exception.ResourceNotFoundException exception) {

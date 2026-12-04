@@ -10,14 +10,17 @@ import org.springframework.data.jpa.repository.Query;
 
 import java.util.Optional;
 
-public interface RecurringBookingRequestRepository extends JpaRepository<RecurringBookingRequest, Long> {
-    @Query("""
+public interface RecurringBookingRequestRepository
+        extends JpaRepository<RecurringBookingRequest, Long> {
+    @Query(
+            """
             select r from RecurringBookingRequest r where r.user.id = :userId and r.bookingGroup is null
             and (:keyword = '' or cast(r.id as string) = :keyword
                 or locate(:keyword, lower(r.court.name)) > 0
                 or locate(:keyword, lower(r.court.venue.name)) > 0)
             """)
     Page<RecurringBookingRequest> searchMine(Long userId, String keyword, Pageable pageable);
+
     Page<RecurringBookingRequest> findByCourtVenueOwnerId(Long ownerId, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -74,6 +74,7 @@ public class Booking {
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
     private LocalDateTime updatedAt;
 
     private Long cancelledBy;

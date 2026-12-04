@@ -34,56 +34,77 @@ class PlatformContractDeleteTest {
 
     @BeforeEach
     void setup() {
-        jdbc.execute("CREATE TABLE IF NOT EXISTS owner_platform_contracts(id BIGINT PRIMARY KEY,status VARCHAR(24))");
-        jdbc.execute("CREATE TABLE IF NOT EXISTS platform_invoices(id BIGINT PRIMARY KEY,contract_id BIGINT REFERENCES owner_platform_contracts(id),status VARCHAR(20))");
-        jdbc.execute("CREATE TABLE IF NOT EXISTS platform_payments(id BIGINT PRIMARY KEY,invoice_id BIGINT REFERENCES platform_invoices(id))");
-        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("admin", "unused", "ROLE_ADMIN"));
+        jdbc.execute(
+                "CREATE TABLE IF NOT EXISTS owner_platform_contracts(id BIGINT PRIMARY KEY,status VARCHAR(24))");
+        jdbc.execute(
+                "CREATE TABLE IF NOT EXISTS platform_invoices(id BIGINT PRIMARY KEY,contract_id BIGINT REFERENCES owner_platform_contracts(id),status VARCHAR(20))");
+        jdbc.execute(
+                "CREATE TABLE IF NOT EXISTS platform_payments(id BIGINT PRIMARY KEY,invoice_id BIGINT REFERENCES platform_invoices(id))");
+        SecurityContextHolder.getContext()
+                .setAuthentication(new TestingAuthenticationToken("admin", "unused", "ROLE_ADMIN"));
         jdbc.update("INSERT INTO owner_platform_contracts VALUES (1,'PENDING_APPROVAL')");
         jdbc.update("INSERT INTO owner_platform_contracts VALUES (2,'ACTIVE')");
     }
 
-    @AfterEach void cleanup() { SecurityContextHolder.clearContext(); }
-
-    @Test void deletesPendingContractAndPreservesOtherContracts() {
-        assertEquals(204, controller.deletePlatformContract(1).getStatusCode().value());
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM owner_platform_contracts WHERE id=1", Long.class));
-        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM owner_platform_contracts WHERE id=2", Long.class));
+    @AfterEach
+    void cleanup() {
+        SecurityContextHolder.clearContext();
     }
 
-    @Test void deletesUnpaidInvoicesWithUnusedContract() {
+    @Test
+    void deletesPendingContractAndPreservesOtherContracts() {
+        assertEquals(204, controller.deletePlatformContract(1).getStatusCode().value());
+        assertEquals(
+                0L,
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM owner_platform_contracts WHERE id=1", Long.class));
+        assertEquals(
+                1L,
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM owner_platform_contracts WHERE id=2", Long.class));
+    }
+
+    @Test
+    void deletesUnpaidInvoicesWithUnusedContract() {
         jdbc.update("UPDATE owner_platform_contracts SET status='PENDING_PAYMENT' WHERE id=1");
         jdbc.update("INSERT INTO platform_invoices VALUES (10,1,'UNPAID')");
         controller.deletePlatformContract(1);
         assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM platform_invoices", Long.class));
     }
 
-    @Test void allowsRejectedContractWithoutTransactions() {
+    @Test
+    void allowsRejectedContractWithoutTransactions() {
         jdbc.update("UPDATE owner_platform_contracts SET status='REJECTED' WHERE id=1");
         assertEquals(204, controller.deletePlatformContract(1).getStatusCode().value());
     }
 
-    @Test void neverDeletesActiveOrEndedContractsEvenWithoutInvoices() {
+    @Test
+    void neverDeletesActiveOrEndedContractsEvenWithoutInvoices() {
         assertThrows(ConflictException.class, () -> controller.deletePlatformContract(2));
         jdbc.update("UPDATE owner_platform_contracts SET status='TERMINATED' WHERE id=1");
         assertThrows(ConflictException.class, () -> controller.deletePlatformContract(1));
     }
 
-    @Test void rejectsPaidInvoiceAndRetainsHistory() {
+    @Test
+    void rejectsPaidInvoiceAndRetainsHistory() {
         jdbc.update("INSERT INTO platform_invoices VALUES (10,1,'PAID')");
         assertThrows(ConflictException.class, () -> controller.deletePlatformContract(1));
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM platform_invoices", Long.class));
     }
 
-    @Test void rejectsPaymentEvenWhenInvoiceIsMarkedUnpaid() {
+    @Test
+    void rejectsPaymentEvenWhenInvoiceIsMarkedUnpaid() {
         jdbc.update("INSERT INTO platform_invoices VALUES (10,1,'UNPAID')");
         jdbc.update("INSERT INTO platform_payments VALUES (20,10)");
         assertThrows(ConflictException.class, () -> controller.deletePlatformContract(1));
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM platform_payments", Long.class));
     }
 
-    @Test void ownerCannotDeleteAndMissingContractIsNotFound() {
+    @Test
+    void ownerCannotDeleteAndMissingContractIsNotFound() {
         assertThrows(ResourceNotFoundException.class, () -> controller.deletePlatformContract(999));
-        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("owner", "unused", "ROLE_OWNER"));
+        SecurityContextHolder.getContext()
+                .setAuthentication(new TestingAuthenticationToken("owner", "unused", "ROLE_OWNER"));
         assertThrows(AccessDeniedException.class, () -> controller.deletePlatformContract(1));
     }
 }

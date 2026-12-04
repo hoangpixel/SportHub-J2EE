@@ -5,17 +5,18 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Reads the installed MySQL metadata after the V15 history has been verified. */
 public final class VenueOperationsSchemaVerifier {
     private VenueOperationsSchemaVerifier() {}
 
-    static final String COLUMNS = """
+    static final String COLUMNS =
+            """
         SELECT CONCAT(TABLE_NAME,'.',COLUMN_NAME,' ',COLUMN_TYPE,' ',IS_NULLABLE,' ',
                       COALESCE(COLUMN_DEFAULT,'-'),' ',IF(EXTRA='', '-', EXTRA))
         FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
         """;
 
-    static final String FOREIGN_KEYS = """
+    static final String FOREIGN_KEYS =
+            """
         SELECT CONCAT(k.TABLE_NAME,'.',MIN(k.COLUMN_NAME),' ',MIN(k.REFERENCED_TABLE_NAME),'.',MIN(k.REFERENCED_COLUMN_NAME))
         FROM information_schema.KEY_COLUMN_USAGE k
         JOIN information_schema.REFERENTIAL_CONSTRAINTS r USING (CONSTRAINT_SCHEMA,TABLE_NAME,CONSTRAINT_NAME)
@@ -25,7 +26,8 @@ public final class VenueOperationsSchemaVerifier {
         HAVING COUNT(*)=1
         """;
 
-    static final String INDEXES = """
+    static final String INDEXES =
+            """
         SELECT CONCAT(TABLE_NAME,' ',CASE WHEN INDEX_NAME='PRIMARY' THEN 'primary'
                       WHEN NON_UNIQUE=0 THEN 'unique' ELSE 'index' END,' ',
                       GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ','))
@@ -34,7 +36,8 @@ public final class VenueOperationsSchemaVerifier {
         HAVING COUNT(SUB_PART)=0 AND COUNT(EXPRESSION)=0 AND MIN(IS_VISIBLE)='YES' AND MIN(INDEX_TYPE)='BTREE'
         """;
 
-    static final String EXPRESSIONS = """
+    static final String EXPRESSIONS =
+            """
         SELECT CONCAT(TABLE_NAME,'.',COLUMN_NAME) AS subject, GENERATION_EXPRESSION AS expression_text
         FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND GENERATION_EXPRESSION<>''
           AND TABLE_NAME IN ('owner_staff_contracts','support_contact_grants')
@@ -46,19 +49,26 @@ public final class VenueOperationsSchemaVerifier {
         """;
 
     public static void verify(JdbcTemplate jdbc) {
-        requireAll(jdbc.queryForList(COLUMNS,String.class), EXPECTED_COLUMNS);
-        requireAll(jdbc.queryForList(FOREIGN_KEYS,String.class), EXPECTED_FOREIGN_KEYS);
-        var indexes = jdbc.queryForList(INDEXES,String.class);
+        requireAll(jdbc.queryForList(COLUMNS, String.class), EXPECTED_COLUMNS);
+        requireAll(jdbc.queryForList(FOREIGN_KEYS, String.class), EXPECTED_FOREIGN_KEYS);
+        var indexes = jdbc.queryForList(INDEXES, String.class);
         requireAll(indexes, EXPECTED_INDEXES);
         if (indexes.contains("support_contact_grants unique operator_id,customer_id")) {
-            throw new IllegalStateException("Obsolete support contact uniqueness is still installed");
+            throw new IllegalStateException(
+                    "Obsolete support contact uniqueness is still installed");
         }
-        var expressions = jdbc.query(EXPRESSIONS, (rs, i) ->
-            rs.getString(1) + " " + WorkflowSqlExpression.normalize(rs.getString(2)));
+        var expressions =
+                jdbc.query(
+                        EXPRESSIONS,
+                        (rs, i) ->
+                                rs.getString(1)
+                                        + " "
+                                        + WorkflowSqlExpression.normalize(rs.getString(2)));
         for (String entry : EXPECTED_EXPRESSIONS.lines().toList()) {
             String[] parts = entry.split(" ", 2);
             String normalized = parts[0] + " " + WorkflowSqlExpression.normalize(parts[1]);
-            if (!expressions.contains(normalized)) throw new IllegalStateException("Missing V15 expression: " + entry);
+            if (!expressions.contains(normalized))
+                throw new IllegalStateException("Missing V15 expression: " + entry);
         }
     }
 
@@ -68,7 +78,8 @@ public final class VenueOperationsSchemaVerifier {
         if (!missing.isEmpty()) throw new IllegalStateException("Missing V15 metadata: " + missing);
     }
 
-    static final String EXPECTED_EXPRESSIONS = """
+    static final String EXPECTED_EXPRESSIONS =
+            """
         owner_staff_contracts.active_staff_id CASE WHEN status='ACTIVE' THEN staff_user_id ELSE NULL END
         support_contact_grants.grant_scope_key CONCAT(COALESCE(venue_id,0),':',COALESCE(tournament_id,0),':',COALESCE(staff_contract_id,0))
         owner_staff_contracts start_at < end_at
@@ -77,7 +88,8 @@ public final class VenueOperationsSchemaVerifier {
         owner_platform_contracts (max_venues IS NULL OR max_venues>=0) AND (max_staff IS NULL OR max_staff>=0)
         """;
 
-    static final String EXPECTED_COLUMNS = """
+    static final String EXPECTED_COLUMNS =
+            """
         open_play_sessions.id bigint NO - auto_increment
         open_play_sessions.booking_id bigint NO - -
         open_play_sessions.court_id bigint NO - -
@@ -180,7 +192,8 @@ public final class VenueOperationsSchemaVerifier {
         matches.rating_policy varchar(50) YES - -
         """;
 
-    static final String EXPECTED_FOREIGN_KEYS = """
+    static final String EXPECTED_FOREIGN_KEYS =
+            """
         open_play_sessions.booking_id bookings.id
         open_play_sessions.court_id courts.id
         booking_participants.booking_id bookings.id
@@ -203,7 +216,8 @@ public final class VenueOperationsSchemaVerifier {
         matches.forfeiting_team_id tournament_teams.id
         """;
 
-    static final String EXPECTED_INDEXES = """
+    static final String EXPECTED_INDEXES =
+            """
         open_play_sessions primary id
         open_play_sessions unique booking_id
         open_play_sessions index start_at,id
@@ -226,5 +240,4 @@ public final class VenueOperationsSchemaVerifier {
         staff_salary_payments primary id
         staff_salary_payments unique external_ref
         """;
-
 }

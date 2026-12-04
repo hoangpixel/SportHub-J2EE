@@ -16,12 +16,9 @@ public class AuthHelper {
 
     public Long getCurrentUserId() {
 
-        Authentication authentication =
-                SecurityContextHolder.getContext()
-                        .getAuthentication();
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
-        if (authentication == null
-                || !authentication.isAuthenticated()) {
+        if (authentication == null || !authentication.isAuthenticated()) {
             throw new RuntimeException("Chưa đăng nhập");
         }
 
@@ -35,12 +32,11 @@ public class AuthHelper {
             username = principal.toString();
         }
 
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() ->
-                        new RuntimeException(
-                                "Không tìm thấy user: " + username
-                        )
-                );
+        User user =
+                userRepository
+                        .findByUsername(username)
+                        .orElseThrow(
+                                () -> new RuntimeException("Không tìm thấy user: " + username));
 
         return user.getId();
     }

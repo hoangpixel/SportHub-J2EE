@@ -10,6 +10,4 @@ public record TeamMemberResponse(
         String username,
         String email,
         TeamMemberRole role,
-        LocalDateTime joinedAt
-) {
-}
+        LocalDateTime joinedAt) {}

@@ -8,14 +8,14 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
-public interface PermissionRepository
-        extends JpaRepository<Permission, Long> {
+public interface PermissionRepository extends JpaRepository<Permission, Long> {
 
     Optional<Permission> findByCode(String code);
 
     boolean existsByCode(String code);
 
-    @Query("""
+    @Query(
+            """
         SELECT DISTINCT p
         FROM UserRole ur
         JOIN ur.role r
@@ -23,7 +23,5 @@ public interface PermissionRepository
         JOIN rp.permission p
         WHERE ur.user.username = :username
     """)
-    List<Permission> findPermissionsByUsername(
-            @Param("username") String username
-    );
+    List<Permission> findPermissionsByUsername(@Param("username") String username);
 }

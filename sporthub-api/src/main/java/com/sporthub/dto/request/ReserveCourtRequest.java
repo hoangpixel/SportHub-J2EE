@@ -14,13 +14,28 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-@Getter @Setter
+@Getter
+@Setter
 public class ReserveCourtRequest {
     @NotNull private LocalDate date;
-    @NotEmpty @Size(max = 24) private List<@NotNull @Min(1) Long> timeSlotIds;
-    @Size(max = 500) private String note;
+
+    @NotEmpty
+    @Size(max = 24)
+    private List<@NotNull @Min(1) Long> timeSlotIds;
+
+    @Size(max = 500)
+    private String note;
+
     @NotNull private UUID requestId;
-    @NotNull @DecimalMin("0") @DecimalMax("9999999999") private BigDecimal expectedTotal;
-    @jakarta.validation.constraints.Pattern(regexp = "[a-f0-9]{64}") private String revision;
-    @Size(max = 50) private String voucherCode;
+
+    @NotNull
+    @DecimalMin("0")
+    @DecimalMax("9999999999")
+    private BigDecimal expectedTotal;
+
+    @jakarta.validation.constraints.Pattern(regexp = "[a-f0-9]{64}")
+    private String revision;
+
+    @Size(max = 50)
+    private String voucherCode;
 }

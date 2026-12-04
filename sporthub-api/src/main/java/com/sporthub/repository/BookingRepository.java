@@ -18,19 +18,24 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     Optional<Booking> lockById(@Param("id") Long id);
 
     java.util.List<Booking> findByBookingGroupIdOrderByBookingDateAsc(Long groupId);
+
     boolean existsByBookingGroupIdAndStatus(Long groupId, BookingStatus status);
+
     boolean existsByBookingGroupIdAndStatusNot(Long groupId, BookingStatus status);
 
     Page<Booking> findByUserId(Long userId, Pageable pageable);
+
     Page<Booking> findByUserIdAndBookingGroupIsNull(Long userId, Pageable pageable);
 
-    @Query("select b from Booking b where exists (select d.id from BookingDetail d "
-            + "where d.booking = b and d.court.venue.owner.id = :ownerId) "
-            + "and not exists (select d.id from BookingDetail d where d.booking = b "
-            + "and d.court.venue.owner.id <> :ownerId)")
+    @Query(
+            "select b from Booking b where exists (select d.id from BookingDetail d "
+                    + "where d.booking = b and d.court.venue.owner.id = :ownerId) "
+                    + "and not exists (select d.id from BookingDetail d where d.booking = b "
+                    + "and d.court.venue.owner.id <> :ownerId)")
     Page<Booking> findByOwnerId(@Param("ownerId") Long ownerId, Pageable pageable);
 
-    @Query("""
+    @Query(
+            """
             select count(booking) from Booking booking
             where (:status is null or booking.status = :status)
             and (:ownerId is null or exists (select detail.id from BookingDetail detail
@@ -39,8 +44,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
                  where detail.booking = booking and detail.court.venue.owner.id <> :ownerId))
             """)
     long countForDashboard(@Param("ownerId") Long ownerId, @Param("status") BookingStatus status);
+
     Optional<Booking> findByBookingCode(String bookingCode);
 
-    @Query("select b from Booking b where exists (select d.id from BookingDetail d where d.booking=b and d.court.venue.id in :venueIds) and not exists (select d.id from BookingDetail d where d.booking=b and d.court.venue.id not in :venueIds)")
-    Page<Booking> findByAssignedVenues(@Param("venueIds") java.util.List<Long> venueIds, Pageable pageable);
+    @Query(
+            "select b from Booking b where exists (select d.id from BookingDetail d where d.booking=b and d.court.venue.id in :venueIds) and not exists (select d.id from BookingDetail d where d.booking=b and d.court.venue.id not in :venueIds)")
+    Page<Booking> findByAssignedVenues(
+            @Param("venueIds") java.util.List<Long> venueIds, Pageable pageable);
 }

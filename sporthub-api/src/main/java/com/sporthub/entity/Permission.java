@@ -10,14 +10,8 @@ import java.util.List;
 
 @Entity
 @Table(
-    name = "permissions",
-    uniqueConstraints = {
-        @UniqueConstraint(
-            name = "uk_permissions_code",
-            columnNames = "code"
-        )
-    }
-)
+        name = "permissions",
+        uniqueConstraints = {@UniqueConstraint(name = "uk_permissions_code", columnNames = "code")})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -33,10 +27,6 @@ public class Permission {
     @Column(length = 255)
     private String description;
 
-    @OneToMany(
-        mappedBy = "permission",
-        cascade = CascadeType.ALL,
-        orphanRemoval = true
-    )
+    @OneToMany(mappedBy = "permission", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<RolePermission> rolePermissions = new ArrayList<>();
 }

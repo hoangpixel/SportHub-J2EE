@@ -14,14 +14,14 @@ import lombok.Setter;
 @Getter
 @Setter
 public class CreateReviewRequest {
-    @NotNull @Positive
-    private Long bookingId;
+    @NotNull @Positive private Long bookingId;
 
-    @NotNull @Positive
-    private Long courtId;
+    @NotNull @Positive private Long courtId;
 
     @JsonDeserialize(using = IntegerRatingDeserializer.class)
-    @NotNull @Min(1) @Max(5)
+    @NotNull
+    @Min(1)
+    @Max(5)
     private Integer rating;
 
     @Size(max = 2000)
@@ -33,7 +33,8 @@ public class CreateReviewRequest {
         }
 
         @Override
-        public Integer deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+        public Integer deserialize(JsonParser parser, DeserializationContext context)
+                throws IOException {
             if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
                 return (Integer) context.handleUnexpectedToken(Integer.class, parser);
             }

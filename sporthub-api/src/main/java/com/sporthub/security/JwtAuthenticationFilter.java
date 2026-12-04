@@ -23,68 +23,49 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
-    private final AccountStatusUserDetailsChecker accountStatusChecker = new AccountStatusUserDetailsChecker();
+    private final AccountStatusUserDetailsChecker accountStatusChecker =
+            new AccountStatusUserDetailsChecker();
 
     @Override
     protected void doFilterInternal(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            FilterChain filterChain)
+            HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        String authHeader =
-                request.getHeader("Authorization");
+        String authHeader = request.getHeader("Authorization");
 
-        // Không có Bearer token
-        if (authHeader == null
-                || !authHeader.startsWith("Bearer ")) {
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
 
             filterChain.doFilter(request, response);
             return;
         }
 
-        // Bỏ chữ "Bearer "
         String jwt = authHeader.substring(7);
         SecurityContextHolder.clearContext();
 
         try {
 
-            String username =
-                    jwtService.extractUsername(jwt);
+            String username = jwtService.extractUsername(jwt);
 
             if (username != null) {
 
-                UserDetails userDetails =
-                        userDetailsService
-                                .loadUserByUsername(username);
+                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
 
-                if (jwtService.isTokenValid(
-                        jwt,
-                        userDetails)) {
+                if (jwtService.isTokenValid(jwt, userDetails)) {
 
                     accountStatusChecker.check(userDetails);
 
                     UsernamePasswordAuthenticationToken authToken =
                             new UsernamePasswordAuthenticationToken(
-                                    userDetails,
-                                    null,
-                                    userDetails.getAuthorities()
-                            );
+                                    userDetails, null, userDetails.getAuthorities());
 
                     authToken.setDetails(
-                            new WebAuthenticationDetailsSource()
-                                    .buildDetails(request)
-                    );
+                            new WebAuthenticationDetailsSource().buildDetails(request));
 
-                    SecurityContextHolder
-                            .getContext()
-                            .setAuthentication(authToken);
+                    SecurityContextHolder.getContext().setAuthentication(authToken);
                 }
             }
 
-        } catch (JwtException
-                 | IllegalArgumentException
-                 | AuthenticationException e) {
+        } catch (JwtException | IllegalArgumentException | AuthenticationException e) {
 
             SecurityContextHolder.clearContext();
         }

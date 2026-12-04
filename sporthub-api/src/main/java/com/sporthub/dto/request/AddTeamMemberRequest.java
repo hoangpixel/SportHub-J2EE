@@ -8,6 +8,5 @@ import lombok.Setter;
 @Setter
 public class AddTeamMemberRequest {
 
-    @NotBlank
-    private String usernameOrEmail;
+    @NotBlank private String usernameOrEmail;
 }

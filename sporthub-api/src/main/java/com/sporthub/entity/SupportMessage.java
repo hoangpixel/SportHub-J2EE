@@ -10,13 +10,12 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(
-    name = "support_messages",
-    indexes = {
-        @Index(name = "idx_support_message_conversation", columnList = "conversation_id"),
-        @Index(name = "idx_support_message_sender", columnList = "sender_id"),
-        @Index(name = "idx_support_message_sent_at", columnList = "sent_at")
-    }
-)
+        name = "support_messages",
+        indexes = {
+            @Index(name = "idx_support_message_conversation", columnList = "conversation_id"),
+            @Index(name = "idx_support_message_sender", columnList = "sender_id"),
+            @Index(name = "idx_support_message_sent_at", columnList = "sent_at")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

@@ -12,8 +12,5 @@ import java.util.List;
 public class UpdateRolePermissionsRequest {
 
     @NotNull(message = "Danh sách quyền không được để null")
-    private List<
-            @NotBlank(message = "Mã quyền không được để trống")
-            String
-    > permissionCodes;
+    private List<@NotBlank(message = "Mã quyền không được để trống") String> permissionCodes;
 }

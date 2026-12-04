@@ -29,20 +29,30 @@ public class TournamentBracketGenerationService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean generate(long id) {
         Tournament tournament = tournaments.findForUpdate(id).orElse(null);
-        if (tournament == null || !"REGISTRATION_CLOSED".equals(tournament.getStatus())
-            || !"SINGLE_ELIMINATION".equals(tournament.getBracketType())) {
+        if (tournament == null
+                || !"REGISTRATION_CLOSED".equals(tournament.getStatus())
+                || !"SINGLE_ELIMINATION".equals(tournament.getBracketType())) {
             return false;
         }
-        if (jdbc.queryForObject("SELECT COUNT(*) FROM tournament_rounds WHERE tournament_id = ?", Long.class, id) > 0) {
+        if (jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM tournament_rounds WHERE tournament_id = ?",
+                        Long.class,
+                        id)
+                > 0) {
             return false;
         }
-        List<Long> teams = jdbc.queryForList("""
+        List<Long> teams =
+                jdbc.queryForList(
+                        """
             SELECT id FROM tournament_teams
             WHERE tournament_id = ? AND registration_status = 'APPROVED'
             ORDER BY CASE WHEN seed_number IS NULL THEN 1 ELSE 0 END, seed_number, id
-            """, Long.class, id);
+            """,
+                        Long.class,
+                        id);
         if (!TournamentManagementService.supports(teams.size())
-            || tournament.getMaxTeams() == null || teams.size() > tournament.getMaxTeams()) {
+                || tournament.getMaxTeams() == null
+                || teams.size() > tournament.getMaxTeams()) {
             return false;
         }
 
@@ -51,7 +61,11 @@ public class TournamentBracketGenerationService {
             options = Options.DEFAULT;
         }
         if (teams.size() == 4 && options.fourTeams() == 1) {
-            knockout.build(tournament, 0, List.of(teams.get(0), teams.get(3), teams.get(1), teams.get(2)), true);
+            knockout.build(
+                    tournament,
+                    0,
+                    List.of(teams.get(0), teams.get(3), teams.get(1), teams.get(2)),
+                    true);
         } else {
             generateGroups(tournament, teams, options);
         }
@@ -86,7 +100,10 @@ public class TournamentBracketGenerationService {
         List<Long> lots = new ArrayList<>(teams);
         Collections.shuffle(lots);
         for (int index = 0; index < lots.size(); index++) {
-            jdbc.update("UPDATE tournament_teams SET draw_lot = ? WHERE id = ?", index, lots.get(index));
+            jdbc.update(
+                    "UPDATE tournament_teams SET draw_lot = ? WHERE id = ?",
+                    index,
+                    lots.get(index));
         }
 
         int matchNumber = 1;
@@ -108,8 +125,15 @@ public class TournamentBracketGenerationService {
                     Long home = rotation.get(position);
                     Long away = rotation.get(rotation.size() - 1 - position);
                     if (home != null && away != null) {
-                        matches.create(new MatchCreationRequest(tournament.getId(), round.getId(),
-                            matchNumber++, home, away, null, null));
+                        matches.create(
+                                new MatchCreationRequest(
+                                        tournament.getId(),
+                                        round.getId(),
+                                        matchNumber++,
+                                        home,
+                                        away,
+                                        null,
+                                        null));
                     }
                 }
                 rotation.add(1, rotation.removeLast());

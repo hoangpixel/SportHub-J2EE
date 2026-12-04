@@ -24,14 +24,19 @@ public class TimeSlotService {
     @Transactional(readOnly = true)
     public List<TimeSlotResponse> list() {
         return repository.findAll().stream()
-                .sorted(Comparator.comparing(TimeSlot::getStartTime).thenComparing(TimeSlot::getEndTime))
-                .map(this::response).toList();
+                .sorted(
+                        Comparator.comparing(TimeSlot::getStartTime)
+                                .thenComparing(TimeSlot::getEndTime))
+                .map(this::response)
+                .toList();
     }
 
     @Transactional
     public TimeSlotResponse create(TimeSlotRequest request) {
         validate(request);
-        if (repository.findByStartTimeAndEndTime(request.getStartTime(), request.getEndTime()).isPresent()) {
+        if (repository
+                .findByStartTimeAndEndTime(request.getStartTime(), request.getEndTime())
+                .isPresent()) {
             throw new ConflictException("Time slot already exists, including inactive slots");
         }
         TimeSlot slot = new TimeSlot();
@@ -45,14 +50,19 @@ public class TimeSlotService {
     public TimeSlotResponse update(Long id, TimeSlotRequest request) {
         validate(request);
         TimeSlot slot = required(id);
-        boolean changedRange = !slot.getStartTime().equals(request.getStartTime())
-                || !slot.getEndTime().equals(request.getEndTime());
+        boolean changedRange =
+                !slot.getStartTime().equals(request.getStartTime())
+                        || !slot.getEndTime().equals(request.getEndTime());
         if (changedRange || !slot.getStatus().equals(request.getStatus())) {
             checkUnused(id);
         }
-        repository.findByStartTimeAndEndTime(request.getStartTime(), request.getEndTime())
+        repository
+                .findByStartTimeAndEndTime(request.getStartTime(), request.getEndTime())
                 .filter(other -> !other.getId().equals(id))
-                .ifPresent(other -> { throw new ConflictException("Time slot already exists"); });
+                .ifPresent(
+                        other -> {
+                            throw new ConflictException("Time slot already exists");
+                        });
         slot.setStartTime(request.getStartTime());
         slot.setEndTime(request.getEndTime());
         slot.setStatus(request.getStatus());
@@ -90,23 +100,29 @@ public class TimeSlotService {
 
     private void checkUnused(Long id) {
         if (priceRepository.existsByTimeSlotId(id)) {
-            throw new ConflictException("Time slot is used by court prices; create a new slot instead");
+            throw new ConflictException(
+                    "Time slot is used by court prices; create a new slot instead");
         }
     }
 
     private TimeSlot required(Long id) {
-        return repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Time slot not found: " + id));
+        return repository
+                .findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Time slot not found: " + id));
     }
 
     private void validate(TimeSlotRequest request) {
-        if (request.getStartTime() == null || request.getEndTime() == null
+        if (request.getStartTime() == null
+                || request.getEndTime() == null
                 || !request.getStartTime().isBefore(request.getEndTime())
-                || request.getStatus() == null || !List.of("ACTIVE", "INACTIVE").contains(request.getStatus())) {
+                || request.getStatus() == null
+                || !List.of("ACTIVE", "INACTIVE").contains(request.getStatus())) {
             throw new IllegalArgumentException("Invalid time range or status");
         }
     }
 
     private TimeSlotResponse response(TimeSlot slot) {
-        return new TimeSlotResponse(slot.getId(), slot.getStartTime(), slot.getEndTime(), slot.getStatus());
+        return new TimeSlotResponse(
+                slot.getId(), slot.getStartTime(), slot.getEndTime(), slot.getStatus());
     }
 }

@@ -20,8 +20,8 @@ public class CourtReservationsController {
 
     @PostMapping
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).CREATE_BOOKING)")
-    public ResponseEntity<BookingReceiptResponse> reserve(@PathVariable Long courtId,
-            @Valid @RequestBody ReserveCourtRequest request) {
+    public ResponseEntity<BookingReceiptResponse> reserve(
+            @PathVariable Long courtId, @Valid @RequestBody ReserveCourtRequest request) {
         var result = bookingService.reserve(authHelper.getCurrentUserId(), courtId, request);
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(result.receipt());

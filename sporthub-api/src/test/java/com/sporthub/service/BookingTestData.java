@@ -9,8 +9,7 @@ import java.time.LocalTime;
 final class BookingTestData {
     static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 5, 10, 0);
 
-    private BookingTestData() {
-    }
+    private BookingTestData() {}
 
     static Court court() {
         User owner = new User();

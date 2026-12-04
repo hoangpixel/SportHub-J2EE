@@ -16,15 +16,23 @@ import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     boolean existsByBookingId(Long bookingId);
+
     Optional<Payment> findByBookingId(Long bookingId);
+
     Optional<Payment> findByBookingGroupId(Long groupId);
+
     boolean existsByBookingGroupIdAndStatus(Long groupId, PaymentStatus status);
+
     Optional<Payment> findByOrderCode(Long orderCode);
+
     boolean existsByBookingIdAndStatus(Long bookingId, PaymentStatus status);
+
     Optional<Payment> findByBookingIdAndStatus(Long bookingId, PaymentStatus status);
+
     Page<Payment> findByUserId(Long userId, Pageable pageable);
 
-    @Query("""
+    @Query(
+            """
             select p.id from Payment p
             where p.id > :afterId and p.status = com.sporthub.enums.PaymentStatus.PENDING
             and p.orderCode is not null and p.paymentLinkId is not null
@@ -32,16 +40,20 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             and p.reconciliationReason is null
             order by p.id
             """)
-    List<Long> findPayosIntentsToCheck(long afterId, LocalDateTime cutoff, LocalDateTime groupCutoff, Pageable limit);
+    List<Long> findPayosIntentsToCheck(
+            long afterId, LocalDateTime cutoff, LocalDateTime groupCutoff, Pageable limit);
 
-    @Query("""
+    @Query(
+            """
             select distinct p.booking.id from Payment p where p.booking.id in :bookingIds
             and p.status in (com.sporthub.enums.PaymentStatus.COMPLETED,
                 com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED, com.sporthub.enums.PaymentStatus.REFUNDED)
             """)
-    java.util.Set<Long> findConsumedBookingIds(@Param("bookingIds") java.util.Collection<Long> bookingIds);
+    java.util.Set<Long> findConsumedBookingIds(
+            @Param("bookingIds") java.util.Collection<Long> bookingIds);
 
-    @Query("""
+    @Query(
+            """
             select payment from Payment payment
             where payment.revenueOwnerId = :ownerId or (payment.orderCode is null and exists (select detail.id from BookingDetail detail
                 where detail.booking = payment.booking and detail.court.venue.owner.id = :ownerId)
@@ -50,7 +62,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """)
     Page<Payment> findByCourtOwnerId(@Param("ownerId") Long ownerId, Pageable pageable);
 
-    @Query("""
+    @Query(
+            """
             select sum(payment.amount - payment.refundedAmount) from Payment payment
             where payment.status in (com.sporthub.enums.PaymentStatus.COMPLETED,
                 com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED, com.sporthub.enums.PaymentStatus.REFUNDED)
@@ -62,7 +75,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """)
     BigDecimal revenueForDashboard(@Param("ownerId") Long ownerId);
 
-    @Query("""
+    @Query(
+            """
             select sum(payment.amount) from Payment payment
             where payment.status in (com.sporthub.enums.PaymentStatus.COMPLETED,
                 com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED, com.sporthub.enums.PaymentStatus.REFUNDED)
@@ -74,7 +88,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """)
     BigDecimal grossRevenueForDashboard(@Param("ownerId") Long ownerId);
 
-    @Query("""
+    @Query(
+            """
             select sum(payment.refundedAmount) from Payment payment
             where payment.status in (com.sporthub.enums.PaymentStatus.COMPLETED,
                 com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED, com.sporthub.enums.PaymentStatus.REFUNDED)
@@ -86,7 +101,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """)
     BigDecimal refundedForDashboard(@Param("ownerId") Long ownerId);
 
-    @Query("""
+    @Query(
+            """
             select new com.sporthub.dto.response.MonthlyRevenueResponse(
                 year(payment.paidAt), month(payment.paidAt), sum(payment.amount - payment.refundedAmount),
                 count(payment), sum(payment.amount), sum(payment.refundedAmount))
@@ -102,5 +118,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             group by year(payment.paidAt), month(payment.paidAt)
             order by year(payment.paidAt) desc, month(payment.paidAt) desc
             """)
-    List<MonthlyRevenueResponse> monthlyRevenueForDashboard(@Param("ownerId") Long ownerId, Pageable pageable);
+    List<MonthlyRevenueResponse> monthlyRevenueForDashboard(
+            @Param("ownerId") Long ownerId, Pageable pageable);
 }

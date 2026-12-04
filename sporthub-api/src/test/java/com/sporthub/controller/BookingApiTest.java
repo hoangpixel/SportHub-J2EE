@@ -30,10 +30,21 @@ import static org.springframework.security.config.Customizer.withDefaults;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {BookingController.class, PaymentController.class, PaymentManagementController.class, ReviewController.class, ReviewManagementController.class,
-        PublicCourtDataController.class, VoucherController.class, DashboardController.class},
-        excludeFilters = @ComponentScan.Filter(
-        type = FilterType.ASSIGNABLE_TYPE, classes = {SecurityConfig.class, JwtAuthenticationFilter.class}))
+@WebMvcTest(
+        controllers = {
+            BookingController.class,
+            PaymentController.class,
+            PaymentManagementController.class,
+            ReviewController.class,
+            ReviewManagementController.class,
+            PublicCourtDataController.class,
+            VoucherController.class,
+            DashboardController.class
+        },
+        excludeFilters =
+                @ComponentScan.Filter(
+                        type = FilterType.ASSIGNABLE_TYPE,
+                        classes = {SecurityConfig.class, JwtAuthenticationFilter.class}))
 @Import(BookingApiTest.TestSecurityConfiguration.class)
 class BookingApiTest {
     @Autowired private MockMvc mockMvc;
@@ -50,7 +61,8 @@ class BookingApiTest {
     @MockBean private VoucherService voucherService;
     @MockBean private DashboardService dashboardService;
 
-    private static final String BOOKING_BODY = """
+    private static final String BOOKING_BODY =
+            """
             {"courtId":1,"bookingDate":"2030-01-01","timeSlotIds":[1],"bookingType":"PRIVATE"}
             """;
 
@@ -89,8 +101,11 @@ class BookingApiTest {
     @WithMockUser(authorities = "MODERATE_REVIEWS")
     void staffPermissionAloneCannotReadOrModerateAdminReviews() throws Exception {
         mockMvc.perform(get("/api/admin/reviews")).andExpect(status().isForbidden());
-        mockMvc.perform(put("/api/admin/reviews/5/status").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"HIDDEN\"}")).andExpect(status().isForbidden());
+        mockMvc.perform(
+                        put("/api/admin/reviews/5/status")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"status\":\"HIDDEN\"}"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(reviewManagementService);
     }
 
@@ -98,8 +113,11 @@ class BookingApiTest {
     @WithMockUser(authorities = "ROLE_ADMIN")
     void adminRoleWithoutModeratePermissionCannotListOrChangeReviewStatus() throws Exception {
         mockMvc.perform(get("/api/admin/reviews")).andExpect(status().isForbidden());
-        mockMvc.perform(put("/api/admin/reviews/5/status").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"HIDDEN\"}")).andExpect(status().isForbidden());
+        mockMvc.perform(
+                        put("/api/admin/reviews/5/status")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"status\":\"HIDDEN\"}"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(reviewManagementService);
     }
 
@@ -107,9 +125,13 @@ class BookingApiTest {
     @WithMockUser(authorities = {"ROLE_ADMIN", "MODERATE_REVIEWS"})
     void administratorCanListAndHideReviews() throws Exception {
         mockMvc.perform(get("/api/admin/reviews")).andExpect(status().isOk());
-        mockMvc.perform(get("/api/admin/reviews").param("venueId", "12")).andExpect(status().isOk());
-        mockMvc.perform(put("/api/admin/reviews/5/status").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"HIDDEN\"}")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/reviews").param("venueId", "12"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        put("/api/admin/reviews/5/status")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"status\":\"HIDDEN\"}"))
+                .andExpect(status().isOk());
         verify(reviewManagementService).adminReviews(0, 10);
         verify(reviewManagementService).adminVenueReviews(12L, 0, 10);
         verify(reviewManagementService).updateStatus(5L, "HIDDEN");
@@ -119,8 +141,11 @@ class BookingApiTest {
     @WithMockUser(authorities = {"ROLE_ADMIN", "MODERATE_REVIEWS"})
     void unsupportedOrMissingReviewStatusIsBadRequest() throws Exception {
         for (String body : List.of("{}", "{\"status\":\"DELETED\"}", "{\"status\":\"hidden\"}")) {
-            mockMvc.perform(put("/api/admin/reviews/5/status").contentType(MediaType.APPLICATION_JSON)
-                    .content(body)).andExpect(status().isBadRequest());
+            mockMvc.perform(
+                            put("/api/admin/reviews/5/status")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(body))
+                    .andExpect(status().isBadRequest());
         }
         verifyNoInteractions(reviewManagementService);
     }
@@ -170,27 +195,35 @@ class BookingApiTest {
     @Test
     @WithMockUser(authorities = "VIEW_OWN_BOOKINGS")
     void customerCancellationPassesExpectedAmountAndValidatesMoney() throws Exception {
-        mockMvc.perform(put("/api/bookings/1/cancel").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"expectedRefundAmount\":90000.00}")).andExpect(status().isOk());
+        mockMvc.perform(
+                        put("/api/bookings/1/cancel")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"expectedRefundAmount\":90000.00}"))
+                .andExpect(status().isOk());
         verify(bookingService).cancelBooking(1L, new java.math.BigDecimal("90000.00"));
         clearInvocations(bookingService);
         for (String amount : List.of("-1", "0.001", "1000000000000", "\"invalid\"")) {
-            mockMvc.perform(put("/api/bookings/1/cancel").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"expectedRefundAmount\":" + amount + "}")).andExpect(status().isBadRequest());
+            mockMvc.perform(
+                            put("/api/bookings/1/cancel")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"expectedRefundAmount\":" + amount + "}"))
+                    .andExpect(status().isBadRequest());
         }
         verifyNoInteractions(bookingService);
     }
 
     @Test
     void anonymousCannotRequestCancellationQuote() throws Exception {
-        mockMvc.perform(get("/api/bookings/1/cancellation-quote")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/bookings/1/cancellation-quote"))
+                .andExpect(status().isUnauthorized());
         verifyNoInteractions(cancellationService);
     }
 
     @Test
     @WithMockUser
     void cancellationQuoteRequiresOwnBookingsPermission() throws Exception {
-        mockMvc.perform(get("/api/bookings/1/cancellation-quote")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/bookings/1/cancellation-quote"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(cancellationService);
     }
 
@@ -204,24 +237,33 @@ class BookingApiTest {
     @Test
     @WithMockUser(authorities = "MANAGE_BOOKINGS")
     void courtCancellationRequiresNonblankReason() throws Exception {
-        mockMvc.perform(put("/api/owner/bookings/1/cancel").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"reason\":\" \"}")).andExpect(status().isBadRequest());
+        mockMvc.perform(
+                        put("/api/owner/bookings/1/cancel")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"reason\":\" \"}"))
+                .andExpect(status().isBadRequest());
         verifyNoInteractions(bookingService);
     }
 
     @Test
     @WithMockUser(authorities = "MANAGE_BOOKINGS")
     void courtCancellationDelegatesWithReason() throws Exception {
-        mockMvc.perform(put("/api/owner/bookings/1/cancel").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"reason\":\"Maintenance\"}")).andExpect(status().isOk());
+        mockMvc.perform(
+                        put("/api/owner/bookings/1/cancel")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"reason\":\"Maintenance\"}"))
+                .andExpect(status().isOk());
         verify(bookingService).cancelByCourt(1L, "Maintenance");
     }
 
     @Test
     @WithMockUser(authorities = "VIEW_OWN_BOOKINGS")
     void ordinaryBookerCannotUseCourtCancellation() throws Exception {
-        mockMvc.perform(put("/api/owner/bookings/1/cancel").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"reason\":\"Maintenance\"}")).andExpect(status().isForbidden());
+        mockMvc.perform(
+                        put("/api/owner/bookings/1/cancel")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"reason\":\"Maintenance\"}"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(bookingService);
     }
 
@@ -231,15 +273,23 @@ class BookingApiTest {
         @Bean
         SecurityFilterChain testSecurityFilterChain(HttpSecurity http) throws Exception {
             return http.csrf(csrf -> csrf.disable())
-                    .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.GET, "/api/courts/**")
-                            .permitAll().anyRequest().authenticated())
-                    .httpBasic(withDefaults()).build();
+                    .authorizeHttpRequests(
+                            auth ->
+                                    auth.requestMatchers(HttpMethod.GET, "/api/courts/**")
+                                            .permitAll()
+                                            .anyRequest()
+                                            .authenticated())
+                    .httpBasic(withDefaults())
+                    .build();
         }
     }
 
     @Test
     void anonymousUserCannotCreateBooking() throws Exception {
-        mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(BOOKING_BODY))
+        mockMvc.perform(
+                        post("/api/bookings")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(BOOKING_BODY))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(bookingService);
     }
@@ -247,7 +297,10 @@ class BookingApiTest {
     @Test
     @WithMockUser
     void missingCreatePermissionIsForbidden() throws Exception {
-        mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(BOOKING_BODY))
+        mockMvc.perform(
+                        post("/api/bookings")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(BOOKING_BODY))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(bookingService);
     }
@@ -255,7 +308,10 @@ class BookingApiTest {
     @Test
     @WithMockUser(authorities = "CREATE_BOOKING")
     void validCreateRequestReturnsCreated() throws Exception {
-        mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(BOOKING_BODY))
+        mockMvc.perform(
+                        post("/api/bookings")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(BOOKING_BODY))
                 .andExpect(status().isCreated());
         verify(bookingService).createBooking(any());
     }
@@ -263,17 +319,26 @@ class BookingApiTest {
     @Test
     @WithMockUser(authorities = "CREATE_BOOKING")
     void emptySlotsAreRejectedBeforeService() throws Exception {
-        mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON)
-                .content(BOOKING_BODY.replace("[1]", "[]"))).andExpect(status().isBadRequest());
+        mockMvc.perform(
+                        post("/api/bookings")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(BOOKING_BODY.replace("[1]", "[]")))
+                .andExpect(status().isBadRequest());
         verifyNoInteractions(bookingService);
     }
 
     @Test
     @WithMockUser(authorities = "CREATE_BOOKING")
     void overlongVoucherIsRejected() throws Exception {
-        mockMvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON)
-                .content(BOOKING_BODY.replace("\"bookingType\"", "\"voucherCode\":\""
-                        + "X".repeat(51) + "\",\"bookingType\"")))
+        mockMvc.perform(
+                        post("/api/bookings")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        BOOKING_BODY.replace(
+                                                "\"bookingType\"",
+                                                "\"voucherCode\":\""
+                                                        + "X".repeat(51)
+                                                        + "\",\"bookingType\"")))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(bookingService);
     }
@@ -287,7 +352,8 @@ class BookingApiTest {
 
     @Test
     void dateAvailabilityIsPublicAndUsesDateService() throws Exception {
-        when(availabilityService.getAvailableSlots(1L, LocalDate.of(2030, 1, 1))).thenReturn(List.of());
+        when(availabilityService.getAvailableSlots(1L, LocalDate.of(2030, 1, 1)))
+                .thenReturn(List.of());
         mockMvc.perform(get("/api/courts/1/availability").param("date", "2030-01-01"))
                 .andExpect(status().isOk());
         verify(availabilityService).getAvailableSlots(1L, LocalDate.of(2030, 1, 1));
@@ -313,8 +379,10 @@ class BookingApiTest {
     @Test
     @WithMockUser(authorities = "CREATE_BOOKING")
     void invalidPaymentMethodReturnsBadRequest() throws Exception {
-        mockMvc.perform(post("/api/payments").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"bookingId\":1,\"paymentMethod\":\"UNKNOWN\"}"))
+        mockMvc.perform(
+                        post("/api/payments")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"bookingId\":1,\"paymentMethod\":\"UNKNOWN\"}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(paymentService);
     }
@@ -322,8 +390,10 @@ class BookingApiTest {
     @Test
     @WithMockUser(authorities = "CREATE_REVIEW")
     void invalidRatingReturnsBadRequest() throws Exception {
-        mockMvc.perform(post("/api/reviews").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"bookingId\":1,\"courtId\":1,\"rating\":6}"))
+        mockMvc.perform(
+                        post("/api/reviews")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"bookingId\":1,\"courtId\":1,\"rating\":6}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(reviewService);
     }
@@ -331,7 +401,10 @@ class BookingApiTest {
     @Test
     @WithMockUser(authorities = "VIEW_VOUCHERS")
     void voucherPreviewCallsBackendWithAmount() throws Exception {
-        mockMvc.perform(get("/api/vouchers/validate").param("code", "SAVE10").param("amount", "100000.00"))
+        mockMvc.perform(
+                        get("/api/vouchers/validate")
+                                .param("code", "SAVE10")
+                                .param("amount", "100000.00"))
                 .andExpect(status().isOk());
         verify(voucherService).preview("SAVE10", new java.math.BigDecimal("100000.00"));
     }
@@ -339,7 +412,10 @@ class BookingApiTest {
     @Test
     @WithMockUser(authorities = "VIEW_VOUCHERS")
     void malformedVoucherAmountIsBadRequest() throws Exception {
-        mockMvc.perform(get("/api/vouchers/validate").param("code", "SAVE10").param("amount", "invalid"))
+        mockMvc.perform(
+                        get("/api/vouchers/validate")
+                                .param("code", "SAVE10")
+                                .param("amount", "invalid"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(voucherService);
     }
@@ -375,8 +451,10 @@ class BookingApiTest {
     @Test
     @WithMockUser(authorities = "MANAGE_VOUCHERS")
     void invalidVoucherCreatePayloadIsRejected() throws Exception {
-        mockMvc.perform(post("/api/admin/vouchers").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"code\":\"SAVE10\",\"discountValue\":-1}"))
+        mockMvc.perform(
+                        post("/api/admin/vouchers")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"code\":\"SAVE10\",\"discountValue\":-1}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(voucherService);
     }

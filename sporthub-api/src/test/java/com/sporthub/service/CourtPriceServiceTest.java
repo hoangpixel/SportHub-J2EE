@@ -56,15 +56,29 @@ class CourtPriceServiceTest {
 
     @Test
     void overlappingPricesAreRejectedBeforeDeletingExistingPrices() {
-        assertThrows(ConflictException.class, () -> service.updatePrices(7L, 10L,
-                List.of(price(null, null, null), price(null, null, null))));
+        assertThrows(
+                ConflictException.class,
+                () ->
+                        service.updatePrices(
+                                7L,
+                                10L,
+                                List.of(price(null, null, null), price(null, null, null))));
         verifyNoInteractions(priceRepository);
     }
 
     @Test
     void invertedEffectiveDatesAreRejected() {
-        assertThrows(IllegalArgumentException.class, () -> service.updatePrices(7L, 10L,
-                List.of(price(1, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 11, 1)))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        service.updatePrices(
+                                7L,
+                                10L,
+                                List.of(
+                                        price(
+                                                1,
+                                                LocalDate.of(2026, 12, 1),
+                                                LocalDate.of(2026, 11, 1)))));
         verifyNoInteractions(priceRepository);
     }
 
@@ -83,7 +97,9 @@ class CourtPriceServiceTest {
         TimeSlot slot = new TimeSlot();
         slot.setStatus("INACTIVE");
         when(timeSlotRepository.findById(1L)).thenReturn(Optional.of(slot));
-        assertThrows(IllegalArgumentException.class, () -> service.updatePrices(7L, 10L, List.of(price(null, null, null))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.updatePrices(7L, 10L, List.of(price(null, null, null))));
         verifyNoInteractions(priceRepository);
     }
 

@@ -59,14 +59,16 @@ class CourtServiceTest {
         venue.setCloseTime(LocalTime.of(22, 0));
         var request = createRequest();
         when(courtRepository.save(any(Court.class))).thenAnswer(call -> call.getArgument(0));
-        when(scheduleRepository.save(any(CourtSchedule.class))).thenAnswer(call -> call.getArgument(0));
+        when(scheduleRepository.save(any(CourtSchedule.class)))
+                .thenAnswer(call -> call.getArgument(0));
         when(timeSlotRepository.findAll()).thenReturn(List.of());
 
         service.createCourt(7L, request);
 
         var schedules = org.mockito.ArgumentCaptor.forClass(CourtSchedule.class);
         verify(scheduleRepository, times(7)).save(schedules.capture());
-        assertEquals(List.of(1, 2, 3, 4, 5, 6, 7),
+        assertEquals(
+                List.of(1, 2, 3, 4, 5, 6, 7),
                 schedules.getAllValues().stream().map(CourtSchedule::getDayOfWeek).toList());
         for (var schedule : schedules.getAllValues()) {
             assertEquals(venue.getOpenTime(), schedule.getOpenTime());
@@ -114,7 +116,8 @@ class CourtServiceTest {
     @Test
     void linkedCourtIsReportedAsConflict() {
         doThrow(new DataIntegrityViolationException("Foreign key constraint"))
-                .when(courtRepository).flush();
+                .when(courtRepository)
+                .flush();
         assertThrows(ConflictException.class, () -> service.deleteCourt(7L, 10L));
     }
 }

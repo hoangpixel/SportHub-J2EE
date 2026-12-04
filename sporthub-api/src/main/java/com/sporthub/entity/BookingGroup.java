@@ -26,16 +26,22 @@ public class BookingGroup {
 
     @Column(nullable = false, length = 36, columnDefinition = "CHAR(36)")
     private String requestId;
+
     @Column(nullable = false, length = 64, columnDefinition = "CHAR(64)")
     private String requestFingerprint;
+
     @Column(nullable = false)
     private LocalDate startDate;
+
     @Column(nullable = false)
     private LocalDate endDate;
+
     @Column(nullable = false)
     private int months;
+
     @Column(nullable = false, length = 13)
     private String weekdays;
+
     @Column(nullable = false, length = 1000)
     private String fixedSlotIds;
 
@@ -45,16 +51,22 @@ public class BookingGroup {
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
+
     @Column(nullable = false)
     private int discountPercent;
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal discountAmount;
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
+
     @Column(nullable = false)
     private int totalMinutes;
+
     @Column(nullable = false)
     private LocalDateTime expiresAt;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 }

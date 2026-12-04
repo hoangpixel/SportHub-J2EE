@@ -13,16 +13,16 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/auth/google")
 @RequiredArgsConstructor
 public class GoogleAuthController {
-  private final GoogleAuthService service;
+    private final GoogleAuthService service;
 
-  @PostMapping
-  public LoginResponse login(@Valid @RequestBody GoogleLoginRequest r) {
-    return service.login(r.idToken());
-  }
+    @PostMapping
+    public LoginResponse login(@Valid @RequestBody GoogleLoginRequest r) {
+        return service.login(r.idToken());
+    }
 
-  @PostMapping("/link")
-  public ResponseEntity<Void> link(Authentication auth, @Valid @RequestBody GoogleLinkRequest r) {
-    service.link(auth.getName(), r.idToken(), r.currentPassword());
-    return ResponseEntity.noContent().build();
-  }
+    @PostMapping("/link")
+    public ResponseEntity<Void> link(Authentication auth, @Valid @RequestBody GoogleLinkRequest r) {
+        service.link(auth.getName(), r.idToken(), r.currentPassword());
+        return ResponseEntity.noContent().build();
+    }
 }

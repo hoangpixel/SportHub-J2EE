@@ -72,9 +72,15 @@ class BookingServiceTest {
         Court court = BookingTestData.court();
         TimeSlot slot = BookingTestData.slot(1L, 18, 19);
         when(bookingCourtRepository.lockById(1L)).thenReturn(Optional.of(court));
-        when(availabilityService.getAvailableSlots(1L, request.getBookingDate())).thenReturn(List.of(
-                new AvailableSlotResponse(1L, slot.getStartTime(), slot.getEndTime(),
-                        new BigDecimal("100000.00"), true)));
+        when(availabilityService.getAvailableSlots(1L, request.getBookingDate()))
+                .thenReturn(
+                        List.of(
+                                new AvailableSlotResponse(
+                                        1L,
+                                        slot.getStartTime(),
+                                        slot.getEndTime(),
+                                        new BigDecimal("100000.00"),
+                                        true)));
         when(timeSlotRepository.findAllById(request.getTimeSlotIds())).thenReturn(List.of(slot));
     }
 
@@ -85,7 +91,8 @@ class BookingServiceTest {
         User user = new User();
         user.setId(1L);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-        when(bookingRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(bookingRepository.saveAndFlush(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         BookingResponse response = bookingService.createBooking(request);
         assertEquals(BookingStatus.PENDING, response.status());
         assertEquals(new BigDecimal("100000.00"), response.totalAmount());
@@ -106,7 +113,8 @@ class BookingServiceTest {
     void rejectsUnavailableSlot() {
         CreateBookingRequest request = request();
         when(bookingCourtRepository.lockById(1L)).thenReturn(Optional.of(BookingTestData.court()));
-        when(availabilityService.getAvailableSlots(1L, request.getBookingDate())).thenReturn(List.of());
+        when(availabilityService.getAvailableSlots(1L, request.getBookingDate()))
+                .thenReturn(List.of());
         when(timeSlotRepository.findAllById(request.getTimeSlotIds()))
                 .thenReturn(List.of(BookingTestData.slot(1L, 18, 19)));
         assertThrows(ConflictException.class, () -> bookingService.createBooking(request));
@@ -135,7 +143,8 @@ class BookingServiceTest {
 
     @Test
     void onlyBookerCanCancel() {
-        when(cancellationService.cancelByBooker(1L)).thenThrow(new ForbiddenException("Not booker"));
+        when(cancellationService.cancelByBooker(1L))
+                .thenThrow(new ForbiddenException("Not booker"));
         assertThrows(ForbiddenException.class, () -> bookingService.cancelBooking(1L));
         verify(bookingRepository, never()).save(any());
     }
@@ -150,7 +159,8 @@ class BookingServiceTest {
 
     @Test
     void cancellationConflictsArePropagated() {
-        when(cancellationService.cancelByBooker(1L)).thenThrow(new ConflictException("Cannot cancel"));
+        when(cancellationService.cancelByBooker(1L))
+                .thenThrow(new ConflictException("Cannot cancel"));
         assertThrows(ConflictException.class, () -> bookingService.cancelBooking(1L));
     }
 
@@ -174,7 +184,8 @@ class BookingServiceTest {
         Booking booking = finishedBooking();
         when(authHelper.getCurrentUserId()).thenReturn(2L);
         when(bookingRepository.lockById(1L)).thenReturn(Optional.of(booking));
-        when(paymentRepository.existsByBookingIdAndStatus(1L, PaymentStatus.COMPLETED)).thenReturn(true);
+        when(paymentRepository.existsByBookingIdAndStatus(1L, PaymentStatus.COMPLETED))
+                .thenReturn(true);
         when(bookingRepository.save(booking)).thenReturn(booking);
         assertEquals(BookingStatus.COMPLETED, bookingService.completeBooking(1L).status());
     }
@@ -182,10 +193,15 @@ class BookingServiceTest {
     @Test
     void adminCompletesBookingWithoutOwningCourt() {
         Booking booking = finishedBooking();
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                "admin", "unused", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(
+                                "admin",
+                                "unused",
+                                List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
         when(bookingRepository.lockById(1L)).thenReturn(Optional.of(booking));
-        when(paymentRepository.existsByBookingIdAndStatus(1L, PaymentStatus.COMPLETED)).thenReturn(true);
+        when(paymentRepository.existsByBookingIdAndStatus(1L, PaymentStatus.COMPLETED))
+                .thenReturn(true);
         when(bookingRepository.save(booking)).thenReturn(booking);
         assertEquals(BookingStatus.COMPLETED, bookingService.completeBooking(1L).status());
     }

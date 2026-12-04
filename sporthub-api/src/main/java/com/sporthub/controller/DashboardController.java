@@ -36,7 +36,8 @@ public class DashboardController {
     }
 
     @GetMapping("/admin/dashboard/top-courts")
-    @PreAuthorize("hasRole('ADMIN') and hasAuthority(T(com.sporthub.constant.Permissions).VIEW_ADMIN_DASHBOARD)")
+    @PreAuthorize(
+            "hasRole('ADMIN') and hasAuthority(T(com.sporthub.constant.Permissions).VIEW_ADMIN_DASHBOARD)")
     public List<TopCourtResponse> adminTopCourts(@RequestParam(defaultValue = "5") int limit) {
         return dashboardService.adminTopCourts(limit);
     }

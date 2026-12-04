@@ -16,49 +16,26 @@ public class VenueController {
 
     @GetMapping
     public ResponseEntity<Page<VenueResponse>> getVenues(
-
-            @RequestParam(defaultValue = "")
-            String keyword,
-
-            @RequestParam(required = false)
-            String city,
-
-            @RequestParam(required = false)
-            String district,
-
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) String district,
             @RequestParam(required = false) String ward,
-
             @RequestParam(required = false) Long sportId,
-
-            @RequestParam(required = false)
-            String status,
-
-            @RequestParam(defaultValue = "0")
-            int page,
-
-            @RequestParam(defaultValue = "10")
-            int size,
-
-            @RequestParam(defaultValue = "id")
-            String sortBy,
-
-            @RequestParam(defaultValue = "desc")
-            String direction) {
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction) {
 
         return ResponseEntity.ok(
                 venueService.searchVenues(
-                        keyword, city, district, ward, sportId, status,
-                        page, size, sortBy, direction
-                )
-        );
+                        keyword, city, district, ward, sportId, status, page, size, sortBy,
+                        direction));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<VenueResponse> getVenueById(
-            @PathVariable Long id) {
+    public ResponseEntity<VenueResponse> getVenueById(@PathVariable Long id) {
 
-        return ResponseEntity.ok(
-                venueService.getVenueById(id)
-        );
+        return ResponseEntity.ok(venueService.getVenueById(id));
     }
 }

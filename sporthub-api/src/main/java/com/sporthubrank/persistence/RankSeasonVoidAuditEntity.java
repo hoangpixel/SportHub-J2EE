@@ -5,29 +5,76 @@ import java.time.Instant;
 import lombok.Getter;
 import org.hibernate.annotations.Immutable;
 
-/** Opt-in append-only mapping. Scalar FKs/checks live in V7/V8 drafts; no writer or proof here.
- * Data is caller-supplied: future lifecycle writer must validate decisions/evidence under shared locks.
- */
-@Entity @Table(name = "rank_season_void_audits", uniqueConstraints = @UniqueConstraint(name = "uk_season_void_receipt", columnNames = "season_id"))
-@Immutable @Getter
+@Entity
+@Table(
+        name = "rank_season_void_audits",
+        uniqueConstraints =
+                @UniqueConstraint(name = "uk_season_void_receipt", columnNames = "season_id"))
+@Immutable
+@Getter
 public class RankSeasonVoidAuditEntity {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
-    @Column(name = "season_id", nullable = false, updatable = false) private long seasonId;
-    @Column(name = "sport_id", nullable = false, updatable = false) private long sportId;
-    @Column(name = "actor_user_id", nullable = false, updatable = false) private long actorUserId;
-    @Column(name = "previous_status", nullable = false, updatable = false, length = 30) private String previousStatus;
-    @Column(name = "previous_version", nullable = false, updatable = false) private int previousVersion;
-    @Column(name = "policy_id", nullable = false, updatable = false, length = 50) private String policyId;
-    @Column(name = "empty_classification", nullable = false, updatable = false, length = 1) private String emptyClassification;
-    @Column(name = "reason", nullable = false, updatable = false, length = 500) private String reason;
-    @Column(name = "evidence_fingerprint", nullable = false, updatable = false, length = 64) private String evidenceFingerprint;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "season_id", nullable = false, updatable = false)
+    private long seasonId;
+
+    @Column(name = "sport_id", nullable = false, updatable = false)
+    private long sportId;
+
+    @Column(name = "actor_user_id", nullable = false, updatable = false)
+    private long actorUserId;
+
+    @Column(name = "previous_status", nullable = false, updatable = false, length = 30)
+    private String previousStatus;
+
+    @Column(name = "previous_version", nullable = false, updatable = false)
+    private int previousVersion;
+
+    @Column(name = "policy_id", nullable = false, updatable = false, length = 50)
+    private String policyId;
+
+    @Column(name = "empty_classification", nullable = false, updatable = false, length = 1)
+    private String emptyClassification;
+
+    @Column(name = "reason", nullable = false, updatable = false, length = 500)
+    private String reason;
+
+    @Column(name = "evidence_fingerprint", nullable = false, updatable = false, length = 64)
+    private String evidenceFingerprint;
+
     @Convert(converter = UtcInstantConverter.class)
-    @Column(name = "voided_at", nullable = false, updatable = false, columnDefinition = "datetime(6)") private Instant voidedAt;
+    @Column(
+            name = "voided_at",
+            nullable = false,
+            updatable = false,
+            columnDefinition = "datetime(6)")
+    private Instant voidedAt;
+
     @Convert(converter = UtcInstantConverter.class)
-    @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "datetime(6)") private Instant createdAt;
+    @Column(
+            name = "created_at",
+            nullable = false,
+            updatable = false,
+            columnDefinition = "datetime(6)")
+    private Instant createdAt;
 
     protected RankSeasonVoidAuditEntity() {}
-    public record Data(long seasonId, long sportId, long actorUserId, String previousStatus, int previousVersion, String policyId, String emptyClassification, String reason, String evidenceFingerprint, Instant voidedAt, Instant createdAt) {}
+
+    public record Data(
+            long seasonId,
+            long sportId,
+            long actorUserId,
+            String previousStatus,
+            int previousVersion,
+            String policyId,
+            String emptyClassification,
+            String reason,
+            String evidenceFingerprint,
+            Instant voidedAt,
+            Instant createdAt) {}
+
     public static RankSeasonVoidAuditEntity from(Data data) {
         java.util.Objects.requireNonNull(data);
         var entity = new RankSeasonVoidAuditEntity();

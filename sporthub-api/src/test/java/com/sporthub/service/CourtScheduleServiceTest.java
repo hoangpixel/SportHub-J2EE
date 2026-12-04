@@ -53,36 +53,43 @@ class CourtScheduleServiceTest {
 
     @Test
     void duplicateDayIsRejectedBeforeDeletingExistingSchedules() {
-        assertThrows(ConflictException.class, () -> service.updateSchedules(7L, 10L,
-                List.of(schedule(1, 6, 22), schedule(1, 7, 20))));
+        assertThrows(
+                ConflictException.class,
+                () ->
+                        service.updateSchedules(
+                                7L, 10L, List.of(schedule(1, 6, 22), schedule(1, 7, 20))));
         verifyNoInteractions(scheduleRepository);
     }
 
     @Test
     void hoursOutsideVenueAreRejected() {
-        assertThrows(IllegalArgumentException.class, () -> service.updateSchedules(7L, 10L,
-                List.of(schedule(1, 5, 22))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.updateSchedules(7L, 10L, List.of(schedule(1, 5, 22))));
         verifyNoInteractions(scheduleRepository);
     }
 
     @Test
     void reversedHoursAreRejected() {
-        assertThrows(ConflictException.class, () -> service.updateSchedules(7L, 10L,
-                List.of(schedule(1, 22, 6))));
+        assertThrows(
+                ConflictException.class,
+                () -> service.updateSchedules(7L, 10L, List.of(schedule(1, 22, 6))));
         verifyNoInteractions(scheduleRepository);
     }
 
     @Test
     void invalidDayIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> service.updateSchedules(7L, 10L,
-                List.of(schedule(0, 6, 22))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.updateSchedules(7L, 10L, List.of(schedule(0, 6, 22))));
         verifyNoInteractions(scheduleRepository);
     }
 
     @Test
     void anotherOwnerCannotChangeSchedules() {
-        assertThrows(ForbiddenException.class, () -> service.updateSchedules(8L, 10L,
-                List.of(schedule(1, 6, 22))));
+        assertThrows(
+                ForbiddenException.class,
+                () -> service.updateSchedules(8L, 10L, List.of(schedule(1, 6, 22))));
         verifyNoInteractions(scheduleRepository);
     }
 

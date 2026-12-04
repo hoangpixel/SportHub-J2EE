@@ -29,45 +29,36 @@ public class PublicCourtDataController {
     private final TimeSlotRepository timeSlotRepository;
 
     @GetMapping("/courts/{id}/schedule")
-    public ResponseEntity<List<CourtScheduleResponse>> getSchedule(
-            @PathVariable Long id) {
+    public ResponseEntity<List<CourtScheduleResponse>> getSchedule(@PathVariable Long id) {
 
-        return ResponseEntity.ok(
-                scheduleService.getSchedules(id)
-        );
+        return ResponseEntity.ok(scheduleService.getSchedules(id));
     }
 
     @GetMapping("/courts/{id}/prices")
-    public ResponseEntity<List<CourtPriceResponse>> getPrices(
-            @PathVariable Long id) {
+    public ResponseEntity<List<CourtPriceResponse>> getPrices(@PathVariable Long id) {
 
-        return ResponseEntity.ok(
-                priceService.getPrices(id)
-        );
+        return ResponseEntity.ok(priceService.getPrices(id));
     }
 
     @GetMapping(value = "/courts/{id}/availability", params = "!date")
     public ResponseEntity<List<AvailableSlotResponse>> getAvailability(
             @PathVariable Long id,
-
             @RequestParam(required = false) Integer dayOfWeek,
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate date) {
 
-        return ResponseEntity.ok(
-                availabilityService.getAvailableSlots(id, dayOfWeek)
-        );
+        return ResponseEntity.ok(availabilityService.getAvailableSlots(id, dayOfWeek));
     }
 
     @GetMapping("/time-slots")
     public ResponseEntity<List<TimeSlotResponse>> getTimeSlots() {
 
-        List<TimeSlotResponse> slots = timeSlotRepository.findAll()
-                .stream()
-                .filter(slot -> "ACTIVE".equals(slot.getStatus()))
-                .sorted(Comparator.comparing(TimeSlot::getStartTime))
-                .map(this::toTimeSlotResponse)
-                .toList();
+        List<TimeSlotResponse> slots =
+                timeSlotRepository.findAll().stream()
+                        .filter(slot -> "ACTIVE".equals(slot.getStatus()))
+                        .sorted(Comparator.comparing(TimeSlot::getStartTime))
+                        .map(this::toTimeSlotResponse)
+                        .toList();
 
         return ResponseEntity.ok(slots);
     }
@@ -75,10 +66,6 @@ public class PublicCourtDataController {
     private TimeSlotResponse toTimeSlotResponse(TimeSlot slot) {
 
         return new TimeSlotResponse(
-                slot.getId(),
-                slot.getStartTime(),
-                slot.getEndTime(),
-                slot.getStatus()
-        );
+                slot.getId(), slot.getStartTime(), slot.getEndTime(), slot.getStatus());
     }
 }

@@ -18,63 +18,66 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class SupportController {
 
-  private final SupportService supportService;
+    private final SupportService supportService;
 
-  @PostMapping
-  public ResponseEntity<SupportConversationResponse> createConversation(
-      Authentication authentication, @Valid @RequestBody CreateSupportConversationRequest request) {
-    SupportConversationResponse response =
-        supportService.createConversation(authentication.getName(), request);
-    return ResponseEntity.status(HttpStatus.CREATED).body(response);
-  }
+    @PostMapping
+    public ResponseEntity<SupportConversationResponse> createConversation(
+            Authentication authentication,
+            @Valid @RequestBody CreateSupportConversationRequest request) {
+        SupportConversationResponse response =
+                supportService.createConversation(authentication.getName(), request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
 
-  @GetMapping("/my")
-  public ResponseEntity<Page<SupportConversationResponse>> getMyConversations(
-      Authentication authentication,
-      @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "10") int size) {
-    return ResponseEntity.ok(
-        supportService.getMyConversations(authentication.getName(), page, size));
-  }
+    @GetMapping("/my")
+    public ResponseEntity<Page<SupportConversationResponse>> getMyConversations(
+            Authentication authentication,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(
+                supportService.getMyConversations(authentication.getName(), page, size));
+    }
 
-  @GetMapping("/{conversationId}")
-  public SupportConversationResponse detail(
-      Authentication auth, @PathVariable Long conversationId) {
-    return supportService.getConversation(auth.getName(), conversationId);
-  }
+    @GetMapping("/{conversationId}")
+    public SupportConversationResponse detail(
+            Authentication auth, @PathVariable Long conversationId) {
+        return supportService.getConversation(auth.getName(), conversationId);
+    }
 
-  @GetMapping("/{conversationId}/events")
-  public Page<com.sporthub.dto.response.SupportEventResponse> events(
-      Authentication auth,
-      @PathVariable Long conversationId,
-      @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "30") int size) {
-    return supportService.getEvents(auth.getName(), conversationId, page, size);
-  }
+    @GetMapping("/{conversationId}/events")
+    public Page<com.sporthub.dto.response.SupportEventResponse> events(
+            Authentication auth,
+            @PathVariable Long conversationId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "30") int size) {
+        return supportService.getEvents(auth.getName(), conversationId, page, size);
+    }
 
-  @GetMapping("/{conversationId}/messages")
-  public ResponseEntity<Page<SupportMessageResponse>> getMessages(
-      Authentication authentication,
-      @PathVariable Long conversationId,
-      @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "30") int size) {
-    return ResponseEntity.ok(
-        supportService.getMessages(authentication.getName(), conversationId, page, size));
-  }
+    @GetMapping("/{conversationId}/messages")
+    public ResponseEntity<Page<SupportMessageResponse>> getMessages(
+            Authentication authentication,
+            @PathVariable Long conversationId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "30") int size) {
+        return ResponseEntity.ok(
+                supportService.getMessages(authentication.getName(), conversationId, page, size));
+    }
 
-  @PostMapping("/{conversationId}/messages")
-  public ResponseEntity<SupportMessageResponse> sendMessage(
-      Authentication authentication,
-      @PathVariable Long conversationId,
-      @Valid @RequestBody SendSupportMessageRequest request) {
-    return ResponseEntity.status(HttpStatus.CREATED)
-        .body(supportService.sendMessage(authentication.getName(), conversationId, request));
-  }
+    @PostMapping("/{conversationId}/messages")
+    public ResponseEntity<SupportMessageResponse> sendMessage(
+            Authentication authentication,
+            @PathVariable Long conversationId,
+            @Valid @RequestBody SendSupportMessageRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(
+                        supportService.sendMessage(
+                                authentication.getName(), conversationId, request));
+    }
 
-  @PutMapping("/{conversationId}/reopen")
-  public ResponseEntity<SupportConversationResponse> reopenConversation(
-      Authentication authentication, @PathVariable Long conversationId) {
-    return ResponseEntity.ok(
-        supportService.reopenConversation(authentication.getName(), conversationId));
-  }
+    @PutMapping("/{conversationId}/reopen")
+    public ResponseEntity<SupportConversationResponse> reopenConversation(
+            Authentication authentication, @PathVariable Long conversationId) {
+        return ResponseEntity.ok(
+                supportService.reopenConversation(authentication.getName(), conversationId));
+    }
 }

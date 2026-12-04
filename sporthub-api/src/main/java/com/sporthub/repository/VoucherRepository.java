@@ -9,8 +9,11 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
-public interface VoucherRepository extends JpaRepository<Voucher, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Voucher> {
+public interface VoucherRepository
+        extends JpaRepository<Voucher, Long>,
+                org.springframework.data.jpa.repository.JpaSpecificationExecutor<Voucher> {
     Optional<Voucher> findByCodeIgnoreCase(String code);
+
     boolean existsByCodeIgnoreCase(String code);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

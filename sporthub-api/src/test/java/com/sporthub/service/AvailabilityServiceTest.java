@@ -56,7 +56,8 @@ class AvailabilityServiceTest {
         CourtSchedule schedule = new CourtSchedule();
         schedule.setOpenTime(LocalTime.of(6, 0));
         schedule.setCloseTime(LocalTime.of(22, 0));
-        when(scheduleRepository.findByCourtIdAndDayOfWeek(10L, 1)).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByCourtIdAndDayOfWeek(10L, 1))
+                .thenReturn(Optional.of(schedule));
         when(timeSlotRepository.findAll()).thenReturn(List.of(slot));
     }
 
@@ -96,7 +97,9 @@ class AvailabilityServiceTest {
         inactive.setStatus("INACTIVE");
         when(priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(10L))
                 .thenReturn(List.of(expired, future, inactive, generic));
-        assertEquals(new BigDecimal("80000"), service.getAvailableSlots(10L, null, date).get(0).getPrice());
+        assertEquals(
+                new BigDecimal("80000"),
+                service.getAvailableSlots(10L, null, date).get(0).getPrice());
     }
 
     @Test
@@ -125,8 +128,11 @@ class AvailabilityServiceTest {
         occupied.setEndTime(LocalTime.of(9, 30));
         when(priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(10L))
                 .thenReturn(List.of(price(1L, null, "80000")));
-        when(bookingDetailRepository.findOccupiedSlots(org.mockito.ArgumentMatchers.eq(10L),
-                org.mockito.ArgumentMatchers.eq(date), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(occupied));
+        when(bookingDetailRepository.findOccupiedSlots(
+                        org.mockito.ArgumentMatchers.eq(10L),
+                        org.mockito.ArgumentMatchers.eq(date),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(occupied));
         var result = service.getAvailableSlots(10L, null, date).getFirst();
         assertFalse(result.isAvailable());
         assertEquals(new BigDecimal("80000"), result.getPrice());
@@ -142,7 +148,8 @@ class AvailabilityServiceTest {
 
     @Test
     void invalidOrMissingDayIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> service.getAvailableSlots(10L, null, null));
+        assertThrows(
+                IllegalArgumentException.class, () -> service.getAvailableSlots(10L, null, null));
         assertThrows(IllegalArgumentException.class, () -> service.getAvailableSlots(10L, 0, null));
         assertThrows(IllegalArgumentException.class, () -> service.getAvailableSlots(10L, 8, null));
     }

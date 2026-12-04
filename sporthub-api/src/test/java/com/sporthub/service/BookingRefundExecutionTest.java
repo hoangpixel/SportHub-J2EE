@@ -54,7 +54,8 @@ class BookingRefundExecutionTest {
         payment.setPaidAt(bookingTime.startsAt(booking).minusDays(2));
         lenient().when(bookingRepository.lockById(1L)).thenReturn(Optional.of(booking));
         lenient().when(bookingRepository.save(booking)).thenReturn(booking);
-        lenient().when(paymentRepository.findByBookingIdAndStatus(1L, PaymentStatus.COMPLETED))
+        lenient()
+                .when(paymentRepository.findByBookingIdAndStatus(1L, PaymentStatus.COMPLETED))
                 .thenReturn(Optional.of(payment));
         lenient().when(authHelper.getCurrentUserId()).thenReturn(1L);
         lenient().doReturn(bookingTime.startsAt(booking).minusHours(6)).when(bookingTime).now();
@@ -67,11 +68,15 @@ class BookingRefundExecutionTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"12,300000.00,REFUNDED", "8,270000.00,PARTIALLY_REFUNDED",
-            "4,240000.00,PARTIALLY_REFUNDED", "2,210000.00,PARTIALLY_REFUNDED",
-            "1,150000.00,PARTIALLY_REFUNDED"})
-    void persistsApprovedRefundAndAuditWithoutOverwritingOriginalAmount(int hours, String refund,
-                                                                      PaymentStatus status) {
+    @CsvSource({
+        "12,300000.00,REFUNDED",
+        "8,270000.00,PARTIALLY_REFUNDED",
+        "4,240000.00,PARTIALLY_REFUNDED",
+        "2,210000.00,PARTIALLY_REFUNDED",
+        "1,150000.00,PARTIALLY_REFUNDED"
+    })
+    void persistsApprovedRefundAndAuditWithoutOverwritingOriginalAmount(
+            int hours, String refund, PaymentStatus status) {
         doReturn(bookingTime.startsAt(booking).minusHours(hours)).when(bookingTime).now();
         assertEquals(booking, service.cancelByBooker(1L, new BigDecimal(refund)));
         assertEquals(new BigDecimal(refund), payment.getRefundedAmount());
@@ -98,7 +103,9 @@ class BookingRefundExecutionTest {
     @Test
     void staleOrMissingQuoteCannotSilentlyChangeRefundOrWriteAnything() {
         assertThrows(ConflictException.class, () -> service.cancelByBooker(1L));
-        assertThrows(ConflictException.class, () -> service.cancelByBooker(1L, new BigDecimal("300000.00")));
+        assertThrows(
+                ConflictException.class,
+                () -> service.cancelByBooker(1L, new BigDecimal("300000.00")));
         assertEquals(BookingStatus.CONFIRMED, booking.getStatus());
         assertEquals(PaymentStatus.COMPLETED, payment.getStatus());
         verify(paymentRepository, never()).save(any());
@@ -148,8 +155,12 @@ class BookingRefundExecutionTest {
     void adminCanCancelForCourtButUnrelatedOwnerCannot() {
         when(authHelper.getCurrentUserId()).thenReturn(99L);
         assertThrows(ForbiddenException.class, () -> service.cancelByCourt(1L, "Maintenance"));
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                "admin", "unused", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(
+                                "admin",
+                                "unused",
+                                List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
         service.cancelByCourt(1L, "Emergency closure");
         assertEquals(PaymentStatus.REFUNDED, payment.getStatus());
     }
@@ -157,7 +168,8 @@ class BookingRefundExecutionTest {
     @Test
     void courtCancellationRejectsMissingReasonAndStartedPlay() {
         assertThrows(IllegalArgumentException.class, () -> service.cancelByCourt(1L, " "));
-        assertThrows(IllegalArgumentException.class, () -> service.cancelByCourt(1L, "a".repeat(501)));
+        assertThrows(
+                IllegalArgumentException.class, () -> service.cancelByCourt(1L, "a".repeat(501)));
         when(authHelper.getCurrentUserId()).thenReturn(2L);
         doReturn(bookingTime.startsAt(booking)).when(bookingTime).now();
         assertThrows(ConflictException.class, () -> service.cancelByCourt(1L, "Maintenance"));

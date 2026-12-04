@@ -7,6 +7,5 @@ import lombok.Setter;
 @Getter
 @Setter
 public class CatalogStatusRequest {
-    @NotBlank
-    private String status;
+    @NotBlank private String status;
 }

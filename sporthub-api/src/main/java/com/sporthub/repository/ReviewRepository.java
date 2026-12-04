@@ -12,18 +12,25 @@ import java.util.Optional;
 
 public interface ReviewRepository extends JpaRepository<Review, Long> {
     boolean existsByBookingId(Long bookingId);
+
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user", "user.profile"})
     Page<Review> findByCourtIdAndStatus(Long courtId, String status, Pageable pageable);
+
     Page<Review> findByUserId(Long userId, Pageable pageable);
+
     Page<Review> findByCourtVenueOwnerId(Long ownerId, Pageable pageable);
 
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user", "booking", "court", "court.venue"})
-    Page<Review> findByCourtVenueIdAndCourtVenueOwnerId(Long venueId, Long ownerId, Pageable pageable);
+    @org.springframework.data.jpa.repository.EntityGraph(
+            attributePaths = {"user", "booking", "court", "court.venue"})
+    Page<Review> findByCourtVenueIdAndCourtVenueOwnerId(
+            Long venueId, Long ownerId, Pageable pageable);
 
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user", "booking", "court", "court.venue"})
+    @org.springframework.data.jpa.repository.EntityGraph(
+            attributePaths = {"user", "booking", "court", "court.venue"})
     Page<Review> findByCourtVenueId(Long venueId, Pageable pageable);
 
-    @Query("""
+    @Query(
+            """
             select new com.sporthub.dto.response.CommunityReviewResponse(
                 r.id, coalesce(nullif(trim(profile.fullName), ''), author.username),
                 r.rating, r.comment, r.court.name, r.court.venue.name, profile.avatarUrl)
@@ -32,7 +39,8 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
                   and r.court.venue.status = 'ACTIVE'
             order by r.createdAt desc, r.id desc
             """)
-    java.util.List<com.sporthub.dto.response.CommunityReviewResponse> findCommunityReviews(Pageable pageable);
+    java.util.List<com.sporthub.dto.response.CommunityReviewResponse> findCommunityReviews(
+            Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select review from Review review where review.id = :id")
@@ -41,14 +49,16 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     @Query("select avg(r.rating) from Review r where r.court.id = :courtId")
     Double averageRating(@Param("courtId") Long courtId);
 
-    @Query("""
+    @Query(
+            """
             select new com.sporthub.dto.response.VenueRatingResponse(
                 :venueId, count(r), avg(r.rating), count(case when r.status = 'VISIBLE' then 1 else null end))
             from Review r where r.court.venue.id = :venueId
             """)
     com.sporthub.dto.response.VenueRatingResponse venueRating(@Param("venueId") Long venueId);
 
-    @Query("""
+    @Query(
+            """
             select new com.sporthub.dto.response.VenueRatingResponse(
                 r.court.venue.id, count(r), avg(r.rating), count(case when r.status = 'VISIBLE' then 1 else null end))
             from Review r where r.court.venue.id in :venueIds
@@ -57,13 +67,15 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     java.util.List<com.sporthub.dto.response.VenueRatingResponse> venueRatings(
             @Param("venueIds") java.util.Collection<Long> venueIds);
 
-    @Query("""
+    @Query(
+            """
             select count(review) from Review review
             where (:ownerId is null or review.court.venue.owner.id = :ownerId)
             """)
     long countForDashboard(@Param("ownerId") Long ownerId);
 
-    @Query("""
+    @Query(
+            """
             select avg(review.rating) from Review review
             where (:ownerId is null or review.court.venue.owner.id = :ownerId)
             """)

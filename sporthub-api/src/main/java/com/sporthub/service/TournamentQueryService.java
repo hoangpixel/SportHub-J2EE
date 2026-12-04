@@ -19,7 +19,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class TournamentQueryService {
-    private static final String SELECT = """
+    private static final String SELECT =
+            """
         SELECT t.id, t.name, t.description, t.sport_id, COALESCE(s.name, 'Thể thao') AS sport_name,
                t.venue_id, v.name AS venue_name, t.start_date, t.end_date,
                COALESCE(t.status, 'UPCOMING') AS status,
@@ -48,24 +49,47 @@ public class TournamentQueryService {
     private final CompetitiveScoreCodec competitiveScores;
 
     private RowMapper<TournamentView> mapper() {
-        return (row, index) -> new TournamentView(
-        row.getLong("id"), row.getString("name"), row.getString("description"),
-        row.getLong("sport_id"), row.getString("sport_name"), row.getObject("venue_id", Long.class),
-        row.getString("venue_name"), atMidnight(row.getObject("start_date", LocalDate.class)),
-        atMidnight(row.getObject("end_date", LocalDate.class)), row.getString("status"),
-        row.getString("bracket_type"), row.getInt("duration"), row.getBigDecimal("entry_fee"),
-        row.getInt("max_teams"), row.getLong("registered"), row.getLong("matches"),
-        atMidnight(row.getObject("registration_start", LocalDate.class)),
-        atMidnight(row.getObject("registration_end", LocalDate.class)), row.getLong("approved"),
-        row.getBoolean("is_ranked"), row.getString("cancellation_reason"),
-        row.getString("four_team_mode") == null ? readOptions(row.getString("format_options"))
-            : new Options("Knockout".equals(row.getString("four_team_mode")) ? 1 : 0,
-                "FourGroups".equals(row.getString("twelve_team_mode")) ? 1 : 0,
-                row.getBoolean("has_final"), row.getBoolean("has_third_place"),
-                "GdFirst".equals(row.getString("tie_breaker")) ? 1 : 0),
-        row.getLong("created_by"), false, row.getTimestamp("registration_closed_at") != null,
-        row.getObject("min_rating_points", Integer.class), row.getObject("max_rating_points", Integer.class),
-        row.getString("rank_eligibility_rule"), row.getInt("break_duration_minutes"), row.getBoolean("auto_generate_bracket"));
+        return (row, index) ->
+                new TournamentView(
+                        row.getLong("id"),
+                        row.getString("name"),
+                        row.getString("description"),
+                        row.getLong("sport_id"),
+                        row.getString("sport_name"),
+                        row.getObject("venue_id", Long.class),
+                        row.getString("venue_name"),
+                        atMidnight(row.getObject("start_date", LocalDate.class)),
+                        atMidnight(row.getObject("end_date", LocalDate.class)),
+                        row.getString("status"),
+                        row.getString("bracket_type"),
+                        row.getInt("duration"),
+                        row.getBigDecimal("entry_fee"),
+                        row.getInt("max_teams"),
+                        row.getLong("registered"),
+                        row.getLong("matches"),
+                        atMidnight(row.getObject("registration_start", LocalDate.class)),
+                        atMidnight(row.getObject("registration_end", LocalDate.class)),
+                        row.getLong("approved"),
+                        row.getBoolean("is_ranked"),
+                        row.getString("cancellation_reason"),
+                        row.getString("four_team_mode") == null
+                                ? readOptions(row.getString("format_options"))
+                                : new Options(
+                                        "Knockout".equals(row.getString("four_team_mode")) ? 1 : 0,
+                                        "FourGroups".equals(row.getString("twelve_team_mode"))
+                                                ? 1
+                                                : 0,
+                                        row.getBoolean("has_final"),
+                                        row.getBoolean("has_third_place"),
+                                        "GdFirst".equals(row.getString("tie_breaker")) ? 1 : 0),
+                        row.getLong("created_by"),
+                        false,
+                        row.getTimestamp("registration_closed_at") != null,
+                        row.getObject("min_rating_points", Integer.class),
+                        row.getObject("max_rating_points", Integer.class),
+                        row.getString("rank_eligibility_rule"),
+                        row.getInt("break_duration_minutes"),
+                        row.getBoolean("auto_generate_bracket"));
     }
 
     public List<TournamentView> list() {
@@ -88,7 +112,10 @@ public class TournamentQueryService {
     }
 
     public List<RoundView> bracket(long tournamentId) {
-        Map<Long, List<Map<String, Object>>> matches = jdbc.queryForList("""
+        Map<Long, List<Map<String, Object>>> matches =
+                jdbc
+                        .queryForList(
+                                """
             SELECT m.id, m.tournament_id AS tournamentId, m.round_id AS roundId,
                    COALESCE(r.name, CONCAT('Vòng ', r.round_number)) AS roundName,
                    m.match_number AS matchNumber, m.court_id AS courtId, c.name AS courtName,
@@ -123,31 +150,53 @@ public class TournamentQueryService {
             LEFT JOIN teams winner ON winner.id = ttw.team_id
             WHERE r.tournament_id = ?
             ORDER BY m.match_number
-            """, tournamentId).stream()
-            .map(match -> {
-                match.put("competitiveScore", competitiveScores.read((String) match.get("competitiveScore")));
-                for (String field : List.of("scheduledStartAt", "scheduledEndAt", "actualStartAt", "actualEndAt")) {
-                    if (match.get(field) instanceof java.sql.Timestamp timestamp) {
-                        match.put(field, timestamp.toLocalDateTime());
-                    }
-                }
-                return match;
-            })
-            .collect(Collectors.groupingBy(match -> ((Number) match.get("roundId")).longValue()));
+            """,
+                                tournamentId)
+                        .stream()
+                        .map(
+                                match -> {
+                                    match.put(
+                                            "competitiveScore",
+                                            competitiveScores.read(
+                                                    (String) match.get("competitiveScore")));
+                                    for (String field :
+                                            List.of(
+                                                    "scheduledStartAt",
+                                                    "scheduledEndAt",
+                                                    "actualStartAt",
+                                                    "actualEndAt")) {
+                                        if (match.get(field)
+                                                instanceof java.sql.Timestamp timestamp) {
+                                            match.put(field, timestamp.toLocalDateTime());
+                                        }
+                                    }
+                                    return match;
+                                })
+                        .collect(
+                                Collectors.groupingBy(
+                                        match -> ((Number) match.get("roundId")).longValue()));
 
-        return jdbc.query("""
+        return jdbc.query(
+                """
             SELECT id, round_number, name, group_name, COALESCE(status, 'PENDING') AS status
             FROM tournament_rounds
             WHERE tournament_id = ?
             ORDER BY round_number
-            """, (row, index) -> {
-                long roundId = row.getLong("id");
-                int number = row.getInt("round_number");
-                String name = row.getString("name");
-                return new RoundView(roundId, tournamentId, row.getString("group_name"), number,
-                    name == null ? "Vòng " + number : name,
-                    row.getString("status"), matches.getOrDefault(roundId, List.of()));
-            }, tournamentId);
+            """,
+                (row, index) -> {
+                    long roundId = row.getLong("id");
+                    int number = row.getInt("round_number");
+                    String name = row.getString("name");
+                    return new RoundView(
+                            roundId,
+                            tournamentId,
+                            row.getString("group_name"),
+                            number,
+                            name == null ? "Vòng " + number : name,
+                            row.getString("status"),
+                            matches.getOrDefault(roundId, List.of()));
+                },
+                tournamentId);
     }
 
     private static LocalDateTime atMidnight(LocalDate date) {
@@ -155,16 +204,43 @@ public class TournamentQueryService {
     }
 
     public record TournamentView(
-        long id, String name, String description, long sportId, String sportName,
-        Long venueId, String venueName, LocalDateTime startDate, LocalDateTime endDate,
-        String status, String bracketType, int matchDurationMinutes, BigDecimal entryFee,
-        int maxTeams, long registeredTeamsCount, long matchesCount, LocalDateTime registrationStart,
-        LocalDateTime registrationEnd, long approvedTeamsCount, boolean isRanked,
-        String cancellationReason, Options options, long createdBy, boolean canManage,
-        boolean registrationLocked, Integer minRatingPoints, Integer maxRatingPoints,
-        String rankEligibilityRule, int breakDurationMinutes, boolean autoGenerateBracket
-    ) {}
+            long id,
+            String name,
+            String description,
+            long sportId,
+            String sportName,
+            Long venueId,
+            String venueName,
+            LocalDateTime startDate,
+            LocalDateTime endDate,
+            String status,
+            String bracketType,
+            int matchDurationMinutes,
+            BigDecimal entryFee,
+            int maxTeams,
+            long registeredTeamsCount,
+            long matchesCount,
+            LocalDateTime registrationStart,
+            LocalDateTime registrationEnd,
+            long approvedTeamsCount,
+            boolean isRanked,
+            String cancellationReason,
+            Options options,
+            long createdBy,
+            boolean canManage,
+            boolean registrationLocked,
+            Integer minRatingPoints,
+            Integer maxRatingPoints,
+            String rankEligibilityRule,
+            int breakDurationMinutes,
+            boolean autoGenerateBracket) {}
 
-    public record RoundView(long id, long tournamentId, String groupName, int roundNumber,
-                            String name, String status, List<Map<String, Object>> matches) {}
+    public record RoundView(
+            long id,
+            long tournamentId,
+            String groupName,
+            int roundNumber,
+            String name,
+            String status,
+            List<Map<String, Object>> matches) {}
 }

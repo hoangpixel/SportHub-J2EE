@@ -14,7 +14,8 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
 
     Page<MatchParticipant> findByUser_IdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
-    String HISTORY_ROWS="""
+    String HISTORY_ROWS =
+            """
 
  SELECT CASE WHEN m.tournament_team1_id=mp.tournament_team_id THEN team1.name WHEN m.tournament_team2_id=mp.tournament_team_id THEN team2.name END ownTeamName,'LEGACY_PARTICIPANT' evidenceStatus,mp.user_id userId,t.sport_id sportId,mp.match_id matchId,s.name sportName,t.name tournamentName,tr.name roundName,
  CASE WHEN m.tournament_team1_id=mp.tournament_team_id THEN team2.name ELSE team1.name END opponentName,
@@ -47,10 +48,12 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
  LEFT JOIN tournament_teams tt2 ON tt2.id=m.tournament_team2_id LEFT JOIN teams team2 ON team2.id=tt2.team_id
  WHERE m.rating_processed_at IS NULL AND m.result_sequence IS NULL AND NOT EXISTS(SELECT 1 FROM match_participants p WHERE p.match_id=m.id)
     """;
-    String HISTORY_FILTER=" WHERE userId=:userId AND (:sportId IS NULL OR sportId=:sportId) AND (:result IS NULL OR result=:result)";
-    // Original V1-V7 read: no optional V8 columns or forward ledgers.
+    String HISTORY_FILTER =
+            " WHERE userId=:userId AND (:sportId IS NULL OR sportId=:sportId) AND (:result IS NULL OR result=:result)";
+
     @Query(
-        value = """
+            value =
+                    """
             SELECT
                 CASE WHEN m.tournament_team1_id=mp.tournament_team_id THEN team1.name WHEN m.tournament_team2_id=mp.tournament_team_id THEN team2.name END AS ownTeamName,
                 'LEGACY_PARTICIPANT' AS evidenceStatus,
@@ -99,7 +102,8 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
               AND (:result IS NULL OR mp.result = :result)
             ORDER BY mp.created_at DESC, mp.id DESC
             """,
-        countQuery = """
+            countQuery =
+                    """
             SELECT COUNT(*)
             FROM match_participants mp
             JOIN matches m ON m.id = mp.match_id
@@ -108,14 +112,46 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
               AND (:sportId IS NULL OR t.sport_id = :sportId)
               AND (:result IS NULL OR mp.result = :result)
             """,
-        nativeQuery = true
-    )
-    Page<MatchHistoryProjection> findMatchHistoryByUserId(@Param("userId") Long userId,
-        @Param("sportId") Long sportId, @Param("result") String result, Pageable pageable);
-    @Query(value="SELECT * FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER+" ORDER BY playedAtText DESC,matchId DESC",
-        countQuery="SELECT COUNT(*) FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER,nativeQuery=true)
-    Page<MatchHistoryProjection> findV12MatchHistoryByUserId(@Param("userId") Long userId,@Param("sportId") Long sportId,@Param("result") String result,Pageable pageable);
-    @Query(value="SELECT * FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER+" AND seasonId=:seasonId ORDER BY playedAtText DESC,matchId DESC",
-        countQuery="SELECT COUNT(*) FROM ("+HISTORY_ROWS+") h"+HISTORY_FILTER+" AND seasonId=:seasonId",nativeQuery=true)
-    Page<MatchHistoryProjection> findV12SeasonHistory(@Param("userId") Long userId,@Param("sportId") Long sportId,@Param("result") String result,@Param("seasonId") Long seasonId,Pageable pageable);
+            nativeQuery = true)
+    Page<MatchHistoryProjection> findMatchHistoryByUserId(
+            @Param("userId") Long userId,
+            @Param("sportId") Long sportId,
+            @Param("result") String result,
+            Pageable pageable);
+
+    @Query(
+            value =
+                    "SELECT * FROM ("
+                            + HISTORY_ROWS
+                            + ") h"
+                            + HISTORY_FILTER
+                            + " ORDER BY playedAtText DESC,matchId DESC",
+            countQuery = "SELECT COUNT(*) FROM (" + HISTORY_ROWS + ") h" + HISTORY_FILTER,
+            nativeQuery = true)
+    Page<MatchHistoryProjection> findV12MatchHistoryByUserId(
+            @Param("userId") Long userId,
+            @Param("sportId") Long sportId,
+            @Param("result") String result,
+            Pageable pageable);
+
+    @Query(
+            value =
+                    "SELECT * FROM ("
+                            + HISTORY_ROWS
+                            + ") h"
+                            + HISTORY_FILTER
+                            + " AND seasonId=:seasonId ORDER BY playedAtText DESC,matchId DESC",
+            countQuery =
+                    "SELECT COUNT(*) FROM ("
+                            + HISTORY_ROWS
+                            + ") h"
+                            + HISTORY_FILTER
+                            + " AND seasonId=:seasonId",
+            nativeQuery = true)
+    Page<MatchHistoryProjection> findV12SeasonHistory(
+            @Param("userId") Long userId,
+            @Param("sportId") Long sportId,
+            @Param("result") String result,
+            @Param("seasonId") Long seasonId,
+            Pageable pageable);
 }

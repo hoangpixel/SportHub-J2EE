@@ -40,20 +40,21 @@ class OwnerVenueDeleteControllerTest {
 
         @Bean
         OwnerCourtController controller(VenueService venueService, AuthHelper authHelper) {
-            return new OwnerCourtController(venueService, mock(CourtService.class),
-                    mock(CourtScheduleService.class), mock(CourtPriceService.class), authHelper,
+            return new OwnerCourtController(
+                    venueService,
+                    mock(CourtService.class),
+                    mock(CourtScheduleService.class),
+                    mock(CourtPriceService.class),
+                    authHelper,
                     mock(com.sporthub.service.ContractScope.class));
         }
     }
 
-    @Autowired
-    private OwnerCourtController controller;
+    @Autowired private OwnerCourtController controller;
 
-    @Autowired
-    private VenueService venueService;
+    @Autowired private VenueService venueService;
 
-    @Autowired
-    private AuthHelper authHelper;
+    @Autowired private AuthHelper authHelper;
 
     @BeforeEach
     void resetMocks() {
@@ -67,8 +68,10 @@ class OwnerVenueDeleteControllerTest {
 
     @Test
     void deleteUsesAuthenticatedOwnerAndReturnsNoContent() {
-        SecurityContextHolder.getContext().setAuthentication(
-                new TestingAuthenticationToken("owner", "unused", Permissions.DELETE_OWN_VENUE));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new TestingAuthenticationToken(
+                                "owner", "unused", Permissions.DELETE_OWN_VENUE));
         when(authHelper.getCurrentUserId()).thenReturn(7L);
 
         assertEquals(204, controller.deleteVenue(10L).getStatusCode().value());
@@ -77,8 +80,10 @@ class OwnerVenueDeleteControllerTest {
 
     @Test
     void updatePermissionDoesNotGrantDelete() {
-        SecurityContextHolder.getContext().setAuthentication(
-                new TestingAuthenticationToken("owner", "unused", Permissions.UPDATE_OWN_VENUE));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new TestingAuthenticationToken(
+                                "owner", "unused", Permissions.UPDATE_OWN_VENUE));
 
         assertThrows(AccessDeniedException.class, () -> controller.deleteVenue(10L));
         verifyNoInteractions(venueService, authHelper);

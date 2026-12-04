@@ -8,4 +8,4 @@ import java.util.List;
 
 public record RegisterTournamentRequest(
         @NotNull @Positive Long teamId,
-        @NotEmpty @Size(max = 100) List<@NotNull @Positive Long> rosterUserIds) { }
+        @NotEmpty @Size(max = 100) List<@NotNull @Positive Long> rosterUserIds) {}

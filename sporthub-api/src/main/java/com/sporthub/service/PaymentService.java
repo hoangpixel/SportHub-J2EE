@@ -30,10 +30,14 @@ public class PaymentService {
     private final VoucherService voucherService;
     private final boolean mockEnabled;
 
-    public PaymentService(BookingService bookingService, BookingRepository bookingRepository,
-                          PaymentRepository paymentRepository, AuthHelper authHelper, BookingTime bookingTime,
-                          VoucherService voucherService,
-                          @Value("${sporthub.payment.mock-enabled:false}") boolean mockEnabled) {
+    public PaymentService(
+            BookingService bookingService,
+            BookingRepository bookingRepository,
+            PaymentRepository paymentRepository,
+            AuthHelper authHelper,
+            BookingTime bookingTime,
+            VoucherService voucherService,
+            @Value("${sporthub.payment.mock-enabled:false}") boolean mockEnabled) {
         this.bookingService = bookingService;
         this.bookingRepository = bookingRepository;
         this.paymentRepository = paymentRepository;
@@ -46,7 +50,8 @@ public class PaymentService {
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public PaymentResponse createPayment(CreatePaymentRequest request) {
         if (!mockEnabled) {
-            throw new ConflictException("Mock payments are disabled; no real payment provider is configured");
+            throw new ConflictException(
+                    "Mock payments are disabled; no real payment provider is configured");
         }
         if (request.getPaymentMethod() == null) {
             throw new IllegalArgumentException("Payment method is required");
@@ -57,7 +62,8 @@ public class PaymentService {
         bookingService.lockCourtsForPayment(booking);
         voucherService.lockForPayment(booking);
         LocalDateTime now = bookingTime.now();
-        if (booking.getStatus() != BookingStatus.PENDING || !now.isBefore(bookingTime.expiresAt(booking))
+        if (booking.getStatus() != BookingStatus.PENDING
+                || !now.isBefore(bookingTime.expiresAt(booking))
                 || paymentRepository.existsByBookingId(booking.getId())) {
             throw new ConflictException("Booking is no longer payable");
         }
@@ -79,33 +85,51 @@ public class PaymentService {
 
     @Transactional(readOnly = true)
     public Page<PaymentResponse> getMyPayments(int page, int size) {
-        return paymentRepository.findByUserId(authHelper.getCurrentUserId(), BookingService.pageRequest(page, size))
+        return paymentRepository
+                .findByUserId(authHelper.getCurrentUserId(), BookingService.pageRequest(page, size))
                 .map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
     public Page<PaymentResponse> getOwnerPayments(int page, int size) {
-        return paymentRepository.findByCourtOwnerId(authHelper.getCurrentUserId(),
-                BookingService.pageRequest(page, size)).map(this::toResponse);
+        return paymentRepository
+                .findByCourtOwnerId(
+                        authHelper.getCurrentUserId(), BookingService.pageRequest(page, size))
+                .map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
     public Page<PaymentResponse> getAdminPayments(int page, int size) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || authentication.getAuthorities().stream()
-                .noneMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
+        if (authentication == null
+                || authentication.getAuthorities().stream()
+                        .noneMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
             throw new ForbiddenException("Administrator access required");
         }
-        return paymentRepository.findAll(BookingService.pageRequest(page, size)).map(this::toResponse);
+        return paymentRepository
+                .findAll(BookingService.pageRequest(page, size))
+                .map(this::toResponse);
     }
 
     private PaymentResponse toResponse(Payment payment) {
-        return new PaymentResponse(payment.getId(), payment.getBooking() == null ? null : payment.getBooking().getId(), payment.getPaymentMethod(),
-                payment.getTransactionCode(), payment.getAmount(), payment.getStatus(), payment.getPaidAt(),
-                payment.getTransactionCode() != null && payment.getTransactionCode().startsWith("MOCK-"),
-                payment.getRefundedAmount(), payment.getAmount().subtract(payment.getRefundedAmount()),
-                payment.getRefundedAt(), payment.getRefundTransactionCode(), payment.getOrderCode(),
-                payment.getReconciliationReason(), payment.getReceivedAmount(), payment.getRefundRequestedAmount(),
+        return new PaymentResponse(
+                payment.getId(),
+                payment.getBooking() == null ? null : payment.getBooking().getId(),
+                payment.getPaymentMethod(),
+                payment.getTransactionCode(),
+                payment.getAmount(),
+                payment.getStatus(),
+                payment.getPaidAt(),
+                payment.getTransactionCode() != null
+                        && payment.getTransactionCode().startsWith("MOCK-"),
+                payment.getRefundedAmount(),
+                payment.getAmount().subtract(payment.getRefundedAmount()),
+                payment.getRefundedAt(),
+                payment.getRefundTransactionCode(),
+                payment.getOrderCode(),
+                payment.getReconciliationReason(),
+                payment.getReceivedAmount(),
+                payment.getRefundRequestedAmount(),
                 payment.getBookingGroup() == null ? null : payment.getBookingGroup().getId());
     }
 }

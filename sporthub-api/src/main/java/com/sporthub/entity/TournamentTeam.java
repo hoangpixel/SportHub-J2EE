@@ -9,12 +9,12 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "tournament_teams",
-    uniqueConstraints = @UniqueConstraint(
-        name = "uk_tournament_teams_tournament_team",
-        columnNames = {"tournament_id", "team_id"}
-    )
-)
+@Table(
+        name = "tournament_teams",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_tournament_teams_tournament_team",
+                        columnNames = {"tournament_id", "team_id"}))
 @Getter
 @Setter
 @NoArgsConstructor

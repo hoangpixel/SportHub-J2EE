@@ -26,12 +26,15 @@ public class OwnerVenueImageController {
     private final ContractScope contracts;
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyAuthority(T(com.sporthub.constant.Permissions).CREATE_VENUE, "
-            + "T(com.sporthub.constant.Permissions).UPDATE_OWN_VENUE)")
-    public ResponseEntity<Map<String, String>> uploadImage(@RequestPart("file") MultipartFile file) {
+    @PreAuthorize(
+            "hasAnyAuthority(T(com.sporthub.constant.Permissions).CREATE_VENUE, "
+                    + "T(com.sporthub.constant.Permissions).UPDATE_OWN_VENUE)")
+    public ResponseEntity<Map<String, String>> uploadImage(
+            @RequestPart("file") MultipartFile file) {
         long actor = authHelper.getCurrentUserId();
         var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication.getAuthorities().stream().noneMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())))
+        if (authentication.getAuthorities().stream()
+                .noneMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())))
             contracts.requireOwner(actor);
         String imageUrl = storageService.uploadImage(file, "venues/" + actor);
         return ResponseEntity.ok(Map.of("imageUrl", imageUrl));

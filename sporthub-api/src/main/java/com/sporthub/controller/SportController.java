@@ -14,7 +14,6 @@ public class SportController {
 
     private final SportService sportService;
 
-    // Lấy danh sách môn thể thao công khai (tìm kiếm và phân trang)
     @GetMapping
     public ResponseEntity<Page<SportResponse>> getAllSports(
             @RequestParam(defaultValue = "") String keyword,
@@ -23,7 +22,6 @@ public class SportController {
         return ResponseEntity.ok(sportService.getAllSports(keyword, page, size));
     }
 
-    // Lấy thông tin chi tiết môn thể thao theo ID
     @GetMapping("/{id}")
     public ResponseEntity<SportResponse> getSportById(@PathVariable Long id) {
         SportResponse response = sportService.getSportById(id);

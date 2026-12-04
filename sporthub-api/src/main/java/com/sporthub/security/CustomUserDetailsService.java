@@ -29,49 +29,39 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
 
-        User user = userRepository.findWithRolesByUsername(username)
-                .orElseThrow(() ->
-                        new UsernameNotFoundException(
-                                "Không tìm thấy user: " + username
-                        )
-                );
+        User user =
+                userRepository
+                        .findWithRolesByUsername(username)
+                        .orElseThrow(
+                                () ->
+                                        new UsernameNotFoundException(
+                                                "Không tìm thấy user: " + username));
 
         Set<GrantedAuthority> authorities = new LinkedHashSet<>();
 
         boolean isAdmin = false;
 
-        // ==========================================
-        // ROLE
-        // ==========================================
         for (UserRole userRole : user.getUserRoles()) {
 
             String roleName = userRole.getRole().getName();
 
-            authorities.add(
-                    new SimpleGrantedAuthority(
-                            "ROLE_" + roleName
-                    )
-            );
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + roleName));
 
-            if (Roles.ADMIN.equals(roleName) && user.getId() != null && user.getId() > 0
+            if (Roles.ADMIN.equals(roleName)
+                    && user.getId() != null
+                    && user.getId() > 0
                     && user.getStatus() == UserStatus.ACTIVE) {
                 isAdmin = true;
             }
         }
 
-        // ==========================================
-        // PERMISSION
-        // ==========================================
         if (isAdmin) {
 
-            // Effective authority from the freshly loaded persisted ADMIN role, not DB assignments.
             for (String permissionCode : Permissions.ADMIN_EFFECTIVE) {
                 authorities.add(new SimpleGrantedAuthority(permissionCode));
             }
-
         }
 
-        // Never synthesize the new Rank read grant from ADMIN identity.
         for (Permission permission : permissionRepository.findPermissionsByUsername(username)) {
             if (!isAdmin || Permissions.VIEW_USER_SPORT_RANKS.equals(permission.getCode())) {
                 authorities.add(new SimpleGrantedAuthority(permission.getCode()));
@@ -85,7 +75,6 @@ public class CustomUserDetailsService implements UserDetailsService {
                 user.getPasswordHash(),
                 user.getStatus() == UserStatus.ACTIVE,
                 authorities,
-                user.getCredentialVersion()
-        );
+                user.getCredentialVersion());
     }
 }

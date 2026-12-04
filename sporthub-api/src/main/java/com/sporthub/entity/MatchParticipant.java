@@ -10,15 +10,16 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(
-    name = "match_participants",
-    uniqueConstraints = {
-        @UniqueConstraint(name = "uk_match_participant_match_user", columnNames = {"match_id", "user_id"})
-    },
-    indexes = {
-        @Index(name = "idx_match_participant_user", columnList = "user_id"),
-        @Index(name = "idx_match_participant_team", columnList = "tournament_team_id")
-    }
-)
+        name = "match_participants",
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_match_participant_match_user",
+                    columnNames = {"match_id", "user_id"})
+        },
+        indexes = {
+            @Index(name = "idx_match_participant_user", columnList = "user_id"),
+            @Index(name = "idx_match_participant_team", columnList = "tournament_team_id")
+        })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -31,11 +32,13 @@ public class MatchParticipant {
     @Column(name = "match_id", nullable = false)
     private Long matchId;
 
-    // Scalar IDs remain the write contract used by History/Result services.
-    // Read-only associations also declare the physical FKs for newly created schemas.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "match_id", nullable = false, insertable = false, updatable = false,
-        foreignKey = @ForeignKey(name = "fk_match_participants_match"))
+    @JoinColumn(
+            name = "match_id",
+            nullable = false,
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_match_participants_match"))
     private Match match;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -46,8 +49,12 @@ public class MatchParticipant {
     private Long tournamentTeamId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "tournament_team_id", nullable = false, insertable = false, updatable = false,
-        foreignKey = @ForeignKey(name = "fk_match_participants_tournament_team"))
+    @JoinColumn(
+            name = "tournament_team_id",
+            nullable = false,
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_match_participants_tournament_team"))
     private TournamentTeam tournamentTeam;
 
     @Enumerated(EnumType.STRING)

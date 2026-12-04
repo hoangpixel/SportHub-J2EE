@@ -37,37 +37,63 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
-    @Test void registrationPersistsExplicitUsernameAndSeparateProfileName(){
-        var request=createRegisterRequest();request.setUsername("test01");request.setEmail("123@example.invalid");request.setFullName("Separate Profile Name");
-        when(userRepository.save(any())).thenAnswer(c->{User u=c.getArgument(0);u.setId(9L);return u;});var role=new Role();role.setId(1L);role.setName(Roles.USER);when(roleRepository.findByName(Roles.USER)).thenReturn(Optional.of(role));
-        var response=authService.register(request);assertEquals("test01",response.getUsername());assertEquals("Separate Profile Name",response.getFullName());
-        var saved=org.mockito.ArgumentCaptor.forClass(User.class);verify(userRepository).save(saved.capture());assertEquals("test01",saved.getValue().getUsername());assertEquals("Separate Profile Name",saved.getValue().getProfile().getFullName());verify(rankScope).initialize(saved.getValue());
+    @Test
+    void registrationPersistsExplicitUsernameAndSeparateProfileName() {
+        var request = createRegisterRequest();
+        request.setUsername("test01");
+        request.setEmail("123@example.invalid");
+        request.setFullName("Separate Profile Name");
+        when(userRepository.save(any()))
+                .thenAnswer(
+                        c -> {
+                            User u = c.getArgument(0);
+                            u.setId(9L);
+                            return u;
+                        });
+        var role = new Role();
+        role.setId(1L);
+        role.setName(Roles.USER);
+        when(roleRepository.findByName(Roles.USER)).thenReturn(Optional.of(role));
+        var response = authService.register(request);
+        assertEquals("test01", response.getUsername());
+        assertEquals("Separate Profile Name", response.getFullName());
+        var saved = org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(saved.capture());
+        assertEquals("test01", saved.getValue().getUsername());
+        assertEquals("Separate Profile Name", saved.getValue().getProfile().getFullName());
+        verify(rankScope).initialize(saved.getValue());
     }
-    @Test void explicitCatchupUsesAuthenticatedLockedAccountAndReturnsDeferredSports()throws Exception{
-        var user=new User();user.setId(7L);user.setStatus(com.sporthub.enums.UserStatus.ACTIVE);
-        when(userRepository.findLockedByUsername("current")).thenReturn(Optional.of(user));when(rankScope.deferredSportIds()).thenReturn(List.of(6L));
-        assertEquals(List.of(6L),authService.initializeMyRanks("current").deferredSportIds());verify(rankScope).initialize(user);verify(userRepository,never()).save(any());
-        var method=com.sporthub.controller.AuthController.class.getMethod("initializeRanks",Authentication.class);
-        assertEquals("isAuthenticated()",method.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value());
+
+    @Test
+    void explicitCatchupUsesAuthenticatedLockedAccountAndReturnsDeferredSports() throws Exception {
+        var user = new User();
+        user.setId(7L);
+        user.setStatus(com.sporthub.enums.UserStatus.ACTIVE);
+        when(userRepository.findLockedByUsername("current")).thenReturn(Optional.of(user));
+        when(rankScope.deferredSportIds()).thenReturn(List.of(6L));
+        assertEquals(List.of(6L), authService.initializeMyRanks("current").deferredSportIds());
+        verify(rankScope).initialize(user);
+        verify(userRepository, never()).save(any());
+        var method =
+                com.sporthub.controller.AuthController.class.getMethod(
+                        "initializeRanks", Authentication.class);
+        assertEquals(
+                "isAuthenticated()",
+                method.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class)
+                        .value());
     }
 
-    @Mock
-    private UserRepository userRepository;
+    @Mock private UserRepository userRepository;
 
-    @Mock
-    private RoleRepository roleRepository;
+    @Mock private RoleRepository roleRepository;
 
-    @Mock
-    private UserRoleRepository userRoleRepository;
+    @Mock private UserRoleRepository userRoleRepository;
 
-    @Mock
-    private AuthenticationManager authenticationManager;
+    @Mock private AuthenticationManager authenticationManager;
 
-    @Mock
-    private JwtService jwtService;
+    @Mock private JwtService jwtService;
 
-    @Mock
-    private PasswordEncoder passwordEncoder;
+    @Mock private PasswordEncoder passwordEncoder;
 
     @Mock private AccountRankInitialization rankInitialization;
     @Mock private AccountRankInitialization.Prepared rankScope;
@@ -75,11 +101,18 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, roleRepository, userRoleRepository, authenticationManager, jwtService, passwordEncoder, rankInitialization);
+        authService =
+                new AuthService(
+                        userRepository,
+                        roleRepository,
+                        userRoleRepository,
+                        authenticationManager,
+                        jwtService,
+                        passwordEncoder,
+                        rankInitialization);
         lenient().when(rankInitialization.prepare()).thenReturn(rankScope);
     }
 
-    // Đăng ký thành công
     @Test
     void register_success() {
         RegisterRequest request = createRegisterRequest();
@@ -88,11 +121,13 @@ class AuthServiceTest {
         when(userRepository.existsByEmail(request.getEmail())).thenReturn(false);
         when(passwordEncoder.encode(request.getPassword())).thenReturn("hashed-password");
 
-        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
-            User user = invocation.getArgument(0);
-            user.setId(1L);
-            return user;
-        });
+        when(userRepository.save(any(User.class)))
+                .thenAnswer(
+                        invocation -> {
+                            User user = invocation.getArgument(0);
+                            user.setId(1L);
+                            return user;
+                        });
 
         Role role = new Role();
         role.setId(1L);
@@ -111,25 +146,26 @@ class AuthServiceTest {
         verify(userRepository).save(any(User.class));
         verify(userRoleRepository).save(any(UserRole.class));
         verify(rankScope).initialize(any(User.class));
-        var order=inOrder(rankInitialization,userRepository,rankScope);
-        order.verify(rankInitialization).prepare();order.verify(userRepository).save(any(User.class));order.verify(rankScope).initialize(any(User.class));
+        var order = inOrder(rankInitialization, userRepository, rankScope);
+        order.verify(rankInitialization).prepare();
+        order.verify(userRepository).save(any(User.class));
+        order.verify(rankScope).initialize(any(User.class));
     }
 
-    // Đăng ký thất bại do username đã tồn tại
     @Test
     void register_duplicateUsername_shouldThrowConflict() {
         RegisterRequest request = createRegisterRequest();
 
         when(userRepository.existsByUsername(request.getUsername())).thenReturn(true);
 
-        ConflictException exception = assertThrows(ConflictException.class, () -> authService.register(request));
+        ConflictException exception =
+                assertThrows(ConflictException.class, () -> authService.register(request));
 
         assertEquals("Username đã tồn tại", exception.getMessage());
 
         verify(userRepository, never()).save(any(User.class));
     }
 
-    // Đăng ký thất bại do email đã tồn tại
     @Test
     void register_duplicateEmail_shouldThrowConflict() {
         RegisterRequest request = createRegisterRequest();
@@ -137,31 +173,29 @@ class AuthServiceTest {
         when(userRepository.existsByUsername(request.getUsername())).thenReturn(false);
         when(userRepository.existsByEmail(request.getEmail())).thenReturn(true);
 
-        ConflictException exception = assertThrows(ConflictException.class, () -> authService.register(request));
+        ConflictException exception =
+                assertThrows(ConflictException.class, () -> authService.register(request));
 
         assertEquals("Email đã tồn tại", exception.getMessage());
 
         verify(userRepository, never()).save(any(User.class));
     }
 
-    // Đăng nhập thành công
     @Test
     void login_success() {
         LoginRequest request = new LoginRequest();
         request.setUsername("admin01");
         request.setPassword("12345678");
 
-        UserDetails userDetails = org.springframework.security.core.userdetails.User
-                .withUsername("admin01")
-                .password("hashed-password")
-                .authorities(
-                        List.of(
-                                new SimpleGrantedAuthority("ROLE_ADMIN"),
-                                new SimpleGrantedAuthority("VIEW_USERS"),
-                                new SimpleGrantedAuthority("CREATE_SPORT")
-                        )
-                )
-                .build();
+        UserDetails userDetails =
+                org.springframework.security.core.userdetails.User.withUsername("admin01")
+                        .password("hashed-password")
+                        .authorities(
+                                List.of(
+                                        new SimpleGrantedAuthority("ROLE_ADMIN"),
+                                        new SimpleGrantedAuthority("VIEW_USERS"),
+                                        new SimpleGrantedAuthority("CREATE_SPORT")))
+                        .build();
 
         Authentication authentication = mock(Authentication.class);
 
@@ -174,7 +208,8 @@ class AuthServiceTest {
         user.setEmail("admin01@example.com");
 
         when(userRepository.findByUsername("admin01")).thenReturn(Optional.of(user));
-        when(jwtService.generateToken(userDetails, 3L, "admin01@example.com")).thenReturn("fake-jwt-token");
+        when(jwtService.generateToken(userDetails, 3L, "admin01@example.com"))
+                .thenReturn("fake-jwt-token");
 
         LoginResponse response = authService.login(request);
 
@@ -188,14 +223,14 @@ class AuthServiceTest {
         assertTrue(response.getPermissions().contains("CREATE_SPORT"));
     }
 
-    // Đăng nhập thất bại do sai tài khoản hoặc mật khẩu
     @Test
     void login_badCredentials_shouldThrowException() {
         LoginRequest request = new LoginRequest();
         request.setUsername("admin01");
         request.setPassword("wrong-password");
 
-        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
+        when(authenticationManager.authenticate(any()))
+                .thenThrow(new BadCredentialsException("Bad credentials"));
 
         assertThrows(BadCredentialsException.class, () -> authService.login(request));
 

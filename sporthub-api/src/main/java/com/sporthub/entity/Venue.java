@@ -77,5 +77,4 @@ public class Venue {
 
     @OneToMany(mappedBy = "venue")
     private List<Court> courts = new ArrayList<>();
-
 }

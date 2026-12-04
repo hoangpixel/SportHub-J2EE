@@ -6,11 +6,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.Optional;
 
-public interface CourtPriceRepository
-        extends JpaRepository<CourtPrice, Long> {
+public interface CourtPriceRepository extends JpaRepository<CourtPrice, Long> {
 
-    List<CourtPrice> findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(
-            Long courtId);
+    List<CourtPrice> findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(Long courtId);
 
     Optional<CourtPrice> findByCourtIdAndTimeSlotIdAndDayOfWeek(
             Long courtId, Long timeSlotId, Integer dayOfWeek);

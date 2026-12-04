@@ -10,12 +10,12 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "tournament_rounds",
-    uniqueConstraints = @UniqueConstraint(
-        name = "uk_tournament_rounds_tournament_round",
-        columnNames = {"tournament_id", "round_number"}
-    )
-)
+@Table(
+        name = "tournament_rounds",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_tournament_rounds_tournament_round",
+                        columnNames = {"tournament_id", "round_number"}))
 @Getter
 @Setter
 @NoArgsConstructor

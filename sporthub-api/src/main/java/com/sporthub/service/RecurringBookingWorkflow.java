@@ -40,32 +40,63 @@ public class RecurringBookingWorkflow {
     private final ObjectMapper json;
     private final RecurringBookingNotifications notifications;
 
-    public record Submit(@Valid @NotNull Selection selection,
-                         @NotBlank @Pattern(regexp = "[+0-9() .-]{7,60}") String contact,
-                         @Size(max = 1000) String note) {}
-    public record Terms(@Valid @NotNull Selection selection, @Min(0) @Max(99) int discountPercent) {}
-    public record Offer(@Valid @NotNull Terms terms, @Min(0) int version,
-                        @NotBlank @Pattern(regexp = "[a-f0-9]{64}") String revision,
-                        @NotNull LocalDateTime expiresAt, @Size(max = 1000) String note) {}
+    public record Submit(
+            @Valid @NotNull Selection selection,
+            @NotBlank @Pattern(regexp = "[+0-9() .-]{7,60}") String contact,
+            @Size(max = 1000) String note) {}
+
+    public record Terms(
+            @Valid @NotNull Selection selection, @Min(0) @Max(99) int discountPercent) {}
+
+    public record Offer(
+            @Valid @NotNull Terms terms,
+            @Min(0) int version,
+            @NotBlank @Pattern(regexp = "[a-f0-9]{64}") String revision,
+            @NotNull LocalDateTime expiresAt,
+            @Size(max = 1000) String note) {}
+
     public record Decision(@Min(0) int version, @Size(max = 1000) String reason) {}
-    public record View(Long id, String status, Long courtId, String courtName, String venueName, String customer,
-                       String contact, String note, Selection requestedSelection, Quote requestedQuote,
-                       int suggestedDiscount, int offerVersion, Selection offeredSelection, Quote offeredQuote, String offerNote,
-                       String rejectionReason, LocalDateTime expiresAt, Long bookingGroupId) {}
+
+    public record View(
+            Long id,
+            String status,
+            Long courtId,
+            String courtName,
+            String venueName,
+            String customer,
+            String contact,
+            String note,
+            Selection requestedSelection,
+            Quote requestedQuote,
+            int suggestedDiscount,
+            int offerVersion,
+            Selection offeredSelection,
+            Quote offeredQuote,
+            String offerNote,
+            String rejectionReason,
+            LocalDateTime expiresAt,
+            Long bookingGroupId) {}
 
     @Transactional
     public View submit(Submit input) {
-        var user = users.findById(auth.getCurrentUserId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản"));
-        if (user.getStatus() != UserStatus.ACTIVE) throw new ForbiddenException("Tài khoản chưa hoạt động");
-        Court court = courts.findById(input.selection().courtId()).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sân"));
-        if (!"AVAILABLE".equals(court.getStatus()) || !"ACTIVE".equals(court.getVenue().getStatus()))
+        var user =
+                users.findById(auth.getCurrentUserId())
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException("Không tìm thấy tài khoản"));
+        if (user.getStatus() != UserStatus.ACTIVE)
+            throw new ForbiddenException("Tài khoản chưa hoạt động");
+        Court court =
+                courts.findById(input.selection().courtId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sân"));
+        if (!"AVAILABLE".equals(court.getStatus())
+                || !"ACTIVE".equals(court.getVenue().getStatus()))
             throw new ConflictException("Sân chưa hoạt động.");
         contracts.requireOwner(court.getVenue().getOwner().getId());
         if (input.contact().chars().filter(Character::isDigit).count() < 7)
             throw new IllegalArgumentException("Số điện thoại không hợp lệ.");
         Quote quoted = groups.quote(input.selection());
-        if (quoted.sessions().isEmpty()) throw new IllegalArgumentException("Hãy chọn ít nhất một buổi.");
+        if (quoted.sessions().isEmpty())
+            throw new IllegalArgumentException("Hãy chọn ít nhất một buổi.");
         var request = new RecurringBookingRequest();
         request.setUser(user);
         request.setCourt(court);
@@ -77,21 +108,28 @@ public class RecurringBookingWorkflow {
         request.setCreatedAt(now);
         request.setExpiresAt(now.plusDays(7));
         requests.save(request);
-        notifications.send(court.getVenue().getOwner().getEmail(), "Có yêu cầu đặt sân cố định mới", request.getId());
+        notifications.send(
+                court.getVenue().getOwner().getEmail(),
+                "Có yêu cầu đặt sân cố định mới",
+                request.getId());
         return view(request);
     }
 
     @Transactional(readOnly = true)
     public Page<View> mine(int page, int size, String keyword) {
-        return requests.searchMine(auth.getCurrentUserId(), RecurringBookingService.searchKeyword(keyword),
-                BookingService.pageRequest(page, size)).map(this::view);
+        return requests.searchMine(
+                        auth.getCurrentUserId(),
+                        RecurringBookingService.searchKeyword(keyword),
+                        BookingService.pageRequest(page, size))
+                .map(this::view);
     }
 
     @Transactional(readOnly = true)
     public Page<View> owned(int page, int size) {
         Long owner = auth.getCurrentUserId();
         contracts.requireOwner(owner);
-        return requests.findByCourtVenueOwnerId(owner, BookingService.pageRequest(page, size)).map(this::view);
+        return requests.findByCourtVenueOwnerId(owner, BookingService.pageRequest(page, size))
+                .map(this::view);
     }
 
     @Transactional(readOnly = true)
@@ -111,20 +149,25 @@ public class RecurringBookingWorkflow {
         requireVersion(request, offer.version());
         Quote quote = price(request, court, offer.terms());
         if (!quote.canConfirm())
-            throw new ConflictException("Hãy xử lý các buổi bị trùng, đủ số buổi tối thiểu từng tháng và đảm bảo tổng tiền hợp lệ.");
+            throw new ConflictException(
+                    "Hãy xử lý các buổi bị trùng, đủ số buổi tối thiểu từng tháng và đảm bảo tổng tiền hợp lệ.");
         if (!quote.revision().equals(offer.revision()))
-            throw new ConflictException("Lịch hoặc giá đã thay đổi. Hãy xem lại báo giá trước khi gửi.");
+            throw new ConflictException(
+                    "Lịch hoặc giá đã thay đổi. Hãy xem lại báo giá trước khi gửi.");
         var first = quote.sessions().getFirst();
         LocalDateTime now = time.now();
-        if (!offer.expiresAt().isAfter(now) || offer.expiresAt().isAfter(first.date().atTime(first.start())))
-            throw new IllegalArgumentException("Thời hạn đề nghị phải sau hiện tại và trước hoặc bằng giờ bắt đầu buổi đầu.");
+        if (!offer.expiresAt().isAfter(now)
+                || offer.expiresAt().isAfter(first.date().atTime(first.start())))
+            throw new IllegalArgumentException(
+                    "Thời hạn đề nghị phải sau hiện tại và trước hoặc bằng giờ bắt đầu buổi đầu.");
         request.setOfferedSelection(write(offer.terms().selection()));
         request.setOfferedQuote(write(quote));
         request.setOfferNote(offer.note());
         request.setExpiresAt(offer.expiresAt());
         request.setOfferVersion(request.getOfferVersion() + 1);
         request.setStatus(Status.OFFERED);
-        notifications.send(request.getUser().getEmail(), "Chủ sân đã gửi đề nghị đặt sân cố định", id);
+        notifications.send(
+                request.getUser().getEmail(), "Chủ sân đã gửi đề nghị đặt sân cố định", id);
         return view(request);
     }
 
@@ -135,12 +178,15 @@ public class RecurringBookingWorkflow {
         requireVersion(request, version);
         if (request.getStatus() == Status.ACCEPTED) return view(request);
         requireOpen(request);
-        if (request.getStatus() != Status.OFFERED) throw new ConflictException("Chưa có đề nghị để xác nhận.");
+        if (request.getStatus() != Status.OFFERED)
+            throw new ConflictException("Chưa có đề nghị để xác nhận.");
         var selection = read(request.getOfferedSelection(), Selection.class);
         var quote = read(request.getOfferedQuote(), Quote.class);
-        var key = UUID.nameUUIDFromBytes(("recurring-offer:" + id).getBytes(StandardCharsets.UTF_8));
+        var key =
+                UUID.nameUUIDFromBytes(("recurring-offer:" + id).getBytes(StandardCharsets.UTF_8));
         request.setBookingGroup(groups.accept(selection, key, quote));
-        if (!time.now().isBefore(request.getExpiresAt())) throw new ConflictException("Đề nghị đã hết hạn.");
+        if (!time.now().isBefore(request.getExpiresAt()))
+            throw new ConflictException("Đề nghị đã hết hạn.");
         request.setStatus(Status.ACCEPTED);
         return view(request);
     }
@@ -158,7 +204,10 @@ public class RecurringBookingWorkflow {
             throw new ConflictException("Chưa có đề nghị để từ chối.");
         request.setRejectionReason(decision.reason());
         request.setStatus(Status.REJECTED);
-        String email = owner ? request.getUser().getEmail() : request.getCourt().getVenue().getOwner().getEmail();
+        String email =
+                owner
+                        ? request.getUser().getEmail()
+                        : request.getCourt().getVenue().getOwner().getEmail();
         notifications.send(email, "Yêu cầu đặt sân cố định đã bị từ chối", id);
         return view(request);
     }
@@ -167,7 +216,8 @@ public class RecurringBookingWorkflow {
         Selection original = read(request.getRequestedSelection(), Selection.class);
         Selection selection = terms.selection();
         if (!court.getId().equals(selection.courtId()) || original.months() != selection.months())
-            throw new IllegalArgumentException("Đề nghị phải dùng cùng sân và gói thời hạn đã yêu cầu.");
+            throw new IllegalArgumentException(
+                    "Đề nghị phải dùng cùng sân và gói thời hạn đã yêu cầu.");
         return groups.offerQuote(court, selection, terms.discountPercent());
     }
 
@@ -189,7 +239,8 @@ public class RecurringBookingWorkflow {
     }
 
     private static void requireVersion(RecurringBookingRequest request, int version) {
-        if (version != request.getOfferVersion()) throw new ConflictException("Đề nghị đã thay đổi. Hãy tải lại để xem bản mới nhất.");
+        if (version != request.getOfferVersion())
+            throw new ConflictException("Đề nghị đã thay đổi. Hãy tải lại để xem bản mới nhất.");
     }
 
     private RecurringBookingRequest lock(Long id) {
@@ -204,31 +255,54 @@ public class RecurringBookingWorkflow {
         var group = request.getBookingGroup();
         var groupStatus = group == null ? null : groups.summary(group).status();
         var original = read(request.getRequestedSelection(), Selection.class);
-        String status = switch (request.getStatus()) {
-            case ACCEPTED -> switch (groupStatus) {
-                case PENDING -> "PENDING_PAYMENT";
-                default -> groupStatus.name();
-            };
-            case REQUESTED, OFFERED -> time.now().isBefore(request.getExpiresAt()) ? request.getStatus().name() : "EXPIRED";
-            case REJECTED -> "REJECTED";
-        };
-        return new View(request.getId(), status, request.getCourt().getId(), request.getCourt().getName(),
-                request.getCourt().getVenue().getName(), request.getUser().getUsername(),
-                request.getContact(), request.getCustomerNote(), original,
-                read(request.getRequestedQuote(), Quote.class), groups.suggestedDiscount(request.getCourt(), original.months()),
-                request.getOfferVersion(), read(request.getOfferedSelection(), Selection.class),
-                read(request.getOfferedQuote(), Quote.class), request.getOfferNote(), request.getRejectionReason(),
-                request.getExpiresAt(), group == null ? null : group.getId());
+        String status =
+                switch (request.getStatus()) {
+                    case ACCEPTED ->
+                            switch (groupStatus) {
+                                case PENDING -> "PENDING_PAYMENT";
+                                default -> groupStatus.name();
+                            };
+                    case REQUESTED, OFFERED ->
+                            time.now().isBefore(request.getExpiresAt())
+                                    ? request.getStatus().name()
+                                    : "EXPIRED";
+                    case REJECTED -> "REJECTED";
+                };
+        return new View(
+                request.getId(),
+                status,
+                request.getCourt().getId(),
+                request.getCourt().getName(),
+                request.getCourt().getVenue().getName(),
+                request.getUser().getUsername(),
+                request.getContact(),
+                request.getCustomerNote(),
+                original,
+                read(request.getRequestedQuote(), Quote.class),
+                groups.suggestedDiscount(request.getCourt(), original.months()),
+                request.getOfferVersion(),
+                read(request.getOfferedSelection(), Selection.class),
+                read(request.getOfferedQuote(), Quote.class),
+                request.getOfferNote(),
+                request.getRejectionReason(),
+                request.getExpiresAt(),
+                group == null ? null : group.getId());
     }
 
     private String write(Object value) {
-        try { return json.writeValueAsString(value); }
-        catch (JsonProcessingException cause) { throw new IllegalStateException("Không lưu được dữ liệu đặt sân.", cause); }
+        try {
+            return json.writeValueAsString(value);
+        } catch (JsonProcessingException cause) {
+            throw new IllegalStateException("Không lưu được dữ liệu đặt sân.", cause);
+        }
     }
 
     private <T> T read(String value, Class<T> type) {
         if (value == null) return null;
-        try { return json.readValue(value, type); }
-        catch (JsonProcessingException cause) { throw new IllegalStateException("Không đọc được dữ liệu đặt sân.", cause); }
+        try {
+            return json.readValue(value, type);
+        } catch (JsonProcessingException cause) {
+            throw new IllegalStateException("Không đọc được dữ liệu đặt sân.", cause);
+        }
     }
 }

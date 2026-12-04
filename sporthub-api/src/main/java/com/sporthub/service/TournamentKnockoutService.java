@@ -27,13 +27,20 @@ public class TournamentKnockoutService {
     private final EntityManager entities;
 
     public void advanceGroups(Tournament tournament) {
-        if (jdbc.queryForObject("""
+        if (jdbc.queryForObject(
+                        """
             SELECT COUNT(*) FROM tournament_rounds WHERE tournament_id = ? AND group_name IS NULL
-            """, Long.class, tournament.getId()) > 0) {
+            """,
+                        Long.class,
+                        tournament.getId())
+                > 0) {
             return;
         }
-        var groups = new ArrayList<>(standings.groups(tournament.getId(), tournament.getBracketType()).values());
-        if (groups.isEmpty() || groups.stream().flatMap(List::stream).anyMatch(game -> !game.completed())) {
+        var groups =
+                new ArrayList<>(
+                        standings.groups(tournament.getId(), tournament.getBracketType()).values());
+        if (groups.isEmpty()
+                || groups.stream().flatMap(List::stream).anyMatch(game -> !game.completed())) {
             return;
         }
         Options options = queries.readOptions(tournament.getFormatOptions());
@@ -41,7 +48,10 @@ public class TournamentKnockoutService {
             options = Options.DEFAULT;
         }
         boolean goalDifferenceFirst = options.tieBreaker() == 1;
-        var tables = groups.stream().map(group -> TournamentStandingsService.rank(group, goalDifferenceFirst)).toList();
+        var tables =
+                groups.stream()
+                        .map(group -> TournamentStandingsService.rank(group, goalDifferenceFirst))
+                        .toList();
         int groupCount = tables.size();
         int teams = tables.stream().mapToInt(List::size).sum();
         if (groupCount == 1) {
@@ -97,26 +107,49 @@ public class TournamentKnockoutService {
         }
     }
 
-    private List<Long> bestPlaced(List<List<Fixture>> groups, List<List<Totals>> tables, int position, int count) {
+    private List<Long> bestPlaced(
+            List<List<Fixture>> groups, List<List<Totals>> tables, int position, int count) {
         int comparableSize = tables.stream().mapToInt(List::size).min().orElseThrow();
         List<Totals> candidates = new ArrayList<>();
         for (int index = 0; index < groups.size(); index++) {
             var table = tables.get(index);
-            var comparable = table.stream().limit(comparableSize).map(row -> row.team().id()).collect(Collectors.toSet());
-            var games = groups.get(index).stream()
-                .filter(game -> comparable.contains(game.home().id()) && comparable.contains(game.away().id())).toList();
+            var comparable =
+                    table.stream()
+                            .limit(comparableSize)
+                            .map(row -> row.team().id())
+                            .collect(Collectors.toSet());
+            var games =
+                    groups.get(index).stream()
+                            .filter(
+                                    game ->
+                                            comparable.contains(game.home().id())
+                                                    && comparable.contains(game.away().id()))
+                            .toList();
             candidates.add(TournamentStandingsService.calculate(table.get(position).team(), games));
         }
-        return candidates.stream().sorted(Comparator.comparingInt(Totals::points).reversed()
-            .thenComparing(Comparator.comparingInt(Totals::goalDifference).reversed())
-            .thenComparing(Comparator.comparingInt(Totals::goalsFor).reversed())
-            .thenComparing(Comparator.comparingInt(Totals::fairPlay).reversed())
-            .thenComparing(row -> row.team().drawLot(), Comparator.nullsLast(Integer::compareTo))
-            .thenComparingLong(row -> row.team().id())).limit(count).map(row -> row.team().id()).toList();
+        return candidates.stream()
+                .sorted(
+                        Comparator.comparingInt(Totals::points)
+                                .reversed()
+                                .thenComparing(
+                                        Comparator.comparingInt(Totals::goalDifference).reversed())
+                                .thenComparing(Comparator.comparingInt(Totals::goalsFor).reversed())
+                                .thenComparing(Comparator.comparingInt(Totals::fairPlay).reversed())
+                                .thenComparing(
+                                        row -> row.team().drawLot(),
+                                        Comparator.nullsLast(Integer::compareTo))
+                                .thenComparingLong(row -> row.team().id()))
+                .limit(count)
+                .map(row -> row.team().id())
+                .toList();
     }
 
-    private boolean pair(List<Long> top, List<Long> opponents, HashMap<Long, Integer> groupOf,
-                         boolean[] used, List<Long> seeds) {
+    private boolean pair(
+            List<Long> top,
+            List<Long> opponents,
+            HashMap<Long, Integer> groupOf,
+            boolean[] used,
+            List<Long> seeds) {
         int index = seeds.size() / 2;
         if (index == top.size()) {
             return true;
@@ -147,12 +180,13 @@ public class TournamentKnockoutService {
         Match bronze = null;
         for (int stage = stages; stage > 0; stage--) {
             int remaining = stages - stage;
-            String name = switch (remaining) {
-                case 0 -> "Chung kết";
-                case 1 -> "Bán kết";
-                case 2 -> "Tứ kết";
-                default -> "Vòng 16";
-            };
+            String name =
+                    switch (remaining) {
+                        case 0 -> "Chung kết";
+                        case 1 -> "Bán kết";
+                        case 2 -> "Tứ kết";
+                        default -> "Vòng 16";
+                    };
             var round = round(tournament, previousRounds + stage, name);
             List<Match> current = new ArrayList<>();
             int count = seeds.size() >> stage;
@@ -187,7 +221,8 @@ public class TournamentKnockoutService {
         return round;
     }
 
-    private Match match(TournamentRound round, int number, Long home, Long away, boolean thirdPlace) {
+    private Match match(
+            TournamentRound round, int number, Long home, Long away, boolean thirdPlace) {
         var match = new Match();
         match.setTournament(round.getTournament());
         match.setRound(round);

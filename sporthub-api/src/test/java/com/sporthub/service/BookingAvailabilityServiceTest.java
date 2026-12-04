@@ -79,7 +79,8 @@ class BookingAvailabilityServiceTest {
         futurePrice.setEffectiveFrom(date.plusDays(1));
         when(priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(1L))
                 .thenReturn(List.of(price(1L, null, "100000"), futurePrice));
-        assertEquals(new BigDecimal("100000"),
+        assertEquals(
+                new BigDecimal("100000"),
                 availabilityService.getAvailableSlots(1L, date).getFirst().getPrice());
     }
 
@@ -88,8 +89,15 @@ class BookingAvailabilityServiceTest {
         openSchedule();
         when(priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(1L))
                 .thenReturn(List.of(price(1L, null, "100000")));
-        when(detailRepository.overlaps(1L, date, slot.getStartTime(), slot.getEndTime(), NOW.minusMinutes(15), NOW,
-                NOW.toLocalDate(), NOW.toLocalTime()))
+        when(detailRepository.overlaps(
+                        1L,
+                        date,
+                        slot.getStartTime(),
+                        slot.getEndTime(),
+                        NOW.minusMinutes(15),
+                        NOW,
+                        NOW.toLocalDate(),
+                        NOW.toLocalTime()))
                 .thenReturn(true);
         assertFalse(availabilityService.getAvailableSlots(1L, date).getFirst().isAvailable());
     }
@@ -123,7 +131,8 @@ class BookingAvailabilityServiceTest {
 
     @Test
     void pastDateIsRejected() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> availabilityService.getAvailableSlots(1L, NOW.toLocalDate().minusDays(1)));
     }
 }

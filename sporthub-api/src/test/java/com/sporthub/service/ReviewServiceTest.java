@@ -47,7 +47,8 @@ class ReviewServiceTest {
     @Test
     void completedBookingCanBeReviewed() {
         Booking booking = completedBooking();
-        when(courtRepository.findById(1L)).thenReturn(Optional.of(booking.getDetails().getFirst().getCourt()));
+        when(courtRepository.findById(1L))
+                .thenReturn(Optional.of(booking.getDetails().getFirst().getCourt()));
         when(bookingTime.now()).thenReturn(NOW);
         when(bookingTime.endsAt(booking)).thenReturn(NOW);
         when(reviewRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -102,7 +103,15 @@ class ReviewServiceTest {
         when(reviewRepository.findByCourtIdAndStatus(eq(1L), eq("VISIBLE"), any()))
                 .thenReturn(org.springframework.data.domain.Page.empty());
         assertTrue(reviewService.getCourtReviews(1L, 0, 10).isEmpty());
-        verify(reviewRepository).findByCourtIdAndStatus(1L, "VISIBLE", BookingService.pageRequest(0, 10).withSort(org.springframework.data.domain.Sort.by(
-                org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id")));
+        verify(reviewRepository)
+                .findByCourtIdAndStatus(
+                        1L,
+                        "VISIBLE",
+                        BookingService.pageRequest(0, 10)
+                                .withSort(
+                                        org.springframework.data.domain.Sort.by(
+                                                org.springframework.data.domain.Sort.Direction.DESC,
+                                                "createdAt",
+                                                "id")));
     }
 }

@@ -4,10 +4,9 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
-/** Opt-in only. No delete/update API; future writers persist new entities in the shared JPA unit.
- * save is for new ID-null instances, never an upsert/repair receipt path.
- */
-public interface RankSeasonVoidAuditJpaRepository extends Repository<RankSeasonVoidAuditEntity, Long> {
+public interface RankSeasonVoidAuditJpaRepository
+        extends Repository<RankSeasonVoidAuditEntity, Long> {
     RankSeasonVoidAuditEntity save(RankSeasonVoidAuditEntity entity);
+
     Optional<RankSeasonVoidAuditEntity> findBySeasonId(long seasonId);
 }

@@ -14,12 +14,9 @@ public class AzureStorageConfig {
     @Bean
     @ConditionalOnExpression("!'${azure.storage.connection-string:}'.isBlank()")
     public BlobServiceClient blobServiceClient(
-            @Value("${azure.storage.connection-string:}")
-            String connectionString) {
+            @Value("${azure.storage.connection-string:}") String connectionString) {
 
-        return new BlobServiceClientBuilder()
-                .connectionString(connectionString)
-                .buildClient();
+        return new BlobServiceClientBuilder().connectionString(connectionString).buildClient();
     }
 
     @Bean
@@ -27,8 +24,7 @@ public class AzureStorageConfig {
     public BlobContainerClient blobContainerClient(
             BlobServiceClient blobServiceClient,
             org.springframework.core.env.Environment environment,
-            @Value("${azure.storage.container-name:sporthub-images}")
-            String containerName) {
+            @Value("${azure.storage.container-name:sporthub-images}") String containerName) {
 
         BlobContainerClient containerClient =
                 blobServiceClient.getBlobContainerClient(containerName);

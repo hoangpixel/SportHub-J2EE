@@ -12,17 +12,15 @@ import java.util.List;
 @Getter
 @Setter
 public class CreateBookingRequest {
-    @NotNull @Positive
-    private Long courtId;
+    @NotNull @Positive private Long courtId;
 
-    @NotNull
-    private LocalDate bookingDate;
+    @NotNull private LocalDate bookingDate;
 
-    @NotEmpty @Size(max = 48)
+    @NotEmpty
+    @Size(max = 48)
     private List<@NotNull @Positive Long> timeSlotIds;
 
-    @NotNull
-    private BookingType bookingType = BookingType.PRIVATE;
+    @NotNull private BookingType bookingType = BookingType.PRIVATE;
 
     @Min(1)
     private Integer minPlayers;
@@ -38,7 +36,9 @@ public class CreateBookingRequest {
     @Size(max = 50)
     private String voucherCode;
 
-    @DecimalMin("0") @DecimalMax("9999999999.99") @Digits(integer = 10, fraction = 2)
+    @DecimalMin("0")
+    @DecimalMax("9999999999.99")
+    @Digits(integer = 10, fraction = 2)
     private java.math.BigDecimal expectedTotal;
 
     @Pattern(regexp = "[a-f0-9]{64}")

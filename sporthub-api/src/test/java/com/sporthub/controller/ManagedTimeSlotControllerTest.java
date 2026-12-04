@@ -26,10 +26,14 @@ class ManagedTimeSlotControllerTest {
     @EnableMethodSecurity
     static class Config {
         @Bean
-        TimeSlotService service() { return mock(TimeSlotService.class); }
+        TimeSlotService service() {
+            return mock(TimeSlotService.class);
+        }
 
         @Bean
-        ContractScope contracts() { return mock(ContractScope.class); }
+        ContractScope contracts() {
+            return mock(ContractScope.class);
+        }
 
         @Bean
         ManagedTimeSlotController controller(TimeSlotService service, ContractScope contracts) {
@@ -44,16 +48,24 @@ class ManagedTimeSlotControllerTest {
     @Autowired private ContractScope contracts;
 
     @BeforeEach
-    void resetService() { reset(service, contracts); }
+    void resetService() {
+        reset(service, contracts);
+    }
 
     @AfterEach
-    void clearAuthentication() { SecurityContextHolder.clearContext(); }
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void ownerWithPermissionCanGenerateStandards() {
         authenticate("ROLE_OWNER", Permissions.MANAGE_OWN_COURTS);
         when(service.generateStandards()).thenReturn(62);
-        assertEquals(62, controller.generate(SecurityContextHolder.getContext().getAuthentication()).get("added"));
+        assertEquals(
+                62,
+                controller
+                        .generate(SecurityContextHolder.getContext().getAuthentication())
+                        .get("added"));
         verify(contracts).requireOwner(1L);
         verify(service).generateStandards();
     }
@@ -61,7 +73,12 @@ class ManagedTimeSlotControllerTest {
     @Test
     void adminWithPermissionCanDeactivate() {
         authenticate("ROLE_ADMIN", Permissions.MANAGE_OWN_COURTS);
-        assertEquals(204, controller.deactivate(9L, SecurityContextHolder.getContext().getAuthentication()).getStatusCode().value());
+        assertEquals(
+                204,
+                controller
+                        .deactivate(9L, SecurityContextHolder.getContext().getAuthentication())
+                        .getStatusCode()
+                        .value());
         verifyNoInteractions(contracts);
         verify(service).deactivate(9L);
     }
@@ -69,7 +86,11 @@ class ManagedTimeSlotControllerTest {
     @Test
     void roleWithoutPermissionCannotWrite() {
         authenticate("ROLE_OWNER");
-        assertThrows(AccessDeniedException.class, () -> controller.deactivate(9L, SecurityContextHolder.getContext().getAuthentication()));
+        assertThrows(
+                AccessDeniedException.class,
+                () ->
+                        controller.deactivate(
+                                9L, SecurityContextHolder.getContext().getAuthentication()));
         verifyNoInteractions(service);
     }
 
@@ -77,7 +98,9 @@ class ManagedTimeSlotControllerTest {
     void permissionWithoutManagementRoleCannotReadOrWrite() {
         authenticate("ROLE_USER", Permissions.MANAGE_OWN_COURTS);
         assertThrows(AccessDeniedException.class, () -> controller.list());
-        assertThrows(AccessDeniedException.class, () -> controller.generate(SecurityContextHolder.getContext().getAuthentication()));
+        assertThrows(
+                AccessDeniedException.class,
+                () -> controller.generate(SecurityContextHolder.getContext().getAuthentication()));
         verifyNoInteractions(service);
     }
 
@@ -85,14 +108,16 @@ class ManagedTimeSlotControllerTest {
     void ownerCanReadButCannotWriteAfterEntitlementExpires() {
         authenticate("ROLE_OWNER", Permissions.MANAGE_OWN_COURTS);
         doThrow(new ForbiddenException("Kỳ phí hết hiệu lực")).when(contracts).requireOwner(1L);
-        assertThrows(ForbiddenException.class, () -> controller.generate(SecurityContextHolder.getContext().getAuthentication()));
+        assertThrows(
+                ForbiddenException.class,
+                () -> controller.generate(SecurityContextHolder.getContext().getAuthentication()));
         verifyNoInteractions(service);
         controller.list();
         verify(service).list();
     }
 
     private void authenticate(String... authorities) {
-        SecurityContextHolder.getContext().setAuthentication(
-                new TestingAuthenticationToken("user", "unused", authorities));
+        SecurityContextHolder.getContext()
+                .setAuthentication(new TestingAuthenticationToken("user", "unused", authorities));
     }
 }

@@ -13,7 +13,10 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/bookings/quote")
 public class BookingQuoteController {
     private final BookingQuoteService quotes;
+
     @PostMapping
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).CREATE_BOOKING)")
-    public BookingQuoteResponse quote(@Valid @RequestBody CreateBookingRequest request) { return quotes.quote(request); }
+    public BookingQuoteResponse quote(@Valid @RequestBody CreateBookingRequest request) {
+        return quotes.quote(request);
+    }
 }

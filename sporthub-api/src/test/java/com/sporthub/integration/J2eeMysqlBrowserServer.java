@@ -19,16 +19,31 @@ public final class J2eeMysqlBrowserServer {
         options.add("--server.port=18086");
         options.add("--logging.level.org.springframework.web=INFO");
         options.add("--logging.level.org.hibernate.SQL=INFO");
-        MysqlTestEnvironment.verifiedProperties().forEach((key, value) -> options.add("--" + key + "=" + value));
-        var context = SpringApplication.run(SporthubApiApplication.class, options.toArray(String[]::new));
+        MysqlTestEnvironment.verifiedProperties()
+                .forEach((key, value) -> options.add("--" + key + "=" + value));
+        var context =
+                SpringApplication.run(SporthubApiApplication.class, options.toArray(String[]::new));
         var fixture = J2eeBookingFixtures.create(context, context.getBean(BookingTime.class).now());
-        long reviewId = J2eeBookingFixtures.completedReviewBooking(context, fixture, context.getBean(BookingTime.class).now());
+        long reviewId =
+                J2eeBookingFixtures.completedReviewBooking(
+                        context, fixture, context.getBean(BookingTime.class).now());
         Path file = Path.of("target/j2ee-browser-fixture.json");
         Files.createDirectories(file.getParent());
-        context.getBean(ObjectMapper.class).writeValue(file.toFile(), Map.of(
-                "database", context.getEnvironment().getRequiredProperty("spring.datasource.url"),
-                "fixture", fixture, "reviewBookingId", reviewId, "reviewSetup", "synthetic-completed-fixture",
-                "api", "http://127.0.0.1:18086/api"));
+        context.getBean(ObjectMapper.class)
+                .writeValue(
+                        file.toFile(),
+                        Map.of(
+                                "database",
+                                context.getEnvironment()
+                                        .getRequiredProperty("spring.datasource.url"),
+                                "fixture",
+                                fixture,
+                                "reviewBookingId",
+                                reviewId,
+                                "reviewSetup",
+                                "synthetic-completed-fixture",
+                                "api",
+                                "http://127.0.0.1:18086/api"));
         System.out.println("J2EE_BROWSER_MYSQL_READY");
     }
 }

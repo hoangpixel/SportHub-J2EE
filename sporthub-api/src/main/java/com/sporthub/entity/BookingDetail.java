@@ -10,11 +10,15 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "booking_details", indexes = {
-    @Index(name = "idx_booking_detail_occupancy", columnList = "court_id,booking_date,time_slot_id"),
-    @Index(name = "idx_booking_details_court_date", columnList = "court_id,booking_date"),
-    @Index(name = "idx_booking_details_booking", columnList = "booking_id")
-})
+@Table(
+        name = "booking_details",
+        indexes = {
+            @Index(
+                    name = "idx_booking_detail_occupancy",
+                    columnList = "court_id,booking_date,time_slot_id"),
+            @Index(name = "idx_booking_details_court_date", columnList = "court_id,booking_date"),
+            @Index(name = "idx_booking_details_booking", columnList = "booking_id")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

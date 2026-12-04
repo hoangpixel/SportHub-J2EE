@@ -55,8 +55,12 @@ class DashboardServiceTest {
 
     @Test
     void adminQueriesGlobalData() {
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                "admin", "unused", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(
+                                "admin",
+                                "unused",
+                                List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
         dashboardService.adminDashboard();
         verify(bookingRepository).countForDashboard(null, null);
         verify(paymentRepository).revenueForDashboard(null);
@@ -66,10 +70,12 @@ class DashboardServiceTest {
     @Test
     void ownerTopCourtsUseAuthenticatedOwnerAndBoundedLimit() {
         when(authHelper.getCurrentUserId()).thenReturn(2L);
-        when(bookingDetailRepository.topCompletedCourts(2L, org.springframework.data.domain.PageRequest.of(0, 5)))
+        when(bookingDetailRepository.topCompletedCourts(
+                        2L, org.springframework.data.domain.PageRequest.of(0, 5)))
                 .thenReturn(List.of());
         assertTrue(dashboardService.ownerTopCourts(5).isEmpty());
-        verify(bookingDetailRepository).topCompletedCourts(2L, org.springframework.data.domain.PageRequest.of(0, 5));
+        verify(bookingDetailRepository)
+                .topCompletedCourts(2L, org.springframework.data.domain.PageRequest.of(0, 5));
         assertThrows(IllegalArgumentException.class, () -> dashboardService.ownerTopCourts(0));
         assertThrows(IllegalArgumentException.class, () -> dashboardService.ownerTopCourts(101));
     }
@@ -82,9 +88,14 @@ class DashboardServiceTest {
 
     @Test
     void adminTopCourtsUseGlobalScope() {
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                "admin", "unused", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
-        when(bookingDetailRepository.topCompletedCourts(null, org.springframework.data.domain.PageRequest.of(0, 5)))
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(
+                                "admin",
+                                "unused",
+                                List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+        when(bookingDetailRepository.topCompletedCourts(
+                        null, org.springframework.data.domain.PageRequest.of(0, 5)))
                 .thenReturn(List.of());
         assertTrue(dashboardService.adminTopCourts(5).isEmpty());
         verifyNoInteractions(authHelper);

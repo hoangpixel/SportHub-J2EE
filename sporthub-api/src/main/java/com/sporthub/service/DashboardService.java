@@ -42,7 +42,8 @@ public class DashboardService {
 
     @Transactional(readOnly = true)
     public List<TopCourtResponse> ownerTopCourts(int limit) {
-        return bookingDetailRepository.topCompletedCourts(authHelper.getCurrentUserId(), topPage(limit));
+        return bookingDetailRepository.topCompletedCourts(
+                authHelper.getCurrentUserId(), topPage(limit));
     }
 
     @Transactional(readOnly = true)
@@ -60,18 +61,21 @@ public class DashboardService {
 
     private void requireAdmin() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || authentication.getAuthorities().stream()
-                .noneMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
+        if (authentication == null
+                || authentication.getAuthorities().stream()
+                        .noneMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
             throw new ForbiddenException("Administrator access required");
         }
     }
 
     private DashboardResponse summary(Long ownerId) {
         BigDecimal revenue = paymentRepository.revenueForDashboard(ownerId);
-        return new DashboardResponse(bookingRepository.countForDashboard(ownerId, null),
+        return new DashboardResponse(
+                bookingRepository.countForDashboard(ownerId, null),
                 bookingRepository.countForDashboard(ownerId, BookingStatus.COMPLETED),
                 revenue == null ? BigDecimal.ZERO : revenue,
-                reviewRepository.countForDashboard(ownerId), reviewRepository.ratingForDashboard(ownerId),
+                reviewRepository.countForDashboard(ownerId),
+                reviewRepository.ratingForDashboard(ownerId),
                 paymentRepository.monthlyRevenueForDashboard(ownerId, PageRequest.of(0, 12)),
                 zeroIfNull(paymentRepository.grossRevenueForDashboard(ownerId)),
                 zeroIfNull(paymentRepository.refundedForDashboard(ownerId)));

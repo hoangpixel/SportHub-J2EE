@@ -14,8 +14,7 @@ public class CreateTeamRequest {
     @Size(max = 150)
     private String name;
 
-    @NotNull
-    private Long sportId;
+    @NotNull private Long sportId;
 
     @Size(max = 5000)
     private String description;

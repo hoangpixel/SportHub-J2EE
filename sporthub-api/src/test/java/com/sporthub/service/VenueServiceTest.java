@@ -39,16 +39,13 @@ class VenueServiceTest {
         verifyNoInteractions(userRepository, venueRepository);
     }
 
-    @Mock
-    private VenueRepository venueRepository;
+    @Mock private VenueRepository venueRepository;
 
-    @Mock
-    private UserRepository userRepository;
+    @Mock private UserRepository userRepository;
     @Mock private ContractScope contracts;
 
     @Mock private com.sporthub.repository.ReviewRepository reviewRepository;
-    @InjectMocks
-    private VenueService service;
+    @InjectMocks private VenueService service;
 
     private Venue existingVenue() {
         User owner = new User();
@@ -116,7 +113,9 @@ class VenueServiceTest {
     @Test
     void databaseConstraintFailureIsPropagated() {
         existingVenue();
-        doThrow(new DataIntegrityViolationException("Referenced venue")).when(venueRepository).flush();
+        doThrow(new DataIntegrityViolationException("Referenced venue"))
+                .when(venueRepository)
+                .flush();
 
         assertThrows(DataIntegrityViolationException.class, () -> service.deleteVenue(7L, 10L));
     }

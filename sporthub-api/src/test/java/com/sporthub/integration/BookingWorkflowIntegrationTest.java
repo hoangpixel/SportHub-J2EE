@@ -33,13 +33,25 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@DataJpaTest(showSql = false, properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "sporthub.payment.mock-enabled=true"
+@DataJpaTest(
+        showSql = false,
+        properties = {
+            "spring.jpa.hibernate.ddl-auto=create-drop",
+            "sporthub.payment.mock-enabled=true"
+        })
+@Import({
+    BookingService.class,
+    BookingQuoteService.class,
+    BookingAvailabilityService.class,
+    BookingTime.class,
+    PaymentService.class,
+    ReviewService.class,
+    VoucherService.class,
+    DashboardService.class,
+    BookingCancellationService.class,
+    BookingRefundPolicy.class,
+    ReviewManagementService.class
 })
-@Import({BookingService.class, BookingQuoteService.class, BookingAvailabilityService.class, BookingTime.class,
-        PaymentService.class, ReviewService.class, VoucherService.class, DashboardService.class,
-        BookingCancellationService.class, BookingRefundPolicy.class, ReviewManagementService.class})
 class BookingWorkflowIntegrationTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 5, 10, 0);
     @Autowired private EntityManager entityManager;
@@ -145,15 +157,34 @@ class BookingWorkflowIntegrationTest {
         assertEquals(1, venueRating.reviewCount());
         assertEquals(0, venueRating.publicReviewCount());
         assertEquals(4.0, venueRating.averageRating());
-        assertEquals(venueRating, reviewRepository.venueRatings(List.of(court.getVenue().getId())).getFirst());
-        assertTrue(reviewService.getCommunityReviews().stream().noneMatch(review -> review.id().equals(reviewId)));
-        assertEquals("HIDDEN", reviewManagementService.mine(0, 10).getContent().getFirst().status());
-        assertEquals("HIDDEN", reviewManagementService.adminReviews(0, 10).getContent().getFirst().status());
-        assertEquals("HIDDEN", reviewManagementService.adminVenueReviews(venueId, 0, 10).getContent().getFirst().status());
+        assertEquals(
+                venueRating,
+                reviewRepository.venueRatings(List.of(court.getVenue().getId())).getFirst());
+        assertTrue(
+                reviewService.getCommunityReviews().stream()
+                        .noneMatch(review -> review.id().equals(reviewId)));
+        assertEquals(
+                "HIDDEN", reviewManagementService.mine(0, 10).getContent().getFirst().status());
+        assertEquals(
+                "HIDDEN",
+                reviewManagementService.adminReviews(0, 10).getContent().getFirst().status());
+        assertEquals(
+                "HIDDEN",
+                reviewManagementService
+                        .adminVenueReviews(venueId, 0, 10)
+                        .getContent()
+                        .getFirst()
+                        .status());
         assertTrue(reviewManagementService.adminVenueReviews(Long.MAX_VALUE, 0, 10).isEmpty());
         assertThrows(ConflictException.class, () -> reviewService.createReview(request));
         when(authHelper.getCurrentUserId()).thenReturn(owner.getId());
-        assertEquals("HIDDEN", reviewManagementService.ownerVenueReviews(venueId, 0, 10).getContent().getFirst().status());
+        assertEquals(
+                "HIDDEN",
+                reviewManagementService
+                        .ownerVenueReviews(venueId, 0, 10)
+                        .getContent()
+                        .getFirst()
+                        .status());
         assertEquals(1, dashboardService.ownerDashboard().reviewCount());
         assertEquals(4.0, dashboardService.ownerDashboard().averageRating());
 
@@ -167,7 +198,9 @@ class BookingWorkflowIntegrationTest {
         assertEquals(4.0, reviewService.getVenueRating(court.getVenue().getId()).averageRating());
         assertEquals(1, dashboardService.ownerDashboard().reviewCount());
         assertEquals(4.0, dashboardService.ownerDashboard().averageRating());
-        assertEquals("Original review", reviewManagementService.adminReviews(0, 10).getContent().getFirst().comment());
+        assertEquals(
+                "Original review",
+                reviewManagementService.adminReviews(0, 10).getContent().getFirst().comment());
     }
 
     private Booking aggregateBooking(Court target, BookingStatus status, TimeSlot... slots) {
@@ -252,8 +285,10 @@ class BookingWorkflowIntegrationTest {
             payment.setTransactionCode("MOCK-AGG-" + year);
             payment.setCreatedAt(LocalDateTime.of(year, 1, 10, 12, 0));
             payment.setPaidAt(payment.getCreatedAt());
-            payment.setStatus(year == 2025 ? com.sporthub.enums.PaymentStatus.COMPLETED
-                    : com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED);
+            payment.setStatus(
+                    year == 2025
+                            ? com.sporthub.enums.PaymentStatus.COMPLETED
+                            : com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED);
             if (year == 2026) {
                 payment.setRefundedAmount(new BigDecimal("18000.00"));
                 payment.setRefundedAt(LocalDateTime.of(year, 2, 1, 12, 0));
@@ -318,25 +353,41 @@ class BookingWorkflowIntegrationTest {
         assertEquals(100, free.refundPercentage());
         assertEquals(NOW.plusMinutes(20), free.freeCancellationUntil());
         doReturn(NOW.plusMinutes(20).plusSeconds(1)).when(bookingTime).now();
-        // This far in advance the old remaining tier is 100%, so moving past the free window still owes 100%.
+
         assertEquals(100, cancellationService.quote(bookingId).refundPercentage());
         bookingService.cancelBooking(bookingId, free.refundAmount());
-        entityManager.flush(); entityManager.clear();
+        entityManager.flush();
+        entityManager.clear();
         var payment = paymentService.getMyPayments(0, 10).getContent().getFirst();
         assertEquals(new BigDecimal("90000.00"), payment.refundedAmount());
         assertEquals(originalPaidAt, payment.paidAt());
-        assertEquals(1, voucherUsageRepository.countReserved(voucherId, null,
-                bookingTime.holdCutoff(bookingTime.now()), bookingTime.now().toLocalDate(), bookingTime.queryTime(bookingTime.now())));
+        assertEquals(
+                1,
+                voucherUsageRepository.countReserved(
+                        voucherId,
+                        null,
+                        bookingTime.holdCutoff(bookingTime.now()),
+                        bookingTime.now().toLocalDate(),
+                        bookingTime.queryTime(bookingTime.now())));
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"15:59,16:20,90", "16:00,16:20,100",
-            "17:45,17:52,100", "17:46,17:52,90", "16:00,17:00,80", "16:00,17:00:01,70",
-            "16:00,17:50,70", "16:00,17:50:01,60"})
-    void policyAQuoteAndPersistedRefundUseRealPaidAt(String paidTime, String cancelTime, int expected) {
+    @org.junit.jupiter.params.provider.CsvSource({
+        "15:59,16:20,90",
+        "16:00,16:20,100",
+        "17:45,17:52,100",
+        "17:46,17:52,90",
+        "16:00,17:00,80",
+        "16:00,17:00:01,70",
+        "16:00,17:50,70",
+        "16:00,17:50:01,60"
+    })
+    void policyAQuoteAndPersistedRefundUseRealPaidAt(
+            String paidTime, String cancelTime, int expected) {
         var paidAt = date.atTime(LocalTime.parse(paidTime));
         doReturn(paidAt).when(bookingTime).now();
-        Long bookingId = createBooking(); pay(bookingId);
+        Long bookingId = createBooking();
+        pay(bookingId);
         entityManager.clear();
         doReturn(date.atTime(LocalTime.parse(cancelTime))).when(bookingTime).now();
         var quote = cancellationService.quote(bookingId);
@@ -344,35 +395,60 @@ class BookingWorkflowIntegrationTest {
         assertEquals(paidAt, quote.paidAt());
         assertEquals("A-20261110", quote.policyVersion());
         bookingService.cancelBooking(bookingId, quote.refundAmount());
-        entityManager.flush(); entityManager.clear();
+        entityManager.flush();
+        entityManager.clear();
         var payment = paymentService.getMyPayments(0, 10).getContent().getFirst();
         assertEquals(quote.refundAmount(), payment.refundedAmount());
         assertEquals(paidAt, payment.paidAt());
-        assertEquals(expected == 100 ? com.sporthub.enums.PaymentStatus.REFUNDED
-                : com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED, payment.status());
-        assertEquals(BookingStatus.CANCELLED, bookingRepository.findById(bookingId).orElseThrow().getStatus());
-        assertFalse(detailRepository.overlaps(court.getId(), date, slot.getStartTime(), slot.getEndTime(),
-                bookingTime.holdCutoff(bookingTime.now()), bookingTime.now(), date, bookingTime.queryTime(bookingTime.now())));
+        assertEquals(
+                expected == 100
+                        ? com.sporthub.enums.PaymentStatus.REFUNDED
+                        : com.sporthub.enums.PaymentStatus.PARTIALLY_REFUNDED,
+                payment.status());
+        assertEquals(
+                BookingStatus.CANCELLED,
+                bookingRepository.findById(bookingId).orElseThrow().getStatus());
+        assertFalse(
+                detailRepository.overlaps(
+                        court.getId(),
+                        date,
+                        slot.getStartTime(),
+                        slot.getEndTime(),
+                        bookingTime.holdCutoff(bookingTime.now()),
+                        bookingTime.now(),
+                        date,
+                        bookingTime.queryTime(bookingTime.now())));
     }
 
     @Test
     void clockCrossingQuoteBoundaryCannotRefundLessWithoutNewConfirmation() {
         var paidAt = date.atTime(16, 0);
         doReturn(paidAt).when(bookingTime).now();
-        Long bookingId = createBooking(); pay(bookingId);
+        Long bookingId = createBooking();
+        pay(bookingId);
         doReturn(paidAt.plusMinutes(20)).when(bookingTime).now();
         var oldQuote = cancellationService.quote(bookingId);
         assertEquals(100, oldQuote.refundPercentage());
         doReturn(paidAt.plusMinutes(20).plusSeconds(1)).when(bookingTime).now();
-        assertThrows(ConflictException.class, () -> bookingService.cancelBooking(bookingId, oldQuote.refundAmount()));
-        entityManager.flush(); entityManager.clear();
-        assertEquals(BookingStatus.CONFIRMED, bookingRepository.findById(bookingId).orElseThrow().getStatus());
-        assertEquals(com.sporthub.enums.PaymentStatus.COMPLETED, paymentService.getMyPayments(0, 10).getContent().getFirst().status());
+        assertThrows(
+                ConflictException.class,
+                () -> bookingService.cancelBooking(bookingId, oldQuote.refundAmount()));
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(
+                BookingStatus.CONFIRMED,
+                bookingRepository.findById(bookingId).orElseThrow().getStatus());
+        assertEquals(
+                com.sporthub.enums.PaymentStatus.COMPLETED,
+                paymentService.getMyPayments(0, 10).getContent().getFirst().status());
         var newQuote = cancellationService.quote(bookingId);
         assertEquals(90, newQuote.refundPercentage());
         bookingService.cancelBooking(bookingId, newQuote.refundAmount());
-        entityManager.flush(); entityManager.clear();
-        assertEquals(new BigDecimal("90000.00"), paymentService.getMyPayments(0, 10).getContent().getFirst().refundedAmount());
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(
+                new BigDecimal("90000.00"),
+                paymentService.getMyPayments(0, 10).getContent().getFirst().refundedAmount());
         assertEquals(paidAt, paymentService.getMyPayments(0, 10).getContent().getFirst().paidAt());
     }
 
@@ -394,16 +470,33 @@ class BookingWorkflowIntegrationTest {
         assertTrue(quote.cancellationEnabled());
         entityManager.flush();
         entityManager.clear();
-        assertEquals(BookingStatus.CONFIRMED, bookingRepository.findById(bookingId).orElseThrow().getStatus());
-        assertEquals(1, voucherUsageRepository.countReserved(voucherId, null,
-                quoteTime.minusMinutes(15), date, quoteTime.toLocalTime()));
-        assertEquals(new BigDecimal("90000.00"), paymentService.getMyPayments(0, 10)
-                .getContent().getFirst().amount());
-        assertEquals(BookingStatus.CANCELLED, bookingService.cancelBooking(bookingId, quote.refundAmount()).status());
+        assertEquals(
+                BookingStatus.CONFIRMED,
+                bookingRepository.findById(bookingId).orElseThrow().getStatus());
+        assertEquals(
+                1,
+                voucherUsageRepository.countReserved(
+                        voucherId,
+                        null,
+                        quoteTime.minusMinutes(15),
+                        date,
+                        quoteTime.toLocalTime()));
+        assertEquals(
+                new BigDecimal("90000.00"),
+                paymentService.getMyPayments(0, 10).getContent().getFirst().amount());
+        assertEquals(
+                BookingStatus.CANCELLED,
+                bookingService.cancelBooking(bookingId, quote.refundAmount()).status());
         entityManager.flush();
         entityManager.clear();
-        assertEquals(1, voucherUsageRepository.countReserved(voucherId, null,
-                quoteTime.minusMinutes(15), date, quoteTime.toLocalTime()));
+        assertEquals(
+                1,
+                voucherUsageRepository.countReserved(
+                        voucherId,
+                        null,
+                        quoteTime.minusMinutes(15),
+                        date,
+                        quoteTime.toLocalTime()));
         var refunded = paymentService.getMyPayments(0, 10).getContent().getFirst();
         assertEquals(new BigDecimal("72000.00"), refunded.refundedAmount());
         assertEquals(new BigDecimal("18000.00"), refunded.netAmount());
@@ -422,7 +515,9 @@ class BookingWorkflowIntegrationTest {
         var quote = cancellationService.quote(bookingId);
         assertTrue(quote.cancellationEnabled());
         assertEquals(new BigDecimal("0.00"), quote.refundAmount());
-        assertEquals(BookingStatus.CANCELLED, bookingService.cancelBooking(bookingId, quote.refundAmount()).status());
+        assertEquals(
+                BookingStatus.CANCELLED,
+                bookingService.cancelBooking(bookingId, quote.refundAmount()).status());
         entityManager.flush();
         entityManager.clear();
         assertThrows(ConflictException.class, () -> cancellationService.quote(bookingId));
@@ -433,7 +528,8 @@ class BookingWorkflowIntegrationTest {
         Long bookingId = createBooking();
         entityManager.clear();
         when(authHelper.getCurrentUserId()).thenReturn(owner.getId());
-        assertThrows(com.sporthub.exception.ForbiddenException.class,
+        assertThrows(
+                com.sporthub.exception.ForbiddenException.class,
                 () -> cancellationService.quote(bookingId));
     }
 
@@ -453,8 +549,15 @@ class BookingWorkflowIntegrationTest {
 
     private boolean overlaps(LocalTime start, LocalTime end) {
         entityManager.flush();
-        return detailRepository.overlaps(court.getId(), date, start, end, NOW.minusMinutes(15), NOW,
-                NOW.toLocalDate(), NOW.toLocalTime());
+        return detailRepository.overlaps(
+                court.getId(),
+                date,
+                start,
+                end,
+                NOW.minusMinutes(15),
+                NOW,
+                NOW.toLocalDate(),
+                NOW.toLocalTime());
     }
 
     @Test
@@ -464,10 +567,13 @@ class BookingWorkflowIntegrationTest {
         CreatePaymentRequest paymentRequest = new CreatePaymentRequest();
         paymentRequest.setBookingId(bookingId);
         paymentRequest.setPaymentMethod(PaymentMethod.BANK_TRANSFER);
-        assertEquals(new BigDecimal("100000.00"), paymentService.createPayment(paymentRequest).amount());
+        assertEquals(
+                new BigDecimal("100000.00"), paymentService.createPayment(paymentRequest).amount());
         entityManager.flush();
         entityManager.clear();
-        assertEquals(BookingStatus.CONFIRMED, bookingRepository.findById(bookingId).orElseThrow().getStatus());
+        assertEquals(
+                BookingStatus.CONFIRMED,
+                bookingRepository.findById(bookingId).orElseThrow().getStatus());
         when(authHelper.getCurrentUserId()).thenReturn(owner.getId());
         doReturn(date.atTime(19, 0)).when(bookingTime).now();
         assertEquals(BookingStatus.COMPLETED, bookingService.completeBooking(bookingId).status());
@@ -518,10 +624,20 @@ class BookingWorkflowIntegrationTest {
     @Test
     void ownerListingDoesNotExposeAnotherOwnersBookings() {
         createBooking();
-        assertEquals(1, bookingRepository.findByOwnerId(owner.getId(),
-                org.springframework.data.domain.PageRequest.of(0, 10)).getTotalElements());
-        assertEquals(0, bookingRepository.findByOwnerId(booker.getId(),
-                org.springframework.data.domain.PageRequest.of(0, 10)).getTotalElements());
+        assertEquals(
+                1,
+                bookingRepository
+                        .findByOwnerId(
+                                owner.getId(),
+                                org.springframework.data.domain.PageRequest.of(0, 10))
+                        .getTotalElements());
+        assertEquals(
+                0,
+                bookingRepository
+                        .findByOwnerId(
+                                booker.getId(),
+                                org.springframework.data.domain.PageRequest.of(0, 10))
+                        .getTotalElements());
     }
 
     @Test
@@ -534,8 +650,14 @@ class BookingWorkflowIntegrationTest {
         assertEquals(new BigDecimal("10000.00"), booking.getDiscountAmount());
         assertEquals(new BigDecimal("90000.00"), booking.getTotalAmount());
         assertEquals(voucherId, booking.getVoucher().getId());
-        assertEquals(1, voucherUsageRepository.countReserved(voucherId, null,
-                NOW.minusMinutes(15), NOW.toLocalDate(), NOW.toLocalTime()));
+        assertEquals(
+                1,
+                voucherUsageRepository.countReserved(
+                        voucherId,
+                        null,
+                        NOW.minusMinutes(15),
+                        NOW.toLocalDate(),
+                        NOW.toLocalTime()));
         pay(bookingId);
         when(authHelper.getCurrentUserId()).thenReturn(owner.getId());
         assertEquals(new BigDecimal("90000.00"), dashboardService.ownerDashboard().revenue());
@@ -549,8 +671,14 @@ class BookingWorkflowIntegrationTest {
         createBooking("SAVE10");
         entityManager.flush();
         assertEquals(2, voucherUsageRepository.count());
-        assertEquals(1, voucherUsageRepository.countReserved(voucherId, null,
-                NOW.minusMinutes(15), NOW.toLocalDate(), NOW.toLocalTime()));
+        assertEquals(
+                1,
+                voucherUsageRepository.countReserved(
+                        voucherId,
+                        null,
+                        NOW.minusMinutes(15),
+                        NOW.toLocalDate(),
+                        NOW.toLocalTime()));
     }
 
     @Test
@@ -618,8 +746,14 @@ class BookingWorkflowIntegrationTest {
         Long voucherId = createVoucher(1);
         pay(createBooking("SAVE10"));
         LocalDateTime later = NOW.plusMinutes(20);
-        assertEquals(1, voucherUsageRepository.countReserved(voucherId, null,
-                later.minusMinutes(15), later.toLocalDate(), later.toLocalTime()));
+        assertEquals(
+                1,
+                voucherUsageRepository.countReserved(
+                        voucherId,
+                        null,
+                        later.minusMinutes(15),
+                        later.toLocalDate(),
+                        later.toLocalTime()));
     }
 
     @Test
@@ -635,8 +769,10 @@ class BookingWorkflowIntegrationTest {
         doReturn(date.atTime(17, 55)).when(bookingTime).now();
         Long bookingId = createBooking("SAVE10");
         LocalDateTime start = date.atTime(18, 0);
-        assertEquals(0, voucherUsageRepository.countReserved(voucherId, null,
-                start.minusMinutes(15), date, start.toLocalTime()));
+        assertEquals(
+                0,
+                voucherUsageRepository.countReserved(
+                        voucherId, null, start.minusMinutes(15), date, start.toLocalTime()));
         doReturn(start).when(bookingTime).now();
         assertThrows(ConflictException.class, () -> pay(bookingId));
     }

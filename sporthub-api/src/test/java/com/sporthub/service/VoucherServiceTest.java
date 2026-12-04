@@ -63,7 +63,8 @@ class VoucherServiceTest {
     void appliesMaximumDiscountCap() {
         preparePreview();
         voucher.setMaxDiscountAmount(new BigDecimal("5000.00"));
-        assertEquals(new BigDecimal("5000.00"),
+        assertEquals(
+                new BigDecimal("5000.00"),
                 voucherService.preview("SAVE10", new BigDecimal("100000.00")).discountAmount());
     }
 
@@ -72,7 +73,8 @@ class VoucherServiceTest {
         preparePreview();
         voucher.setDiscountType(DiscountType.FIXED);
         voucher.setDiscountValue(new BigDecimal("200000.00"));
-        assertEquals(new BigDecimal("0.00"),
+        assertEquals(
+                new BigDecimal("0.00"),
                 voucherService.preview("SAVE10", new BigDecimal("100000.00")).totalAmount());
     }
 
@@ -80,7 +82,8 @@ class VoucherServiceTest {
     void roundsPercentageHalfUp() {
         preparePreview();
         voucher.setDiscountValue(new BigDecimal("50"));
-        assertEquals(new BigDecimal("0.51"),
+        assertEquals(
+                new BigDecimal("0.51"),
                 voucherService.preview("SAVE10", new BigDecimal("1.01")).discountAmount());
     }
 
@@ -88,7 +91,8 @@ class VoucherServiceTest {
     void minimumOrderIsEnforced() {
         preparePreview();
         voucher.setMinOrderAmount(new BigDecimal("200000.00"));
-        assertThrows(ConflictException.class,
+        assertThrows(
+                ConflictException.class,
                 () -> voucherService.preview("SAVE10", new BigDecimal("100000.00")));
     }
 
@@ -96,7 +100,8 @@ class VoucherServiceTest {
     void expiryIsExclusive() {
         preparePreview();
         voucher.setEndAt(NOW);
-        assertThrows(ConflictException.class,
+        assertThrows(
+                ConflictException.class,
                 () -> voucherService.preview("SAVE10", new BigDecimal("100000.00")));
     }
 
@@ -104,7 +109,8 @@ class VoucherServiceTest {
     void futureVoucherIsRejected() {
         preparePreview();
         voucher.setStartAt(NOW.plusMinutes(1));
-        assertThrows(ConflictException.class,
+        assertThrows(
+                ConflictException.class,
                 () -> voucherService.preview("SAVE10", new BigDecimal("100000.00")));
     }
 
@@ -112,7 +118,8 @@ class VoucherServiceTest {
     void inactiveVoucherIsRejected() {
         preparePreview();
         voucher.setStatus("INACTIVE");
-        assertThrows(ConflictException.class,
+        assertThrows(
+                ConflictException.class,
                 () -> voucherService.preview("SAVE10", new BigDecimal("100000.00")));
     }
 
@@ -120,26 +127,32 @@ class VoucherServiceTest {
     void globalQuotaIsEnforced() {
         preparePreview();
         voucher.setUsageLimit(1);
-        when(usageRepository.countReserved(1L, null, NOW.minusMinutes(15), NOW.toLocalDate(), NOW.toLocalTime()))
+        when(usageRepository.countReserved(
+                        1L, null, NOW.minusMinutes(15), NOW.toLocalDate(), NOW.toLocalTime()))
                 .thenReturn(1L);
-        assertThrows(ConflictException.class,
+        assertThrows(
+                ConflictException.class,
                 () -> voucherService.preview("SAVE10", new BigDecimal("100000.00")));
     }
 
     @Test
     void perUserQuotaIsEnforced() {
         preparePreview();
-        when(usageRepository.countReserved(1L, 1L, NOW.minusMinutes(15), NOW.toLocalDate(), NOW.toLocalTime()))
+        when(usageRepository.countReserved(
+                        1L, 1L, NOW.minusMinutes(15), NOW.toLocalDate(), NOW.toLocalTime()))
                 .thenReturn(1L);
-        assertThrows(ConflictException.class,
+        assertThrows(
+                ConflictException.class,
                 () -> voucherService.preview("SAVE10", new BigDecimal("100000.00")));
     }
 
     @Test
     void previewRejectsInvalidAmount() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> voucherService.preview("SAVE10", new BigDecimal("-1")));
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> voucherService.preview("SAVE10", new BigDecimal("1.001")));
         verifyNoInteractions(voucherRepository);
     }

@@ -12,22 +12,28 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "courts", indexes = {
-    @Index(name = "idx_courts_venue", columnList = "venue_id"),
-    @Index(name = "idx_courts_sport", columnList = "sport_id")
-})
+@Table(
+        name = "courts",
+        indexes = {
+            @Index(name = "idx_courts_venue", columnList = "venue_id"),
+            @Index(name = "idx_courts_sport", columnList = "sport_id")
+        })
 @Getter
 @Setter
 @NoArgsConstructor
 public class Court {
     @Column(nullable = false)
     private boolean recurringEnabled;
+
     @Column(nullable = false)
     private int recurringDiscountOne;
+
     @Column(nullable = false)
     private int recurringDiscountTwo;
+
     @Column(nullable = false)
     private int recurringDiscountThree;
+
     @Column(nullable = false)
     private int recurringMinSessions = 4;
 
@@ -56,12 +62,15 @@ public class Court {
     private String courtType;
 
     private Integer capacity;
-    @Column(name="open_play_enabled",nullable=false)
-    private boolean openPlayEnabled=true;
-    @Column(name="open_play_max_capacity",nullable=false)
-    private int openPlayMaxCapacity=100;
-    @Column(name="open_play_close_before_minutes",nullable=false)
-    private int openPlayCloseBeforeMinutes=0;
+
+    @Column(name = "open_play_enabled", nullable = false)
+    private boolean openPlayEnabled = true;
+
+    @Column(name = "open_play_max_capacity", nullable = false)
+    private int openPlayMaxCapacity = 100;
+
+    @Column(name = "open_play_close_before_minutes", nullable = false)
+    private int openPlayCloseBeforeMinutes = 0;
 
     @Column(name = "price_per_hour", nullable = false, precision = 12, scale = 2)
     private BigDecimal pricePerHour = BigDecimal.ZERO;
@@ -93,5 +102,4 @@ public class Court {
 
     @OneToMany(mappedBy = "court")
     private List<CourtPrice> prices = new ArrayList<>();
-
 }

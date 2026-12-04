@@ -29,7 +29,8 @@ public class BookingController {
     private final BookingCancellationService cancellationService;
 
     @GetMapping(value = "/courts/{courtId}/availability", params = "date")
-    public List<AvailableSlotResponse> availability(@PathVariable Long courtId,
+    public List<AvailableSlotResponse> availability(
+            @PathVariable Long courtId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return availabilityService.getAvailableSlots(courtId, date);
     }
@@ -43,30 +44,36 @@ public class BookingController {
 
     @GetMapping("/bookings/my")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_OWN_BOOKINGS)")
-    public Page<BookingResponse> mine(@RequestParam(defaultValue = "0") int page,
-                                       @RequestParam(defaultValue = "10") int size,
-                                       @RequestParam(defaultValue = "false") boolean singleOnly) {
-        return singleOnly ? bookingService.getMySingleBookings(page, size) : bookingService.getMyBookings(page, size);
+    public Page<BookingResponse> mine(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "false") boolean singleOnly) {
+        return singleOnly
+                ? bookingService.getMySingleBookings(page, size)
+                : bookingService.getMyBookings(page, size);
     }
 
     @GetMapping("/owner/bookings")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_OWNER_BOOKINGS)")
-    public Page<BookingResponse> ownerBookings(@RequestParam(defaultValue = "0") int page,
-                                                @RequestParam(defaultValue = "10") int size) {
+    public Page<BookingResponse> ownerBookings(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
         return bookingService.getOwnerBookings(page, size);
     }
 
     @GetMapping("/admin/bookings")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_BOOKINGS)")
-    public Page<BookingResponse> adminBookings(@RequestParam(defaultValue = "0") int page,
-                                                @RequestParam(defaultValue = "10") int size) {
+    public Page<BookingResponse> adminBookings(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
         return bookingService.getAdminBookings(page, size);
     }
 
     @GetMapping("/bookings/{id}")
-    @PreAuthorize("hasAnyAuthority(T(com.sporthub.constant.Permissions).VIEW_OWN_BOOKINGS, "
-            + "T(com.sporthub.constant.Permissions).VIEW_OWNER_BOOKINGS, "
-            + "T(com.sporthub.constant.Permissions).MANAGE_BOOKINGS)")
+    @PreAuthorize(
+            "hasAnyAuthority(T(com.sporthub.constant.Permissions).VIEW_OWN_BOOKINGS, "
+                    + "T(com.sporthub.constant.Permissions).VIEW_OWNER_BOOKINGS, "
+                    + "T(com.sporthub.constant.Permissions).MANAGE_BOOKINGS)")
     public BookingResponse get(@PathVariable Long id) {
         return bookingService.getBooking(id);
     }
@@ -79,15 +86,17 @@ public class BookingController {
 
     @PutMapping("/bookings/{id}/cancel")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_OWN_BOOKINGS)")
-    public BookingResponse cancel(@PathVariable Long id,
+    public BookingResponse cancel(
+            @PathVariable Long id,
             @Valid @RequestBody(required = false) CustomerCancelBookingRequest request) {
-        return bookingService.cancelBooking(id, request == null ? null : request.expectedRefundAmount());
+        return bookingService.cancelBooking(
+                id, request == null ? null : request.expectedRefundAmount());
     }
 
     @PutMapping("/owner/bookings/{id}/cancel")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_BOOKINGS)")
-    public BookingResponse cancelByCourt(@PathVariable Long id,
-            @Valid @RequestBody CancelBookingRequest request) {
+    public BookingResponse cancelByCourt(
+            @PathVariable Long id, @Valid @RequestBody CancelBookingRequest request) {
         return bookingService.cancelByCourt(id, request.reason());
     }
 

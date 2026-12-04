@@ -14,9 +14,9 @@ public class RegisterRequest {
     @NotBlank(message = "Username không được để trống")
     @Size(min = 4, max = 50, message = "Username phải từ 4 đến 50 ký tự")
     @Pattern(
-        regexp = "^[a-zA-Z0-9]+$", 
-        message = "Tên đăng nhập chỉ được chứa chữ cái không dấu và số, không chứa khoảng trắng hoặc ký tự đặc biệt"
-    )
+            regexp = "^[a-zA-Z0-9]+$",
+            message =
+                    "Tên đăng nhập chỉ được chứa chữ cái không dấu và số, không chứa khoảng trắng hoặc ký tự đặc biệt")
     private String username;
 
     @NotBlank(message = "Họ tên không được để trống")

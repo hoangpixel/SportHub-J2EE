@@ -130,7 +130,9 @@ class BookingCancellationServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = BookingStatus.class, names = {"CANCELLED", "COMPLETED", "EXPIRED"})
+    @EnumSource(
+            value = BookingStatus.class,
+            names = {"CANCELLED", "COMPLETED", "EXPIRED"})
     void terminalBookingsCannotBeQuoted(BookingStatus status) {
         booking.setStatus(status);
         assertThrows(ConflictException.class, () -> service.quote(1L));

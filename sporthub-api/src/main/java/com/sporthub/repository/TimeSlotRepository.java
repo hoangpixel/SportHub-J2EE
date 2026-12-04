@@ -8,14 +8,12 @@ import jakarta.persistence.LockModeType;
 import java.time.LocalTime;
 import java.util.Optional;
 
-public interface TimeSlotRepository
-        extends JpaRepository<TimeSlot, Long> {
+public interface TimeSlotRepository extends JpaRepository<TimeSlot, Long> {
 
     @Override
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<TimeSlot> findById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<TimeSlot> findByStartTimeAndEndTime(
-            LocalTime startTime, LocalTime endTime);
+    Optional<TimeSlot> findByStartTimeAndEndTime(LocalTime startTime, LocalTime endTime);
 }

@@ -38,7 +38,7 @@ public class Sport {
     private LocalDateTime updatedAt;
 
     @Column(name = "default_match_duration_minutes", nullable = false)
-    private Integer defaultMatchDurationMinutes;    
+    private Integer defaultMatchDurationMinutes;
 
     @PrePersist
     public void prePersist() {

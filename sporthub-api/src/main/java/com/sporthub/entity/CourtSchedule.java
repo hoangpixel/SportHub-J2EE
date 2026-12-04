@@ -12,10 +12,13 @@ import jakarta.validation.constraints.Min;
 import java.time.LocalTime;
 
 @Entity
-@Table(name = "court_schedules", uniqueConstraints = {
-    @UniqueConstraint(name = "uk_court_schedules_court_day",
-        columnNames = {"court_id", "day_of_week"})
-})
+@Table(
+        name = "court_schedules",
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_court_schedules_court_day",
+                    columnNames = {"court_id", "day_of_week"})
+        })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -62,8 +65,14 @@ public class CourtSchedule {
         }
     }
 
-    public void setAvailable(Boolean value) { legacyAvailable = value; isActive = value; }
-    public Boolean getAvailable() { return legacyAvailable; }
+    public void setAvailable(Boolean value) {
+        legacyAvailable = value;
+        isActive = value;
+    }
+
+    public Boolean getAvailable() {
+        return legacyAvailable;
+    }
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
@@ -72,5 +81,4 @@ public class CourtSchedule {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
-
 }

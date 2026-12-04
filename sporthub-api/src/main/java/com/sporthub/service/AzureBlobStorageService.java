@@ -17,17 +17,15 @@ public class AzureBlobStorageService {
     private final BlobContainerClient blobContainerClient;
 
     @Autowired
-    public AzureBlobStorageService(@Autowired(required = false) BlobContainerClient blobContainerClient) {
+    public AzureBlobStorageService(
+            @Autowired(required = false) BlobContainerClient blobContainerClient) {
         this.blobContainerClient = blobContainerClient;
     }
 
     private static final long MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-    private static final Set<String> ALLOWED_TYPES = Set.of(
-            "image/jpeg",
-            "image/png",
-            "image/webp"
-    );
+    private static final Set<String> ALLOWED_TYPES =
+            Set.of("image/jpeg", "image/png", "image/webp");
 
     public String uploadImage(MultipartFile file, String folder) {
         if (blobContainerClient == null) {
@@ -43,15 +41,9 @@ public class AzureBlobStorageService {
         BlobClient blobClient = blobContainerClient.getBlobClient(blobName);
 
         try {
-            blobClient.upload(
-                    file.getInputStream(),
-                    file.getSize(),
-                    true
-            );
+            blobClient.upload(file.getInputStream(), file.getSize(), true);
 
-            blobClient.setHttpHeaders(
-                    new BlobHttpHeaders().setContentType(file.getContentType())
-            );
+            blobClient.setHttpHeaders(new BlobHttpHeaders().setContentType(file.getContentType()));
         } catch (IOException e) {
             throw new IllegalArgumentException("Không thể upload hình ảnh");
         }

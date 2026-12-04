@@ -9,14 +9,14 @@ import org.springframework.transaction.event.*;
 @Component
 @RequiredArgsConstructor
 public class SupportRealtimePublisher {
-  private final SimpMessagingTemplate messagingTemplate;
+    private final SimpMessagingTemplate messagingTemplate;
 
-  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-  public void changed(SupportChangedEvent event) {
-    for (String name : event.recipients())
-      messagingTemplate.convertAndSendToUser(
-          name,
-          "/queue/support",
-          Map.of("conversationId", event.conversationId(), "type", "CHANGED"));
-  }
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void changed(SupportChangedEvent event) {
+        for (String name : event.recipients())
+            messagingTemplate.convertAndSendToUser(
+                    name,
+                    "/queue/support",
+                    Map.of("conversationId", event.conversationId(), "type", "CHANGED"));
+    }
 }

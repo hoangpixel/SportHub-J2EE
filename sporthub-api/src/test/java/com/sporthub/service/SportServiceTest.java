@@ -29,13 +29,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+
 @ExtendWith(MockitoExtension.class)
 public class SportServiceTest {
-    @Mock
-    private SportRepository sportRepository;
+    @Mock private SportRepository sportRepository;
 
-    @Mock
-    private AzureBlobStorageService azureBlobStorageService;
+    @Mock private AzureBlobStorageService azureBlobStorageService;
 
     private SportService sportService;
 
@@ -59,8 +58,7 @@ public class SportServiceTest {
 
     private SportRequest createSportRequest() {
 
-        SportRequest request =
-                new SportRequest();
+        SportRequest request = new SportRequest();
 
         request.setName("Football");
         request.setDescription("Bóng đá");
@@ -69,8 +67,7 @@ public class SportServiceTest {
         return request;
     }
 
-    // Tìm thấy sport
-    @Test 
+    @Test
     void get_sport_by_id_success() {
         Long id = 1L;
         Sport sport = createSport();
@@ -85,19 +82,18 @@ public class SportServiceTest {
         verify(sportRepository, times(1)).findById(id);
     }
 
-    // Kh tìm thấy sport
-    @Test 
+    @Test
     void get_sport_by_id_not_found() {
         Long id = 1L;
         when(sportRepository.findById(id)).thenReturn(Optional.empty());
 
-        ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class, () -> sportService.getSportById(id));
+        ResourceNotFoundException exception =
+                assertThrows(ResourceNotFoundException.class, () -> sportService.getSportById(id));
 
         assertEquals("Không tìm thấy môn thể thao có id = " + id, exception.getMessage());
     }
 
-    // Thêm sport thành công
-    @Test 
+    @Test
     void create_sport_success() {
         SportRequest request = createSportRequest();
 
@@ -113,21 +109,20 @@ public class SportServiceTest {
         verify(sportRepository).save(any(Sport.class));
     }
 
-    // Thêm sport thất bại
-    @Test 
+    @Test
     void create_sport_duplicate_name_shouldThrowConflict() {
         SportRequest request = createSportRequest();
         when(sportRepository.existsByNameIgnoreCase("Football")).thenReturn(true);
 
-        ConflictException exception = assertThrows(ConflictException.class, () -> sportService.createSport(request));
+        ConflictException exception =
+                assertThrows(ConflictException.class, () -> sportService.createSport(request));
 
         assertEquals("Môn thể thao đã tồn tại", exception.getMessage());
 
         verify(sportRepository, never()).save(any(Sport.class));
     }
 
-    // Cập nhật sport thành công do không trùng tên sport
-    @Test 
+    @Test
     void update_sport_success() {
         SportRequest request = createSportRequest();
         request.setName("Tennis");
@@ -136,8 +131,10 @@ public class SportServiceTest {
 
         when(sportRepository.findById(id)).thenReturn(Optional.of(sport));
 
-        when(sportRepository.findByNameIgnoreCase(request.getName().trim())).thenReturn(Optional.empty());
-        when(sportRepository.saveAndFlush(any(Sport.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(sportRepository.findByNameIgnoreCase(request.getName().trim()))
+                .thenReturn(Optional.empty());
+        when(sportRepository.saveAndFlush(any(Sport.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         SportResponse response = sportService.updateSport(id, request);
 
@@ -151,8 +148,7 @@ public class SportServiceTest {
         verify(sportRepository, times(1)).saveAndFlush(any(Sport.class));
     }
 
-    // Cập nhật sport thất bại do trùng tên sport
-    @Test 
+    @Test
     void update_sport_duplicate_name_shouldThrowConflict() {
         Long id = 1L;
         SportRequest request = createSportRequest();
@@ -161,22 +157,23 @@ public class SportServiceTest {
         Sport sport = createSport();
 
         Sport existingSport = createSport();
-        existingSport.setId(2L); 
+        existingSport.setId(2L);
         existingSport.setName("Tennis");
 
         when(sportRepository.findById(id)).thenReturn(Optional.of(sport));
 
-        when(sportRepository.findByNameIgnoreCase(request.getName().trim())).thenReturn(Optional.of(existingSport));
+        when(sportRepository.findByNameIgnoreCase(request.getName().trim()))
+                .thenReturn(Optional.of(existingSport));
 
-        ConflictException exception = assertThrows(ConflictException.class, () -> sportService.updateSport(id, request));
+        ConflictException exception =
+                assertThrows(ConflictException.class, () -> sportService.updateSport(id, request));
 
         assertEquals("Tên môn thể thao đã tồn tại", exception.getMessage());
 
         verify(sportRepository, never()).saveAndFlush(any(Sport.class));
     }
 
-    // Cập nhật thành công với cùng 1 id
-    @Test 
+    @Test
     void update_sport_same_name_same_id_success() {
         SportRequest request = createSportRequest();
         request.setName("Tennis");
@@ -185,13 +182,15 @@ public class SportServiceTest {
         Sport sport = createSport();
 
         when(sportRepository.findById(id)).thenReturn(Optional.of(sport));
-        when(sportRepository.findByNameIgnoreCase(request.getName().trim())).thenReturn(Optional.of(sport));
-        when(sportRepository.saveAndFlush(any(Sport.class))).thenAnswer(innovacation -> innovacation.getArgument(0));
+        when(sportRepository.findByNameIgnoreCase(request.getName().trim()))
+                .thenReturn(Optional.of(sport));
+        when(sportRepository.saveAndFlush(any(Sport.class)))
+                .thenAnswer(innovacation -> innovacation.getArgument(0));
 
         SportResponse response = sportService.updateSport(id, request);
 
         assertNotNull(response);
-        
+
         assertEquals(sport.getId(), response.getId());
         assertEquals(sport.getName(), response.getName());
         assertEquals(sport.getDescription(), response.getDescription());
@@ -200,21 +199,22 @@ public class SportServiceTest {
         verify(sportRepository, times(1)).saveAndFlush(any(Sport.class));
     }
 
-    // Update thất bại do không tìm thấy Sport
     @Test
     void update_sport_not_found() {
         SportRequest request = createSportRequest();
         Long id = 1L;
         when(sportRepository.findById(id)).thenReturn(Optional.empty());
 
-        ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class, () -> sportService.updateSport(id, request));
+        ResourceNotFoundException exception =
+                assertThrows(
+                        ResourceNotFoundException.class,
+                        () -> sportService.updateSport(id, request));
 
         assertEquals("Không tìm thấy môn thể thao có id = " + id, exception.getMessage());
         verify(sportRepository, never()).saveAndFlush(any(Sport.class));
     }
 
-    // Xóa thành công
-    @Test 
+    @Test
     void delete_sport_success() {
         Long id = 1L;
         Sport sport = createSport();
@@ -222,34 +222,36 @@ public class SportServiceTest {
         when(sportRepository.findById(id)).thenReturn(Optional.of(sport));
 
         sportService.deleteSport(id);
-        
+
         verify(sportRepository).delete(sport);
     }
 
-    // Xóa thất bại do không tìm thấy id
-    @Test 
+    @Test
     void delete_sport_not_found() {
         when(sportRepository.findById(1L)).thenReturn(Optional.empty());
 
-        ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class, () -> sportService.deleteSport(1L));
+        ResourceNotFoundException exception =
+                assertThrows(ResourceNotFoundException.class, () -> sportService.deleteSport(1L));
 
         assertEquals("Không tìm thấy môn thể thao có id = " + 1L, exception.getMessage());
 
         verify(sportRepository, never()).delete(any(Sport.class));
     }
 
-    // Cập nhật thành công Icon
-    @Test 
+    @Test
     void update_icon_success() {
         Long id = 1L;
         Sport sport = createSport();
 
-        MultipartFile file = new MockMultipartFile("file", "image.jpg", "image/jpeg", "image".getBytes());
-        String imageIcon = "https://fake-storage.blob.core.windows.net/" + "sporthub-images/sports/image.jpg";
+        MultipartFile file =
+                new MockMultipartFile("file", "image.jpg", "image/jpeg", "image".getBytes());
+        String imageIcon =
+                "https://fake-storage.blob.core.windows.net/" + "sporthub-images/sports/image.jpg";
 
         when(sportRepository.findById(id)).thenReturn(Optional.of(sport));
         when(azureBlobStorageService.uploadImage(file, "sports")).thenReturn(imageIcon);
-        when(sportRepository.saveAndFlush(any(Sport.class))).thenAnswer(inno -> inno.getArgument(0));
+        when(sportRepository.saveAndFlush(any(Sport.class)))
+                .thenAnswer(inno -> inno.getArgument(0));
 
         SportResponse response = sportService.updateIcon(id, file);
 
@@ -261,15 +263,17 @@ public class SportServiceTest {
         verify(sportRepository).saveAndFlush(sport);
     }
 
-    // Cập nhật thất bại Icon vì kh tìm thấy Id
-    @Test 
+    @Test
     void update_icon_sport_not_found() {
         Long id = 1L;
-        MultipartFile file = new MockMultipartFile("file", "image.jpg", "image/jpeg", "image".getBytes());
+        MultipartFile file =
+                new MockMultipartFile("file", "image.jpg", "image/jpeg", "image".getBytes());
 
         when(sportRepository.findById(id)).thenReturn(Optional.empty());
 
-        ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class, () -> sportService.updateIcon(id, file));
+        ResourceNotFoundException exception =
+                assertThrows(
+                        ResourceNotFoundException.class, () -> sportService.updateIcon(id, file));
 
         assertEquals("Không tìm thấy môn thể thao có id = " + id, exception.getMessage());
 
@@ -277,8 +281,7 @@ public class SportServiceTest {
         verify(sportRepository, never()).saveAndFlush(any(Sport.class));
     }
 
-    // Lấy toàn bộ danh sách mà không có keyword
-    @Test 
+    @Test
     void get_all_sports_without_keyword() {
         Sport sport1 = createSport();
         Sport sport2 = createSport();
@@ -297,7 +300,6 @@ public class SportServiceTest {
         assertEquals(2, response.getContent().size());
     }
 
-    // Lấy toàn danh sách có keyword
     @Test
     void get_all_sports_with_keyword() {
         Sport sport1 = createSport();
@@ -310,7 +312,8 @@ public class SportServiceTest {
 
         Page<Sport> sportPage = new PageImpl<>(List.of(sport1));
 
-        when(sportRepository.findByNameContainingIgnoreCase(eq(keyword), any(Pageable.class))).thenReturn(sportPage);
+        when(sportRepository.findByNameContainingIgnoreCase(eq(keyword), any(Pageable.class)))
+                .thenReturn(sportPage);
 
         Page<SportResponse> response = sportService.getAllSports(keyword, 0, 10);
 

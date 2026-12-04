@@ -20,14 +20,24 @@ class CatalogPageRequestTest {
 
     @Test
     void invalidPaginationIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> CatalogPageRequest.of(-1, 12, "id", "asc", fields));
-        assertThrows(IllegalArgumentException.class, () -> CatalogPageRequest.of(0, 0, "id", "asc", fields));
-        assertThrows(IllegalArgumentException.class, () -> CatalogPageRequest.of(0, 101, "id", "asc", fields));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> CatalogPageRequest.of(-1, 12, "id", "asc", fields));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> CatalogPageRequest.of(0, 0, "id", "asc", fields));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> CatalogPageRequest.of(0, 101, "id", "asc", fields));
     }
 
     @Test
     void invalidSortIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> CatalogPageRequest.of(0, 10, "owner.passwordHash", "asc", fields));
-        assertThrows(IllegalArgumentException.class, () -> CatalogPageRequest.of(0, 10, "id", "invalid", fields));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> CatalogPageRequest.of(0, 10, "owner.passwordHash", "asc", fields));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> CatalogPageRequest.of(0, 10, "id", "invalid", fields));
     }
 }

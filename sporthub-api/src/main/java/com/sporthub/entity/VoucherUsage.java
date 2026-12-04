@@ -9,8 +9,12 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "voucher_usages", uniqueConstraints = @UniqueConstraint(
-        name = "uk_voucher_user_booking", columnNames = {"voucher_id", "user_id", "booking_id"}))
+@Table(
+        name = "voucher_usages",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_voucher_user_booking",
+                        columnNames = {"voucher_id", "user_id", "booking_id"}))
 @Getter
 @Setter
 @NoArgsConstructor

@@ -15,34 +15,66 @@ public class StaffContractActivationService {
 
     @Transactional
     public void advance(long id) {
-        var rows=jdbc.queryForList("SELECT owner_user_id,staff_user_id FROM owner_staff_contracts WHERE id=?",id);
+        var rows =
+                jdbc.queryForList(
+                        "SELECT owner_user_id,staff_user_id FROM owner_staff_contracts WHERE id=?",
+                        id);
         if (rows.isEmpty()) return;
-        long owner=((Number)rows.getFirst().get("owner_user_id")).longValue();
-        long staff=((Number)rows.getFirst().get("staff_user_id")).longValue();
+        long owner = ((Number) rows.getFirst().get("owner_user_id")).longValue();
+        long staff = ((Number) rows.getFirst().get("staff_user_id")).longValue();
         scope.lockOwner(owner);
-        var accounts=jdbc.queryForList("SELECT status FROM users WHERE id=? FOR UPDATE",String.class,staff);
-        var contract=jdbc.queryForMap("SELECT * FROM owner_staff_contracts WHERE id=? FOR UPDATE",id);
-        var now=LocalDateTime.now(ZoneOffset.UTC);
-        var end=ContractScope.contractDate(contract.get("end_at"));
-        String status=(String)contract.get("status");
-        if (java.util.List.of("ACTIVE","SCHEDULED","ACCEPTED","OFFERED").contains(status) && !end.isAfter(now)) {
-            jdbc.update("UPDATE owner_staff_contracts SET status=? WHERE id=?", "OFFERED".equals(status)?"EXPIRED":"ENDED",id);
-            jdbc.update("UPDATE venue_staff_assignments SET is_active=false,revoked_at=? WHERE staff_contract_id=? AND is_active=true",now,id);
+        var accounts =
+                jdbc.queryForList(
+                        "SELECT status FROM users WHERE id=? FOR UPDATE", String.class, staff);
+        var contract =
+                jdbc.queryForMap("SELECT * FROM owner_staff_contracts WHERE id=? FOR UPDATE", id);
+        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var end = ContractScope.contractDate(contract.get("end_at"));
+        String status = (String) contract.get("status");
+        if (java.util.List.of("ACTIVE", "SCHEDULED", "ACCEPTED", "OFFERED").contains(status)
+                && !end.isAfter(now)) {
+            jdbc.update(
+                    "UPDATE owner_staff_contracts SET status=? WHERE id=?",
+                    "OFFERED".equals(status) ? "EXPIRED" : "ENDED",
+                    id);
+            jdbc.update(
+                    "UPDATE venue_staff_assignments SET is_active=false,revoked_at=? WHERE staff_contract_id=? AND is_active=true",
+                    now,
+                    id);
             return;
         }
-        if (!"SCHEDULED".equals(status) || contract.get("staff_signed_at")==null || accounts.isEmpty() || !"ACTIVE".equals(accounts.getFirst())) return;
-        var start=ContractScope.contractDate(contract.get("start_at"));
+        if (!"SCHEDULED".equals(status)
+                || contract.get("staff_signed_at") == null
+                || accounts.isEmpty()
+                || !"ACTIVE".equals(accounts.getFirst())) return;
+        var start = ContractScope.contractDate(contract.get("start_at"));
         if (start.isAfter(now) || !scope.entitled(owner)) return;
-        jdbc.update("UPDATE owner_staff_contracts SET status='ENDED' WHERE staff_user_id=? AND status='ACTIVE' AND end_at<=?",staff,now);
-        jdbc.update("""
+        jdbc.update(
+                "UPDATE owner_staff_contracts SET status='ENDED' WHERE staff_user_id=? AND status='ACTIVE' AND end_at<=?",
+                staff,
+                now);
+        jdbc.update(
+                """
             UPDATE venue_staff_assignments SET is_active=false,revoked_at=? WHERE is_active=true
               AND staff_contract_id IN (SELECT id FROM owner_staff_contracts WHERE staff_user_id=? AND status='ENDED' AND end_at<=?)
-            """,now,staff,now);
-        if (jdbc.queryForObject("""
+            """,
+                now,
+                staff,
+                now);
+        if (jdbc.queryForObject(
+                        """
             SELECT COUNT(*) FROM owner_staff_contracts WHERE staff_user_id=? AND id<>? AND status IN ('ACCEPTED','SCHEDULED','ACTIVE')
               AND start_at<? AND end_at>?
-            """,Long.class,staff,id,end,start)>0) return;
-        scope.requireStaffCapacity(owner,id,start,end);
-        jdbc.update("UPDATE owner_staff_contracts SET status='ACTIVE' WHERE id=? AND status='SCHEDULED'",id);
+            """,
+                        Long.class,
+                        staff,
+                        id,
+                        end,
+                        start)
+                > 0) return;
+        scope.requireStaffCapacity(owner, id, start, end);
+        jdbc.update(
+                "UPDATE owner_staff_contracts SET status='ACTIVE' WHERE id=? AND status='SCHEDULED'",
+                id);
     }
 }

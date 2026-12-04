@@ -17,7 +17,10 @@ import java.util.Properties;
 import java.util.UUID;
 
 public final class MysqlTestEnvironment {
-    private static final Path SESSION = Path.of(System.getProperty("sporthub.mysql-test.session", "target/mysql-test-session.json"));
+    private static final Path SESSION =
+            Path.of(
+                    System.getProperty(
+                            "sporthub.mysql-test.session", "target/mysql-test-session.json"));
     private static final String PREFIX = "sporthub_j2ee_test_";
 
     private MysqlTestEnvironment() {}
@@ -30,7 +33,7 @@ public final class MysqlTestEnvironment {
                 values.load(reader);
             }
         }
-        for (String key : new String[]{"DB_URL", "DB_USERNAME", "DB_PASSWORD"}) {
+        for (String key : new String[] {"DB_URL", "DB_USERNAME", "DB_PASSWORD"}) {
             String value = System.getenv(key);
             if (value != null) values.setProperty(key, value);
         }
@@ -39,8 +42,10 @@ public final class MysqlTestEnvironment {
 
     private static String baseUrl(Properties values) {
         String url = values.getProperty("DB_URL", "jdbc:mysql://localhost:3306/sporthub_j2ee");
-        if (!url.matches("jdbc:mysql://(?:localhost|127[.]0[.]0[.]1):[0-9]{1,5}/[a-zA-Z0-9_]+(?:[?][^#]*)?")) {
-            throw new IllegalStateException("Test bootstrap requires an unambiguous local MySQL DB_URL");
+        if (!url.matches(
+                "jdbc:mysql://(?:localhost|127[.]0[.]0[.]1):[0-9]{1,5}/[a-zA-Z0-9_]+(?:[?][^#]*)?")) {
+            throw new IllegalStateException(
+                    "Test bootstrap requires an unambiguous local MySQL DB_URL");
         }
         return url.substring(0, url.indexOf('/', "jdbc:mysql://".length()) + 1);
     }
@@ -55,7 +60,8 @@ public final class MysqlTestEnvironment {
     }
 
     private static String query(Connection connection, String sql) throws Exception {
-        try (var statement = connection.createStatement(); var result = statement.executeQuery(sql)) {
+        try (var statement = connection.createStatement();
+                var result = statement.executeQuery(sql)) {
             if (!result.next()) throw new IllegalStateException("Missing database identity");
             return result.getString(1);
         }
@@ -64,83 +70,155 @@ public final class MysqlTestEnvironment {
     public static void main(String[] args) throws Exception {
         if (args.length == 1 && "--verify".equals(args[0])) {
             Map<String, Object> properties = verifiedProperties();
-            try (Connection connection = connect((String) properties.get("spring.datasource.url"), credentials())) {
-                System.out.println("MYSQL_TEST_VERIFIED schema=" + connection.getCatalog()
-                        + " tables=" + query(connection, "select count(*) from information_schema.tables where table_schema = database()")
-                        + " bookings=" + query(connection, "select count(*) from bookings")
-                        + " payments=" + query(connection, "select count(*) from payments"));
+            try (Connection connection =
+                    connect((String) properties.get("spring.datasource.url"), credentials())) {
+                System.out.println(
+                        "MYSQL_TEST_VERIFIED schema="
+                                + connection.getCatalog()
+                                + " tables="
+                                + query(
+                                        connection,
+                                        "select count(*) from information_schema.tables where table_schema = database()")
+                                + " bookings="
+                                + query(connection, "select count(*) from bookings")
+                                + " payments="
+                                + query(connection, "select count(*) from payments"));
             }
             return;
         }
-        if (args.length != 0) throw new IllegalArgumentException("Use no arguments to bootstrap or --verify to inspect the test schema");
+        if (args.length != 0)
+            throw new IllegalArgumentException(
+                    "Use no arguments to bootstrap or --verify to inspect the test schema");
         Properties values = credentials();
         String base = baseUrl(values);
-        String schema = PREFIX + LocalDate.now().toString().replace("-", "") + "_"
-                + UUID.randomUUID().toString().substring(0, 8);
-        String url = base + schema + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh";
+        String schema =
+                PREFIX
+                        + LocalDate.now().toString().replace("-", "")
+                        + "_"
+                        + UUID.randomUUID().toString().substring(0, 8);
+        String url =
+                base
+                        + schema
+                        + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh";
         validate(url, schema);
         String server;
         String shared;
-        try (Connection connection = connect(base + "?useSSL=false&allowPublicKeyRetrieval=true", values)) {
+        try (Connection connection =
+                connect(base + "?useSSL=false&allowPublicKeyRetrieval=true", values)) {
             server = query(connection, "select @@server_uuid");
             String configured = values.getProperty("DB_URL", base + "sporthub_j2ee");
             shared = configured.substring(base.length()).split("[?]", 2)[0];
-            if (schema.equalsIgnoreCase(shared)) throw new IllegalStateException("Refusing shared schema");
-            try (var statement = connection.prepareStatement("select count(*) from information_schema.schemata where schema_name = ?")) {
+            if (schema.equalsIgnoreCase(shared))
+                throw new IllegalStateException("Refusing shared schema");
+            try (var statement =
+                    connection.prepareStatement(
+                            "select count(*) from information_schema.schemata where schema_name = ?")) {
                 statement.setString(1, schema);
                 try (var result = statement.executeQuery()) {
                     result.next();
-                    if (result.getInt(1) != 0) throw new IllegalStateException("Test schema already exists; never reset/reuse it");
+                    if (result.getInt(1) != 0)
+                        throw new IllegalStateException(
+                                "Test schema already exists; never reset/reuse it");
                 }
             }
-            System.out.println("MYSQL_TEST_DESTINATION_VERIFIED schema=" + schema + " server=" + server + " shared=" + shared);
+            System.out.println(
+                    "MYSQL_TEST_DESTINATION_VERIFIED schema="
+                            + schema
+                            + " server="
+                            + server
+                            + " shared="
+                            + shared);
             try (var statement = connection.createStatement()) {
-                statement.executeUpdate("CREATE DATABASE \u0060" + schema + "\u0060 CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+                statement.executeUpdate(
+                        "CREATE DATABASE \u0060"
+                                + schema
+                                + "\u0060 CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
             }
         }
         int statements = 0;
         try (Connection connection = connect(url, values)) {
-            if (!schema.equals(connection.getCatalog()) || !server.equals(query(connection, "select @@server_uuid"))) {
+            if (!schema.equals(connection.getCatalog())
+                    || !server.equals(query(connection, "select @@server_uuid"))) {
                 throw new IllegalStateException("Destination changed before bootstrap");
             }
-            if (!"0".equals(query(connection, "select count(*) from information_schema.tables where table_schema = database()"))) {
+            if (!"0"
+                    .equals(
+                            query(
+                                    connection,
+                                    "select count(*) from information_schema.tables where table_schema = database()"))) {
                 throw new IllegalStateException("Bootstrap only accepts a new empty schema");
             }
-            String script = Files.readString(Path.of("src/test/resources/mysql/isolated-bootstrap.sql"));
+            String script =
+                    Files.readString(Path.of("src/test/resources/mysql/isolated-bootstrap.sql"));
             script = script.replaceAll("(?m)^--[^\r\n]*", "");
             for (String sql : script.split(";")) {
                 sql = sql.trim();
                 if (sql.isEmpty()) continue;
                 if (!(sql.matches("(?s)create table [a-z_]+ [(].*")
-                        || sql.matches("(?s)create (?:unique )?index [a-zA-Z0-9_]+ on [a-z_]+ [(].*")
+                        || sql.matches(
+                                "(?s)create (?:unique )?index [a-zA-Z0-9_]+ on [a-z_]+ [(].*")
                         || sql.matches("(?s)alter table [a-z_]+ add constraint .*"))) {
                     throw new IllegalStateException("Unexpected SQL in isolated bootstrap");
                 }
-                try (var statement = connection.createStatement()) { statement.execute(sql); }
+                try (var statement = connection.createStatement()) {
+                    statement.execute(sql);
+                }
                 statements++;
             }
             try (var statement = connection.createStatement()) {
-                statement.execute("create table codex_test_schema_identity (server_uuid varchar(64) not null, schema_name varchar(64) not null)");
+                statement.execute(
+                        "create table codex_test_schema_identity (server_uuid varchar(64) not null, schema_name varchar(64) not null)");
             }
-            try (var statement = connection.prepareStatement("insert into codex_test_schema_identity values (?, ?)")) {
+            try (var statement =
+                    connection.prepareStatement(
+                            "insert into codex_test_schema_identity values (?, ?)")) {
                 statement.setString(1, server);
                 statement.setString(2, schema);
                 statement.executeUpdate();
             }
         }
         Files.createDirectories(SESSION.getParent());
-        new ObjectMapper().writeValue(SESSION.toFile(), Map.of("schema", schema, "url", url,
-                "serverUuid", server, "sharedSchemaNotModified", shared, "bootstrapStatements", statements));
+        new ObjectMapper()
+                .writeValue(
+                        SESSION.toFile(),
+                        Map.of(
+                                "schema",
+                                schema,
+                                "url",
+                                url,
+                                "serverUuid",
+                                server,
+                                "sharedSchemaNotModified",
+                                shared,
+                                "bootstrapStatements",
+                                statements));
         System.out.println("MYSQL_TEST_BOOTSTRAPPED statements=" + statements);
     }
 
     private static void validate(String url, String schema) {
         var environment = new StandardEnvironment();
-        environment.getPropertySources().addFirst(new MapPropertySource("isolated-test", Map.of(
-                "spring.datasource.url", url, "spring.jpa.hibernate.ddl-auto", "validate",
-                "spring.sql.init.mode", "never", "spring.flyway.enabled", "false",
-                "spring.liquibase.enabled", "false", "sporthub.payment.mock-enabled", "true",
-                "sporthub.mysql-test.enabled", "true", "sporthub.mysql-test.schema", schema)));
+        environment
+                .getPropertySources()
+                .addFirst(
+                        new MapPropertySource(
+                                "isolated-test",
+                                Map.of(
+                                        "spring.datasource.url",
+                                        url,
+                                        "spring.jpa.hibernate.ddl-auto",
+                                        "validate",
+                                        "spring.sql.init.mode",
+                                        "never",
+                                        "spring.flyway.enabled",
+                                        "false",
+                                        "spring.liquibase.enabled",
+                                        "false",
+                                        "sporthub.payment.mock-enabled",
+                                        "true",
+                                        "sporthub.mysql-test.enabled",
+                                        "true",
+                                        "sporthub.mysql-test.schema",
+                                        schema)));
         SharedDatabaseSafetyConfig.validate(environment);
     }
 
@@ -150,19 +228,37 @@ public final class MysqlTestEnvironment {
         String schema = session.path("schema").asText();
         validate(url, schema);
         Properties credentials = credentials();
-        if (!url.startsWith(baseUrl(credentials))) throw new IllegalStateException("Local server configuration changed");
+        if (!url.startsWith(baseUrl(credentials)))
+            throw new IllegalStateException("Local server configuration changed");
         try (Connection connection = connect(url, credentials)) {
             if (!schema.equals(connection.getCatalog())
-                    || !session.path("serverUuid").asText().equals(query(connection, "select @@server_uuid"))
-                    || (session.path("sharedVersion").asInt()!=24 && !schema.equals(query(connection, "select schema_name from codex_test_schema_identity")))
-                    || (session.path("sharedVersion").asInt()!=24 && !session.path("serverUuid").asText().equals(query(connection, "select server_uuid from codex_test_schema_identity")))) {
+                    || !session.path("serverUuid")
+                            .asText()
+                            .equals(query(connection, "select @@server_uuid"))
+                    || (session.path("sharedVersion").asInt() != 24
+                            && !schema.equals(
+                                    query(
+                                            connection,
+                                            "select schema_name from codex_test_schema_identity")))
+                    || (session.path("sharedVersion").asInt() != 24
+                            && !session.path("serverUuid")
+                                    .asText()
+                                    .equals(
+                                            query(
+                                                    connection,
+                                                    "select server_uuid from codex_test_schema_identity")))) {
                 throw new IllegalStateException("Test schema ownership verification failed");
             }
         }
-        if(session.path("sharedVersion").asInt()==24) com.sporthub.config.SharedBookingMysqlTest.verify(url,credentials.getProperty("DB_USERNAME"),credentials.getProperty("DB_PASSWORD"));
+        if (session.path("sharedVersion").asInt() == 24)
+            com.sporthub.config.SharedBookingMysqlTest.verify(
+                    url,
+                    credentials.getProperty("DB_USERNAME"),
+                    credentials.getProperty("DB_PASSWORD"));
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("spring.datasource.url", url);
-        properties.put("spring.datasource.username", credentials.getProperty("DB_USERNAME", "root"));
+        properties.put(
+                "spring.datasource.username", credentials.getProperty("DB_USERNAME", "root"));
         properties.put("spring.datasource.password", credentials.getProperty("DB_PASSWORD", ""));
         properties.put("spring.datasource.driver-class-name", "com.mysql.cj.jdbc.Driver");
         properties.put("spring.jpa.hibernate.ddl-auto", "validate");

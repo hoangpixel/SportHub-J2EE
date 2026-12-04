@@ -18,15 +18,20 @@ public interface BookingGroupRepository extends JpaRepository<BookingGroup, Long
     Optional<BookingGroup> lockById(@Param("id") Long id);
 
     Optional<BookingGroup> findByUserIdAndRequestId(Long userId, String requestId);
-    @Query("""
+
+    @Query(
+            """
             select g from BookingGroup g where g.user.id = :userId
             and (:keyword = '' or cast(g.id as string) = :keyword
                 or locate(:keyword, lower(g.court.name)) > 0
                 or locate(:keyword, lower(g.court.venue.name)) > 0)
             """)
     Page<BookingGroup> searchMine(Long userId, String keyword, Pageable pageable);
-    Page<BookingGroup> findByCourtIdAndCourtVenueOwnerId(Long courtId, Long ownerId, Pageable pageable);
 
-    @Query("select g.id from BookingGroup g where g.status = :status and g.expiresAt <= :now order by g.expiresAt, g.id")
+    Page<BookingGroup> findByCourtIdAndCourtVenueOwnerId(
+            Long courtId, Long ownerId, Pageable pageable);
+
+    @Query(
+            "select g.id from BookingGroup g where g.status = :status and g.expiresAt <= :now order by g.expiresAt, g.id")
     List<Long> findDueIds(BookingStatus status, LocalDateTime now, Pageable pageable);
 }

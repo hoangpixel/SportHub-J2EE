@@ -10,18 +10,20 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "matches",
-    uniqueConstraints = @UniqueConstraint(
-        name = "uk_matches_round_match_number",
-        columnNames = {"round_id", "match_number"}
-    ),
-    indexes = {
-        @Index(name = "idx_matches_court_schedule", columnList = "court_id, scheduled_start_at, scheduled_end_at"),
-        @Index(name = "idx_matches_tournament", columnList = "tournament_id"),
-        @Index(name = "idx_matches_round", columnList = "round_id"),
-        @Index(name = "idx_matches_next_match", columnList = "next_match_id")
-    }
-)
+@Table(
+        name = "matches",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_matches_round_match_number",
+                        columnNames = {"round_id", "match_number"}),
+        indexes = {
+            @Index(
+                    name = "idx_matches_court_schedule",
+                    columnList = "court_id, scheduled_start_at, scheduled_end_at"),
+            @Index(name = "idx_matches_tournament", columnList = "tournament_id"),
+            @Index(name = "idx_matches_round", columnList = "round_id"),
+            @Index(name = "idx_matches_next_match", columnList = "next_match_id")
+        })
 @Getter
 @Setter
 @NoArgsConstructor

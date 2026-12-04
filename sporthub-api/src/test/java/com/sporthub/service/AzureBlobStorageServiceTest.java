@@ -21,11 +21,9 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 public class AzureBlobStorageServiceTest {
 
-    @Mock
-    private BlobContainerClient blobContainerClient;
+    @Mock private BlobContainerClient blobContainerClient;
 
-    @Mock
-    private BlobClient blobClient;
+    @Mock private BlobClient blobClient;
 
     private AzureBlobStorageService azureBlobStorageService;
 
@@ -34,12 +32,13 @@ public class AzureBlobStorageServiceTest {
         azureBlobStorageService = new AzureBlobStorageService(blobContainerClient);
     }
 
-    // Upload ảnh thành công
     @Test
     void upload_image_success() {
-        MultipartFile file = new MockMultipartFile("file", "image.jpg", "image/jpeg", "image".getBytes());
+        MultipartFile file =
+                new MockMultipartFile("file", "image.jpg", "image/jpeg", "image".getBytes());
 
-        String imageUrl = "https://fake-storage.blob.core.windows.net/sporthub-images/avatars/image.jpg";
+        String imageUrl =
+                "https://fake-storage.blob.core.windows.net/sporthub-images/avatars/image.jpg";
 
         when(blobContainerClient.getBlobClient(anyString())).thenReturn(blobClient);
         when(blobClient.getBlobUrl()).thenReturn(imageUrl);
@@ -62,19 +61,20 @@ public class AzureBlobStorageServiceTest {
         verify(blobClient).setHttpHeaders(any());
     }
 
-    // Upload file rỗng
     @Test
     void upload_image_empty_file_shouldThrowException() {
         MultipartFile file = new MockMultipartFile("file", "image.jpg", "image/jpeg", new byte[0]);
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> azureBlobStorageService.uploadImage(file, "avatars"));
+        IllegalArgumentException exception =
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> azureBlobStorageService.uploadImage(file, "avatars"));
 
         assertEquals("Hình ảnh không được để trống", exception.getMessage());
 
         verify(blobContainerClient, never()).getBlobClient(anyString());
     }
 
-    // Upload file vượt quá 5MB
     @Test
     void upload_image_too_large_shouldThrowException() {
         MultipartFile file = mock(MultipartFile.class);
@@ -82,26 +82,31 @@ public class AzureBlobStorageServiceTest {
         when(file.isEmpty()).thenReturn(false);
         when(file.getSize()).thenReturn(5 * 1024 * 1024L + 1);
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> azureBlobStorageService.uploadImage(file, "avatars"));
+        IllegalArgumentException exception =
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> azureBlobStorageService.uploadImage(file, "avatars"));
 
         assertEquals("Hình ảnh không được vượt quá 5MB", exception.getMessage());
 
         verify(blobContainerClient, never()).getBlobClient(anyString());
     }
 
-    // Upload file sai định dạng
     @Test
     void upload_image_invalid_content_type_shouldThrowException() {
-        MultipartFile file = new MockMultipartFile("file", "document.txt", "text/plain", "hello".getBytes());
+        MultipartFile file =
+                new MockMultipartFile("file", "document.txt", "text/plain", "hello".getBytes());
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> azureBlobStorageService.uploadImage(file, "avatars"));
+        IllegalArgumentException exception =
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> azureBlobStorageService.uploadImage(file, "avatars"));
 
         assertEquals("Chỉ hỗ trợ JPG, PNG hoặc WEBP", exception.getMessage());
 
         verify(blobContainerClient, never()).getBlobClient(anyString());
     }
 
-    // Upload bị IOException
     @Test
     void upload_image_io_exception_shouldThrowException() throws IOException {
         MultipartFile file = mock(MultipartFile.class);
@@ -114,7 +119,10 @@ public class AzureBlobStorageServiceTest {
 
         when(blobContainerClient.getBlobClient(anyString())).thenReturn(blobClient);
 
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> azureBlobStorageService.uploadImage(file, "avatars"));
+        IllegalArgumentException exception =
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> azureBlobStorageService.uploadImage(file, "avatars"));
 
         assertEquals("Không thể upload hình ảnh", exception.getMessage());
 

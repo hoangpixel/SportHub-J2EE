@@ -5,26 +5,65 @@ import java.time.Instant;
 import lombok.Getter;
 import org.hibernate.annotations.Immutable;
 
-/** Opt-in append-only mapping. Scalar FKs/checks live in V7/V8 drafts; no writer or proof here.
- * Data is caller-supplied: future lifecycle writer must validate decisions/evidence under shared locks.
- */
-@Entity @Table(name = "rank_season_lifecycle_audits", uniqueConstraints = @UniqueConstraint(name = "uk_lifecycle_audit_transition", columnNames = {"season_id", "new_status"}))
-@Immutable @Getter
+@Entity
+@Table(
+        name = "rank_season_lifecycle_audits",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_lifecycle_audit_transition",
+                        columnNames = {"season_id", "new_status"}))
+@Immutable
+@Getter
 public class RankSeasonLifecycleAuditEntity {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
-    @Column(name = "season_id", nullable = false, updatable = false) private long seasonId;
-    @Column(name = "sport_id", nullable = false, updatable = false) private long sportId;
-    @Column(name = "previous_status", nullable = true, updatable = false, length = 30) private String previousStatus;
-    @Column(name = "new_status", nullable = false, updatable = false, length = 30) private String newStatus;
-    @Column(name = "previous_version", nullable = false, updatable = false) private int previousVersion;
-    @Column(name = "new_version", nullable = false, updatable = false) private int newVersion;
-    @Column(name = "source", nullable = false, updatable = false, length = 20) private String source;
-    @Column(name = "actor_user_id", nullable = true, updatable = false) private Long actorUserId;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "season_id", nullable = false, updatable = false)
+    private long seasonId;
+
+    @Column(name = "sport_id", nullable = false, updatable = false)
+    private long sportId;
+
+    @Column(name = "previous_status", nullable = true, updatable = false, length = 30)
+    private String previousStatus;
+
+    @Column(name = "new_status", nullable = false, updatable = false, length = 30)
+    private String newStatus;
+
+    @Column(name = "previous_version", nullable = false, updatable = false)
+    private int previousVersion;
+
+    @Column(name = "new_version", nullable = false, updatable = false)
+    private int newVersion;
+
+    @Column(name = "source", nullable = false, updatable = false, length = 20)
+    private String source;
+
+    @Column(name = "actor_user_id", nullable = true, updatable = false)
+    private Long actorUserId;
+
     @Convert(converter = UtcInstantConverter.class)
-    @Column(name = "occurred_at", nullable = false, updatable = false, columnDefinition = "datetime(6)") private Instant occurredAt;
+    @Column(
+            name = "occurred_at",
+            nullable = false,
+            updatable = false,
+            columnDefinition = "datetime(6)")
+    private Instant occurredAt;
 
     protected RankSeasonLifecycleAuditEntity() {}
-    public record Data(long seasonId, long sportId, String previousStatus, String newStatus, int previousVersion, int newVersion, String source, Long actorUserId, Instant occurredAt) {}
+
+    public record Data(
+            long seasonId,
+            long sportId,
+            String previousStatus,
+            String newStatus,
+            int previousVersion,
+            int newVersion,
+            String source,
+            Long actorUserId,
+            Instant occurredAt) {}
+
     public static RankSeasonLifecycleAuditEntity from(Data data) {
         java.util.Objects.requireNonNull(data);
         var entity = new RankSeasonLifecycleAuditEntity();

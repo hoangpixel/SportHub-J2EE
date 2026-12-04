@@ -25,13 +25,11 @@ public class UserController {
     private final UserService userService;
     private final MatchHistoryService matchHistoryService;
 
-    // Lấy thông tin người dùng đang đăng nhập
     @GetMapping("/me")
     public ResponseEntity<UserResponse> getCurrentUser(Authentication authentication) {
         return ResponseEntity.ok(userService.getCurrentUser(authentication.getName()));
     }
 
-    // Lấy lịch sử thi đấu của người dùng đang đăng nhập (phân trang)
     @GetMapping("/me/match-history")
     public ResponseEntity<Page<MatchHistoryResponse>> getMyMatchHistory(
             Authentication authentication,
@@ -40,31 +38,30 @@ public class UserController {
             @RequestParam(required = false) Long sportId,
             @RequestParam(required = false) com.sporthub.enums.MatchResult result,
             @RequestParam(required = false) Long seasonId) {
-        return ResponseEntity.ok(seasonId==null?matchHistoryService.getMyMatchHistory(authentication.getName(), page, size, sportId, result):matchHistoryService.getMyMatchHistory(authentication.getName(), page, size, sportId, result,seasonId));
+        return ResponseEntity.ok(
+                seasonId == null
+                        ? matchHistoryService.getMyMatchHistory(
+                                authentication.getName(), page, size, sportId, result)
+                        : matchHistoryService.getMyMatchHistory(
+                                authentication.getName(), page, size, sportId, result, seasonId));
     }
 
-    // Cập nhật thông tin hồ sơ cá nhân
     @PutMapping("/me")
     public ResponseEntity<UserResponse> updateProfile(
-            Authentication authentication,
-            @Valid @RequestBody UpdateProfileRequest request) {
+            Authentication authentication, @Valid @RequestBody UpdateProfileRequest request) {
         return ResponseEntity.ok(userService.updateProfile(authentication.getName(), request));
     }
 
-    // Đổi mật khẩu tài khoản
     @PutMapping("/me/password")
     public ResponseEntity<Map<String, String>> changePassword(
-            Authentication authentication,
-            @Valid @RequestBody ChangePasswordRequest request) {
+            Authentication authentication, @Valid @RequestBody ChangePasswordRequest request) {
         userService.changePassword(authentication.getName(), request);
         return ResponseEntity.ok(Map.of("message", "Đổi mật khẩu thành công"));
     }
 
-    // Cập nhật ảnh đại diện (avatar)
     @PutMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<UserResponse> updateAvatar(
-            Authentication authentication,
-            @RequestPart("file") MultipartFile file) {
+            Authentication authentication, @RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok(userService.updateAvatar(authentication.getName(), file));
     }
 }

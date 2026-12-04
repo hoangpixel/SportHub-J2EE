@@ -25,7 +25,9 @@ public class BookingCheckInCode {
     Code issue(long bookingId) {
         Instant expiry = Instant.ofEpochSecond(Instant.now().plusSeconds(300).getEpochSecond());
         String body = "sporthub-checkin-v1." + bookingId + "." + expiry.getEpochSecond();
-        return new Code(body + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(sign(body)), expiry);
+        return new Code(
+                body + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(sign(body)),
+                expiry);
     }
 
     long read(String code) {
@@ -33,9 +35,11 @@ public class BookingCheckInCode {
         if (parts.length != 4 || !"sporthub-checkin-v1".equals(parts[0])) throw invalid();
         try {
             byte[] actual = Base64.getUrlDecoder().decode(parts[3]);
-            if (!MessageDigest.isEqual(actual, sign(String.join(".", parts[0], parts[1], parts[2])))) throw invalid();
+            if (!MessageDigest.isEqual(
+                    actual, sign(String.join(".", parts[0], parts[1], parts[2])))) throw invalid();
             long booking = Long.parseLong(parts[1]);
-            if (booking <= 0 || Long.parseLong(parts[2]) <= Instant.now().getEpochSecond()) throw invalid();
+            if (booking <= 0 || Long.parseLong(parts[2]) <= Instant.now().getEpochSecond())
+                throw invalid();
             return booking;
         } catch (IllegalArgumentException malformed) {
             throw invalid();

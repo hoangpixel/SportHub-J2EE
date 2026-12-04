@@ -6,6 +6,6 @@ import lombok.*;
 @Getter
 @Setter
 public class CreateStaffSupportConversationRequest extends CreateSupportConversationRequest {
-  @NotNull private Long customerUserId;
-  @Positive private Long venueId;
+    @NotNull private Long customerUserId;
+    @Positive private Long venueId;
 }

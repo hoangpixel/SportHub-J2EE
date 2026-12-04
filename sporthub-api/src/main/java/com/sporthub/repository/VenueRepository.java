@@ -11,14 +11,15 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface VenueRepository
-        extends JpaRepository<Venue, Long> {
+public interface VenueRepository extends JpaRepository<Venue, Long> {
 
-    boolean existsByOwnerIdAndNameIgnoreCaseAndAddressIgnoreCase(Long ownerId,String name,String address);
+    boolean existsByOwnerIdAndNameIgnoreCaseAndAddressIgnoreCase(
+            Long ownerId, String name, String address);
 
     Page<Venue> findByOwnerId(Long ownerId, Pageable pageable);
 
-    @Query("""
+    @Query(
+            """
         SELECT v FROM Venue v JOIN FETCH v.owner
         WHERE v.owner.id = :ownerId
         AND (:keyword IS NULL OR :keyword = '' OR LOWER(v.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
@@ -27,10 +28,15 @@ public interface VenueRepository
         AND (:sportId IS NULL OR EXISTS (SELECT c.id FROM Court c
              WHERE c.venue = v AND c.sport.id = :sportId AND c.status = 'AVAILABLE'))
         """)
-    Page<Venue> searchOwned(@Param("ownerId") Long ownerId, @Param("keyword") String keyword,
-            @Param("status") String status, @Param("sportId") Long sportId, Pageable pageable);
+    Page<Venue> searchOwned(
+            @Param("ownerId") Long ownerId,
+            @Param("keyword") String keyword,
+            @Param("status") String status,
+            @Param("sportId") Long sportId,
+            Pageable pageable);
 
-    @Query("""
+    @Query(
+            """
         SELECT v FROM Venue v JOIN FETCH v.owner
         WHERE v.id IN :venueIds
         AND (:keyword = '' OR LOWER(v.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
@@ -39,8 +45,12 @@ public interface VenueRepository
         AND (:sportId IS NULL OR EXISTS (SELECT c.id FROM Court c
              WHERE c.venue = v AND c.sport.id = :sportId AND c.status = 'AVAILABLE'))
         """)
-    Page<Venue> searchAssigned(@Param("venueIds") List<Long> venueIds, @Param("keyword") String keyword,
-            @Param("status") String status, @Param("sportId") Long sportId, Pageable pageable);
+    Page<Venue> searchAssigned(
+            @Param("venueIds") List<Long> venueIds,
+            @Param("keyword") String keyword,
+            @Param("status") String status,
+            @Param("sportId") Long sportId,
+            Pageable pageable);
 
     List<Venue> findByOwner_Id(Long ownerId);
 
@@ -55,10 +65,12 @@ public interface VenueRepository
 
     interface CourtCount {
         Long getVenueId();
+
         Long getTotalCourts();
     }
 
-    @Query("""
+    @Query(
+            """
         SELECT c.venue.id AS venueId, COUNT(c) AS totalCourts
         FROM Court c WHERE c.venue.id IN :venueIds GROUP BY c.venue.id
         """)
@@ -67,7 +79,8 @@ public interface VenueRepository
     @Query("SELECT COUNT(t) FROM Tournament t WHERE t.venue.id = :venueId")
     long countTournaments(@Param("venueId") Long venueId);
 
-    @Query("""
+    @Query(
+            """
             SELECT v FROM Venue v
             JOIN FETCH v.owner
             WHERE (:keyword IS NULL OR :keyword = ''

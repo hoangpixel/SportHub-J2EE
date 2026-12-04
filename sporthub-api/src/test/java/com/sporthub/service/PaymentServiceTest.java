@@ -35,8 +35,15 @@ class PaymentServiceTest {
 
     @BeforeEach
     void setUp() {
-        paymentService = new PaymentService(bookingService, bookingRepository,
-                paymentRepository, authHelper, bookingTime, voucherService, true);
+        paymentService =
+                new PaymentService(
+                        bookingService,
+                        bookingRepository,
+                        paymentRepository,
+                        authHelper,
+                        bookingTime,
+                        voucherService,
+                        true);
         lenient().doReturn(NOW).when(bookingTime).now();
     }
 
@@ -54,7 +61,8 @@ class PaymentServiceTest {
                 .thenReturn(org.springframework.data.domain.Page.empty());
         assertTrue(paymentService.getOwnerPayments(0, 10).isEmpty());
         verify(paymentRepository).findByCourtOwnerId(12L, BookingService.pageRequest(0, 10));
-        verify(paymentRepository, never()).findAll(any(org.springframework.data.domain.Pageable.class));
+        verify(paymentRepository, never())
+                .findAll(any(org.springframework.data.domain.Pageable.class));
     }
 
     @Test
@@ -72,9 +80,16 @@ class PaymentServiceTest {
 
     @Test
     void adminHistoryReturnsRefundAndNetAmounts() {
-        var context = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
-                "admin", "unused", java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
+        var context =
+                org.springframework.security.core.context.SecurityContextHolder
+                        .createEmptyContext();
+        context.setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        "admin",
+                        "unused",
+                        java.util.List.of(
+                                new org.springframework.security.core.authority
+                                        .SimpleGrantedAuthority("ROLE_ADMIN"))));
         org.springframework.security.core.context.SecurityContextHolder.setContext(context);
         try {
             var payment = new com.sporthub.entity.Payment();
@@ -84,7 +99,9 @@ class PaymentServiceTest {
             payment.setStatus(PaymentStatus.PARTIALLY_REFUNDED);
             payment.setTransactionCode("MOCK-test");
             when(paymentRepository.findAll(any(org.springframework.data.domain.Pageable.class)))
-                    .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(payment)));
+                    .thenReturn(
+                            new org.springframework.data.domain.PageImpl<>(
+                                    java.util.List.of(payment)));
             var result = paymentService.getAdminPayments(0, 10).getContent().getFirst();
             assertEquals(new java.math.BigDecimal("18000.00"), result.netAmount());
             assertEquals(new java.math.BigDecimal("72000.00"), result.refundedAmount());
@@ -111,8 +128,15 @@ class PaymentServiceTest {
 
     @Test
     void disabledMockDoesNotRecordMoney() {
-        PaymentService disabled = new PaymentService(bookingService, bookingRepository,
-                paymentRepository, authHelper, bookingTime, voucherService, false);
+        PaymentService disabled =
+                new PaymentService(
+                        bookingService,
+                        bookingRepository,
+                        paymentRepository,
+                        authHelper,
+                        bookingTime,
+                        voucherService,
+                        false);
         assertThrows(ConflictException.class, () -> disabled.createPayment(request()));
         verifyNoInteractions(paymentRepository, bookingRepository, bookingService);
     }
@@ -147,7 +171,9 @@ class PaymentServiceTest {
     void rejectsPaymentByAnotherUser() {
         Booking booking = BookingTestData.booking();
         when(bookingService.lockBooking(1L)).thenReturn(booking);
-        doThrow(new ForbiddenException("Not your booking")).when(bookingService).requireBooker(booking);
+        doThrow(new ForbiddenException("Not your booking"))
+                .when(bookingService)
+                .requireBooker(booking);
         assertThrows(ForbiddenException.class, () -> paymentService.createPayment(request()));
         verifyNoInteractions(paymentRepository);
     }

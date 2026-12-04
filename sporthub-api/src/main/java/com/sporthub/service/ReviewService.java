@@ -34,8 +34,8 @@ public class ReviewService {
         if (booking.getStatus() != BookingStatus.COMPLETED) {
             throw new ConflictException("Only completed bookings can be reviewed");
         }
-        if (booking.getDetails().stream().noneMatch(detail ->
-                detail.getCourt().getId().equals(request.getCourtId()))) {
+        if (booking.getDetails().stream()
+                .noneMatch(detail -> detail.getCourt().getId().equals(request.getCourtId()))) {
             throw new ForbiddenException("This court does not belong to your booking");
         }
         if (reviewRepository.existsByBookingId(booking.getId())) {
@@ -45,8 +45,10 @@ public class ReviewService {
         if (bookingTime.endsAt(booking).isAfter(now)) {
             throw new ConflictException("All booked time slots must end before reviewing");
         }
-        Court court = courtRepository.findById(request.getCourtId())
-                .orElseThrow(() -> new ResourceNotFoundException("Court not found"));
+        Court court =
+                courtRepository
+                        .findById(request.getCourtId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Court not found"));
         Review review = new Review();
         review.setBooking(booking);
         review.setCourt(court);
@@ -62,9 +64,17 @@ public class ReviewService {
         if (!courtRepository.existsById(courtId)) {
             throw new ResourceNotFoundException("Court not found");
         }
-        return reviewRepository.findByCourtIdAndStatus(courtId, "VISIBLE",
-                BookingService.pageRequest(page, size).withSort(org.springframework.data.domain.Sort.by(
-                        org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id"))).map(this::toResponse);
+        return reviewRepository
+                .findByCourtIdAndStatus(
+                        courtId,
+                        "VISIBLE",
+                        BookingService.pageRequest(page, size)
+                                .withSort(
+                                        org.springframework.data.domain.Sort.by(
+                                                org.springframework.data.domain.Sort.Direction.DESC,
+                                                "createdAt",
+                                                "id")))
+                .map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
@@ -75,22 +85,30 @@ public class ReviewService {
         return reviewRepository.averageRating(courtId);
     }
 
-    @Transactional(readOnly=true)
+    @Transactional(readOnly = true)
     public com.sporthub.dto.response.VenueRatingResponse getVenueRating(Long venueId) {
         return reviewRepository.venueRating(venueId);
     }
 
     @Transactional(readOnly = true)
     public java.util.List<com.sporthub.dto.response.CommunityReviewResponse> getCommunityReviews() {
-        return reviewRepository.findCommunityReviews(org.springframework.data.domain.PageRequest.of(0, 3));
+        return reviewRepository.findCommunityReviews(
+                org.springframework.data.domain.PageRequest.of(0, 3));
     }
 
     private ReviewResponse toResponse(Review review) {
         var profile = review.getUser().getProfile();
         String name = profile == null ? null : profile.getFullName();
-        return new ReviewResponse(review.getId(), review.getBooking().getId(), review.getCourt().getId(),
-                review.getUser().getId(), review.getUser().getUsername(), review.getRating(),
-                review.getComment(), review.getCreatedAt(), review.getUpdatedAt(),
+        return new ReviewResponse(
+                review.getId(),
+                review.getBooking().getId(),
+                review.getCourt().getId(),
+                review.getUser().getId(),
+                review.getUser().getUsername(),
+                review.getRating(),
+                review.getComment(),
+                review.getCreatedAt(),
+                review.getUpdatedAt(),
                 name == null || name.isBlank() ? review.getUser().getUsername() : name.strip());
     }
 }

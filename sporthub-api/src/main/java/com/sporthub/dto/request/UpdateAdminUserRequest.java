@@ -14,10 +14,7 @@ import java.time.LocalDate;
 public class UpdateAdminUserRequest {
 
     @Size(min = 4, max = 50, message = "Username phải từ 4 đến 50 ký tự")
-    @Pattern(
-            regexp = "^[a-zA-Z0-9]+$",
-            message = "Username chỉ được chứa chữ cái và số"
-    )
+    @Pattern(regexp = "^[a-zA-Z0-9]+$", message = "Username chỉ được chứa chữ cái và số")
     private String username;
 
     @Email(message = "Email không hợp lệ")
@@ -26,10 +23,7 @@ public class UpdateAdminUserRequest {
     @Size(max = 100, message = "Họ tên không được vượt quá 100 ký tự")
     private String fullName;
 
-    @Pattern(
-            regexp = "^$|^\\+?[0-9]{9,15}$",
-            message = "Số điện thoại không hợp lệ"
-    )
+    @Pattern(regexp = "^$|^\\+?[0-9]{9,15}$", message = "Số điện thoại không hợp lệ")
     private String phone;
 
     @Size(max = 20, message = "Giới tính không được vượt quá 20 ký tự")

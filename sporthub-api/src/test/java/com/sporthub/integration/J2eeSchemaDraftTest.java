@@ -23,10 +23,13 @@ class J2eeSchemaDraftTest {
         Map<String, Object> settings = new HashMap<>();
         settings.put("hibernate.dialect", "org.hibernate.dialect.MySQLDialect");
         settings.put("hibernate.temp.use_jdbc_metadata_defaults", "false");
-        settings.put("hibernate.physical_naming_strategy", "org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy");
+        settings.put(
+                "hibernate.physical_naming_strategy",
+                "org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy");
         settings.put("jakarta.persistence.schema-generation.database.action", "none");
         settings.put("jakarta.persistence.schema-generation.scripts.action", "create");
-        settings.put("jakarta.persistence.schema-generation.scripts.create-target", output.toString());
+        settings.put(
+                "jakarta.persistence.schema-generation.scripts.create-target", output.toString());
         settings.put("hibernate.hbm2ddl.delimiter", ";");
         var registry = new StandardServiceRegistryBuilder().applySettings(settings).build();
         try {
@@ -38,7 +41,10 @@ class J2eeSchemaDraftTest {
                     if (entity.isAnnotationPresent(Entity.class)) sources.addAnnotatedClass(entity);
                 }
             }
-            SchemaManagementToolCoordinator.process(sources.buildMetadata(), registry, settings,
+            SchemaManagementToolCoordinator.process(
+                    sources.buildMetadata(),
+                    registry,
+                    settings,
                     DelayedDropRegistryNotAvailableImpl.INSTANCE);
         } finally {
             StandardServiceRegistryBuilder.destroy(registry);

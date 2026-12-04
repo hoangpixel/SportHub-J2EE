@@ -23,7 +23,8 @@ public class VoucherController {
 
     @GetMapping("/vouchers/validate")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).VIEW_VOUCHERS)")
-    public VoucherQuoteResponse preview(@RequestParam String code, @RequestParam BigDecimal amount) {
+    public VoucherQuoteResponse preview(
+            @RequestParam String code, @RequestParam BigDecimal amount) {
         return voucherService.preview(code, amount);
     }
 
@@ -36,20 +37,24 @@ public class VoucherController {
 
     @GetMapping("/admin/vouchers")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_VOUCHERS)")
-    public Page<VoucherResponse> list(@RequestParam(defaultValue = "0") int page,
-                                       @RequestParam(defaultValue = "10") int size,
-                                       @RequestParam(required = false) String keyword,
-                                       @RequestParam(required = false) String status) {
+    public Page<VoucherResponse> list(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status) {
         return voucherService.search(page, size, keyword, status);
     }
 
     @GetMapping("/admin/vouchers/{id}")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_VOUCHERS)")
-    public VoucherResponse detail(@PathVariable Long id) { return voucherService.detail(id); }
+    public VoucherResponse detail(@PathVariable Long id) {
+        return voucherService.detail(id);
+    }
 
     @PutMapping("/admin/vouchers/{id}")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_VOUCHERS)")
-    public VoucherResponse update(@PathVariable Long id, @Valid @RequestBody UpdateVoucherRequest request) {
+    public VoucherResponse update(
+            @PathVariable Long id, @Valid @RequestBody UpdateVoucherRequest request) {
         return voucherService.update(id, request);
     }
 
@@ -61,8 +66,10 @@ public class VoucherController {
 
     @GetMapping("/admin/vouchers/{id}/usages")
     @PreAuthorize("hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_VOUCHERS)")
-    public VoucherUsageReportResponse usages(@PathVariable Long id,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+    public VoucherUsageReportResponse usages(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
         return voucherService.usages(id, page, size);
     }
 }

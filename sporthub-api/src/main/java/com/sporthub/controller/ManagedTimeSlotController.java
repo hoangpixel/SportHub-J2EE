@@ -17,9 +17,15 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping({"/api/owner/time-slots", "/api/admin/time-slots", "/api/owner/timeslots", "/api/admin/timeslots"})
+@RequestMapping({
+    "/api/owner/time-slots",
+    "/api/admin/time-slots",
+    "/api/owner/timeslots",
+    "/api/admin/timeslots"
+})
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('OWNER', 'ADMIN') and hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)")
+@PreAuthorize(
+        "hasAnyRole('OWNER', 'ADMIN') and hasAuthority(T(com.sporthub.constant.Permissions).MANAGE_OWN_COURTS)")
 public class ManagedTimeSlotController {
     private final TimeSlotService service;
     private final ContractScope contracts;
@@ -31,16 +37,22 @@ public class ManagedTimeSlotController {
     }
 
     @GetMapping
-    public List<TimeSlotResponse> list() { return service.list(); }
+    public List<TimeSlotResponse> list() {
+        return service.list();
+    }
 
     @PostMapping
-    public ResponseEntity<TimeSlotResponse> create(@Valid @RequestBody TimeSlotRequest request, Authentication actor) {
+    public ResponseEntity<TimeSlotResponse> create(
+            @Valid @RequestBody TimeSlotRequest request, Authentication actor) {
         requireEntitlement(actor);
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
 
     @PutMapping("/{id}")
-    public TimeSlotResponse update(@PathVariable Long id, @Valid @RequestBody TimeSlotRequest request, Authentication actor) {
+    public TimeSlotResponse update(
+            @PathVariable Long id,
+            @Valid @RequestBody TimeSlotRequest request,
+            Authentication actor) {
         requireEntitlement(actor);
         return service.update(id, request);
     }

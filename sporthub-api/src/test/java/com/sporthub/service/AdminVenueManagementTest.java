@@ -50,8 +50,8 @@ class AdminVenueManagementTest {
 
     @BeforeEach
     void setUp() {
-        SecurityContextHolder.getContext().setAuthentication(
-                new TestingAuthenticationToken("admin", "unused", "ROLE_ADMIN"));
+        SecurityContextHolder.getContext()
+                .setAuthentication(new TestingAuthenticationToken("admin", "unused", "ROLE_ADMIN"));
         User owner = new User();
         owner.setId(7L);
         owner.setUsername("owner");
@@ -81,13 +81,16 @@ class AdminVenueManagementTest {
     void adminSelectsActiveOwnerForCreateAndUpdate() {
         User selected = new User();
         selected.setId(8L);
-        Role role = new Role(); role.setName("OWNER");
-        UserRole mapping = new UserRole(); mapping.setRole(role);
+        Role role = new Role();
+        role.setName("OWNER");
+        UserRole mapping = new UserRole();
+        mapping.setRole(role);
         selected.getUserRoles().add(mapping);
         when(userRepository.findById(8L)).thenReturn(Optional.of(selected));
         when(venueRepository.save(any(Venue.class))).thenAnswer(i -> i.getArgument(0));
         when(venueRepository.findById(10L)).thenReturn(Optional.of(venue));
-        VenueRequest request = new VenueRequest(); request.setOwnerId(8L);
+        VenueRequest request = new VenueRequest();
+        request.setOwnerId(8L);
         assertEquals(8L, venues.createVenue(1L, request).getOwnerId());
         assertEquals(8L, venues.updateVenue(1L, 10L, request).getOwnerId());
         selected.setStatus(com.sporthub.enums.UserStatus.INACTIVE);
@@ -99,8 +102,10 @@ class AdminVenueManagementTest {
 
     @Test
     void ownerCannotAssignVenueToAnotherAccount() {
-        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("owner", "unused", "ROLE_OWNER"));
-        VenueRequest request = new VenueRequest(); request.setOwnerId(8L);
+        SecurityContextHolder.getContext()
+                .setAuthentication(new TestingAuthenticationToken("owner", "unused", "ROLE_OWNER"));
+        VenueRequest request = new VenueRequest();
+        request.setOwnerId(8L);
         assertThrows(ForbiddenException.class, () -> venues.createVenue(7L, request));
         when(venueRepository.findById(10L)).thenReturn(Optional.of(venue));
         assertThrows(ForbiddenException.class, () -> venues.updateVenue(7L, 10L, request));
@@ -132,7 +137,8 @@ class AdminVenueManagementTest {
     void adminCreatesUpdatesAndMovesCourtsAcrossOtherOwnersVenues() {
         when(venueRepository.findById(10L)).thenReturn(Optional.of(venue));
         when(sportRepository.findById(3L)).thenReturn(Optional.of(sport));
-        when(courtRepository.save(any(Court.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(courtRepository.save(any(Court.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         CourtRequest request = new CourtRequest();
         request.setVenueId(10L);
         request.setSportId(3L);
@@ -164,7 +170,8 @@ class AdminVenueManagementTest {
     @Test
     void adminSavesForeignCourtSchedule() {
         lockedCourt();
-        when(scheduleRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(scheduleRepository.saveAll(anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         CourtScheduleRequest request = new CourtScheduleRequest();
         request.setDayOfWeek(1);
         request.setOpenTime(LocalTime.of(8, 0));
@@ -182,11 +189,14 @@ class AdminVenueManagementTest {
         slot.setStartTime(LocalTime.of(8, 0));
         slot.setEndTime(LocalTime.of(9, 0));
         when(timeSlotRepository.findById(30L)).thenReturn(Optional.of(slot));
-        when(priceRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(priceRepository.saveAll(anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         CourtPriceRequest request = new CourtPriceRequest();
         request.setTimeSlotId(30L);
         request.setPrice(new BigDecimal("120000"));
-        assertEquals(request.getPrice(), prices.updatePrices(1L, 20L, List.of(request)).get(0).getPrice());
+        assertEquals(
+                request.getPrice(),
+                prices.updatePrices(1L, 20L, List.of(request)).get(0).getPrice());
         CourtSchedule schedule = new CourtSchedule();
         schedule.setDayOfWeek(1);
         schedule.setOpenTime(slot.getStartTime());
@@ -210,18 +220,22 @@ class AdminVenueManagementTest {
         CourtPriceRequest request = new CourtPriceRequest();
         request.setTimeSlotId(30L);
         request.setPrice(BigDecimal.ONE.negate());
-        assertThrows(IllegalArgumentException.class, () -> prices.updatePrices(1L, 20L, List.of(request)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> prices.updatePrices(1L, 20L, List.of(request)));
         verifyNoInteractions(priceRepository);
     }
 
     @Test
     void otherRolesAndUnauthenticatedAdminAuthoritiesNeverBypassOwnership() {
         for (String role : List.of("ROLE_OWNER", "ROLE_STAFF", "ROLE_USER")) {
-            SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("other", "unused", role));
+            SecurityContextHolder.getContext()
+                    .setAuthentication(new TestingAuthenticationToken("other", "unused", role));
             assertFalse(VenueManagementAccess.canManage(1L, 7L));
             assertTrue(VenueManagementAccess.canManage(7L, 7L));
         }
-        TestingAuthenticationToken unauthenticated = new TestingAuthenticationToken("admin", "unused", "ROLE_ADMIN");
+        TestingAuthenticationToken unauthenticated =
+                new TestingAuthenticationToken("admin", "unused", "ROLE_ADMIN");
         unauthenticated.setAuthenticated(false);
         SecurityContextHolder.getContext().setAuthentication(unauthenticated);
         assertFalse(VenueManagementAccess.canManage(1L, 7L));

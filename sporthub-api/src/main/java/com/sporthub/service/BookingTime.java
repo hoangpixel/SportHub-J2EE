@@ -30,22 +30,22 @@ public class BookingTime {
     }
 
     public LocalTime queryTime(LocalDateTime now) {
-        // Hibernate 6.4 rounds LocalTime to JDBC milliseconds; never round now into the next slot.
+
         return now.toLocalTime().truncatedTo(ChronoUnit.MILLIS);
     }
 
     public LocalDateTime startsAt(Booking booking) {
         return booking.getDetails().stream()
                 .map(detail -> detail.getBookingDate().atTime(detail.getTimeSlot().getStartTime()))
-                .min(LocalDateTime::compareTo).orElseThrow(() ->
-                        new IllegalArgumentException("Booking has no slots"));
+                .min(LocalDateTime::compareTo)
+                .orElseThrow(() -> new IllegalArgumentException("Booking has no slots"));
     }
 
     public LocalDateTime endsAt(Booking booking) {
         return booking.getDetails().stream()
                 .map(detail -> detail.getBookingDate().atTime(detail.getTimeSlot().getEndTime()))
-                .max(LocalDateTime::compareTo).orElseThrow(() ->
-                        new IllegalArgumentException("Booking has no slots"));
+                .max(LocalDateTime::compareTo)
+                .orElseThrow(() -> new IllegalArgumentException("Booking has no slots"));
     }
 
     public LocalDateTime expiresAt(Booking booking) {

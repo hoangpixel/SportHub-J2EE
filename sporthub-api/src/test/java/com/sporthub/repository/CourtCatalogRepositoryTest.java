@@ -25,16 +25,25 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@DataJpaTest(showSql = false, properties = {
-        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
-        "spring.jpa.hibernate.ddl-auto=create-drop"
+@DataJpaTest(
+        showSql = false,
+        properties = {
+            "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
+            "spring.jpa.hibernate.ddl-auto=create-drop"
+        })
+@Import({
+    CourtCatalogRepository.class,
+    CourtPriceService.class,
+    TimeSlotService.class,
+    VenueService.class,
+    CourtService.class,
+    CourtScheduleService.class,
+    AvailabilityService.class,
+    BookingTime.class,
+    CourtCatalogService.class
 })
-@Import({CourtCatalogRepository.class, CourtPriceService.class, TimeSlotService.class,
-        VenueService.class, CourtService.class, CourtScheduleService.class, AvailabilityService.class, BookingTime.class,
-        CourtCatalogService.class})
 class CourtCatalogRepositoryTest {
-    @org.springframework.boot.test.mock.mockito.MockBean
-    private ContractScope contractScope;
+    @org.springframework.boot.test.mock.mockito.MockBean private ContractScope contractScope;
     @Autowired private CourtCatalogRepository repository;
     @Autowired private EntityManager entityManager;
     @Autowired private CourtPriceService priceService;
@@ -95,7 +104,9 @@ class CourtCatalogRepositoryTest {
         request.setPeakEndTime(LocalTime.of(22, 0));
 
         var created = courtService.createCourt(ownerId, request);
-        var initialPrices = priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(created.getId());
+        var initialPrices =
+                priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(
+                        created.getId());
         assertEquals(2, initialPrices.size());
         assertEquals(0, new BigDecimal("125000.50").compareTo(initialPrices.getFirst().getPrice()));
         assertEquals(0, new BigDecimal("90000.38").compareTo(initialPrices.getLast().getPrice()));
@@ -104,18 +115,32 @@ class CourtCatalogRepositoryTest {
         entityManager.flush();
         entityManager.clear();
 
-        BigDecimal stored = (BigDecimal) entityManager.createNativeQuery(
-                        "select price_per_hour from courts where id = :id")
-                .setParameter("id", created.getId()).getSingleResult();
+        BigDecimal stored =
+                (BigDecimal)
+                        entityManager
+                                .createNativeQuery(
+                                        "select price_per_hour from courts where id = :id")
+                                .setParameter("id", created.getId())
+                                .getSingleResult();
         assertEquals(0, new BigDecimal("125000.50").compareTo(stored));
-        assertEquals(0, stored.compareTo(courtService.getCourtById(created.getId()).getPricePerHour()));
-        BigDecimal storedPeak = (BigDecimal) entityManager.createNativeQuery(
-                        "select peak_price_per_hour from courts where id = :id")
-                .setParameter("id", created.getId()).getSingleResult();
+        assertEquals(
+                0, stored.compareTo(courtService.getCourtById(created.getId()).getPricePerHour()));
+        BigDecimal storedPeak =
+                (BigDecimal)
+                        entityManager
+                                .createNativeQuery(
+                                        "select peak_price_per_hour from courts where id = :id")
+                                .setParameter("id", created.getId())
+                                .getSingleResult();
         assertEquals(0, new BigDecimal("180000.75").compareTo(storedPeak));
-        assertEquals(0, storedPeak.compareTo(courtService.getCourtById(created.getId()).getPeakPricePerHour()));
-        assertEquals(LocalTime.of(18, 0), courtService.getCourtById(created.getId()).getPeakStartTime());
-        assertEquals(LocalTime.of(22, 0), courtService.getCourtById(created.getId()).getPeakEndTime());
+        assertEquals(
+                0,
+                storedPeak.compareTo(
+                        courtService.getCourtById(created.getId()).getPeakPricePerHour()));
+        assertEquals(
+                LocalTime.of(18, 0), courtService.getCourtById(created.getId()).getPeakStartTime());
+        assertEquals(
+                LocalTime.of(22, 0), courtService.getCourtById(created.getId()).getPeakEndTime());
 
         request.setPricePerHour(BigDecimal.ZERO);
         request.setPeakPricePerHour(BigDecimal.ZERO);
@@ -126,11 +151,21 @@ class CourtCatalogRepositoryTest {
         assertEquals(0, BigDecimal.ZERO.compareTo(updated.getPeakPricePerHour()));
         entityManager.flush();
         entityManager.clear();
-        assertEquals(0, BigDecimal.ZERO.compareTo(courtService.getCourtById(created.getId()).getPricePerHour()));
-        assertEquals(0, BigDecimal.ZERO.compareTo(courtService.getCourtById(created.getId()).getPeakPricePerHour()));
-        assertEquals(LocalTime.of(16, 0), courtService.getCourtById(created.getId()).getPeakStartTime());
-        assertEquals(LocalTime.of(20, 0), courtService.getCourtById(created.getId()).getPeakEndTime());
-        var updatedPrices = priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(created.getId());
+        assertEquals(
+                0,
+                BigDecimal.ZERO.compareTo(
+                        courtService.getCourtById(created.getId()).getPricePerHour()));
+        assertEquals(
+                0,
+                BigDecimal.ZERO.compareTo(
+                        courtService.getCourtById(created.getId()).getPeakPricePerHour()));
+        assertEquals(
+                LocalTime.of(16, 0), courtService.getCourtById(created.getId()).getPeakStartTime());
+        assertEquals(
+                LocalTime.of(20, 0), courtService.getCourtById(created.getId()).getPeakEndTime());
+        var updatedPrices =
+                priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(
+                        created.getId());
         assertEquals(2, updatedPrices.size());
         assertEquals(0, BigDecimal.ZERO.compareTo(updatedPrices.getFirst().getPrice()));
 
@@ -148,7 +183,9 @@ class CourtCatalogRepositoryTest {
         courtService.updateCourt(ownerId, created.getId(), request);
         entityManager.flush();
         entityManager.clear();
-        var reappliedPrices = priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(created.getId());
+        var reappliedPrices =
+                priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(
+                        created.getId());
         assertEquals("AVAILABLE", courtService.getCourtById(created.getId()).getStatus());
         assertEquals(0, BigDecimal.ZERO.compareTo(reappliedPrices.getFirst().getPrice()));
     }
@@ -163,22 +200,22 @@ class CourtCatalogRepositoryTest {
             var validator = factory.getValidator();
             assertFalse(validator.validate(request).isEmpty());
             request.setPeakPricePerHour(BigDecimal.ZERO);
-            for (String amount : new String[]{"-0.01", "10000000000", "1.001"}) {
+            for (String amount : new String[] {"-0.01", "10000000000", "1.001"}) {
                 request.setPricePerHour(new BigDecimal(amount));
                 assertFalse(validator.validate(request).isEmpty(), amount);
             }
-            for (String amount : new String[]{"0", "125000.50", "9999999999.99"}) {
+            for (String amount : new String[] {"0", "125000.50", "9999999999.99"}) {
                 request.setPricePerHour(new BigDecimal(amount));
                 assertTrue(validator.validate(request).isEmpty(), amount);
             }
             request.setPricePerHour(BigDecimal.ZERO);
             request.setPeakPricePerHour(null);
             assertFalse(validator.validate(request).isEmpty());
-            for (String amount : new String[]{"-0.01", "10000000000", "1.001"}) {
+            for (String amount : new String[] {"-0.01", "10000000000", "1.001"}) {
                 request.setPeakPricePerHour(new BigDecimal(amount));
                 assertFalse(validator.validate(request).isEmpty(), amount);
             }
-            for (String amount : new String[]{"0", "180000.75", "9999999999.99"}) {
+            for (String amount : new String[] {"0", "180000.75", "9999999999.99"}) {
                 request.setPeakPricePerHour(new BigDecimal(amount));
                 assertTrue(validator.validate(request).isEmpty(), amount);
             }
@@ -198,30 +235,42 @@ class CourtCatalogRepositoryTest {
         entityManager.persist(court);
         entityManager.flush();
         Long courtId = court.getId();
-        var week = IntStream.rangeClosed(1, 7).mapToObj(day -> {
-            CourtScheduleRequest request = new CourtScheduleRequest();
-            request.setDayOfWeek(day);
-            request.setOpenTime(LocalTime.of(6, 0));
-            request.setCloseTime(LocalTime.of(22, 0));
-            request.setIsActive(true);
-            return request;
-        }).toList();
+        var week =
+                IntStream.rangeClosed(1, 7)
+                        .mapToObj(
+                                day -> {
+                                    CourtScheduleRequest request = new CourtScheduleRequest();
+                                    request.setDayOfWeek(day);
+                                    request.setOpenTime(LocalTime.of(6, 0));
+                                    request.setCloseTime(LocalTime.of(22, 0));
+                                    request.setIsActive(true);
+                                    return request;
+                                })
+                        .toList();
 
         assertEquals(7, scheduleService.updateSchedules(ownerId, courtId, week).size());
         entityManager.flush();
         entityManager.clear();
-        Number active = (Number) entityManager.createNativeQuery(
-                        "select count(*) from court_schedules where court_id = :id and available = true and is_active = true")
-                .setParameter("id", courtId).getSingleResult();
+        Number active =
+                (Number)
+                        entityManager
+                                .createNativeQuery(
+                                        "select count(*) from court_schedules where court_id = :id and available = true and is_active = true")
+                                .setParameter("id", courtId)
+                                .getSingleResult();
         assertEquals(7, active.intValue());
 
         week.get(0).setIsActive(false);
         scheduleService.updateSchedules(ownerId, courtId, week);
         entityManager.flush();
         entityManager.clear();
-        Number inactive = (Number) entityManager.createNativeQuery(
-                        "select count(*) from court_schedules where court_id = :id and day_of_week = 1 and available = false and is_active = false")
-                .setParameter("id", courtId).getSingleResult();
+        Number inactive =
+                (Number)
+                        entityManager
+                                .createNativeQuery(
+                                        "select count(*) from court_schedules where court_id = :id and day_of_week = 1 and available = false and is_active = false")
+                                .setParameter("id", courtId)
+                                .getSingleResult();
         assertEquals(1, inactive.intValue());
         assertEquals(7, scheduleService.getSchedules(courtId).size());
         assertFalse(scheduleService.getSchedules(courtId).get(0).getIsActive());
@@ -232,21 +281,31 @@ class CourtCatalogRepositoryTest {
         Court court = court("Legacy schedule", null, false);
         entityManager.flush();
         Long courtId = court.getId();
-        entityManager.createNativeQuery(
+        entityManager
+                .createNativeQuery(
                         "update court_schedules set is_active = null, available = false where court_id = :id")
-                .setParameter("id", courtId).executeUpdate();
+                .setParameter("id", courtId)
+                .executeUpdate();
         entityManager.clear();
 
         assertFalse(scheduleService.getSchedules(courtId).get(0).getIsActive());
-        CourtSchedule schedule = entityManager.createQuery(
-                        "select s from CourtSchedule s where s.court.id = :id", CourtSchedule.class)
-                .setParameter("id", courtId).getSingleResult();
+        CourtSchedule schedule =
+                entityManager
+                        .createQuery(
+                                "select s from CourtSchedule s where s.court.id = :id",
+                                CourtSchedule.class)
+                        .setParameter("id", courtId)
+                        .getSingleResult();
         schedule.setIsActive(true);
         entityManager.flush();
         entityManager.clear();
-        Number active = (Number) entityManager.createNativeQuery(
-                        "select count(*) from court_schedules where court_id = :id and available = true and is_active = true")
-                .setParameter("id", courtId).getSingleResult();
+        Number active =
+                (Number)
+                        entityManager
+                                .createNativeQuery(
+                                        "select count(*) from court_schedules where court_id = :id and available = true and is_active = true")
+                                .setParameter("id", courtId)
+                                .getSingleResult();
         assertEquals(1, active.intValue());
     }
 
@@ -271,8 +330,16 @@ class CourtCatalogRepositoryTest {
         request.setPeakEndTime(LocalTime.of(18, 30));
         var generated = priceService.generatePrices(ownerId, courtId, request);
         assertEquals(4, generated.size());
-        assertEquals(2, generated.stream().filter(price -> price.getPrice().compareTo(new BigDecimal("50000")) == 0).count());
-        assertEquals(2, generated.stream().filter(price -> price.getPrice().compareTo(new BigDecimal("75000")) == 0).count());
+        assertEquals(
+                2,
+                generated.stream()
+                        .filter(price -> price.getPrice().compareTo(new BigDecimal("50000")) == 0)
+                        .count());
+        assertEquals(
+                2,
+                generated.stream()
+                        .filter(price -> price.getPrice().compareTo(new BigDecimal("75000")) == 0)
+                        .count());
         entityManager.flush();
         entityManager.clear();
         assertEquals(4, availabilityService.getAvailableSlots(courtId, null, date).size());
@@ -321,14 +388,47 @@ class CourtCatalogRepositoryTest {
         request.setEffectiveTo(date);
         var generated = priceService.generatePrices(ownerId, court.getId(), request);
         assertEquals(16, generated.size());
-        assertTrue(generated.stream().allMatch(item -> item.getDayOfWeek() == 1 && date.equals(item.getEffectiveFrom())));
-        assertEquals(0, new BigDecimal("120").compareTo(generated.stream()
-                .filter(item -> item.getSlotStartTime().equals(LocalTime.of(18, 0))).findFirst().orElseThrow().getPrice()));
-        assertTrue(priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId())
-                .stream().anyMatch(item -> Integer.valueOf(2).equals(item.getDayOfWeek())
-                        && new BigDecimal("999").compareTo(item.getPrice()) == 0));
-        assertEquals(0, new BigDecimal("80").compareTo(availabilityService.getAvailableSlots(court.getId(), null, date)
-                .stream().filter(item -> item.getStartTime().equals(LocalTime.of(8, 0))).findFirst().orElseThrow().getPrice()));
+        assertTrue(
+                generated.stream()
+                        .allMatch(
+                                item ->
+                                        item.getDayOfWeek() == 1
+                                                && date.equals(item.getEffectiveFrom())));
+        assertEquals(
+                0,
+                new BigDecimal("120")
+                        .compareTo(
+                                generated.stream()
+                                        .filter(
+                                                item ->
+                                                        item.getSlotStartTime()
+                                                                .equals(LocalTime.of(18, 0)))
+                                        .findFirst()
+                                        .orElseThrow()
+                                        .getPrice()));
+        assertTrue(
+                priceRepository
+                        .findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId())
+                        .stream()
+                        .anyMatch(
+                                item ->
+                                        Integer.valueOf(2).equals(item.getDayOfWeek())
+                                                && new BigDecimal("999").compareTo(item.getPrice())
+                                                        == 0));
+        assertEquals(
+                0,
+                new BigDecimal("80")
+                        .compareTo(
+                                availabilityService
+                                        .getAvailableSlots(court.getId(), null, date)
+                                        .stream()
+                                        .filter(
+                                                item ->
+                                                        item.getStartTime()
+                                                                .equals(LocalTime.of(8, 0)))
+                                        .findFirst()
+                                        .orElseThrow()
+                                        .getPrice()));
     }
 
     @Test
@@ -339,7 +439,11 @@ class CourtCatalogRepositoryTest {
         request.setDurationMinutes(90);
         priceService.generatePrices(ownerId, court.getId(), request);
         priceService.generatePrices(ownerId, court.getId(), request);
-        assertEquals(10, priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId()).size());
+        assertEquals(
+                10,
+                priceRepository
+                        .findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId())
+                        .size());
     }
 
     @Test
@@ -376,9 +480,17 @@ class CourtCatalogRepositoryTest {
         assertTrue(availabilityService.getAvailableSlots(court.getId(), null, date).isEmpty());
         courtService.updateStatus(ownerId, court.getId(), "AVAILABLE");
         venueService.updateStatus(ownerId, venue.getId(), "INACTIVE");
-        assertEquals(0, repository.search(new CourtSearchRequest(), date, PageRequest.of(0, 12)).getTotalElements());
+        assertEquals(
+                0,
+                repository
+                        .search(new CourtSearchRequest(), date, PageRequest.of(0, 12))
+                        .getTotalElements());
         venueService.updateStatus(ownerId, venue.getId(), "ACTIVE");
-        assertEquals(1, repository.search(new CourtSearchRequest(), date, PageRequest.of(0, 12)).getTotalElements());
+        assertEquals(
+                1,
+                repository
+                        .search(new CourtSearchRequest(), date, PageRequest.of(0, 12))
+                        .getTotalElements());
     }
 
     @Test
@@ -386,7 +498,9 @@ class CourtCatalogRepositoryTest {
         Court court = court("Owned", "100", false);
         GenerateCourtPricesRequest request = new GenerateCourtPricesRequest();
         request.setBasePrice(BigDecimal.TEN);
-        assertThrows(ForbiddenException.class, () -> priceService.generatePrices(ownerId + 100, court.getId(), request));
+        assertThrows(
+                ForbiddenException.class,
+                () -> priceService.generatePrices(ownerId + 100, court.getId(), request));
     }
 
     @Test
@@ -409,10 +523,18 @@ class CourtCatalogRepositoryTest {
     @Test
     void statusChangesRequireOwnershipAndValidStatus() {
         Court court = court("A", "100", false);
-        assertThrows(ForbiddenException.class, () -> venueService.updateStatus(ownerId + 100, venue.getId(), "INACTIVE"));
-        assertThrows(ForbiddenException.class, () -> courtService.updateStatus(ownerId + 100, court.getId(), "INACTIVE"));
-        assertThrows(IllegalArgumentException.class, () -> venueService.updateStatus(ownerId, venue.getId(), "DELETED"));
-        assertThrows(IllegalArgumentException.class, () -> courtService.updateStatus(ownerId, court.getId(), "DELETED"));
+        assertThrows(
+                ForbiddenException.class,
+                () -> venueService.updateStatus(ownerId + 100, venue.getId(), "INACTIVE"));
+        assertThrows(
+                ForbiddenException.class,
+                () -> courtService.updateStatus(ownerId + 100, court.getId(), "INACTIVE"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> venueService.updateStatus(ownerId, venue.getId(), "DELETED"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> courtService.updateStatus(ownerId, court.getId(), "DELETED"));
         assertEquals("ACTIVE", venue.getStatus());
         assertEquals("AVAILABLE", court.getStatus());
     }
@@ -420,16 +542,22 @@ class CourtCatalogRepositoryTest {
     @Test
     void generatorRejectsInactiveSlotsWithoutReplacingPrices() {
         Court court = court("A", "100", false);
-        var originalPrice = priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId()).get(0);
+        var originalPrice =
+                priceRepository
+                        .findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId())
+                        .get(0);
         Long originalPriceId = originalPrice.getId();
         slot.setStatus("INACTIVE");
         GenerateCourtPricesRequest request = new GenerateCourtPricesRequest();
         request.setBasePrice(BigDecimal.TEN);
-        ConflictException error = assertThrows(ConflictException.class,
-                () -> priceService.generatePrices(ownerId, court.getId(), request));
+        ConflictException error =
+                assertThrows(
+                        ConflictException.class,
+                        () -> priceService.generatePrices(ownerId, court.getId(), request));
         assertTrue(error.getMessage().contains("08:00 - 09:00 (ID " + slot.getId() + ")"));
         assertTrue(error.getMessage().contains("Quản lý danh mục khung giờ dùng chung"));
-        var remainingPrices = priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId());
+        var remainingPrices =
+                priceRepository.findByCourtIdOrderByDayOfWeekAscTimeSlotStartTimeAsc(court.getId());
         assertEquals(1, remainingPrices.size());
         assertEquals(originalPriceId, remainingPrices.get(0).getId());
         assertEquals(0, new BigDecimal("100").compareTo(remainingPrices.get(0).getPrice()));
@@ -469,10 +597,18 @@ class CourtCatalogRepositoryTest {
     void unavailableVenueAndCourtAreExcluded() {
         Court court = court("A", "100", false);
         court.setStatus("MAINTENANCE");
-        assertEquals(0, repository.search(new CourtSearchRequest(), date, PageRequest.of(0, 12)).getTotalElements());
+        assertEquals(
+                0,
+                repository
+                        .search(new CourtSearchRequest(), date, PageRequest.of(0, 12))
+                        .getTotalElements());
         court.setStatus("AVAILABLE");
         venue.setStatus("INACTIVE");
-        assertEquals(0, repository.search(new CourtSearchRequest(), date, PageRequest.of(0, 12)).getTotalElements());
+        assertEquals(
+                0,
+                repository
+                        .search(new CourtSearchRequest(), date, PageRequest.of(0, 12))
+                        .getTotalElements());
     }
 
     @Test
