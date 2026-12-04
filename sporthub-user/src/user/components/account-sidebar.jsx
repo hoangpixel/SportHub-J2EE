@@ -1,15 +1,29 @@
-import {Link,useLocation} from 'react-router-dom';
-import {User,KeyRound,CalendarDays,Users,LogOut,Swords,Trophy} from 'lucide-react';
-import {authService} from '@/services/authService';
-import {cn} from '@/services/utils';
+import { Link, useLocation } from 'react-router-dom';
+import { User, KeyRound, CalendarDays, Users, LogOut, Swords, Trophy } from 'lucide-react';
+import { authService } from '@/services/authService';
+import { cn } from '@/services/utils';
 export default function ProfileSidebar({ activeTab }) {
- const {pathname}=useLocation();activeTab=({"/profile":"profile","/match-history":"matches","/profile/matches":"matches","/profile/season-history":"seasons","/profile/seasons":"seasons","/change-password":"password","/my-bookings":"bookings","/my-teams":"teams"})[pathname]||activeTab;
+  const { pathname } = useLocation();
+  activeTab =
+    {
+      '/profile': 'profile',
+      '/match-history': 'matches',
+      '/profile/matches': 'matches',
+      '/profile/season-history': 'seasons',
+      '/profile/seasons': 'seasons',
+      '/change-password': 'password',
+      '/my-bookings': 'bookings',
+      '/my-teams': 'teams',
+    }[pathname] || activeTab;
   const handleLogout = () => {
     authService.logout();
   };
 
   return (
-    <nav aria-label="Quản lý tài khoản" className="grid grid-cols-2 gap-1 w-full md:flex md:flex-col md:w-64 shrink-0">
+    <nav
+      aria-label="Quản lý tài khoản"
+      className="grid grid-cols-2 gap-1 w-full md:flex md:flex-col md:w-64 shrink-0"
+    >
       <Link
         to="/profile"
         aria-current={activeTab === 'profile' ? 'page' : undefined}
@@ -17,13 +31,31 @@ export default function ProfileSidebar({ activeTab }) {
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'profile'
             ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
         )}
       >
         <User className="size-4" />
         Hồ sơ cá nhân
       </Link>
-      {[['matches','/profile/matches','Lịch sử thi đấu',Swords],['seasons','/profile/seasons','Lịch sử mùa giải',Trophy]].map(([key,to,label,Icon])=><Link key={key} to={to} aria-current={activeTab===key?'page':undefined} className={cn('flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring',activeTab===key?'bg-primary/10 text-primary':'text-muted-foreground hover:bg-muted hover:text-foreground')}><Icon className="size-4" aria-hidden="true"/>{label}</Link>)}
+      {[
+        ['matches', '/profile/matches', 'Lịch sử thi đấu', Swords],
+        ['seasons', '/profile/seasons', 'Lịch sử mùa giải', Trophy],
+      ].map(([key, to, label, Icon]) => (
+        <Link
+          key={key}
+          to={to}
+          aria-current={activeTab === key ? 'page' : undefined}
+          className={cn(
+            'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring',
+            activeTab === key
+              ? 'bg-primary/10 text-primary'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+          )}
+        >
+          <Icon className="size-4" aria-hidden="true" />
+          {label}
+        </Link>
+      ))}
       <Link
         to="/change-password"
         aria-current={activeTab === 'password' ? 'page' : undefined}
@@ -31,7 +63,7 @@ export default function ProfileSidebar({ activeTab }) {
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'password'
             ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
         )}
       >
         <KeyRound className="size-4" />
@@ -44,7 +76,7 @@ export default function ProfileSidebar({ activeTab }) {
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'bookings'
             ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
         )}
       >
         <CalendarDays className="size-4" />
@@ -57,7 +89,7 @@ export default function ProfileSidebar({ activeTab }) {
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'teams'
             ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
         )}
       >
         <Users className="size-4" />

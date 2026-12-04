@@ -7,9 +7,16 @@ import Swal from 'sweetalert2';
  */
 export const showConfirmAlert = async (text, target = document.body, options = {}) => {
   const result = await Swal.fire({
-    target: document.body, text, title: 'Xác nhận thao tác', icon: 'warning',
-    showCancelButton: true, confirmButtonText: 'Xác nhận', cancelButtonText: 'Hủy',
-    confirmButtonColor: 'var(--primary)', heightAuto: false, ...options,
+    target: document.body,
+    text,
+    title: 'Xác nhận thao tác',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Xác nhận',
+    cancelButtonText: 'Hủy',
+    confirmButtonColor: 'var(--primary)',
+    heightAuto: false,
+    ...options,
   });
   return result.isConfirmed;
 };
@@ -43,8 +50,8 @@ export const confirmDeleteAlert = async (title = 'mục này', itemName = '') =>
       : 'Hành động này không thể hoàn tác!',
     icon: 'warning',
     showCancelButton: true,
-    confirmButtonColor: 'var(--destructive)', // red-600
-    cancelButtonColor: '#6b7280', // gray-500
+    confirmButtonColor: 'var(--destructive)',
+    cancelButtonColor: '#6b7280',
     confirmButtonText: 'Đồng ý xóa',
     cancelButtonText: 'Hủy bỏ',
     reverseButtons: true,
@@ -57,15 +64,13 @@ export const confirmDeleteAlert = async (title = 'mục này', itemName = '') =>
   return result.isConfirmed;
 };
 
-/**
- * Success modal alert
- */
+
 export const showSuccessAlert = (title, text = '') => {
   return Swal.fire({
     title: title,
     text: text,
     icon: 'success',
-    confirmButtonColor: 'var(--primary)', // emerald-600
+    confirmButtonColor: 'var(--primary)',
     confirmButtonText: 'Đóng',
     customClass: {
       popup: 'font-sans rounded-xl',
@@ -73,9 +78,7 @@ export const showSuccessAlert = (title, text = '') => {
   });
 };
 
-/**
- * Error modal alert
- */
+
 export const showErrorAlert = (title, text = '') => {
   return Swal.fire({
     title: title,

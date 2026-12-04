@@ -1,16 +1,15 @@
-import { useState } from "react";
-import GoogleSignIn from "./GoogleSignIn";
+import { useState } from 'react';
+import GoogleSignIn from './GoogleSignIn';
 import { userService } from '@/services/userService';
 import { publishCurrentUserProfile } from '@/services/currentUserProfile';
 export default function GoogleAccountLink() {
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState('');
   const [linked, setLinked] = useState(false);
   return (
     <section className="rounded-xl border border-border bg-card p-5 space-y-3">
       <h3 className="font-bold">Liên kết tài khoản Google</h3>
       <p className="text-xs text-muted-foreground">
-        Xác nhận bằng mật khẩu SportHub hiện tại, sau đó chọn tài khoản Google
-        muốn liên kết.
+        Xác nhận bằng mật khẩu SportHub hiện tại, sau đó chọn tài khoản Google muốn liên kết.
       </p>
       {linked ? (
         <p role="status" className="text-sm text-primary">
@@ -32,9 +31,13 @@ export default function GoogleAccountLink() {
             linking
             currentPassword={password}
             onSuccess={async () => {
-              setPassword("");
+              setPassword('');
               setLinked(true);
-              try { publishCurrentUserProfile(await userService.getProfile()); } catch { /* Refresh on the next page load. */ }
+              try {
+                publishCurrentUserProfile(await userService.getProfile());
+              } catch {
+
+              }
             }}
           />
         </>

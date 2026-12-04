@@ -12,23 +12,38 @@ function useDirectory(load, enabled = true) {
     const controller = new AbortController();
     setState({ data: [], loading: true, error: '' });
     load(controller.signal)
-      .then(data => { if (!controller.signal.aborted) setState({ data, loading: false, error: '' }); })
-      .catch(error => { if (!controller.signal.aborted) setState({ data: [], loading: false, error: venueError(error) }); });
+      .then((data) => {
+        if (!controller.signal.aborted) setState({ data, loading: false, error: '' });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted)
+          setState({ data: [], loading: false, error: venueError(error) });
+      });
     return () => controller.abort();
   }, [load, revision, enabled]);
-  return { ...state, retry: () => setRevision(value => value + 1) };
+  return { ...state, retry: () => setRevision((value) => value + 1) };
 }
 
 export function useVenueDirectory(managed = false, enabled = true) {
-  const roleKey = managed ? getAuthClaims({ mergeStoredUser: false }).roles.map(role => role.replace(/^ROLE_/, '')).sort().join(',') : '';
-  const load = useCallback(signal => managed
-    ? getManagedVenueMapData(roleKey.split(','), signal)
-    : getVenueMapData({}, signal), [managed, roleKey]);
+  const roleKey = managed
+    ? getAuthClaims({ mergeStoredUser: false })
+        .roles.map((role) => role.replace(/^ROLE_/, ''))
+        .sort()
+        .join(',')
+    : '';
+  const load = useCallback(
+    (signal) =>
+      managed ? getManagedVenueMapData(roleKey.split(','), signal) : getVenueMapData({}, signal),
+    [managed, roleKey],
+  );
   return useDirectory(load, enabled);
 }
 
-const loadSports = signal => fetchActiveSports((params, requestSignal) =>
-  getSports('', params.page, params.size, requestSignal), signal);
+const loadSports = (signal) =>
+  fetchActiveSports(
+    (params, requestSignal) => getSports('', params.page, params.size, requestSignal),
+    signal,
+  );
 
 export function useSportDirectory() {
   return useDirectory(loadSports);

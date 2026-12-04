@@ -2,11 +2,24 @@ import { paymentSessionToken, subscribePaymentSession } from '@/services/payment
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect, useSyncExternalStore } from 'react';
 import {
-  Search, Bell, User, Menu, X, Moon, Sun, ChevronDown, Send,
-  LogOut, Shield, KeyRound, CalendarDays, Users, Trophy
+  Search,
+  Bell,
+  User,
+  Menu,
+  X,
+  Moon,
+  Sun,
+  ChevronDown,
+  Send,
+  LogOut,
+  Shield,
+  KeyRound,
+  CalendarDays,
+  Users,
+  Trophy,
 } from 'lucide-react';
 import { cn } from '@/services/utils';
-import { jwtDecode } from "jwt-decode";
+import { jwtDecode } from 'jwt-decode';
 import { getAuthClaims } from '@/services/authz';
 import axiosClient from '@/config/axiosClient';
 import { UserFooter } from './user-footer';
@@ -37,20 +50,21 @@ export function UserLayout({ children }) {
   const [chatWidgetOpen, setChatWidgetOpen] = useState(false);
 
 
-
-  // 1. Lấy thông tin xác thực từ token và auth claims
   const token = useSyncExternalStore(subscribePaymentSession, paymentSessionToken);
   const { roles, username: authUsername, email: authEmail, isAuthenticated } = getAuthClaims();
   let username = authUsername;
   let email = authEmail;
 
   const canAccessAdmin = roles?.some((r) =>
-    ['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF', 'ADMIN', 'OWNER', 'STAFF'].includes(r)
+    ['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF', 'ADMIN', 'OWNER', 'STAFF'].includes(r),
   );
 
   const handleOpenSupportChat = () => {
-    if (!isAuthenticated) { navigate('/login'); return; }
-    setChatWidgetOpen(v => !v);
+    if (!isAuthenticated) {
+      navigate('/login');
+      return;
+    }
+    setChatWidgetOpen((v) => !v);
   };
 
   const [isDark, setIsDark] = useState(() => {
@@ -81,24 +95,35 @@ export function UserLayout({ children }) {
   }, [pathname]);
 
   const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("user");
-    navigate("/login");
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('user');
+    navigate('/login');
   };
 
-  const currentDisplayName = userProfile?.fullName || userProfile?.username || username || "Thành viên";
+  const currentDisplayName =
+    userProfile?.fullName || userProfile?.username || username || 'Thành viên';
   const avatarUrl = userProfile?.avatarUrl;
 
   return (
     <div className="min-h-screen bg-background text-foreground font-sans flex flex-col antialiased">
 
-      {/* 2. Top Navbar */}
       <header className="sticky top-0 z-50 border-b border-border/70 bg-card/90 backdrop-blur-md supports-[backdrop-filter]:bg-card/80">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 sm:gap-4 px-4 sm:px-6 lg:px-8">
-
-          <Link to="/" aria-label="SportHub — Trang chủ" className="flex items-center gap-2.5 text-xl font-black tracking-tight shrink-0 group">
-            <img src="/cr72.png" alt="SportHub" className="size-8 object-contain dark:hidden transition-transform group-hover:scale-105" />
-            <img src="/cr7-dark.png" alt="SportHub" className="size-8 object-contain hidden dark:block transition-transform group-hover:scale-105" />
+          <Link
+            to="/"
+            aria-label="SportHub — Trang chủ"
+            className="flex items-center gap-2.5 text-xl font-black tracking-tight shrink-0 group"
+          >
+            <img
+              src="/cr72.png"
+              alt="SportHub"
+              className="size-8 object-contain dark:hidden transition-transform group-hover:scale-105"
+            />
+            <img
+              src="/cr7-dark.png"
+              alt="SportHub"
+              className="size-8 object-contain hidden dark:block transition-transform group-hover:scale-105"
+            />
             <span className="hidden min-[360px]:inline text-foreground tracking-tighter text-lg font-black">
               SPORT<span className="text-primary font-black">HUB</span>
             </span>
@@ -115,7 +140,7 @@ export function UserLayout({ children }) {
                     'text-xs font-bold tracking-tight transition-all relative py-1.5',
                     active
                       ? 'text-foreground font-extrabold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-foreground after:rounded-full'
-                      : 'text-muted-foreground hover:text-foreground'
+                      : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
                   {item.title}
@@ -148,7 +173,11 @@ export function UserLayout({ children }) {
                   onClick={() => setUserMenuOpen((v) => !v)}
                   className="flex items-center gap-2 rounded-full p-1 hover:bg-muted transition-colors cursor-pointer border border-border/60"
                 >
-                  <UserAvatar src={avatarUrl} name={currentDisplayName} className="size-7 text-[10px]" />
+                  <UserAvatar
+                    src={avatarUrl}
+                    name={currentDisplayName}
+                    className="size-7 text-[10px]"
+                  />
 
                   <span className="text-xs font-bold hidden sm:inline-block max-w-[120px] truncate">
                     {currentDisplayName}
@@ -162,7 +191,9 @@ export function UserLayout({ children }) {
                     <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-card p-2 shadow-xl border border-border z-50 text-foreground animate-in fade-in zoom-in-95 duration-100">
                       <div className="px-3 py-2 border-b border-border mb-1">
                         <p className="text-xs font-bold truncate">{currentDisplayName}</p>
-                        <p className="text-[11px] text-muted-foreground truncate">{userProfile?.email || email}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {userProfile?.email || email}
+                        </p>
                       </div>
 
                       <button
@@ -236,10 +267,13 @@ export function UserLayout({ children }) {
         </div>
       </header>
 
-      {/* Mobile Drawer */}
+
       {mobileOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+          <div
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={() => setMobileOpen(false)}
+          />
           <aside className="absolute right-0 top-0 h-full w-72 bg-card p-6 shadow-xl flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-6">
@@ -259,7 +293,7 @@ export function UserLayout({ children }) {
                         'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors',
                         active
                           ? 'bg-primary/10 text-primary'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                       )}
                     >
                       {item.title}
@@ -282,17 +316,17 @@ export function UserLayout({ children }) {
         </div>
       )}
 
-      {/* Main Body */}
-      <main className="flex-1 w-full">
-        {children}
-      </main>
 
-      {/* Footer */}
+      <main className="flex-1 w-full">{children}</main>
+
+
       <UserFooter />
 
-      {chatWidgetOpen && isAuthenticated && <SupportWidget username={username} onClose={() => setChatWidgetOpen(false)} />}
+      {chatWidgetOpen && isAuthenticated && (
+        <SupportWidget username={username} onClose={() => setChatWidgetOpen(false)} />
+      )}
 
-      {/* Floating Messenger Button */}
+
       <button
         onClick={handleOpenSupportChat}
         className="fixed bottom-6 right-6 z-40 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-110 transition-transform cursor-pointer"

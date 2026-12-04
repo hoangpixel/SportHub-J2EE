@@ -1,8 +1,27 @@
-.season-admin { width: 100%; max-width: 100%; margin-inline: auto; min-width: 0; }
-.season-admin > header { padding: 1.5rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--card); }
-.season-admin [data-slot="card"] { min-width: 0; box-shadow: 0 2px 6px rgb(0 0 0 / .025); }
-.season-admin [data-slot="card-content"] { min-width: 0; padding-inline: 1.5rem; }
-.season-admin .season-heading-accent { position: relative; padding-inline-start: 1rem; }
+.season-admin {
+  width: 100%;
+  max-width: 100%;
+  margin-inline: auto;
+  min-width: 0;
+}
+.season-admin > header {
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--card);
+}
+.season-admin [data-slot="card"] {
+  min-width: 0;
+  box-shadow: 0 2px 6px rgb(0 0 0 / .025);
+}
+.season-admin [data-slot="card-content"] {
+  min-width: 0;
+  padding-inline: 1.5rem;
+}
+.season-admin .season-heading-accent {
+  position: relative;
+  padding-inline-start: 1rem;
+}
 .season-admin .season-heading-accent::before {
   content: "";
   position: absolute;
@@ -15,9 +34,22 @@
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 14%, transparent);
 }
 
-.season-admin .season-action-link { min-height: 44px; padding-inline: 16px; gap: 8px; flex-shrink: 0; line-height: 1.25rem; }
-.season-admin .season-action-link svg { width: 1rem; height: 1rem; flex-shrink: 0; }
-.season-admin .season-table-scroll { min-width: 0; max-width: 100%; }
+.season-admin .season-action-link {
+  min-height: 44px;
+  padding-inline: 16px;
+  gap: 8px;
+  flex-shrink: 0;
+  line-height: 1.25rem;
+}
+.season-admin .season-action-link svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+.season-admin .season-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+}
 .season-admin .season-status {
   display: inline-flex;
   padding: .2rem .55rem;
@@ -29,32 +61,69 @@
   font-weight: 600;
   line-height: 1.25;
 }
-.season-admin .season-status[data-status="UPCOMING"] { --season-status-tone: #075985; }
-.season-admin .season-status[data-status="ACTIVE"] { --season-status-tone: #047857; }
-.season-admin .season-status[data-status="CLOSING"] { --season-status-tone: #92400e; }
-.season-admin .season-status[data-status="CLOSED"] { --season-status-tone: #475569; }
-.season-admin .season-status[data-status="VOIDED"] { --season-status-tone: #991b1b; }
-.dark .season-admin .season-status[data-status="UPCOMING"] { --season-status-tone: #7dd3fc; }
-.dark .season-admin .season-status[data-status="ACTIVE"] { --season-status-tone: #6ee7b7; }
-.dark .season-admin .season-status[data-status="CLOSING"] { --season-status-tone: #fcd34d; }
-.dark .season-admin .season-status[data-status="CLOSED"] { --season-status-tone: #cbd5e1; }
-.dark .season-admin .season-status[data-status="VOIDED"] { --season-status-tone: #fda4af; }
+.season-admin .season-status[data-status="UPCOMING"] {
+  --season-status-tone: #075985;
+}
+.season-admin .season-status[data-status="ACTIVE"] {
+  --season-status-tone: #047857;
+}
+.season-admin .season-status[data-status="CLOSING"] {
+  --season-status-tone: #92400e;
+}
+.season-admin .season-status[data-status="CLOSED"] {
+  --season-status-tone: #475569;
+}
+.season-admin .season-status[data-status="VOIDED"] {
+  --season-status-tone: #991b1b;
+}
+.dark .season-admin .season-status[data-status="UPCOMING"] {
+  --season-status-tone: #7dd3fc;
+}
+.dark .season-admin .season-status[data-status="ACTIVE"] {
+  --season-status-tone: #6ee7b7;
+}
+.dark .season-admin .season-status[data-status="CLOSING"] {
+  --season-status-tone: #fcd34d;
+}
+.dark .season-admin .season-status[data-status="CLOSED"] {
+  --season-status-tone: #cbd5e1;
+}
+.dark .season-admin .season-status[data-status="VOIDED"] {
+  --season-status-tone: #fda4af;
+}
 
-[data-slot="dialog-content"].season-create-dialog [data-inset-scroll] { margin-inline: 0; scrollbar-gutter: auto; }
-.season-create-dialog [data-slot="dialog-close"] { top: 14px; right: 14px; }
+[data-slot="dialog-content"].season-create-dialog [data-inset-scroll] {
+  margin-inline: 0;
+  scrollbar-gutter: auto;
+}
+.season-create-dialog [data-slot="dialog-close"] {
+  top: 14px;
+  right: 14px;
+}
 
 @media (max-width: 1023px) {
-  .admin-shell.season-admin-shell > .sports-content { margin-left: 0; }
+  .admin-shell.season-admin-shell > .sports-content {
+    margin-left: 0;
+  }
   .season-admin-shell > .sports-rail:not(.sports-rail-open) {
     visibility: hidden;
     transform: translateX(-100%);
   }
 }
 @media (max-width: 639px) {
-  .season-admin > header { padding: 1rem; }
-  .season-admin [data-slot="card-content"] { padding-inline: 1rem; }
-  .season-admin .season-action-link { width: 100%; }
+  .season-admin > header {
+    padding: 1rem;
+  }
+  .season-admin [data-slot="card-content"] {
+    padding-inline: 1rem;
+  }
+  .season-admin .season-action-link {
+    width: 100%;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .season-admin *, .season-admin-dialog * { animation: none !important; transition: none !important; }
+  .season-admin *, .season-admin-dialog * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

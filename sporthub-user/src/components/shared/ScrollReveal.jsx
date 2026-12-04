@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 import { cn } from '@/services/utils';
 
-// Theo dõi hướng cuộn trang toàn cục: 'down' (lướt xuống) hoặc 'up' (lướt lên)
+
 if (typeof window !== 'undefined') {
   if (!window.__scrollDirection) {
     window.__scrollDirection = 'down';
@@ -19,7 +19,7 @@ if (typeof window !== 'undefined') {
         }
         lastScrollY = currentScrollY;
       },
-      { passive: true }
+      { passive: true },
     );
   }
 }
@@ -27,7 +27,7 @@ if (typeof window !== 'undefined') {
 export function ScrollReveal({
   children,
   className = '',
-  animation = 'fade-up', // 'fade-up' | 'fade-up-lg' | 'fade-down' | 'fade-left' | 'fade-right' | 'zoom-in' | 'zoom-out' | 'flip-up' | 'blur-in' | 'pop' | 'fade'
+  animation = 'fade-up',
   duration = 650,
   delay = 0,
   threshold = 0.1,
@@ -55,31 +55,31 @@ export function ScrollReveal({
           const isScrollingUp = window.__scrollDirection === 'up';
 
           if (isScrollingUp) {
-            // Khi lướt lên: hiển thị mặc định ngay lập tức, không chạy hiệu ứng
+
             setIsInstant(true);
             setIsVisible(true);
           } else {
-            // Khi lướt xuống: kích hoạt hiệu ứng hiển thị từ từ lên
+
             setIsInstant(false);
             setIsVisible(true);
           }
         } else {
-          // Khi phần tử ra khỏi màn hình
+
           const isBelowScreen = entry.boundingClientRect.top > 0;
           if (isBelowScreen) {
-            // Phần tử nằm phía dưới màn hình (đã cuộn lên qua nó):
-            // Reset trạng thái ngầm để lần lướt xuống tiếp theo lại hiển thị từ từ
+
+
             setIsVisible(false);
             setIsInstant(true);
           }
-          // Nếu phần tử trôi lên phía trên màn hình (đã cuộn xuống qua nó):
-          // Giữ nguyên trạng thái hiển thị mặc định, khi người dùng lướt ngược lên sẽ thấy ngay không bị giật
+
+
         }
       },
       {
         threshold,
         rootMargin,
-      }
+      },
     );
 
     observer.observe(node);
@@ -121,18 +121,14 @@ export function ScrollReveal({
           ? 'opacity-100 [transform:perspective(1000px)_rotateX(0deg)_translateY(0)] filter-none'
           : 'opacity-0 [transform:perspective(1000px)_rotateX(14deg)_translateY(28px)] blur-[3px] pointer-events-none';
       case 'blur-in':
-        return isVisible
-          ? 'opacity-100 filter-none'
-          : 'opacity-0 blur-md pointer-events-none';
+        return isVisible ? 'opacity-100 filter-none' : 'opacity-0 blur-md pointer-events-none';
       case 'pop':
         return isVisible
           ? 'opacity-100 scale-100 filter-none'
           : 'opacity-0 scale-75 blur-[2px] pointer-events-none';
       case 'fade':
       default:
-        return isVisible
-          ? 'opacity-100 filter-none'
-          : 'opacity-0 blur-[3px] pointer-events-none';
+        return isVisible ? 'opacity-100 filter-none' : 'opacity-0 blur-[3px] pointer-events-none';
     }
   };
 
@@ -152,7 +148,7 @@ export function ScrollReveal({
           ? 'will-change-auto'
           : 'transition-all ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[transform,opacity,filter]',
         getTransitionStyle(),
-        className
+        className,
       )}
       {...props}
     >
@@ -161,7 +157,7 @@ export function ScrollReveal({
   );
 }
 
-// Animated Counter: Đếm số tăng dần khi lướt xuống, hiển thị mặc định ngay khi lướt lên
+
 export function AnimatedCounter({
   to,
   suffix = '',
@@ -192,25 +188,25 @@ export function AnimatedCounter({
         if (entry.isIntersecting) {
           const isScrollingUp = window.__scrollDirection === 'up';
           if (isScrollingUp) {
-            // Lướt lên: hiển thị số mặc định ngay
+
             setValue(to);
             setHasTriggered(true);
             setIsInstant(true);
           } else if (!hasTriggered) {
-            // Lướt xuống: kích hoạt đếm số mượt mà
+
             setIsInstant(false);
             setHasTriggered(true);
           }
         } else {
           const isBelow = entry.boundingClientRect.top > 0;
           if (isBelow) {
-            // Nằm dưới màn hình: reset để lần lướt xuống tiếp theo chạy lại
+
             setHasTriggered(false);
             setValue(0);
           }
         }
       },
-      { threshold: 0.15 }
+      { threshold: 0.15 },
     );
 
     observer.observe(node);
@@ -242,9 +238,10 @@ export function AnimatedCounter({
     return () => cancelAnimationFrame(raf);
   }, [hasTriggered, isInstant, to, duration, delay]);
 
-  const display = decimals > 0
-    ? value.toFixed(decimals).replace('.', ',')
-    : Math.round(value).toLocaleString('vi-VN');
+  const display =
+    decimals > 0
+      ? value.toFixed(decimals).replace('.', ',')
+      : Math.round(value).toLocaleString('vi-VN');
 
   return (
     <span ref={containerRef} className={className}>
@@ -255,18 +252,18 @@ export function AnimatedCounter({
   );
 }
 
-// Hiệu ứng gõ chữ Typewriter: Hỗ trợ gõ khi cuộn xuống và gõ ngay lập tức khi mở (autoStart/triggerOnOpen)
+
 export function TypewriterText({
   text = '',
-  speed = 36, // Tốc độ gõ chữ (ms/ký tự)
-  delay = 120, // Độ trễ ban đầu
+  speed = 36,
+  delay = 120,
   className = '',
   cursor = true,
   cursorClassName = '',
   hideCursorOnComplete = true,
   threshold = 0.15,
-  autoStart = false, // Khi mở ra (modal/accordion/faq): tự động gõ chữ ngay khi hiển thị
-  allowSkipOnClick = true, // Nhấp vào chữ để hoàn tất gõ ngay lập tức
+  autoStart = false,
+  allowSkipOnClick = true,
   as: Component = 'span',
 }) {
   const [displayedText, setDisplayedText] = useState('');
@@ -277,7 +274,7 @@ export function TypewriterText({
   const ref = useRef(null);
 
   useEffect(() => {
-    // Nếu autoStart bật (ví dụ nội dung câu trả lời FAQ vừa được bấm mở):
+
     if (autoStart) {
       const node = ref.current;
       if (!node) {
@@ -288,10 +285,10 @@ export function TypewriterText({
       const rect = node.getBoundingClientRect();
       const inViewport = rect.top < window.innerHeight && rect.bottom > 0;
       if (inViewport) {
-        // Đang hiển thị trước mắt người dùng -> Kích hoạt gõ chữ ngay
+
         setInViewDown(true);
       } else {
-        // Nếu nằm ngoài màn hình (ví dụ mở sẵn lúc load trang) -> Đợi cuộn tới nơi
+
         const observer = new IntersectionObserver(
           ([entry]) => {
             if (entry.isIntersecting) {
@@ -299,7 +296,7 @@ export function TypewriterText({
               observer.disconnect();
             }
           },
-          { threshold: 0.1 }
+          { threshold: 0.1 },
         );
         observer.observe(node);
         return () => observer.disconnect();
@@ -323,14 +320,14 @@ export function TypewriterText({
           const isScrollingUp = window.__scrollDirection === 'up';
 
           if (isScrollingUp) {
-            // Khi lướt lên: hiển thị toàn bộ chữ mặc định ngay lập tức, không chạy hiệu ứng gõ
+
             setDisplayedText(text);
             setIsComplete(true);
             setShowCursor(false);
             setIsTyping(false);
             setInViewDown(false);
           } else {
-            // Khi lướt xuống: kích hoạt gõ chữ từng từ một
+
             if (!isComplete) {
               setInViewDown(true);
             }
@@ -338,7 +335,7 @@ export function TypewriterText({
         } else {
           const isBelow = entry.boundingClientRect.top > 0;
           if (isBelow) {
-            // Ra khỏi tầm nhìn phía dưới: reset ngầm để khi lướt xuống lại sẽ gõ lại
+
             setDisplayedText('');
             setIsComplete(false);
             setIsTyping(false);
@@ -347,7 +344,7 @@ export function TypewriterText({
           }
         }
       },
-      { threshold, rootMargin: '0px 0px -30px 0px' }
+      { threshold, rootMargin: '0px 0px -30px 0px' },
     );
 
     observer.observe(node);
@@ -357,7 +354,10 @@ export function TypewriterText({
   useEffect(() => {
     if (!inViewDown) return;
 
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       setDisplayedText(text);
       setIsComplete(true);
       setShowCursor(false);
@@ -415,7 +415,7 @@ export function TypewriterText({
         <span
           className={cn(
             'inline-block ml-0.5 w-[2px] h-[0.9em] align-middle animate-pulse shadow-xs',
-            cursorClassName || 'bg-primary'
+            cursorClassName || 'bg-primary',
           )}
           aria-hidden="true"
         />
@@ -424,7 +424,7 @@ export function TypewriterText({
   );
 }
 
-// Thanh tiến trình cuộn trang siêu mượt ở đỉnh màn hình
+
 export function ScrollProgressBar({ className = '' }) {
   const [scrollProgress, setScrollProgress] = useState(0);
 
@@ -445,7 +445,7 @@ export function ScrollProgressBar({ className = '' }) {
     <div
       className={cn(
         'fixed top-0 left-0 right-0 h-[3px] z-[99] bg-transparent pointer-events-none',
-        className
+        className,
       )}
     >
       <div
@@ -456,7 +456,7 @@ export function ScrollProgressBar({ className = '' }) {
   );
 }
 
-// Nút lướt nhanh về đầu trang xuất hiện mượt mà khi cuộn xuống
+
 export function ScrollToTopButton({ threshold = 350, className = '' }) {
   const [visible, setVisible] = useState(false);
 
@@ -483,8 +483,10 @@ export function ScrollToTopButton({ threshold = 350, className = '' }) {
       aria-label="Cuộn về đầu trang"
       className={cn(
         'fixed bottom-6 left-6 z-40 flex size-11 items-center justify-center rounded-full bg-card/90 backdrop-blur-md border border-border text-foreground shadow-lg hover:bg-muted hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer group',
-        visible ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none',
-        className
+        visible
+          ? 'opacity-100 translate-y-0 pointer-events-auto'
+          : 'opacity-0 translate-y-4 pointer-events-none',
+        className,
       )}
     >
       <ArrowUp className="size-5 transition-transform group-hover:-translate-y-0.5" />

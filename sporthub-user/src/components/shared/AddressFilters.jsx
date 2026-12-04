@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { getVietnamProvinces, getVietnamWards } from '@/services/vietnam-address';
 import { sameLocation } from '@/services/venue-location';
 
@@ -11,46 +17,98 @@ function useAddressData(load, key) {
     let active = true;
     if (key === null) return;
     setState({ key, data: [], loading: true, error: false });
-    load(key).then((data) => {
-      if (active) setState({ key, data, loading: false, error: false });
-    }).catch(() => {
-      if (active) setState({ key, data: [], loading: false, error: true });
-    });
-    return () => { active = false; };
+    load(key)
+      .then((data) => {
+        if (active) setState({ key, data, loading: false, error: false });
+      })
+      .catch(() => {
+        if (active) setState({ key, data: [], loading: false, error: true });
+      });
+    return () => {
+      active = false;
+    };
   }, [load, key, attempt]);
 
   return {
-    ...(key === null ? { data: [], loading: false, error: false }
-      : state.key === key ? state : { data: [], loading: true, error: false }),
+    ...(key === null
+      ? { data: [], loading: false, error: false }
+      : state.key === key
+        ? state
+        : { data: [], loading: true, error: false }),
     retry: () => setAttempt((previous) => previous + 1),
   };
 }
 
-function AddressField({ label, value, options, onChange, disabled, loading, error, onRetry, hint, controlClassName, labelClassName }) {
+function AddressField({
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+  loading,
+  error,
+  onRetry,
+  hint,
+  controlClassName,
+  labelClassName,
+}) {
   const selected = options.find((option) => sameLocation(option.name, value));
   const displayValue = selected?.name || value;
   return (
     <div className="space-y-1.5 min-w-0">
-      <span className={labelClassName || "text-[10px] font-semibold text-muted-foreground block uppercase"}>{label}</span>
+      <span
+        className={
+          labelClassName || 'text-[10px] font-semibold text-muted-foreground block uppercase'
+        }
+      >
+        {label}
+      </span>
       <Select value={displayValue} onValueChange={onChange} disabled={disabled || loading || error}>
-        <SelectTrigger aria-label={label} className={controlClassName || "bg-background text-xs font-bold"}>
-          <SelectValue>{loading ? 'Đang tải...' : displayValue === 'all' ? 'Tất cả ' + label.toLowerCase() : displayValue}</SelectValue>
+        <SelectTrigger
+          aria-label={label}
+          className={controlClassName || 'bg-background text-xs font-bold'}
+        >
+          <SelectValue>
+            {loading
+              ? 'Đang tải...'
+              : displayValue === 'all'
+                ? 'Tất cả ' + label.toLowerCase()
+                : displayValue}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">Tất cả {label.toLowerCase()}</SelectItem>
-          {options.map((option) => <SelectItem key={option.code} value={option.name}>{option.name}</SelectItem>)}
+          {options.map((option) => (
+            <SelectItem key={option.code} value={option.name}>
+              {option.name}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
       {error ? (
         <p role="alert" className="text-xs text-destructive">
-          Không tải được địa chỉ. <button type="button" onClick={onRetry} className="font-semibold underline">Thử lại</button>
+          {"Không tải được địa chỉ. "}
+          <button type="button" onClick={onRetry} className="font-semibold underline">
+            Thử lại
+          </button>
         </p>
-      ) : hint ? <p className="text-[11px] text-muted-foreground">{hint}</p> : null}
+      ) : hint ? (
+        <p className="text-[11px] text-muted-foreground">{hint}</p>
+      ) : null}
     </div>
   );
 }
 
-export default function AddressFilters({ city, district, ward, onCityChange, onDistrictChange, onWardChange, controlClassName, labelClassName }) {
+export default function AddressFilters({
+  city,
+  district,
+  ward,
+  onCityChange,
+  onDistrictChange,
+  onWardChange,
+  controlClassName,
+  labelClassName,
+}) {
   const provinces = useAddressData(getVietnamProvinces, 'all');
   const province = provinces.data.find((item) => sameLocation(item.name, city));
   const districts = province?.districts || [];
@@ -60,15 +118,46 @@ export default function AddressFilters({ city, district, ward, onCityChange, onD
 
   return (
     <>
-      <AddressField {...fieldStyles} label="Tỉnh / thành phố" value={city} options={provinces.data}
-        loading={provinces.loading} error={provinces.error} onRetry={provinces.retry}
-        onChange={(value) => { onCityChange(value); onDistrictChange('all'); onWardChange('all'); }} />
-      <AddressField {...fieldStyles} label="Quận / huyện" value={district} options={districts} disabled={!province}
-        hint={!province && !provinces.loading && !provinces.error ? 'Chọn tỉnh/thành phố trước' : ''}
-        onChange={(value) => { onDistrictChange(value); onWardChange('all'); }} />
-      <AddressField {...fieldStyles} label="Phường / xã" value={ward} options={wards.data} disabled={!selectedDistrict}
-        loading={wards.loading} error={wards.error} onRetry={wards.retry}
-        hint={!selectedDistrict ? 'Chọn quận/huyện trước' : ''} onChange={onWardChange} />
+      <AddressField
+        {...fieldStyles}
+        label="Tỉnh / thành phố"
+        value={city}
+        options={provinces.data}
+        loading={provinces.loading}
+        error={provinces.error}
+        onRetry={provinces.retry}
+        onChange={(value) => {
+          onCityChange(value);
+          onDistrictChange('all');
+          onWardChange('all');
+        }}
+      />
+      <AddressField
+        {...fieldStyles}
+        label="Quận / huyện"
+        value={district}
+        options={districts}
+        disabled={!province}
+        hint={
+          !province && !provinces.loading && !provinces.error ? 'Chọn tỉnh/thành phố trước' : ''
+        }
+        onChange={(value) => {
+          onDistrictChange(value);
+          onWardChange('all');
+        }}
+      />
+      <AddressField
+        {...fieldStyles}
+        label="Phường / xã"
+        value={ward}
+        options={wards.data}
+        disabled={!selectedDistrict}
+        loading={wards.loading}
+        error={wards.error}
+        onRetry={wards.retry}
+        hint={!selectedDistrict ? 'Chọn quận/huyện trước' : ''}
+        onChange={onWardChange}
+      />
     </>
   );
 }

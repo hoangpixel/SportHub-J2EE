@@ -3,15 +3,25 @@ import { Component, useMemo, useRef, useState } from 'react';
 import { Search, X, MapPin, ChevronDown, Check, LoaderCircle } from 'lucide-react';
 import { VenueExplorerMap } from './venue-explorer-map';
 import { MapAttribution } from '@/components/shared/venue-map';
-import { publicVenueAreas, publicVenueMapData, searchPublicVenues } from '@/services/public-venue-map.mjs';
+import {
+  publicVenueAreas,
+  publicVenueMapData,
+  searchPublicVenues,
+} from '@/services/public-venue-map.mjs';
 import { venuePosition } from '@/services/venue-map.mjs';
 import './venue-explorer-map.css';
 
 class PublicMapBoundary extends Component {
   state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
   render() {
-    return this.state.failed ? <SweetNotice>Không mở được bản đồ. Bạn vẫn có thể xem danh sách cơ sở bên dưới.</SweetNotice> : this.props.children;
+    return this.state.failed ? (
+      <SweetNotice>Không mở được bản đồ. Bạn vẫn có thể xem danh sách cơ sở bên dưới.</SweetNotice>
+    ) : (
+      this.props.children
+    );
   }
 }
 
@@ -26,72 +36,218 @@ export function VenueAreaMap({ venues, loading = false, error = '', area, userPo
   const request = useRef(0);
   const input = useRef(null);
   const areas = useMemo(() => publicVenueAreas(venues), [venues]);
-  const areaData = useMemo(() => publicVenueMapData(venues, selected), [venues, selected.city, selected.district, selected.ward]);
-  const results = useMemo(() => searchPublicVenues(areaData.venues, query), [areaData.venues, query]);
+  const areaData = useMemo(
+    () => publicVenueMapData(venues, selected),
+    [venues, selected.city, selected.district, selected.ward],
+  );
+  const results = useMemo(
+    () => searchPublicVenues(areaData.venues, query),
+    [areaData.venues, query],
+  );
   const data = useMemo(() => publicVenueMapData(results), [results]);
-  const areaLabel = [selected.ward, selected.district, selected.city].find(value => value && value !== 'all') || 'Tất cả khu vực';
-  const chooseArea = next => {
+  const areaLabel =
+    [selected.ward, selected.district, selected.city].find((value) => value && value !== 'all') ||
+    'Tất cả khu vực';
+  const chooseArea = (next) => {
     setOverride({ sourceKey, area: next });
     setQuery('');
     setFocused(null);
     setPanel(null);
-    setFitRequest(value => value + 1);
+    setFitRequest((value) => value + 1);
   };
-  const chooseVenue = venue => {
+  const chooseVenue = (venue) => {
     if (!venuePosition(venue)) return;
     setFocused({ id: venue.id, request: ++request.current });
     setPanel(null);
   };
-  return <section aria-label="Khám phá sân theo khu vực" className="space-y-4">
-    <div className="flex flex-wrap items-end justify-between gap-2">
-      <div><h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">Khám phá sân theo khu vực sôi động</h2>
-        <p className="text-xs text-muted-foreground mt-1">Chọn nơi chơi, tìm trận đấu tiếp theo.</p></div>
-      <span className="text-[10px] font-semibold uppercase tracking-widest text-success-ink">Bản đồ cơ sở SportHub</span>
-    </div>
-    <div className="venue-explorer" onKeyDown={event => { if (event.key === 'Escape') setPanel(null); }}>
-      {!loading && !error && <PublicMapBoundary>
-        <VenueExplorerMap userPosition={userPosition} markers={data.markers} venues={data.venues} focused={focused} fitRequest={fitRequest}
-          onFit={() => { setFocused(null); setFitRequest(value => value + 1); setPanel(null); }} />
-      </PublicMapBoundary>}
-      <div className="venue-map-top">
-        <form role="search" className="venue-map-search" onSubmit={event => { event.preventDefault(); const first = results.find(venuePosition); if (first) chooseVenue(first); }}>
-          <Search size={19} aria-hidden="true" />
-          <input ref={input} aria-label="Tìm cơ sở theo tên, địa chỉ hoặc quận" placeholder="Tìm cơ sở, địa chỉ, quận..." value={query}
-            disabled={loading || Boolean(error)} onFocus={() => { if (query) setPanel('search'); }}
-            onChange={event => { setQuery(event.target.value); setPanel(event.target.value ? 'search' : null); setFocused(null); }}
-            aria-controls={panel === 'search' ? 'venue-map-results' : undefined} />
-          {query && <button type="button" aria-label="Xóa tìm kiếm" className="venue-map-icon-button" onClick={() => { setQuery(''); setFocused(null); setPanel(null); input.current?.focus(); }}><X size={16} /></button>}
-        </form>
-        <button type="button" className="venue-map-chip" aria-expanded={panel === 'areas'} aria-controls="venue-map-areas"
-          disabled={loading || Boolean(error)} onClick={() => setPanel(current => current === 'areas' ? null : 'areas')}>
-          <MapPin size={14} aria-hidden="true" /><span>{areaLabel}</span><ChevronDown size={13} aria-hidden="true" />
-        </button>
-        {panel === 'areas' && <div id="venue-map-areas" className="venue-map-areas" aria-label="Lọc khu vực">
-          <button type="button" aria-pressed={areaLabel === 'Tất cả khu vực'} onClick={() => chooseArea({})}><span>Tất cả khu vực</span><Check size={14} aria-hidden="true" /></button>
-          {areas.map(item => <button key={item.key} type="button" aria-pressed={selected.city === item.city && selected.district === item.district}
-            onClick={() => chooseArea({ city: item.city, district: item.district })}>
-            <span>{item.district}<small>{item.city}</small></span><span>{item.count} cơ sở</span>
-          </button>)}
-          {areas.length === 0 && <p className="p-3 text-xs text-muted-foreground">Chưa có khu vực để lọc.</p>}
-        </div>}
-        {panel === 'search' && query && <div id="venue-map-results" className="venue-map-areas" aria-label="Kết quả tìm cơ sở">
-          {results.length === 0 ? <p className="p-3 text-xs text-muted-foreground">Không tìm thấy cơ sở phù hợp.</p> : results.map(venue => <button key={venue.id} type="button"
-            disabled={!venuePosition(venue)} onClick={() => chooseVenue(venue)}>
-            <span>{venue.name}<small>{venue.address || venue.district}</small></span>
-            <span>{venuePosition(venue) ? <MapPin size={15} aria-hidden="true" /> : 'Chưa có vị trí'}</span>
-          </button>)}
-        </div>}
+  return (
+    <section aria-label="Khám phá sân theo khu vực" className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+            Khám phá sân theo khu vực sôi động
+          </h2>
+          <p className="text-xs text-muted-foreground mt-1">
+            Chọn nơi chơi, tìm trận đấu tiếp theo.
+          </p>
+        </div>
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-success-ink">
+          Bản đồ cơ sở SportHub
+        </span>
       </div>
-      {loading ? <div role="status" className="venue-map-empty"><LoaderCircle className="animate-spin" size={24} />Đang tải cơ sở trên bản đồ...</div>
-        : error ? <SweetNotice><strong>Không tải được cơ sở</strong><p>{error}</p></SweetNotice>
-          : <>
-            {data.markers.length === 0 && !venuePosition(userPosition) && <div role="status" className="venue-map-empty"><MapPin size={25} />
-              <strong>{data.venues.length ? 'Cơ sở chưa có vị trí' : 'Chưa tìm thấy cơ sở'}</strong>
-              <p>{data.venues.length ? 'Các cơ sở này chưa có tọa độ hợp lệ để hiển thị.' : 'Thử tìm tên khác hoặc chọn Tất cả khu vực.'}</p>
-            </div>}
-            <div role="status" aria-live="polite" className="venue-map-summary">{venuePosition(userPosition)&&<span className="venue-map-user-legend"><i aria-hidden="true"/>Vị trí của bạn · </span>}<strong>{data.markers.length}</strong> cơ sở có vị trí · {data.missingCoordinates} chưa có tọa độ hợp lệ</div>
-          </>}
-    </div>
-    {!loading && !error && <MapAttribution />}
-  </section>;
+      <div
+        className="venue-explorer"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setPanel(null);
+        }}
+      >
+        {!loading && !error && (
+          <PublicMapBoundary>
+            <VenueExplorerMap
+              userPosition={userPosition}
+              markers={data.markers}
+              venues={data.venues}
+              focused={focused}
+              fitRequest={fitRequest}
+              onFit={() => {
+                setFocused(null);
+                setFitRequest((value) => value + 1);
+                setPanel(null);
+              }}
+            />
+          </PublicMapBoundary>
+        )}
+        <div className="venue-map-top">
+          <form
+            role="search"
+            className="venue-map-search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const first = results.find(venuePosition);
+              if (first) chooseVenue(first);
+            }}
+          >
+            <Search size={19} aria-hidden="true" />
+            <input
+              ref={input}
+              aria-label="Tìm cơ sở theo tên, địa chỉ hoặc quận"
+              placeholder="Tìm cơ sở, địa chỉ, quận..."
+              value={query}
+              disabled={loading || Boolean(error)}
+              onFocus={() => {
+                if (query) setPanel('search');
+              }}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPanel(event.target.value ? 'search' : null);
+                setFocused(null);
+              }}
+              aria-controls={panel === 'search' ? 'venue-map-results' : undefined}
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Xóa tìm kiếm"
+                className="venue-map-icon-button"
+                onClick={() => {
+                  setQuery('');
+                  setFocused(null);
+                  setPanel(null);
+                  input.current?.focus();
+                }}
+              >
+                <X size={16} />
+              </button>
+            )}
+          </form>
+          <button
+            type="button"
+            className="venue-map-chip"
+            aria-expanded={panel === 'areas'}
+            aria-controls="venue-map-areas"
+            disabled={loading || Boolean(error)}
+            onClick={() => setPanel((current) => (current === 'areas' ? null : 'areas'))}
+          >
+            <MapPin size={14} aria-hidden="true" />
+            <span>{areaLabel}</span>
+            <ChevronDown size={13} aria-hidden="true" />
+          </button>
+          {panel === 'areas' && (
+            <div id="venue-map-areas" className="venue-map-areas" aria-label="Lọc khu vực">
+              <button
+                type="button"
+                aria-pressed={areaLabel === 'Tất cả khu vực'}
+                onClick={() => chooseArea({})}
+              >
+                <span>Tất cả khu vực</span>
+                <Check size={14} aria-hidden="true" />
+              </button>
+              {areas.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  aria-pressed={selected.city === item.city && selected.district === item.district}
+                  onClick={() => chooseArea({ city: item.city, district: item.district })}
+                >
+                  <span>
+                    {item.district}
+                    <small>{item.city}</small>
+                  </span>
+                  <span>{item.count} cơ sở</span>
+                </button>
+              ))}
+              {areas.length === 0 && (
+                <p className="p-3 text-xs text-muted-foreground">Chưa có khu vực để lọc.</p>
+              )}
+            </div>
+          )}
+          {panel === 'search' && query && (
+            <div id="venue-map-results" className="venue-map-areas" aria-label="Kết quả tìm cơ sở">
+              {results.length === 0 ? (
+                <p className="p-3 text-xs text-muted-foreground">Không tìm thấy cơ sở phù hợp.</p>
+              ) : (
+                results.map((venue) => (
+                  <button
+                    key={venue.id}
+                    type="button"
+                    disabled={!venuePosition(venue)}
+                    onClick={() => chooseVenue(venue)}
+                  >
+                    <span>
+                      {venue.name}
+                      <small>{venue.address || venue.district}</small>
+                    </span>
+                    <span>
+                      {venuePosition(venue) ? (
+                        <MapPin size={15} aria-hidden="true" />
+                      ) : (
+                        'Chưa có vị trí'
+                      )}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+        {loading ? (
+          <div role="status" className="venue-map-empty">
+            <LoaderCircle className="animate-spin" size={24} />
+            Đang tải cơ sở trên bản đồ...
+          </div>
+        ) : error ? (
+          <SweetNotice>
+            <strong>Không tải được cơ sở</strong>
+            <p>{error}</p>
+          </SweetNotice>
+        ) : (
+          <>
+            {data.markers.length === 0 && !venuePosition(userPosition) && (
+              <div role="status" className="venue-map-empty">
+                <MapPin size={25} />
+                <strong>
+                  {data.venues.length ? 'Cơ sở chưa có vị trí' : 'Chưa tìm thấy cơ sở'}
+                </strong>
+                <p>
+                  {data.venues.length
+                    ? 'Các cơ sở này chưa có tọa độ hợp lệ để hiển thị.'
+                    : 'Thử tìm tên khác hoặc chọn Tất cả khu vực.'}
+                </p>
+              </div>
+            )}
+            <div role="status" aria-live="polite" className="venue-map-summary">
+              {venuePosition(userPosition) && (
+                <span className="venue-map-user-legend">
+                  <i aria-hidden="true" />
+                  {"Vị trí của bạn · "}
+                </span>
+              )}
+              <strong>{data.markers.length}</strong> cơ sở có vị trí · {data.missingCoordinates}{" chưa có tọa độ hợp lệ"}
+            </div>
+          </>
+        )}
+      </div>
+      {!loading && !error && <MapAttribution />}
+    </section>
+  );
 }

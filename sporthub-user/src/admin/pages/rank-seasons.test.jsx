@@ -1,162 +1,342 @@
-import {beforeEach, expect, it, vi} from 'vitest';
-import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {MemoryRouter} from 'react-router-dom';
-import RankSeasonsPage, {SeasonDetail} from './rank-seasons';
+import { MemoryRouter } from 'react-router-dom';
+import RankSeasonsPage, { SeasonDetail } from './rank-seasons';
 import client from '@/config/axiosClient';
-import {hasPermission} from '@/services/authz';
+import { hasPermission } from '@/services/authz';
 
-vi.mock('@/config/axiosClient',()=>({default:{get:vi.fn(),post:vi.fn()}}));
-vi.mock('@/services/authz',()=>({hasPermission:vi.fn(),getAuthClaims:()=>({userId:42})}));
-vi.mock('@/services/parity-adapters',()=>({getPublicSports:async()=>({data:[{id:6,name:'Pickleball'}]})}));
-vi.mock('@/services/toast',()=>({showToast:vi.fn()}));
+vi.mock('@/config/axiosClient', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+vi.mock('@/services/authz', () => ({
+  hasPermission: vi.fn(),
+  getAuthClaims: () => ({ userId: 42 }),
+}));
+vi.mock('@/services/parity-adapters', () => ({
+  getPublicSports: async () => ({ data: [{ id: 6, name: 'Pickleball' }] }),
+}));
+vi.mock('@/services/toast', () => ({ showToast: vi.fn() }));
 let rows, available;
-const fixture = (extra={}) => ({id:'9',sportId:'6',number:1,name:'Mùa kiểm thử',status:'UPCOMING',version:1,
-  startAt:'2020-01-01T00:00:00Z',endAt:'2099-12-01T00:00:00Z',activatedAt:null,enrolledUsers:'0',...extra});
-const mount = (element=<RankSeasonsPage/>) => render(<MemoryRouter initialEntries={['/admin/rank-seasons/9?sportId=6']}>{element}</MemoryRouter>);
-beforeEach(()=>{
-  vi.resetAllMocks(); sessionStorage.clear(); rows=[]; available=true; hasPermission.mockReturnValue(true);
-  client.get.mockImplementation(async(url,{params}={})=>{
-    if(url==='/workflows/v2/capabilities')return {data:{protocol:'SEASON_REGISTRATION_V2',available,reason:'TEST_BOUNDARY'}};
-    if(url==='/workflows/v2/sports/6/seasons') {
-      const filtered=rows.filter(r=>(!params.status||r.status===params.status)&&(!params.keyword||r.name.includes(params.keyword)));
-      return {data:{content:filtered.slice(params.page*20,(params.page+1)*20),total:String(filtered.length),page:params.page,size:20}};
+const fixture = (extra = {}) => ({
+  id: '9',
+  sportId: '6',
+  number: 1,
+  name: 'Mùa kiểm thử',
+  status: 'UPCOMING',
+  version: 1,
+  startAt: '2020-01-01T00:00:00Z',
+  endAt: '2099-12-01T00:00:00Z',
+  activatedAt: null,
+  enrolledUsers: '0',
+  ...extra,
+});
+const mount = (element = <RankSeasonsPage />) =>
+  render(
+    <MemoryRouter initialEntries={['/admin/rank-seasons/9?sportId=6']}>{element}</MemoryRouter>,
+  );
+beforeEach(() => {
+  vi.resetAllMocks();
+  sessionStorage.clear();
+  rows = [];
+  available = true;
+  hasPermission.mockReturnValue(true);
+  client.get.mockImplementation(async (url, { params } = {}) => {
+    if (url === '/workflows/v2/capabilities')
+      return { data: { protocol: 'SEASON_REGISTRATION_V2', available, reason: 'TEST_BOUNDARY' } };
+    if (url === '/workflows/v2/sports/6/seasons') {
+      const filtered = rows.filter(
+        (r) =>
+          (!params.status || r.status === params.status) &&
+          (!params.keyword || r.name.includes(params.keyword)),
+      );
+      return {
+        data: {
+          content: filtered.slice(params.page * 20, (params.page + 1) * 20),
+          total: String(filtered.length),
+          page: params.page,
+          size: 20,
+        },
+      };
     }
-    throw Error('UNEXPECTED_READ:'+url);
+    throw Error('UNEXPECTED_READ:' + url);
   });
-  client.post.mockImplementation(async(url,body)=>{
-    const operation=url.endsWith('/activate')?'ACTIVATE':url.endsWith('/close')?'CLOSE':'CREATE';
-    if(operation==='CREATE')rows=[fixture({number:body.number,name:body.name,startAt:body.startAt,endAt:body.endAt})];
-    else rows=[{...rows[0],version:rows[0].version+1,status:operation==='ACTIVATE'?'ACTIVE':'CLOSING'}];
-    return {data:{protocol:'SEASON_LIFECYCLE_V2',commandId:body.commandId,operation,sportId:'6',seasonId:'9',auditId:'1',version:rows[0].version,occurredAt:'2026-11-30T00:00:00Z'}};
+  client.post.mockImplementation(async (url, body) => {
+    const operation = url.endsWith('/activate')
+      ? 'ACTIVATE'
+      : url.endsWith('/close')
+        ? 'CLOSE'
+        : 'CREATE';
+    if (operation === 'CREATE')
+      rows = [
+        fixture({ number: body.number, name: body.name, startAt: body.startAt, endAt: body.endAt }),
+      ];
+    else
+      rows = [
+        {
+          ...rows[0],
+          version: rows[0].version + 1,
+          status: operation === 'ACTIVATE' ? 'ACTIVE' : 'CLOSING',
+        },
+      ];
+    return {
+      data: {
+        protocol: 'SEASON_LIFECYCLE_V2',
+        commandId: body.commandId,
+        operation,
+        sportId: '6',
+        seasonId: '9',
+        auditId: '1',
+        version: rows[0].version,
+        occurredAt: '2026-11-30T00:00:00Z',
+      },
+    };
   });
 });
 async function createForm() {
-  const opener = await screen.findByRole('button',{name:'Tạo mùa'});
+  const opener = await screen.findByRole('button', { name: 'Tạo mùa' });
   await waitFor(() => expect(opener.disabled).toBe(false));
   fireEvent.click(opener);
-  const dialog=screen.getByRole('dialog');
-  for(const [name,value] of [['Môn thể thao','6'],['Số mùa','1'],['Tên mùa giải','Mùa kiểm thử'],['Bắt đầu (giờ Việt Nam)','2026-11-30T07:00'],['Kết thúc (giờ Việt Nam)','2026-12-05T07:00']])
-    fireEvent.change(within(dialog).getByLabelText(name),{target:{value}});
-  await waitFor(()=>expect(within(dialog).getByRole('button',{name:'Tạo mùa'}).disabled).toBe(false));
+  const dialog = screen.getByRole('dialog');
+  for (const [name, value] of [
+    ['Môn thể thao', '6'],
+    ['Số mùa', '1'],
+    ['Tên mùa giải', 'Mùa kiểm thử'],
+    ['Bắt đầu (giờ Việt Nam)', '2026-11-30T07:00'],
+    ['Kết thúc (giờ Việt Nam)', '2026-12-05T07:00'],
+  ])
+    fireEvent.change(within(dialog).getByLabelText(name), { target: { value } });
+  await waitFor(() =>
+    expect(within(dialog).getByRole('button', { name: 'Tạo mùa' }).disabled).toBe(false),
+  );
   return dialog;
 }
-it('reuses the original create modal, sends only the V2 DTO with Vietnam-to-UTC times and reads persisted rows',async()=>{
-  mount(); const dialog=await createForm();
-  fireEvent.click(within(dialog).getByRole('button',{name:'Tạo mùa'}));
-  await screen.findByRole('link',{name:'Xem chi tiết mùa 1: Mùa kiểm thử'});
-  expect(client.post).toHaveBeenCalledExactlyOnceWith('/workflows/v2/sports/6/seasons',{
-    commandId:expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab]/),number:1,name:'Mùa kiểm thử',startAt:'2026-11-30T00:00:00.000Z',endAt:'2026-12-05T00:00:00.000Z'}, {timeout:15000});
+it('reuses the original create modal, sends only the V2 DTO with Vietnam-to-UTC times and reads persisted rows', async () => {
+  mount();
+  const dialog = await createForm();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo mùa' }));
+  await screen.findByRole('link', { name: 'Xem chi tiết mùa 1: Mùa kiểm thử' });
+  expect(client.post).toHaveBeenCalledExactlyOnceWith(
+    '/workflows/v2/sports/6/seasons',
+    {
+      commandId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab]/),
+      number: 1,
+      name: 'Mùa kiểm thử',
+      startAt: '2026-11-30T00:00:00.000Z',
+      endAt: '2026-12-05T00:00:00.000Z',
+    },
+    { timeout: 15000 },
+  );
   expect(screen.queryByText('Season và enrollment V2')).toBeNull();
-  expect(screen.getByRole('link',{name:'Xem chi tiết mùa 1: Mùa kiểm thử'}).getAttribute('href')).toContain('?sportId=6');
-  expect(client.get.mock.calls.filter(([url])=>url.endsWith('/seasons')).length).toBeGreaterThanOrEqual(3);
+  expect(
+    screen.getByRole('link', { name: 'Xem chi tiết mùa 1: Mùa kiểm thử' }).getAttribute('href'),
+  ).toContain('?sportId=6');
+  expect(
+    client.get.mock.calls.filter(([url]) => url.endsWith('/seasons')).length,
+  ).toBeGreaterThanOrEqual(3);
   expect(sessionStorage.length).toBe(0);
 });
-it('detail and activation use server status/version and read back ACTIVE without legacy endpoints',async()=>{
-  rows=[fixture({version:7})];mount(<SeasonDetail id="9"/>);
-  fireEvent.click(await screen.findByRole('button',{name:'Kích hoạt mùa'}));
-  fireEvent.click(screen.getByRole('button',{name:'Xác nhận'}));
+it('detail and activation use server status/version and read back ACTIVE without legacy endpoints', async () => {
+  rows = [fixture({ version: 7 })];
+  mount(<SeasonDetail id="9" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Kích hoạt mùa' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
   await screen.findByText('Đang diễn ra');
-  expect(client.post).toHaveBeenCalledExactlyOnceWith('/workflows/v2/sports/6/seasons/9/activate',{
-    commandId:expect.any(String),expectedVersion:'7'}, {timeout:15000});
+  expect(client.post).toHaveBeenCalledExactlyOnceWith(
+    '/workflows/v2/sports/6/seasons/9/activate',
+    {
+      commandId: expect.any(String),
+      expectedVersion: '7',
+    },
+    { timeout: 15000 },
+  );
   expect(await screen.findByText('Bản số 8')).toBeTruthy();
-  expect(client.get.mock.calls.every(([url])=>url.startsWith('/workflows/v2/'))).toBe(true);
-  expect(screen.queryByRole('button',{name:/Chốt mùa|Hủy mùa/})).toBeNull();
+  expect(client.get.mock.calls.every(([url]) => url.startsWith('/workflows/v2/'))).toBe(true);
+  expect(screen.queryByRole('button', { name: /Chốt mùa|Hủy mùa/ })).toBeNull();
 });
-it.each([400,403,409,503])('shows actual create HTTP %s rejection without legacy fallback or automatic retry',async status=>{
-  client.post.mockRejectedValue({response:{status}});mount();const dialog=await createForm();
-  fireEvent.click(within(dialog).getByRole('button',{name:'Tạo mùa'}));
-  await waitFor(()=>expect(screen.getAllByRole('alert').length).toBeGreaterThan(0));
-  expect(client.post).toHaveBeenCalledTimes(1);expect(rows).toEqual([]);expect(sessionStorage.length).toBe(0);
-  expect(within(dialog).getByLabelText('Tên mùa giải').value).toBe('Mùa kiểm thử');
-  expect(screen.queryByRole('link',{name:'Xem chi tiết mùa 1: Mùa kiểm thử'})).toBeNull();
-});
-it('capability OFF and revoked frontend permission keep writes unavailable',async()=>{
-  available=false; const first=mount();
+it.each([400, 403, 409, 503])(
+  'shows actual create HTTP %s rejection without legacy fallback or automatic retry',
+  async (status) => {
+    client.post.mockRejectedValue({ response: { status } });
+    mount();
+    const dialog = await createForm();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo mùa' }));
+    await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0));
+    expect(client.post).toHaveBeenCalledTimes(1);
+    expect(rows).toEqual([]);
+    expect(sessionStorage.length).toBe(0);
+    expect(within(dialog).getByLabelText('Tên mùa giải').value).toBe('Mùa kiểm thử');
+    expect(screen.queryByRole('link', { name: 'Xem chi tiết mùa 1: Mùa kiểm thử' })).toBeNull();
+  },
+);
+it('capability OFF and revoked frontend permission keep writes unavailable', async () => {
+  available = false;
+  const first = mount();
   await screen.findByText(/Chức năng quản lý mùa hiện chưa khả dụng/);
-  expect(client.get.mock.calls.some(([url])=>url.endsWith('/seasons'))).toBe(false);
-  expect(screen.getByRole('button',{name:'Tạo mùa'}).disabled).toBe(true);
+  expect(client.get.mock.calls.some(([url]) => url.endsWith('/seasons'))).toBe(false);
+  expect(screen.getByRole('button', { name: 'Tạo mùa' }).disabled).toBe(true);
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(client.post).not.toHaveBeenCalled();first.unmount();
-  available=true;hasPermission.mockReturnValue(false);mount();
-  expect(screen.queryByRole('button',{name:'Tạo mùa'})).toBeNull();
-  await screen.findByRole('alert');expect(client.post).not.toHaveBeenCalled();
+  expect(client.post).not.toHaveBeenCalled();
+  first.unmount();
+  available = true;
+  hasPermission.mockReturnValue(false);
+  mount();
+  expect(screen.queryByRole('button', { name: 'Tạo mùa' })).toBeNull();
+  await screen.findByRole('alert');
+  expect(client.post).not.toHaveBeenCalled();
 });
-it('unknown POST remains blocked across remount; only explicit GET reconciliation releases it',async()=>{
-  client.post.mockImplementation(async(url,body)=>{rows=[fixture({name:body.name,startAt:body.startAt,endAt:body.endAt})];throw Error('TIMEOUT');});
-  const first=mount();const dialog=await createForm();
-  fireEvent.submit(dialog.querySelector('form'));fireEvent.submit(dialog.querySelector('form'));
+it('unknown POST remains blocked across remount; only explicit GET reconciliation releases it', async () => {
+  client.post.mockImplementation(async (url, body) => {
+    rows = [fixture({ name: body.name, startAt: body.startAt, endAt: body.endAt })];
+    throw Error('TIMEOUT');
+  });
+  const first = mount();
+  const dialog = await createForm();
+  fireEvent.submit(dialog.querySelector('form'));
+  fireEvent.submit(dialog.querySelector('form'));
   await screen.findByText(/Kết quả thao tác chưa được xác nhận/);
-  await waitFor(()=>expect(within(dialog).getByRole('button',{name:'Tạo mùa'}).disabled).toBe(true));
-  expect(client.post).toHaveBeenCalledTimes(1);first.unmount();mount();
-  expect(screen.getByRole('button',{name:'Tạo mùa'}).disabled).toBe(true);
-  fireEvent.click(await screen.findByRole('button',{name:'Đối chiếu kết quả với máy chủ'}));
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Tạo mùa'}).disabled).toBe(false));
-  expect(client.post).toHaveBeenCalledTimes(1);expect(sessionStorage.length).toBe(0);
+  await waitFor(() =>
+    expect(within(dialog).getByRole('button', { name: 'Tạo mùa' }).disabled).toBe(true),
+  );
+  expect(client.post).toHaveBeenCalledTimes(1);
+  first.unmount();
+  mount();
+  expect(screen.getByRole('button', { name: 'Tạo mùa' }).disabled).toBe(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Đối chiếu kết quả với máy chủ' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo mùa' }).disabled).toBe(false));
+  expect(client.post).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.length).toBe(0);
 });
-it('a committed receipt followed by a failed read stays blocked and never claims create success',async()=>{
-  let accepted=false;
-  client.post.mockImplementation(async(url,body)=>{accepted=true;return {data:{protocol:'SEASON_LIFECYCLE_V2',commandId:body.commandId,operation:'CREATE',sportId:'6',seasonId:'9',auditId:'1',version:1,occurredAt:'2026-11-30T00:00:00Z'}};});
-  const get=client.get.getMockImplementation();client.get.mockImplementation((url,options)=>accepted&&url.endsWith('/seasons')?Promise.reject({response:{status:503}}):get(url,options));
-  mount();const dialog=await createForm();fireEvent.submit(dialog.querySelector('form'));
+it('a committed receipt followed by a failed read stays blocked and never claims create success', async () => {
+  let accepted = false;
+  client.post.mockImplementation(async (url, body) => {
+    accepted = true;
+    return {
+      data: {
+        protocol: 'SEASON_LIFECYCLE_V2',
+        commandId: body.commandId,
+        operation: 'CREATE',
+        sportId: '6',
+        seasonId: '9',
+        auditId: '1',
+        version: 1,
+        occurredAt: '2026-11-30T00:00:00Z',
+      },
+    };
+  });
+  const get = client.get.getMockImplementation();
+  client.get.mockImplementation((url, options) =>
+    accepted && url.endsWith('/seasons')
+      ? Promise.reject({ response: { status: 503 } })
+      : get(url, options),
+  );
+  mount();
+  const dialog = await createForm();
+  fireEvent.submit(dialog.querySelector('form'));
   await screen.findByText(/Kết quả thao tác chưa được xác nhận/);
-  await waitFor(()=>expect(client.post).toHaveBeenCalledTimes(1));
-  expect(sessionStorage.length).toBe(1);expect(screen.queryByRole('link',{name:'Xem chi tiết mùa 1: Mùa kiểm thử'})).toBeNull();
+  await waitFor(() => expect(client.post).toHaveBeenCalledTimes(1));
+  expect(sessionStorage.length).toBe(1);
+  expect(screen.queryByRole('link', { name: 'Xem chi tiết mùa 1: Mùa kiểm thử' })).toBeNull();
 });
-it('server name/status filters and zero-based pagination preserve scope and total',async()=>{
-  rows=Array.from({length:21},(_,i)=>fixture({id:String(i+1),number:i+1,name:'Mùa '+(i+1)}));mount();
-  await screen.findByRole('link',{name:'Xem chi tiết mùa 1: Mùa 1'});
-  fireEvent.click(screen.getByRole('button',{name:'Sau'}));
-  await screen.findByRole('link',{name:'Xem chi tiết mùa 21: Mùa 21'});
-  expect(client.get).toHaveBeenLastCalledWith('/workflows/v2/sports/6/seasons',expect.objectContaining({params:expect.objectContaining({page:1})}));
-  fireEvent.change(screen.getByLabelText('Trạng thái mùa'),{target:{value:'ACTIVE'}});
-  await waitFor(()=>expect(client.get).toHaveBeenLastCalledWith('/workflows/v2/sports/6/seasons',expect.objectContaining({params:expect.objectContaining({page:0,status:'ACTIVE'})})));
+it('server name/status filters and zero-based pagination preserve scope and total', async () => {
+  rows = Array.from({ length: 21 }, (_, i) =>
+    fixture({ id: String(i + 1), number: i + 1, name: 'Mùa ' + (i + 1) }),
+  );
+  mount();
+  await screen.findByRole('link', { name: 'Xem chi tiết mùa 1: Mùa 1' });
+  fireEvent.click(screen.getByRole('button', { name: 'Sau' }));
+  await screen.findByRole('link', { name: 'Xem chi tiết mùa 21: Mùa 21' });
+  expect(client.get).toHaveBeenLastCalledWith(
+    '/workflows/v2/sports/6/seasons',
+    expect.objectContaining({ params: expect.objectContaining({ page: 1 }) }),
+  );
+  fireEvent.change(screen.getByLabelText('Trạng thái mùa'), { target: { value: 'ACTIVE' } });
+  await waitFor(() =>
+    expect(client.get).toHaveBeenLastCalledWith(
+      '/workflows/v2/sports/6/seasons',
+      expect.objectContaining({ params: expect.objectContaining({ page: 0, status: 'ACTIVE' }) }),
+    ),
+  );
 });
-it('closing an ended ACTIVE season only invokes close and reads CLOSING, never finalize/reset',async()=>{
-  rows=[fixture({status:'ACTIVE',version:4,endAt:'2021-01-01T00:00:00Z'})];mount(<SeasonDetail id="9"/>);
-  fireEvent.click(await screen.findByRole('button',{name:'Ngừng nhận trận xếp hạng mới'}));
-  fireEvent.click(screen.getByRole('button',{name:'Xác nhận'}));
+it('closing an ended ACTIVE season only invokes close and reads CLOSING, never finalize/reset', async () => {
+  rows = [fixture({ status: 'ACTIVE', version: 4, endAt: '2021-01-01T00:00:00Z' })];
+  mount(<SeasonDetail id="9" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Ngừng nhận trận xếp hạng mới' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
   await screen.findByText('Đang đối soát');
-  expect(client.post).toHaveBeenCalledExactlyOnceWith('/workflows/v2/sports/6/seasons/9/close',{
-    commandId:expect.any(String),expectedVersion:'4'},{timeout:15000});
+  expect(client.post).toHaveBeenCalledExactlyOnceWith(
+    '/workflows/v2/sports/6/seasons/9/close',
+    {
+      commandId: expect.any(String),
+      expectedVersion: '4',
+    },
+    { timeout: 15000 },
+  );
   expect(await screen.findByText('Bản số 5')).toBeTruthy();
 });
-it('activation conflict displays 409 and refreshes the authoritative version without re-POST',async()=>{
-  rows=[fixture({version:3})];client.post.mockImplementation(async()=>{rows=[fixture({version:8})];throw {response:{status:409}};});
-  mount(<SeasonDetail id="9"/>);fireEvent.click(await screen.findByRole('button',{name:'Kích hoạt mùa'}));
-  fireEvent.click(screen.getByRole('button',{name:'Xác nhận'}));
+it('activation conflict displays 409 and refreshes the authoritative version without re-POST', async () => {
+  rows = [fixture({ version: 3 })];
+  client.post.mockImplementation(async () => {
+    rows = [fixture({ version: 8 })];
+    throw { response: { status: 409 } };
+  });
+  mount(<SeasonDetail id="9" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Kích hoạt mùa' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
   expect((await screen.findByRole('alert')).textContent).toContain('Dữ liệu đã thay đổi');
-  await screen.findByText('Bản số 8');expect(client.post).toHaveBeenCalledTimes(1);
+  await screen.findByText('Bản số 8');
+  expect(client.post).toHaveBeenCalledTimes(1);
 });
-it('GET cannot clear an unknown create when no matching committed season is found',async()=>{
-  client.post.mockRejectedValue({response:{status:500}});mount();const dialog=await createForm();
+it('GET cannot clear an unknown create when no matching committed season is found', async () => {
+  client.post.mockRejectedValue({ response: { status: 500 } });
+  mount();
+  const dialog = await createForm();
   fireEvent.submit(dialog.querySelector('form'));
-  await waitFor(()=>expect(sessionStorage.length).toBe(1));
-  await waitFor(()=>expect(within(dialog).getByRole('button',{name:'Hủy'}).disabled).toBe(false));
-  fireEvent.click(within(dialog).getByRole('button',{name:'Hủy'}));
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Đối chiếu kết quả với máy chủ'}).disabled).toBe(false));
-  fireEvent.click(screen.getByRole('button',{name:'Đối chiếu kết quả với máy chủ'}));
+  await waitFor(() => expect(sessionStorage.length).toBe(1));
+  await waitFor(() =>
+    expect(within(dialog).getByRole('button', { name: 'Hủy' }).disabled).toBe(false),
+  );
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy' }));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Đối chiếu kết quả với máy chủ' }).disabled).toBe(
+      false,
+    ),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Đối chiếu kết quả với máy chủ' }));
   await screen.findByText(/Chưa đối chiếu được kết quả/);
-  expect(sessionStorage.length).toBe(1);expect(client.post).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.length).toBe(1);
+  expect(client.post).toHaveBeenCalledTimes(1);
 });
-it('invalid receipt command identity never reports success and blocks a second POST',async()=>{
-  client.post.mockResolvedValue({data:{protocol:'SEASON_LIFECYCLE_V2',commandId:'forged',operation:'CREATE'}});
-  mount();const dialog=await createForm();fireEvent.submit(dialog.querySelector('form'));
-  await waitFor(()=>expect(within(dialog).getByRole('button',{name:'Tạo mùa'}).disabled).toBe(true));
-  await waitFor(()=>expect(client.post).toHaveBeenCalledTimes(1));
+it('invalid receipt command identity never reports success and blocks a second POST', async () => {
+  client.post.mockResolvedValue({
+    data: { protocol: 'SEASON_LIFECYCLE_V2', commandId: 'forged', operation: 'CREATE' },
+  });
+  mount();
+  const dialog = await createForm();
   fireEvent.submit(dialog.querySelector('form'));
-  expect(client.post).toHaveBeenCalledTimes(1);expect(sessionStorage.length).toBe(1);
+  await waitFor(() =>
+    expect(within(dialog).getByRole('button', { name: 'Tạo mùa' }).disabled).toBe(true),
+  );
+  await waitFor(() => expect(client.post).toHaveBeenCalledTimes(1));
+  fireEvent.submit(dialog.querySelector('form'));
+  expect(client.post).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.length).toBe(1);
 });
-it.each([403,503])('failed authoritative GET %s displays the error and never falls back to legacy reads',async status=>{
-  const get=client.get.getMockImplementation();
-  client.get.mockImplementation((url,options)=>url.endsWith('/seasons')?Promise.reject({response:{status}}):get(url,options));
-  mount();const error=await screen.findByRole('alert');
-  expect(error.textContent).toContain(status===403?'không có quyền':'Không thể tải dữ liệu mùa giải');
-  expect(client.post).not.toHaveBeenCalled();
-  expect(client.get.mock.calls.every(([url])=>url.startsWith('/workflows/v2/'))).toBe(true);
-  expect(screen.queryByText('Chưa có dữ liệu mùa.')).toBeNull();
-});
-
+it.each([403, 503])(
+  'failed authoritative GET %s displays the error and never falls back to legacy reads',
+  async (status) => {
+    const get = client.get.getMockImplementation();
+    client.get.mockImplementation((url, options) =>
+      url.endsWith('/seasons') ? Promise.reject({ response: { status } }) : get(url, options),
+    );
+    mount();
+    const error = await screen.findByRole('alert');
+    expect(error.textContent).toContain(
+      status === 403 ? 'không có quyền' : 'Không thể tải dữ liệu mùa giải',
+    );
+    expect(client.post).not.toHaveBeenCalled();
+    expect(client.get.mock.calls.every(([url]) => url.startsWith('/workflows/v2/'))).toBe(true);
+    expect(screen.queryByText('Chưa có dữ liệu mùa.')).toBeNull();
+  },
+);
 
 it('keeps the tools collapsed and restores keyboard focus after closing the create dialog', async () => {
   const user = userEvent.setup();
@@ -165,12 +345,14 @@ it('keeps the tools collapsed and restores keyboard focus after closing the crea
   expect(toggle.parentElement.open).toBe(false);
   await user.click(toggle);
   expect(toggle.parentElement.open).toBe(true);
-  expect(screen.getByRole('link', {name:'Kiểm tra điều kiện'}).getAttribute('href')).toBe('/admin/rank-seasons/readiness');
-  const opener = screen.getByRole('button', {name:'Tạo mùa'});
+  expect(screen.getByRole('link', { name: 'Kiểm tra điều kiện' }).getAttribute('href')).toBe(
+    '/admin/rank-seasons/readiness',
+  );
+  const opener = screen.getByRole('button', { name: 'Tạo mùa' });
   await waitFor(() => expect(opener.disabled).toBe(false));
   opener.focus();
   await user.keyboard('{Enter}');
-  await screen.findByRole('dialog', {name:'Tạo mùa xếp hạng'});
+  await screen.findByRole('dialog', { name: 'Tạo mùa xếp hạng' });
   await user.keyboard('{Escape}');
   await waitFor(() => expect(document.activeElement).toBe(opener));
 });
@@ -179,18 +361,28 @@ it('retries a failed list and preserves the reference column order with the actu
   const get = client.get.getMockImplementation();
   let fail = true;
   client.get.mockImplementation((url, options) => {
-    if (fail && url.endsWith('/seasons')) return Promise.reject({response:{status:503}});
+    if (fail && url.endsWith('/seasons')) return Promise.reject({ response: { status: 503 } });
     return get(url, options);
   });
-  rows = [fixture({enrolledUsers:'17'})];
+  rows = [fixture({ enrolledUsers: '17' })];
   mount();
-  const retry = await screen.findByRole('button', {name:'Thử lại'});
+  const retry = await screen.findByRole('button', { name: 'Thử lại' });
   expect(screen.queryByRole('table')).toBeNull();
   fail = false;
   fireEvent.click(retry);
-  const table = await screen.findByRole('table', {name:'Danh sách mùa giải xếp hạng'});
-  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
-    'Mùa','Môn','Trạng thái','Thời gian địa phương','Người chơi đầu mùa','Phiên bản dữ liệu','Thao tác',
+  const table = await screen.findByRole('table', { name: 'Danh sách mùa giải xếp hạng' });
+  expect(
+    within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent),
+  ).toEqual([
+    'Mùa',
+    'Môn',
+    'Trạng thái',
+    'Thời gian địa phương',
+    'Người chơi đầu mùa',
+    'Phiên bản dữ liệu',
+    'Thao tác',
   ]);
   expect(within(table).getByText('17 đã ghi nhận')).toBeTruthy();
 });

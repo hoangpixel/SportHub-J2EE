@@ -7,20 +7,35 @@ export default function useCurrentUserProfile(token) {
   useEffect(() => {
     setProfile(null);
     if (!token) return;
-    let active = true, revision = 0;
-    const update = event => {
+    let active = true,
+      revision = 0;
+    const update = (event) => {
       if (event.detail && token === localStorage.getItem('accessToken')) {
-        revision++; setProfile({ token, data: event.detail });
+        revision++;
+        setProfile({ token, data: event.detail });
       }
     };
     window.addEventListener('userProfileUpdated', update);
     const requestRevision = revision;
-    userService.getProfile().then(data => {
-      if (active && revision === requestRevision && token === localStorage.getItem('accessToken')) {
-        cacheCurrentUserProfile(data); setProfile({ token, data });
-      }
-    }).catch(() => { /* Keep initials/current published profile if the request fails. */ });
-    return () => { active = false; window.removeEventListener('userProfileUpdated', update); };
+    userService
+      .getProfile()
+      .then((data) => {
+        if (
+          active &&
+          revision === requestRevision &&
+          token === localStorage.getItem('accessToken')
+        ) {
+          cacheCurrentUserProfile(data);
+          setProfile({ token, data });
+        }
+      })
+      .catch(() => {
+
+      });
+    return () => {
+      active = false;
+      window.removeEventListener('userProfileUpdated', update);
+    };
   }, [token]);
   return profile?.token === token ? profile.data : null;
 }

@@ -3,9 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Plus, Search, Filter } from 'lucide-react';
 
-/**
- * Reusable CRUD Header bar with Title, Search, Filter, and Add Button
- */
+
 export const CrudHeader = ({
   title,
   subtitle,
@@ -39,10 +37,7 @@ export const CrudHeader = ({
         {extraActions}
 
         {onAddClick && (
-          <Button
-            onClick={onAddClick}
-            className="font-medium flex items-center gap-2 shadow-sm"
-          >
+          <Button onClick={onAddClick} className="font-medium flex items-center gap-2 shadow-sm">
             <Plus className="h-4 w-4" />
             <span>{addLabel}</span>
           </Button>

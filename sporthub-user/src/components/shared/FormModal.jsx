@@ -20,10 +20,7 @@ import {
 } from '@/components/ui/select';
 import { getVietnamProvinces } from '@/services/vietnam-address';
 
-/**
- * Reusable Form Modal for Add and Edit operations across all entities (Venue, Court, User, Sport...)
- * Supports Vietnam Address API (Provinces & Districts) out of the box.
- */
+
 export const FormModal = ({
   isOpen,
   onClose,
@@ -40,11 +37,15 @@ export const FormModal = ({
 
   const isEditMode = Boolean(initialValues && initialValues.id);
 
-  // Load Vietnam Administrative API data if form contains province/district or address fields
+
   useEffect(() => {
     let isMounted = true;
     const hasAddressField = fields.some(
-      (f) => f.name === 'province' || f.name === 'district' || f.type === 'province' || f.type === 'district'
+      (f) =>
+        f.name === 'province' ||
+        f.name === 'district' ||
+        f.type === 'province' ||
+        f.type === 'district',
     );
 
     if (isOpen && hasAddressField && provinces.length === 0) {
@@ -82,7 +83,7 @@ export const FormModal = ({
   const handleChange = (name, value) => {
     setFormData((prev) => {
       const nextData = { ...prev, [name]: value };
-      // If province changes, clear selected district if it no longer belongs to new province
+
       if (name === 'province' || name === 'provinceCode') {
         nextData.district = '';
         nextData.districtCode = '';
@@ -112,7 +113,7 @@ export const FormModal = ({
     onSubmit(formData, isEditMode);
   };
 
-  // Helper to compute field options dynamically
+
   const getFieldOptions = (field) => {
     if (typeof field.options === 'function') {
       return field.options(formData, provinces);
@@ -126,7 +127,12 @@ export const FormModal = ({
       const selectedProvinceName = formData.province;
       const currentProv = provinces.find((p) => p.name === selectedProvinceName);
       if (!currentProv) {
-        return [{ value: '', label: selectedProvinceName ? 'Đang tải quận/huyện...' : 'Chọn Tỉnh/Thành trước' }];
+        return [
+          {
+            value: '',
+            label: selectedProvinceName ? 'Đang tải quận/huyện...' : 'Chọn Tỉnh/Thành trước',
+          },
+        ];
       }
       return currentProv.districts.map((d) => ({ value: d.name, label: d.name }));
     }
@@ -147,7 +153,12 @@ export const FormModal = ({
           {fields.map((field) => {
             const value = formData[field.name] !== undefined ? formData[field.name] : '';
             const errorMsg = errors[field.name];
-            const isSelectType = field.type === 'select' || field.type === 'province' || field.type === 'district' || field.name === 'province' || field.name === 'district';
+            const isSelectType =
+              field.type === 'select' ||
+              field.type === 'province' ||
+              field.type === 'district' ||
+              field.name === 'province' ||
+              field.name === 'district';
             const currentOptions = isSelectType ? getFieldOptions(field) : [];
             const selectedOpt = currentOptions.find((opt) => String(opt.value) === String(value));
 
@@ -169,16 +180,24 @@ export const FormModal = ({
                   <Select
                     value={String(value)}
                     onValueChange={(val) => handleChange(field.name, val)}
-                    disabled={loadingAddress && (field.name === 'province' || field.name === 'district')}
+                    disabled={
+                      loadingAddress && (field.name === 'province' || field.name === 'district')
+                    }
                   >
                     <SelectTrigger className="w-full">
-                      <SelectValue placeholder={field.placeholder || `Chọn ${field.label.toLowerCase()}...`}>
+                      <SelectValue
+                        placeholder={field.placeholder || `Chọn ${field.label.toLowerCase()}...`}
+                      >
                         {selectedOpt ? selectedOpt.label : undefined}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent className="max-h-[260px] overflow-y-auto min-w-[var(--anchor-width)] w-auto max-w-full">
                       {currentOptions.map((opt) => (
-                        <SelectItem key={opt.value || opt.label} value={String(opt.value)} label={opt.label}>
+                        <SelectItem
+                          key={opt.value || opt.label}
+                          value={String(opt.value)}
+                          label={opt.label}
+                        >
                           {opt.label}
                         </SelectItem>
                       ))}
@@ -218,7 +237,21 @@ export const FormModal = ({
                             }
                           }}
                         />
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="17 8 12 3 7 8" />
+                          <line x1="12" x2="12" y1="3" y2="15" />
+                        </svg>
                       </label>
                     </div>
                   </div>

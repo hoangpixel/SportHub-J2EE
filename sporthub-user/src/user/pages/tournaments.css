@@ -1,3 +1,41 @@
-.user-tournaments .tournament-status{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;max-width:100%;border:1px solid var(--border);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;line-height:1.5;background:var(--muted);color:var(--foreground)}
-.user-tournaments .tournament-status-ongoing,.user-tournaments .tournament-status-in_progress{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}.user-tournaments .tournament-status-upcoming,.user-tournaments .tournament-status-scheduled{background:#fffbeb;border-color:#fde68a;color:#92400e}.user-tournaments .tournament-status-completed{background:#eff6ff;border-color:#bfdbfe;color:#1e40af}.user-tournaments .tournament-status-cancelled{background:#fef2f2;border-color:#fecaca;color:#991b1b}
-.dark .user-tournaments .tournament-status{background:var(--muted);color:var(--foreground)}
+.user-tournaments .tournament-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  background: var(--muted);
+  color: var(--foreground);
+}
+.user-tournaments .tournament-status-ongoing,
+.user-tournaments .tournament-status-in_progress {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+.user-tournaments .tournament-status-upcoming,
+.user-tournaments .tournament-status-scheduled {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+.user-tournaments .tournament-status-completed {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e40af;
+}
+.user-tournaments .tournament-status-cancelled {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+.dark .user-tournaments .tournament-status {
+  background: var(--muted);
+  color: var(--foreground);
+}

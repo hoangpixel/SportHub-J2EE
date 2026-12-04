@@ -19,12 +19,14 @@ export function VenueMapLabels() {
       const country = document.createElement('small');
       content.append(country);
       country.textContent = 'Việt Nam';
-      return new mapboxgl.Marker({ element: content }).setLngLat([position[1], position[0]]).addTo(map);
+      return new mapboxgl.Marker({ element: content })
+        .setLngLat([position[1], position[0]])
+        .addTo(map);
     });
 
     const update = () => {
       const visible = map.getZoom() >= 4 && map.getZoom() <= 9;
-      labels.forEach(label => {
+      labels.forEach((label) => {
         label.getElement().style.display = visible ? '' : 'none';
       });
     };
@@ -32,7 +34,7 @@ export function VenueMapLabels() {
     map.on('zoomend', update);
     return () => {
       map.off('zoomend', update);
-      labels.forEach(label => label.remove());
+      labels.forEach((label) => label.remove());
     };
   }, [map]);
 

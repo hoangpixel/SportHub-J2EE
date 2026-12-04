@@ -7,13 +7,7 @@ export default function ProtectedRoute({ children }) {
   const token = localStorage.getItem('accessToken');
 
   if (!token || !isAuthenticated()) {
-    return (
-      <Navigate
-        to="/login"
-        replace
-        state={{ from: location }}
-      />
-    );
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
   return children;

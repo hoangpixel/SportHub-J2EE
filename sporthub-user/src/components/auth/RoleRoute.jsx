@@ -12,9 +12,7 @@ export default function RoleRoute({ children, allowedRoles = [] }) {
     const decoded = jwtDecode(token);
     const roles = decoded.roles || [];
 
-    const hasRole = roles.some(role =>
-      allowedRoles.includes(role)
-    );
+    const hasRole = roles.some((role) => allowedRoles.includes(role));
 
     if (!hasRole) {
       return <Navigate to="/" replace />;

@@ -7,7 +7,7 @@ function LocationEvents({ position, focusPosition, onChange, disabled }) {
   const callback = useRef(onChange);
   callback.current = onChange;
   useEffect(() => {
-    const click = event => {
+    const click = (event) => {
       if (disabled || event.originalEvent?.target?.closest('.mapboxgl-marker')) return;
       const location = event.lngLat.wrap();
       callback.current({ latitude: location.lat, longitude: location.lng });
@@ -18,49 +18,118 @@ function LocationEvents({ position, focusPosition, onChange, disabled }) {
   const latitude = (focusPosition || position)?.[0];
   const longitude = (focusPosition || position)?.[1];
   useEffect(() => {
-    if (latitude != null && longitude != null) map.jumpTo({ center: [longitude, latitude], zoom: Math.max(15, map.getZoom()) });
+    if (latitude != null && longitude != null)
+      map.jumpTo({ center: [longitude, latitude], zoom: Math.max(15, map.getZoom()) });
   }, [map, latitude, longitude]);
-  return position && <MapboxMarker position={position} label="Vị trí cơ sở" draggable={!disabled} onMove={onChange} />;
+  return (
+    position && (
+      <MapboxMarker
+        position={position}
+        label="Vị trí cơ sở"
+        draggable={!disabled}
+        onMove={onChange}
+      />
+    )
+  );
 }
 
-export function VenueLocationPicker({ latitude, longitude, onChange, disabled = false, focusPosition }) {
+export function VenueLocationPicker({
+  latitude,
+  longitude,
+  onChange,
+  disabled = false,
+  focusPosition,
+}) {
   const position = venuePosition({ latitude, longitude });
-  return <div className="space-y-2">
-    <p className="text-xs text-muted-foreground">Bấm trên bản đồ hoặc kéo ghim để chọn vị trí cơ sở.</p>
-    <div className="relative isolate z-0 h-72 overflow-hidden rounded-xl border" aria-label="Bản đồ chọn vị trí cơ sở">
-      <MapboxMap>
-        <LocationEvents position={position} focusPosition={focusPosition} onChange={onChange} disabled={disabled} />
-      </MapboxMap>
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">
+        Bấm trên bản đồ hoặc kéo ghim để chọn vị trí cơ sở.
+      </p>
+      <div
+        className="relative isolate z-0 h-72 overflow-hidden rounded-xl border"
+        aria-label="Bản đồ chọn vị trí cơ sở"
+      >
+        <MapboxMap>
+          <LocationEvents
+            position={position}
+            focusPosition={focusPosition}
+            onChange={onChange}
+            disabled={disabled}
+          />
+        </MapboxMap>
+      </div>
+      <p aria-live="polite" className="text-xs text-muted-foreground font-mono">
+        {position
+          ? `Vĩ độ: ${position[0].toFixed(7)} · Kinh độ: ${position[1].toFixed(7)}`
+          : 'Chưa chọn tọa độ. Bản đồ đang hiển thị Việt Nam.'}
+      </p>
     </div>
-    <p aria-live="polite" className="text-xs text-muted-foreground font-mono">
-      {position ? `Vĩ độ: ${position[0].toFixed(7)} · Kinh độ: ${position[1].toFixed(7)}` : 'Chưa chọn tọa độ. Bản đồ đang hiển thị Việt Nam.'}
-    </p>
-  </div>;
+  );
 }
 
 function VenueBounds({ markers, defaultZoom }) {
   const map = useMapbox();
-  useEffect(() => { fitMap(map, markers, defaultZoom); }, [map, markers, defaultZoom]);
+  useEffect(() => {
+    fitMap(map, markers, defaultZoom);
+  }, [map, markers, defaultZoom]);
   return null;
 }
 
 export function VenueLocationsMap({ venues, defaultZoom = 5, renderAction }) {
   const markers = useMemo(() => venueMapMarkers(venues), [venues]);
   const missing = venues.filter(isActiveVenue).length - markers.length;
-  return <div className="space-y-2">
-    <div className="relative isolate z-0 h-96 overflow-hidden rounded-xl border" aria-label="Bản đồ cơ sở toàn quốc">
-      <MapboxMap>
-        <VenueBounds markers={markers} defaultZoom={defaultZoom} />
-        {markers.map(marker => <MapboxMarker key={marker.id} position={marker.position} label={marker.name}>
-          <div className="p-3"><strong>{marker.name}</strong><br />{marker.address}<br />{marker.city}<br />{marker.totalCourts} sân{renderAction && <><br />{renderAction(marker)}</>}</div>
-        </MapboxMarker>)}
-      </MapboxMap>
+  return (
+    <div className="space-y-2">
+      <div
+        className="relative isolate z-0 h-96 overflow-hidden rounded-xl border"
+        aria-label="Bản đồ cơ sở toàn quốc"
+      >
+        <MapboxMap>
+          <VenueBounds markers={markers} defaultZoom={defaultZoom} />
+          {markers.map((marker) => (
+            <MapboxMarker key={marker.id} position={marker.position} label={marker.name}>
+              <div className="p-3">
+                <strong>{marker.name}</strong>
+                <br />
+                {marker.address}
+                <br />
+                {marker.city}
+                <br />
+                {marker.totalCourts} sân
+                {renderAction && (
+                  <>
+                    <br />
+                    {renderAction(marker)}
+                  </>
+                )}
+              </div>
+            </MapboxMarker>
+          ))}
+        </MapboxMap>
+      </div>
+      <p role="status" className="text-xs text-muted-foreground">
+        {markers.length} cơ sở có tọa độ hợp lệ; {missing} cơ sở thiếu hoặc có tọa độ không hợp lệ.
+      </p>
+      {markers.length === 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Chưa có cơ sở đang hoạt động có tọa độ hợp lệ.
+        </p>
+      )}
     </div>
-    <p role="status" className="text-xs text-muted-foreground">{markers.length} cơ sở có tọa độ hợp lệ; {missing} cơ sở thiếu hoặc có tọa độ không hợp lệ.</p>
-    {markers.length === 0 && <p role="status" className="text-sm text-muted-foreground">Chưa có cơ sở đang hoạt động có tọa độ hợp lệ.</p>}
-  </div>;
+  );
 }
 
 export function MapAttribution() {
-  return <p className="text-right text-xs text-muted-foreground">© <a className="underline" href="https://www.mapbox.com/about/maps/">Mapbox</a> · © <a className="underline" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p>;
+  return (
+    <p className="text-right text-xs text-muted-foreground">
+      {"© "}
+      <a className="underline" href="https://www.mapbox.com/about/maps/">
+        Mapbox
+      </a>{" · © "}
+      <a className="underline" href="https://www.openstreetmap.org/copyright">
+        OpenStreetMap
+      </a>
+    </p>
+  );
 }

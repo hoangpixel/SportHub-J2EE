@@ -24,7 +24,11 @@ async function getAddressData(path) {
 
 export async function getVietnamProvinces() {
   const data = await getAddressData('/?depth=2');
-  if (!Array.isArray(data) || !data.length || data.some((province) => !Array.isArray(province.districts))) {
+  if (
+    !Array.isArray(data) ||
+    !data.length ||
+    data.some((province) => !Array.isArray(province.districts))
+  ) {
     requests.delete('/?depth=2');
     throw new Error('Dữ liệu tỉnh/thành phố không hợp lệ');
   }

@@ -22,40 +22,107 @@ function BookingManagement() {
       try {
         const profile = await adminBookingApi.profile();
         const access = bookingAccess(profile);
-        if (!access.scope) { if (active) setState({ access }); return; }
-        access.canCreateForCustomer = access.scope === 'admin' && (profile.permissions || []).includes('CREATE_BOOKING');
+        if (!access.scope) {
+          if (active) setState({ access });
+          return;
+        }
+        access.canCreateForCustomer =
+          access.scope === 'admin' && (profile.permissions || []).includes('CREATE_BOOKING');
         const result = await adminBookingApi.list(access.scope, page);
         const rows = result.content.map(mapManagedBooking);
         if (active) setState({ access, result, rows });
-      } catch (error) { if (active) setState({ error }); }
+      } catch (error) {
+        if (active) setState({ error });
+      }
     }
     load();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [page, revision]);
   const refresh = () => setRevision((value) => value + 1);
   const rows = state.rows || [];
-  const count = (status) => state.rows ? String(rows.filter((row) => row.status === status).length) : '—';
-  return <>
-    <PageHeader title="Quản lý đặt sân" description="Theo dõi lượt đặt, giữ chỗ và trạng thái sử dụng sân">
-      {state.access?.scope && <Link to="/admin/bookings" className="rounded-lg border bg-card px-3 py-2 text-sm font-medium hover:bg-muted">Lượt đặt theo cơ sở</Link>}
-    </PageHeader>
-    {state.access?.scope === 'admin' && <Button type="button" variant="outline" aria-expanded={recurring}
-      onClick={() => setRecurring(value => !value)}>Nhóm đặt sân cố định</Button>}
-    {recurring && state.access?.scope === 'admin' ? <RecurringGroups scope="admin" /> : <>
-    {state.access?.canCreateForCustomer && <CreateForCustomer onCreated={refresh} />}
-    {state.access?.denied ? <p role="alert" className="text-destructive">Tài khoản chưa có vai trò và quyền phù hợp để quản lý Booking.</p> : <>
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Đang giữ chỗ" value={count('PENDING')} hint="Trong trang dữ liệu hiện tại" icon={Hourglass} />
-          <StatCard label="Đã xác nhận" value={count('CONFIRMED')} hint="Trong trang dữ liệu hiện tại" icon={CalendarClock} />
-          <StatCard label="Hoàn thành" value={count('COMPLETED')} hint="Trong trang dữ liệu hiện tại" icon={CheckCircle2} />
-          <StatCard label="Đã hủy" value={count('CANCELLED')} hint="Trong trang dữ liệu hiện tại" icon={XCircle} />
-        </section>
-        <BookingManagementError error={state.error} />
-        <BookingsTable rows={rows} result={state.result} loading={state.loading} error={state.error}
-          access={state.access} page={page} onPage={setPage} onRefresh={refresh} />
-      </>}
-    </>}
-  </>;
+  const count = (status) =>
+    state.rows ? String(rows.filter((row) => row.status === status).length) : '—';
+  return (
+    <>
+      <PageHeader
+        title="Quản lý đặt sân"
+        description="Theo dõi lượt đặt, giữ chỗ và trạng thái sử dụng sân"
+      >
+        {state.access?.scope && (
+          <Link
+            to="/admin/bookings"
+            className="rounded-lg border bg-card px-3 py-2 text-sm font-medium hover:bg-muted"
+          >
+            Lượt đặt theo cơ sở
+          </Link>
+        )}
+      </PageHeader>
+      {state.access?.scope === 'admin' && (
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={recurring}
+          onClick={() => setRecurring((value) => !value)}
+        >
+          Nhóm đặt sân cố định
+        </Button>
+      )}
+      {recurring && state.access?.scope === 'admin' ? (
+        <RecurringGroups scope="admin" />
+      ) : (
+        <>
+          {state.access?.canCreateForCustomer && <CreateForCustomer onCreated={refresh} />}
+          {state.access?.denied ? (
+            <p role="alert" className="text-destructive">
+              Tài khoản chưa có vai trò và quyền phù hợp để quản lý Booking.
+            </p>
+          ) : (
+            <>
+              <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard
+                  label="Đang giữ chỗ"
+                  value={count('PENDING')}
+                  hint="Trong trang dữ liệu hiện tại"
+                  icon={Hourglass}
+                />
+                <StatCard
+                  label="Đã xác nhận"
+                  value={count('CONFIRMED')}
+                  hint="Trong trang dữ liệu hiện tại"
+                  icon={CalendarClock}
+                />
+                <StatCard
+                  label="Hoàn thành"
+                  value={count('COMPLETED')}
+                  hint="Trong trang dữ liệu hiện tại"
+                  icon={CheckCircle2}
+                />
+                <StatCard
+                  label="Đã hủy"
+                  value={count('CANCELLED')}
+                  hint="Trong trang dữ liệu hiện tại"
+                  icon={XCircle}
+                />
+              </section>
+              <BookingManagementError error={state.error} />
+              <BookingsTable
+                rows={rows}
+                result={state.result}
+                loading={state.loading}
+                error={state.error}
+                access={state.access}
+                page={page}
+                onPage={setPage}
+                onRefresh={refresh}
+              />
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
 }
 
 export default function BookingsPage() {

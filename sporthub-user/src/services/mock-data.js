@@ -1,4 +1,4 @@
-// Data demo mô phỏng hoàn chỉnh hệ thống SportHub theo mockup thiết kế 24 trang
+
 
 export const sports = [
   { id: 1, name: 'Bóng đá', code: 'football', icon: '⚽' },
@@ -48,7 +48,8 @@ export const venues = [
     openTime: '06:00',
     closeTime: '22:00',
     phone: '028 3865 1234',
-    description: 'Phú Thọ Sports Center là tổ hợp thể thao hiện đại với nhiều loại sân chất lượng cao, đáp ứng nhu cầu tập luyện và thi đấu của mọi đối tượng.',
+    description:
+      'Phú Thọ Sports Center là tổ hợp thể thao hiện đại với nhiều loại sân chất lượng cao, đáp ứng nhu cầu tập luyện và thi đấu của mọi đối tượng.',
     facilityIds: [1, 2, 3, 4, 5, 6],
     rating: 4.8,
     reviewCount: 120,
@@ -66,7 +67,8 @@ export const venues = [
     openTime: '05:30',
     closeTime: '23:00',
     phone: '090 123 4567',
-    description: 'Khu phức hợp thể thao An Phú trang bị mặt sân hiện đại, hệ thống chiếu sáng chuẩn thi đấu.',
+    description:
+      'Khu phức hợp thể thao An Phú trang bị mặt sân hiện đại, hệ thống chiếu sáng chuẩn thi đấu.',
     facilityIds: [1, 2, 3, 5],
     rating: 4.7,
     reviewCount: 98,
@@ -148,38 +150,285 @@ export const venues = [
 ];
 
 export const courts = [
-  { id: 1, venueId: 1, sportId: 2, name: 'Sân cầu lông 01', type: 'Sân đơn/đôi', surface: 'Thảm PVC', status: 'available', capacity: '4 người', indoor: true, basePrice: 80000, peakPrice: 120000, image: '/images/venue-badminton.png' },
-  { id: 2, venueId: 1, sportId: 2, name: 'Sân cầu lông 02', type: 'Sân đơn/đôi', surface: 'Thảm PVC', status: 'available', capacity: '4 người', indoor: true, basePrice: 80000, peakPrice: 120000, address: '01 Lữ Gia, Phường 15, Quận 11, TP. Hồ Chí Minh', description: 'Sân cầu lông đạt tiêu chuẩn, mặt sân chất lượng cao, không gian trong nhà thoáng mát, đèn chiếu sáng hiện đại. Phù hợp cho chơi phong trào và thi đấu.', image: '/images/venue-badminton.png' },
-  { id: 3, venueId: 1, sportId: 2, name: 'Sân cầu lông 03', type: 'Sân đơn/đôi', surface: 'Thảm PVC', status: 'available', capacity: '4 người', indoor: true, basePrice: 80000, peakPrice: 120000, image: '/images/venue-badminton.png' },
-  { id: 4, venueId: 2, sportId: 1, name: 'Sân bóng đá 5 người', type: 'Sân 5 người', surface: 'Cỏ nhân tạo', status: 'available', capacity: '10 người', indoor: false, basePrice: 150000, peakPrice: 250000, image: '/images/venue-football.png' },
-  { id: 5, venueId: 3, sportId: 3, name: 'Sân pickleball 01', type: 'Sân tiêu chuẩn', surface: 'Acrylic', status: 'available', capacity: '4 người', indoor: false, basePrice: 150000, peakPrice: 220000, image: '/images/venue-pickleball.png' },
-  { id: 6, venueId: 3, sportId: 3, name: 'Sân pickleball 02', type: 'Sân tiêu chuẩn', surface: 'Acrylic', status: 'available', capacity: '4 người', indoor: false, basePrice: 180000, peakPrice: 250000, image: '/images/venue-pickleball.png' },
-  { id: 7, venueId: 6, sportId: 4, name: 'Sân tennis Gia Định 01', type: 'Sân cứng', surface: 'Hard court', status: 'available', capacity: '4 người', indoor: false, basePrice: 200000, peakPrice: 300000, image: '/images/venue-tennis.png' },
+  {
+    id: 1,
+    venueId: 1,
+    sportId: 2,
+    name: 'Sân cầu lông 01',
+    type: 'Sân đơn/đôi',
+    surface: 'Thảm PVC',
+    status: 'available',
+    capacity: '4 người',
+    indoor: true,
+    basePrice: 80000,
+    peakPrice: 120000,
+    image: '/images/venue-badminton.png',
+  },
+  {
+    id: 2,
+    venueId: 1,
+    sportId: 2,
+    name: 'Sân cầu lông 02',
+    type: 'Sân đơn/đôi',
+    surface: 'Thảm PVC',
+    status: 'available',
+    capacity: '4 người',
+    indoor: true,
+    basePrice: 80000,
+    peakPrice: 120000,
+    address: '01 Lữ Gia, Phường 15, Quận 11, TP. Hồ Chí Minh',
+    description:
+      'Sân cầu lông đạt tiêu chuẩn, mặt sân chất lượng cao, không gian trong nhà thoáng mát, đèn chiếu sáng hiện đại. Phù hợp cho chơi phong trào và thi đấu.',
+    image: '/images/venue-badminton.png',
+  },
+  {
+    id: 3,
+    venueId: 1,
+    sportId: 2,
+    name: 'Sân cầu lông 03',
+    type: 'Sân đơn/đôi',
+    surface: 'Thảm PVC',
+    status: 'available',
+    capacity: '4 người',
+    indoor: true,
+    basePrice: 80000,
+    peakPrice: 120000,
+    image: '/images/venue-badminton.png',
+  },
+  {
+    id: 4,
+    venueId: 2,
+    sportId: 1,
+    name: 'Sân bóng đá 5 người',
+    type: 'Sân 5 người',
+    surface: 'Cỏ nhân tạo',
+    status: 'available',
+    capacity: '10 người',
+    indoor: false,
+    basePrice: 150000,
+    peakPrice: 250000,
+    image: '/images/venue-football.png',
+  },
+  {
+    id: 5,
+    venueId: 3,
+    sportId: 3,
+    name: 'Sân pickleball 01',
+    type: 'Sân tiêu chuẩn',
+    surface: 'Acrylic',
+    status: 'available',
+    capacity: '4 người',
+    indoor: false,
+    basePrice: 150000,
+    peakPrice: 220000,
+    image: '/images/venue-pickleball.png',
+  },
+  {
+    id: 6,
+    venueId: 3,
+    sportId: 3,
+    name: 'Sân pickleball 02',
+    type: 'Sân tiêu chuẩn',
+    surface: 'Acrylic',
+    status: 'available',
+    capacity: '4 người',
+    indoor: false,
+    basePrice: 180000,
+    peakPrice: 250000,
+    image: '/images/venue-pickleball.png',
+  },
+  {
+    id: 7,
+    venueId: 6,
+    sportId: 4,
+    name: 'Sân tennis Gia Định 01',
+    type: 'Sân cứng',
+    surface: 'Hard court',
+    status: 'available',
+    capacity: '4 người',
+    indoor: false,
+    basePrice: 200000,
+    peakPrice: 300000,
+    image: '/images/venue-tennis.png',
+  },
 ];
 
 export const timeSlots = [
-  { id: 1, label: '16:00 - 17:00', start: '16:00', end: '17:00', price: 80000, peak: false, status: 'available' },
-  { id: 2, label: '17:00 - 18:00', start: '17:00', end: '18:00', price: 80000, peak: false, status: 'booked' },
-  { id: 3, label: '18:00 - 19:00', start: '18:00', end: '19:00', price: 80000, peak: true, status: 'selected' },
-  { id: 4, label: '19:00 - 20:00', start: '19:00', end: '20:00', price: 80000, peak: true, status: 'selected' },
-  { id: 5, label: '20:00 - 21:00', start: '20:00', end: '21:00', price: 80000, peak: true, status: 'tournament' },
-  { id: 6, label: '21:00 - 22:00', start: '21:00', end: '22:00', price: 80000, peak: false, status: 'available' },
+  {
+    id: 1,
+    label: '16:00 - 17:00',
+    start: '16:00',
+    end: '17:00',
+    price: 80000,
+    peak: false,
+    status: 'available',
+  },
+  {
+    id: 2,
+    label: '17:00 - 18:00',
+    start: '17:00',
+    end: '18:00',
+    price: 80000,
+    peak: false,
+    status: 'booked',
+  },
+  {
+    id: 3,
+    label: '18:00 - 19:00',
+    start: '18:00',
+    end: '19:00',
+    price: 80000,
+    peak: true,
+    status: 'selected',
+  },
+  {
+    id: 4,
+    label: '19:00 - 20:00',
+    start: '19:00',
+    end: '20:00',
+    price: 80000,
+    peak: true,
+    status: 'selected',
+  },
+  {
+    id: 5,
+    label: '20:00 - 21:00',
+    start: '20:00',
+    end: '21:00',
+    price: 80000,
+    peak: true,
+    status: 'tournament',
+  },
+  {
+    id: 6,
+    label: '21:00 - 22:00',
+    start: '21:00',
+    end: '22:00',
+    price: 80000,
+    peak: false,
+    status: 'available',
+  },
 ];
 
 export const users = [
-  { id: 1, username: 'minhhuy', fullName: 'Minh Huy', email: 'minhhuy@email.com', phone: '0901234567', dob: '15/08/1995', gender: 'Nam', address: '123 Đường Nguyễn Văn Cừ', city: 'Hà Nội', avatar: '/placeholder-user.jpg', roles: ['customer'], status: 'active', joinedAt: '2024-06-01', bookings: 12 },
-  { id: 2, username: 'anphu_owner', fullName: 'Nguyễn Văn An', email: 'anphu@sporthub.vn', phone: '0901112222', roles: ['owner'], status: 'active', joinedAt: '2024-01-10' },
-  { id: 3, username: 'phutho_owner', fullName: 'Nhà thi đấu Phú Thọ', email: 'phutho@sporthub.vn', phone: '0903334444', roles: ['owner'], status: 'active', joinedAt: '2024-02-15' },
-  { id: 4, username: 'saigon_owner', fullName: 'Lê Thị Thu', email: 'saigonpickleball@sporthub.vn', phone: '0905556666', roles: ['owner'], status: 'active', joinedAt: '2024-03-20' },
-  { id: 5, username: 'hoang_user', fullName: 'Nguyễn Hoàng', email: 'hoang.nguyen@gmail.com', phone: '0908889999', roles: ['customer'], status: 'active', joinedAt: '2024-08-15' },
-  { id: 6, username: 'duc_user', fullName: 'Trần Minh Đức', email: 'dat.tran@gmail.com', phone: '0907778888', roles: ['customer'], status: 'active', joinedAt: '2024-08-20' },
-  { id: 7, username: 'tuan_user', fullName: 'Tuấn Lê', email: 'tuan.le@gmail.com', phone: '0906665555', roles: ['customer'], status: 'active', joinedAt: '2024-09-01' },
+  {
+    id: 1,
+    username: 'minhhuy',
+    fullName: 'Minh Huy',
+    email: 'minhhuy@email.com',
+    phone: '0901234567',
+    dob: '15/08/1995',
+    gender: 'Nam',
+    address: '123 Đường Nguyễn Văn Cừ',
+    city: 'Hà Nội',
+    avatar: '/placeholder-user.jpg',
+    roles: ['customer'],
+    status: 'active',
+    joinedAt: '2024-06-01',
+    bookings: 12,
+  },
+  {
+    id: 2,
+    username: 'anphu_owner',
+    fullName: 'Nguyễn Văn An',
+    email: 'anphu@sporthub.vn',
+    phone: '0901112222',
+    roles: ['owner'],
+    status: 'active',
+    joinedAt: '2024-01-10',
+  },
+  {
+    id: 3,
+    username: 'phutho_owner',
+    fullName: 'Nhà thi đấu Phú Thọ',
+    email: 'phutho@sporthub.vn',
+    phone: '0903334444',
+    roles: ['owner'],
+    status: 'active',
+    joinedAt: '2024-02-15',
+  },
+  {
+    id: 4,
+    username: 'saigon_owner',
+    fullName: 'Lê Thị Thu',
+    email: 'saigonpickleball@sporthub.vn',
+    phone: '0905556666',
+    roles: ['owner'],
+    status: 'active',
+    joinedAt: '2024-03-20',
+  },
+  {
+    id: 5,
+    username: 'hoang_user',
+    fullName: 'Nguyễn Hoàng',
+    email: 'hoang.nguyen@gmail.com',
+    phone: '0908889999',
+    roles: ['customer'],
+    status: 'active',
+    joinedAt: '2024-08-15',
+  },
+  {
+    id: 6,
+    username: 'duc_user',
+    fullName: 'Trần Minh Đức',
+    email: 'dat.tran@gmail.com',
+    phone: '0907778888',
+    roles: ['customer'],
+    status: 'active',
+    joinedAt: '2024-08-20',
+  },
+  {
+    id: 7,
+    username: 'tuan_user',
+    fullName: 'Tuấn Lê',
+    email: 'tuan.le@gmail.com',
+    phone: '0906665555',
+    roles: ['customer'],
+    status: 'active',
+    joinedAt: '2024-09-01',
+  },
 ];
 
 export const vouchers = [
-  { id: 1, code: 'SPORT20', description: 'Giảm 20% tối đa 50.000đ cho đơn đặt sân', type: 'percent', value: 20, minOrder: 100000, maxDiscount: 50000, used: 45, usageLimit: 100, expiresAt: '2026-12-31', active: true },
-  { id: 2, code: 'SUMMER50K', description: 'Giảm trực tiếp 50.000đ cho đơn từ 200.000đ', type: 'fixed', value: 50000, minOrder: 200000, maxDiscount: 50000, used: 80, usageLimit: 100, expiresAt: '2026-10-31', active: true },
-  { id: 3, code: 'WELCOME10', description: 'Giảm 10% cho khách hàng mới', type: 'percent', value: 10, minOrder: 50000, maxDiscount: 30000, used: 12, usageLimit: 50, expiresAt: '2026-11-30', active: false },
+  {
+    id: 1,
+    code: 'SPORT20',
+    description: 'Giảm 20% tối đa 50.000đ cho đơn đặt sân',
+    type: 'percent',
+    value: 20,
+    minOrder: 100000,
+    maxDiscount: 50000,
+    used: 45,
+    usageLimit: 100,
+    expiresAt: '2026-12-31',
+    active: true,
+  },
+  {
+    id: 2,
+    code: 'SUMMER50K',
+    description: 'Giảm trực tiếp 50.000đ cho đơn từ 200.000đ',
+    type: 'fixed',
+    value: 50000,
+    minOrder: 200000,
+    maxDiscount: 50000,
+    used: 80,
+    usageLimit: 100,
+    expiresAt: '2026-10-31',
+    active: true,
+  },
+  {
+    id: 3,
+    code: 'WELCOME10',
+    description: 'Giảm 10% cho khách hàng mới',
+    type: 'percent',
+    value: 10,
+    minOrder: 50000,
+    maxDiscount: 30000,
+    used: 12,
+    usageLimit: 50,
+    expiresAt: '2026-11-30',
+    active: false,
+  },
 ];
 
 export const bookings = [
@@ -205,8 +454,8 @@ export const bookings = [
     voucherCode: 'SPORT20',
     discount: 32000,
     total: 128000,
-    status: 'confirmed', // 'confirmed' | 'pending' | 'completed' | 'cancelled'
-    paymentStatus: 'paid', // 'paid' | 'unpaid'
+    status: 'confirmed',
+    paymentStatus: 'paid',
     paymentMethod: 'MoMo',
     createdAt: '15/09/2026 14:32',
     image: '/images/venue-badminton.png',
@@ -352,10 +601,50 @@ export const teams = [
 ];
 
 export const teamMembers = [
-  { id: 1, teamId: 1, userId: 1, fullName: 'Minh Huy', email: 'minhhuy@gmail.com', role: 'Đội trưởng', isCaptain: true, joinedAt: '12/08/2024', position: 'Đơn/Đôi' },
-  { id: 2, teamId: 1, userId: 5, fullName: 'Hoàng', email: 'hoang.nguyen@gmail.com', role: 'Thành viên', isCaptain: false, joinedAt: '15/08/2024', position: 'Đánh đôi' },
-  { id: 3, teamId: 1, userId: 6, fullName: 'Đạt', email: 'dat.tran@gmail.com', role: 'Thành viên', isCaptain: false, joinedAt: '20/08/2024', position: 'Đánh đơn' },
-  { id: 4, teamId: 1, userId: 7, fullName: 'Tuấn', email: 'tuan.le@gmail.com', role: 'Thành viên', isCaptain: false, joinedAt: '01/09/2024', position: 'Dự bị' },
+  {
+    id: 1,
+    teamId: 1,
+    userId: 1,
+    fullName: 'Minh Huy',
+    email: 'minhhuy@gmail.com',
+    role: 'Đội trưởng',
+    isCaptain: true,
+    joinedAt: '12/08/2024',
+    position: 'Đơn/Đôi',
+  },
+  {
+    id: 2,
+    teamId: 1,
+    userId: 5,
+    fullName: 'Hoàng',
+    email: 'hoang.nguyen@gmail.com',
+    role: 'Thành viên',
+    isCaptain: false,
+    joinedAt: '15/08/2024',
+    position: 'Đánh đôi',
+  },
+  {
+    id: 3,
+    teamId: 1,
+    userId: 6,
+    fullName: 'Đạt',
+    email: 'dat.tran@gmail.com',
+    role: 'Thành viên',
+    isCaptain: false,
+    joinedAt: '20/08/2024',
+    position: 'Đánh đơn',
+  },
+  {
+    id: 4,
+    teamId: 1,
+    userId: 7,
+    fullName: 'Tuấn',
+    email: 'tuan.le@gmail.com',
+    role: 'Thành viên',
+    isCaptain: false,
+    joinedAt: '01/09/2024',
+    position: 'Dự bị',
+  },
 ];
 
 export const tournaments = [
@@ -364,7 +653,7 @@ export const tournaments = [
     name: 'SportHub Badminton Open 2026',
     sportId: 2,
     sportName: 'Cầu lông',
-    status: 'registration', // 'registration' | 'ongoing' | 'finished'
+    status: 'registration',
     statusLabel: 'Đang nhận đăng ký',
     startDate: '27/09/2026',
     endDate: '28/09/2026',
@@ -379,7 +668,8 @@ export const tournaments = [
     entryFeeText: '200.000đ / đội',
     banner: '/images/venue-badminton.png',
     format: 'Đôi nam, đôi nữ, đôi nam nữ (Phong trào, không phân hạng)',
-    description: 'SportHub Badminton Open 2026 là giải đấu phong trào dành cho các tay vợt yêu thích bộ môn cầu lông, thi đấu nội dung đôi nam, đôi nữ và đôi nam nữ. Giải đấu hướng đến tinh thần thể thao lành mạnh, giao lưu và kết nối cộng đồng.',
+    description:
+      'SportHub Badminton Open 2026 là giải đấu phong trào dành cho các tay vợt yêu thích bộ môn cầu lông, thi đấu nội dung đôi nam, đôi nữ và đôi nam nữ. Giải đấu hướng đến tinh thần thể thao lành mạnh, giao lưu và kết nối cộng đồng.',
   },
   {
     id: 2,
@@ -401,7 +691,8 @@ export const tournaments = [
     entryFeeText: '200.000đ mỗi đội',
     banner: '/images/venue-football.png',
     format: 'Loại trực tiếp (Sân 7 người)',
-    description: 'Giải bóng đá phong trào cup Sài Gòn quy tụ các đội bóng đá mạnh trên địa bàn TP.HCM.',
+    description:
+      'Giải bóng đá phong trào cup Sài Gòn quy tụ các đội bóng đá mạnh trên địa bàn TP.HCM.',
   },
   {
     id: 3,
@@ -431,21 +722,55 @@ export const tournamentBrackets = [
   {
     round: 'Bán kết',
     matches: [
-      { id: 1, team1: 'Saigon Smash', score1: 2, team2: 'Blue Wings', score2: 1, winner: 'Saigon Smash' },
-      { id: 2, team1: 'City Rackets', score1: 0, team2: 'Phú Thọ Club', score2: 2, winner: 'Phú Thọ Club' },
+      {
+        id: 1,
+        team1: 'Saigon Smash',
+        score1: 2,
+        team2: 'Blue Wings',
+        score2: 1,
+        winner: 'Saigon Smash',
+      },
+      {
+        id: 2,
+        team1: 'City Rackets',
+        score1: 0,
+        team2: 'Phú Thọ Club',
+        score2: 2,
+        winner: 'Phú Thọ Club',
+      },
     ],
   },
   {
     round: 'Chung kết',
     matches: [
-      { id: 3, team1: 'Saigon Smash', score1: null, team2: 'Phú Thọ Club', score2: null, status: 'Chưa diễn ra', date: '28/09/2026', time: '18:00 - 19:00', court: 'Sân cầu lông 02' },
+      {
+        id: 3,
+        team1: 'Saigon Smash',
+        score1: null,
+        team2: 'Phú Thọ Club',
+        score2: null,
+        status: 'Chưa diễn ra',
+        date: '28/09/2026',
+        time: '18:00 - 19:00',
+        court: 'Sân cầu lông 02',
+      },
     ],
   },
 ];
 
 export const chatMessages = [
-  { id: 1, sender: 'admin', text: 'Xin chào Minh Huy! SportHub có thể hỗ trợ gì cho bạn?', time: '14:20' },
-  { id: 2, sender: 'user', text: 'Chào bạn, mình muốn kiểm tra đơn đặt sân mã SH20092601. Lịch này đã được xác nhận chưa ạ?', time: '14:22' },
+  {
+    id: 1,
+    sender: 'admin',
+    text: 'Xin chào Minh Huy! SportHub có thể hỗ trợ gì cho bạn?',
+    time: '14:20',
+  },
+  {
+    id: 2,
+    sender: 'user',
+    text: 'Chào bạn, mình muốn kiểm tra đơn đặt sân mã SH20092601. Lịch này đã được xác nhận chưa ạ?',
+    time: '14:22',
+  },
   { id: 3, sender: 'admin', text: 'Bạn vui lòng đợi mình kiểm tra thông tin nhé.', time: '14:24' },
   {
     id: 4,
@@ -458,8 +783,18 @@ export const chatMessages = [
     },
     time: '14:25',
   },
-  { id: 5, sender: 'user', text: 'Cảm ơn bạn. Mình chỉ muốn chắc chắn vì sắp xếp công việc rồi ạ.', time: '14:26' },
-  { id: 6, sender: 'admin', text: 'Mình đã kiểm tra, lịch sản của bạn được xác nhận nhé.', time: '14:32' },
+  {
+    id: 5,
+    sender: 'user',
+    text: 'Cảm ơn bạn. Mình chỉ muốn chắc chắn vì sắp xếp công việc rồi ạ.',
+    time: '14:26',
+  },
+  {
+    id: 6,
+    sender: 'admin',
+    text: 'Mình đã kiểm tra, lịch sản của bạn được xác nhận nhé.',
+    time: '14:32',
+  },
 ];
 
 export const findUser = (id) => users.find((u) => u.id === id);
@@ -472,8 +807,6 @@ export const notifications = [
   { id: 3, title: 'Đánh giá 5 sao từ Minh Huy', time: '3 giờ trước', read: true },
 ];
 
-
-
 export const paymentMethods = [
   { id: 1, name: 'Thẻ ATM / Thẻ tín dụng', code: 'card' },
   { id: 2, name: 'Ví MoMo', code: 'momo' },
@@ -481,31 +814,126 @@ export const paymentMethods = [
 ];
 
 export const payments = [
-  { id: 'PAY-101', bookingId: 'SH20092601', amount: 128000, method: 'MoMo', status: 'success', createdAt: '15/09/2026 14:32' },
-  { id: 'PAY-102', bookingId: 'SH22092602', amount: 150000, method: 'Chuyển khoản', status: 'pending', createdAt: '16/09/2026 09:15' },
+  {
+    id: 'PAY-101',
+    bookingId: 'SH20092601',
+    amount: 128000,
+    method: 'MoMo',
+    status: 'success',
+    createdAt: '15/09/2026 14:32',
+  },
+  {
+    id: 'PAY-102',
+    bookingId: 'SH22092602',
+    amount: 150000,
+    method: 'Chuyển khoản',
+    status: 'pending',
+    createdAt: '16/09/2026 09:15',
+  },
 ];
 
 export const voucherUsages = [
-  { id: 1, voucherId: 1, userId: 1, bookingId: 'SH20092601', discount: 32000, usedAt: '15/09/2026 14:32' },
+  {
+    id: 1,
+    voucherId: 1,
+    userId: 1,
+    bookingId: 'SH20092601',
+    discount: 32000,
+    usedAt: '15/09/2026 14:32',
+  },
 ];
 
 export const tournamentRounds = [
   { id: 1, tournamentId: 1, order: 1, name: 'Tứ kết' },
   { id: 2, tournamentId: 1, order: 2, name: 'Bán kết' },
-  { id: 3, tournamentId: 1, order: 3, name: 'Chung kết' }
+  { id: 3, tournamentId: 1, order: 3, name: 'Chung kết' },
 ];
 
 export const matches = [
-  // Tứ kết (4 matches)
-  { id: 1, tournamentId: 1, roundId: 1, matchOrder: 1, homeTeamId: 1, awayTeamId: 2, homeScore: 2, awayScore: 0, status: 'finished' },
-  { id: 2, tournamentId: 1, roundId: 1, matchOrder: 2, homeTeamId: 3, awayTeamId: 4, homeScore: 1, awayScore: 2, status: 'finished' },
-  { id: 3, tournamentId: 1, roundId: 1, matchOrder: 3, homeTeamId: 5, awayTeamId: 6, homeScore: 3, awayScore: 1, status: 'finished' },
-  { id: 4, tournamentId: 1, roundId: 1, matchOrder: 4, homeTeamId: 7, awayTeamId: 8, homeScore: 0, awayScore: 0, status: 'live', minute: '65\'' },
-  // Bán kết (2 matches)
-  { id: 5, tournamentId: 1, roundId: 2, matchOrder: 1, homeTeamId: 1, awayTeamId: 4, homeScore: null, awayScore: null, status: 'scheduled', time: 'Ngày mai 18:00' },
-  { id: 6, tournamentId: 1, roundId: 2, matchOrder: 2, homeTeamId: 5, awayTeamId: null, homeScore: null, awayScore: null, status: 'scheduled', time: 'Ngày mai 20:00' },
-  // Chung kết (1 match)
-  { id: 7, tournamentId: 1, roundId: 3, matchOrder: 1, homeTeamId: null, awayTeamId: null, homeScore: null, awayScore: null, status: 'scheduled', time: 'Chủ nhật 18:00' }
+
+  {
+    id: 1,
+    tournamentId: 1,
+    roundId: 1,
+    matchOrder: 1,
+    homeTeamId: 1,
+    awayTeamId: 2,
+    homeScore: 2,
+    awayScore: 0,
+    status: 'finished',
+  },
+  {
+    id: 2,
+    tournamentId: 1,
+    roundId: 1,
+    matchOrder: 2,
+    homeTeamId: 3,
+    awayTeamId: 4,
+    homeScore: 1,
+    awayScore: 2,
+    status: 'finished',
+  },
+  {
+    id: 3,
+    tournamentId: 1,
+    roundId: 1,
+    matchOrder: 3,
+    homeTeamId: 5,
+    awayTeamId: 6,
+    homeScore: 3,
+    awayScore: 1,
+    status: 'finished',
+  },
+  {
+    id: 4,
+    tournamentId: 1,
+    roundId: 1,
+    matchOrder: 4,
+    homeTeamId: 7,
+    awayTeamId: 8,
+    homeScore: 0,
+    awayScore: 0,
+    status: 'live',
+    minute: "65'",
+  },
+
+  {
+    id: 5,
+    tournamentId: 1,
+    roundId: 2,
+    matchOrder: 1,
+    homeTeamId: 1,
+    awayTeamId: 4,
+    homeScore: null,
+    awayScore: null,
+    status: 'scheduled',
+    time: 'Ngày mai 18:00',
+  },
+  {
+    id: 6,
+    tournamentId: 1,
+    roundId: 2,
+    matchOrder: 2,
+    homeTeamId: 5,
+    awayTeamId: null,
+    homeScore: null,
+    awayScore: null,
+    status: 'scheduled',
+    time: 'Ngày mai 20:00',
+  },
+
+  {
+    id: 7,
+    tournamentId: 1,
+    roundId: 3,
+    matchOrder: 1,
+    homeTeamId: null,
+    awayTeamId: null,
+    homeScore: null,
+    awayScore: null,
+    status: 'scheduled',
+    time: 'Chủ nhật 18:00',
+  },
 ];
 
 export const tournamentTeams = [
@@ -533,7 +961,8 @@ export const bookingsBySport = [
   { name: 'Tennis', value: 10 },
 ];
 
-export const formatVND = (n) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(n || 0);
+export const formatVND = (n) =>
+  new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(n || 0);
 
 export const formatCompactVND = (n) => {
   if (!n) return '0đ';
@@ -544,7 +973,12 @@ export const formatCompactVND = (n) => {
 
 export const initials = (name) => {
   if (!name) return 'U';
-  return name.split(' ').map((p) => p[0]).join('').toUpperCase().slice(0, 2);
+  return name
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
 };
 
 export const findTeam = (id) => (id == null ? undefined : teams.find((t) => t.id === id));

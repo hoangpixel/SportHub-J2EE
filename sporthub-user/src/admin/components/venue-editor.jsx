@@ -3,7 +3,13 @@ import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { createVenue, updateVenue, uploadVenueImage, venueError } from '@/services/venueService';
 import { showToast } from '@/services/toast';
 import ImageCropper from '@/admin/components/image-cropper';
@@ -13,7 +19,11 @@ import { getAuthClaims, hasRole } from '@/services/authz';
 import useCurrentUserProfile from '@/hooks/use-current-user-profile';
 import api from '@/config/axiosClient';
 import { VenueImage } from './venue-ui';
-import { cleanVenueDescription, facilityNamesFromDescription, packVenueDescriptionWithFacilities } from '@/services/venue-facilities.mjs';
+import {
+  cleanVenueDescription,
+  facilityNamesFromDescription,
+  packVenueDescriptionWithFacilities,
+} from '@/services/venue-facilities.mjs';
 import { VenueLocationPanel } from '@/components/shared/venue-location-panel';
 import { SportPicker } from '@/components/shared/sport-picker';
 import { venueCoordinatePayload } from '@/services/venue-map.mjs';
@@ -38,7 +48,10 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
   const [croppingFile, setCroppingFile] = useState(null);
   const [imageError, setImageError] = useState('');
   const [imageUrl, setImageUrl] = useState(venue?.imageUrl || '');
-  const [coordinates, setCoordinates] = useState({ latitude: venue?.latitude ?? null, longitude: venue?.longitude ?? null });
+  const [coordinates, setCoordinates] = useState({
+    latitude: venue?.latitude ?? null,
+    longitude: venue?.longitude ?? null,
+  });
   const [street, setStreet] = useState(venue?.address || '');
   const { username } = getAuthClaims();
   const admin = hasRole(['ROLE_ADMIN']);
@@ -60,13 +73,23 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
       let page = 0;
       let result;
       do {
-        result = (await api.get('/admin/users', { params: { role: 'OWNER', status: 'ACTIVE', size: 100, page }, signal: controller.signal })).data;
+        result = (
+          await api.get('/admin/users', {
+            params: { role: 'OWNER', status: 'ACTIVE', size: 100, page },
+            signal: controller.signal,
+          })
+        ).data;
         all.push(...result.content);
         page++;
       } while (!result.last);
       if (!controller.signal.aborted) setOwners(all);
-    })().catch(() => { if (!controller.signal.aborted) setOwnerError('Không tải được danh sách chủ sở hữu.'); })
-      .finally(() => { if (!controller.signal.aborted) setLoadingOwners(false); });
+    })()
+      .catch(() => {
+        if (!controller.signal.aborted) setOwnerError('Không tải được danh sách chủ sở hữu.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingOwners(false);
+      });
     return () => controller.abort();
   }, [admin, ownerRevision]);
 
@@ -83,7 +106,11 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
   const selectImage = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size === 0 || file.size > 5 * 1024 * 1024) {
+    if (
+      !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+      file.size === 0 ||
+      file.size > 5 * 1024 * 1024
+    ) {
       setImageError('Chọn ảnh JPG, PNG hoặc WEBP không rỗng, tối đa 5 MB.');
       event.target.value = '';
       return;
@@ -100,7 +127,11 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
     uploadedImage.current = null;
     if (imageInput.current) imageInput.current.value = '';
   };
-  const [address, setAddress] = useState({ city: venue?.city || '', district: venue?.district || '', ward: venue?.ward || '' });
+  const [address, setAddress] = useState({
+    city: venue?.city || '',
+    district: venue?.district || '',
+    ward: venue?.ward || '',
+  });
   const [provinces, setProvinces] = useState([]);
   const [wards, setWards] = useState([]);
   const [loadingProvinces, setLoadingProvinces] = useState(true);
@@ -118,10 +149,18 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
     setLoadingProvinces(true);
     setProvinceError('');
     getVietnamProvinces({ strict: true })
-      .then((data) => { if (active) setProvinces(data); })
-      .catch(() => { if (active) setProvinceError('Không tải được tỉnh/thành phố. Vui lòng thử lại.'); })
-      .finally(() => { if (active) setLoadingProvinces(false); });
-    return () => { active = false; };
+      .then((data) => {
+        if (active) setProvinces(data);
+      })
+      .catch(() => {
+        if (active) setProvinceError('Không tải được tỉnh/thành phố. Vui lòng thử lại.');
+      })
+      .finally(() => {
+        if (active) setLoadingProvinces(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [addressRevision]);
 
   useEffect(() => {
@@ -131,17 +170,39 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
     setLoadingWards(Boolean(districtCode));
     if (districtCode) {
       getVietnamWards(districtCode, controller.signal)
-        .then((data) => { if (!controller.signal.aborted) setWards(data); })
-        .catch(() => { if (!controller.signal.aborted) setWardError('Không tải được phường/xã. Vui lòng thử lại.'); })
-        .finally(() => { if (!controller.signal.aborted) setLoadingWards(false); });
+        .then((data) => {
+          if (!controller.signal.aborted) setWards(data);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted)
+            setWardError('Không tải được phường/xã. Vui lòng thử lại.');
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoadingWards(false);
+        });
     }
     return () => controller.abort();
   }, [districtCode, addressRevision]);
 
   const addressFields = [
-    { name: 'city', label: 'Tỉnh / Thành phố', options: provinces, disabled: loadingProvinces || Boolean(provinceError) },
-    { name: 'district', label: 'Quận / Huyện', options: districts, disabled: loadingProvinces || !province },
-    { name: 'ward', label: 'Phường / Xã', options: wards, disabled: loadingProvinces || !districtCode || loadingWards || Boolean(wardError) },
+    {
+      name: 'city',
+      label: 'Tỉnh / Thành phố',
+      options: provinces,
+      disabled: loadingProvinces || Boolean(provinceError),
+    },
+    {
+      name: 'district',
+      label: 'Quận / Huyện',
+      options: districts,
+      disabled: loadingProvinces || !province,
+    },
+    {
+      name: 'ward',
+      label: 'Phường / Xã',
+      options: wards,
+      disabled: loadingProvinces || !districtCode || loadingWards || Boolean(wardError),
+    },
   ];
 
   const changeAddress = (name, value) => {
@@ -163,10 +224,17 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
     if (!allowed || submitting.current || imageError) return;
     const data = Object.fromEntries(new FormData(event.currentTarget));
     if (admin) {
-      if (!ownerId || loadingOwners || ownerError) { setError('Vui lòng chọn chủ sở hữu đang hoạt động.'); return; }
+      if (!ownerId || loadingOwners || ownerError) {
+        setError('Vui lòng chọn chủ sở hữu đang hoạt động.');
+        return;
+      }
       data.ownerId = Number(ownerId);
     }
-    if (venue && facilityNamesFromDescription(venue.description).length) data.description = packVenueDescriptionWithFacilities(data.description, facilityNamesFromDescription(venue.description));
+    if (venue && facilityNamesFromDescription(venue.description).length)
+      data.description = packVenueDescriptionWithFacilities(
+        data.description,
+        facilityNamesFromDescription(venue.description),
+      );
     for (const name of ['city', 'district', 'ward']) data[name] = address[name] || null;
     for (const field of fields) data[field.name] = data[field.name]?.trim() || null;
     try {
@@ -214,78 +282,282 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
   };
 
   if (croppingFile) {
-    return <Dialog open onOpenChange={(open) => { if (!open) { setCroppingFile(null); if (imageInput.current) imageInput.current.value = ''; } }}>
-      <DialogContent className="venue-dialog venue-dialog-wide">
-        <DialogHeader><DialogTitle>Căn chỉnh ảnh cơ sở</DialogTitle><DialogDescription>Chọn vùng ảnh muốn hiển thị.</DialogDescription></DialogHeader>
-        <div className="venue-dialog-scroll">
-          <ImageCropper file={croppingFile} onCrop={(cropped, preview) => { setImageFile(cropped); setImagePreview(preview); setCroppingFile(null); }} onCancel={() => { setCroppingFile(null); if (imageInput.current) imageInput.current.value = ''; }} />
-        </div>
-      </DialogContent>
-    </Dialog>;
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) {
+            setCroppingFile(null);
+            if (imageInput.current) imageInput.current.value = '';
+          }
+        }}
+      >
+        <DialogContent className="venue-dialog venue-dialog-wide">
+          <DialogHeader>
+            <DialogTitle>Căn chỉnh ảnh cơ sở</DialogTitle>
+            <DialogDescription>Chọn vùng ảnh muốn hiển thị.</DialogDescription>
+          </DialogHeader>
+          <div className="venue-dialog-scroll">
+            <ImageCropper
+              file={croppingFile}
+              onCrop={(cropped, preview) => {
+                setImageFile(cropped);
+                setImagePreview(preview);
+                setCroppingFile(null);
+              }}
+              onCancel={() => {
+                setCroppingFile(null);
+                if (imageInput.current) imageInput.current.value = '';
+              }}
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
   }
 
-  return <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
-    <DialogContent className="venue-dialog venue-editor-dialog" showCloseButton={!saving}>
-      <DialogHeader>
-        <DialogTitle>{venue ? 'Chỉnh sửa cơ sở thể thao' : 'Thêm cơ sở thể thao mới'}</DialogTitle>
-        <DialogDescription className="sr-only">Thông tin cơ sở, địa chỉ, hình ảnh và giờ hoạt động.</DialogDescription>
-      </DialogHeader>
-      <form onSubmit={submit} className="venue-editor-form">
-        <div className="venue-editor-body" role="region" aria-label="Thông tin cơ sở">
-        <fieldset disabled={saving || !allowed} className="venue-editor-fields">
-          <label className="venue-field"><span>Tên cơ sở <b>*</b></span><Input name="name" required maxLength={200} placeholder="Nhập tên cơ sở..." defaultValue={venue?.name || ''} /></label>
-          <label className="venue-field"><span>Số điện thoại</span><Input name="phone" type="tel" maxLength={20} placeholder="Nhập hotline cơ sở..." defaultValue={venue?.phone || ''} /></label>
-          <label className="venue-field"><span>Mô tả chi tiết</span><textarea name="description" rows={3} placeholder="Nhập giới thiệu, mô tả về cơ sở vật chất..." defaultValue={cleanVenueDescription(venue?.description || '')} /></label>
-          {addressFields.map((field) => {
-            const saved = address[field.name];
-            const options = field.options.map((option) => ({ id: option.name, name: option.name }));
-            const value = saved ? options.find((option) => option.id === saved) ?? { id: saved, name: `${saved} (đã lưu)` } : null;
-            if (value && !options.some((option) => option.id === value.id)) options.unshift(value);
-            const loading = loadingProvinces || (field.name === 'ward' && loadingWards);
-            return <div key={field.name} className="venue-field">
-              <span aria-hidden="true">{field.label} <b>*</b></span>
-              <SportPicker sports={options} value={value} onChange={(option) => changeAddress(field.name, option.id)}
-                label={field.label} searchLabel={`Tìm ${field.label.toLocaleLowerCase('vi')}`}
-                placeholder={loading ? 'Đang tải…' : `Chọn ${field.label.toLocaleLowerCase('vi')}…`}
-                disabled={saving || !allowed || field.disabled} loading={loading}
-                hideLabel showHint={false} triggerClassName="h-9 py-0 text-[13px] font-medium" />
-            </div>;
-          })}
-          {(provinceError || wardError) && <SweetNotice>{provinceError || wardError}<Button type="button" variant="outline" onClick={() => setAddressRevision((value) => value + 1)}>Tải lại địa chỉ</Button></SweetNotice>}
-          <label className="venue-field"><span>Số nhà, Tên đường <b>*</b></span><Input name="address" required maxLength={255} placeholder="VD: 123 Nguyễn Huệ" value={street} onChange={event => setStreet(event.target.value)} /></label>
-          <div className="venue-field"><span>Vị trí trên bản đồ</span><VenueLocationPanel latitude={coordinates.latitude} longitude={coordinates.longitude}
-            address={{ ...address, address: street }} onChange={setCoordinates} disabled={saving || !allowed} /></div>
-          <div className="venue-field">
-            <label htmlFor="venue-image-url">Hình ảnh cơ sở</label>
-            <div className="venue-upload-row">
-              <div className="venue-upload-preview"><VenueImage src={imagePreview || imageUrl} name="Ảnh xem trước cơ sở" /></div>
-              <Input id="venue-image-url" type="url" placeholder="Nhập link ảnh cơ sở hoặc tải lên..." value={imageUrl} disabled={Boolean(imageFile)} onChange={(event) => setImageUrl(event.target.value)} />
-              <Button type="button" variant="outline" size="icon" onClick={() => imageInput.current?.click()} aria-label="Tải ảnh cơ sở"><Upload size={16} /></Button>
-            </div>
-            <input ref={imageInput} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={selectImage} />
-            <small>Ảnh JPG, PNG hoặc WEBP tối đa 5 MB. Để trống nếu chưa có ảnh.</small>
-            {imageFile && <small>Ảnh đã chọn: {imageFile.name}</small>}
-            {imageError && <SweetNotice>{imageError}</SweetNotice>}
-            {(imageFile || imageError) && <Button type="button" variant="outline" onClick={cancelImage}>Hủy chọn ảnh mới</Button>}
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) onClose();
+      }}
+    >
+      <DialogContent className="venue-dialog venue-editor-dialog" showCloseButton={!saving}>
+        <DialogHeader>
+          <DialogTitle>
+            {venue ? 'Chỉnh sửa cơ sở thể thao' : 'Thêm cơ sở thể thao mới'}
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Thông tin cơ sở, địa chỉ, hình ảnh và giờ hoạt động.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="venue-editor-form">
+          <div className="venue-editor-body" role="region" aria-label="Thông tin cơ sở">
+            <fieldset disabled={saving || !allowed} className="venue-editor-fields">
+              <label className="venue-field">
+                <span>
+                  Tên cơ sở <b>*</b>
+                </span>
+                <Input
+                  name="name"
+                  required
+                  maxLength={200}
+                  placeholder="Nhập tên cơ sở..."
+                  defaultValue={venue?.name || ''}
+                />
+              </label>
+              <label className="venue-field">
+                <span>Số điện thoại</span>
+                <Input
+                  name="phone"
+                  type="tel"
+                  maxLength={20}
+                  placeholder="Nhập hotline cơ sở..."
+                  defaultValue={venue?.phone || ''}
+                />
+              </label>
+              <label className="venue-field">
+                <span>Mô tả chi tiết</span>
+                <textarea
+                  name="description"
+                  rows={3}
+                  placeholder="Nhập giới thiệu, mô tả về cơ sở vật chất..."
+                  defaultValue={cleanVenueDescription(venue?.description || '')}
+                />
+              </label>
+              {addressFields.map((field) => {
+                const saved = address[field.name];
+                const options = field.options.map((option) => ({
+                  id: option.name,
+                  name: option.name,
+                }));
+                const value = saved
+                  ? (options.find((option) => option.id === saved) ?? {
+                      id: saved,
+                      name: `${saved} (đã lưu)`,
+                    })
+                  : null;
+                if (value && !options.some((option) => option.id === value.id))
+                  options.unshift(value);
+                const loading = loadingProvinces || (field.name === 'ward' && loadingWards);
+                return (
+                  <div key={field.name} className="venue-field">
+                    <span aria-hidden="true">
+                      {field.label} <b>*</b>
+                    </span>
+                    <SportPicker
+                      sports={options}
+                      value={value}
+                      onChange={(option) => changeAddress(field.name, option.id)}
+                      label={field.label}
+                      searchLabel={`Tìm ${field.label.toLocaleLowerCase('vi')}`}
+                      placeholder={
+                        loading ? 'Đang tải…' : `Chọn ${field.label.toLocaleLowerCase('vi')}…`
+                      }
+                      disabled={saving || !allowed || field.disabled}
+                      loading={loading}
+                      hideLabel
+                      showHint={false}
+                      triggerClassName="h-9 py-0 text-[13px] font-medium"
+                    />
+                  </div>
+                );
+              })}
+              {(provinceError || wardError) && (
+                <SweetNotice>
+                  {provinceError || wardError}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setAddressRevision((value) => value + 1)}
+                  >
+                    Tải lại địa chỉ
+                  </Button>
+                </SweetNotice>
+              )}
+              <label className="venue-field">
+                <span>
+                  Số nhà, Tên đường <b>*</b>
+                </span>
+                <Input
+                  name="address"
+                  required
+                  maxLength={255}
+                  placeholder="VD: 123 Nguyễn Huệ"
+                  value={street}
+                  onChange={(event) => setStreet(event.target.value)}
+                />
+              </label>
+              <div className="venue-field">
+                <span>Vị trí trên bản đồ</span>
+                <VenueLocationPanel
+                  latitude={coordinates.latitude}
+                  longitude={coordinates.longitude}
+                  address={{ ...address, address: street }}
+                  onChange={setCoordinates}
+                  disabled={saving || !allowed}
+                />
+              </div>
+              <div className="venue-field">
+                <label htmlFor="venue-image-url">Hình ảnh cơ sở</label>
+                <div className="venue-upload-row">
+                  <div className="venue-upload-preview">
+                    <VenueImage src={imagePreview || imageUrl} name="Ảnh xem trước cơ sở" />
+                  </div>
+                  <Input
+                    id="venue-image-url"
+                    type="url"
+                    placeholder="Nhập link ảnh cơ sở hoặc tải lên..."
+                    value={imageUrl}
+                    disabled={Boolean(imageFile)}
+                    onChange={(event) => setImageUrl(event.target.value)}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => imageInput.current?.click()}
+                    aria-label="Tải ảnh cơ sở"
+                  >
+                    <Upload size={16} />
+                  </Button>
+                </div>
+                <input
+                  ref={imageInput}
+                  type="file"
+                  hidden
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={selectImage}
+                />
+                <small>Ảnh JPG, PNG hoặc WEBP tối đa 5 MB. Để trống nếu chưa có ảnh.</small>
+                {imageFile && <small>Ảnh đã chọn: {imageFile.name}</small>}
+                {imageError && <SweetNotice>{imageError}</SweetNotice>}
+                {(imageFile || imageError) && (
+                  <Button type="button" variant="outline" onClick={cancelImage}>
+                    Hủy chọn ảnh mới
+                  </Button>
+                )}
+              </div>
+              <label className="venue-field">
+                <span>Giờ mở cửa</span>
+                <Input
+                  name="openTime"
+                  type="time"
+                  defaultValue={venue?.openTime?.slice(0, 5) || ''}
+                />
+              </label>
+              <label className="venue-field">
+                <span>Giờ đóng cửa</span>
+                <Input
+                  name="closeTime"
+                  type="time"
+                  defaultValue={venue?.closeTime?.slice(0, 5) || ''}
+                />
+              </label>
+              {admin ? (
+                <div className="venue-field">
+                  <label htmlFor="venue-owner">
+                    Chủ sở hữu <b>*</b>
+                  </label>
+                  <select
+                    id="venue-owner"
+                    required
+                    value={ownerId}
+                    disabled={loadingOwners || Boolean(ownerError)}
+                    onChange={(event) => setOwnerId(event.target.value)}
+                  >
+                    <option value="">
+                      {loadingOwners ? 'Đang tải chủ sở hữu…' : 'Chọn chủ sở hữu…'}
+                    </option>
+                    {owners.map((owner) => (
+                      <option key={owner.id} value={owner.id}>
+                        {owner.fullName?.trim() || owner.username}{" · "}
+                        {owner.phone?.trim() || 'Chưa có số điện thoại'}
+                      </option>
+                    ))}
+                  </select>
+                  {ownerError && (
+                    <SweetNotice>
+                      {ownerError}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setOwnerRevision((v) => v + 1)}
+                      >
+                        Thử lại
+                      </Button>
+                    </SweetNotice>
+                  )}
+                </div>
+              ) : (
+                <label className="venue-field">
+                  <span>Chủ sở hữu</span>
+                  <Input readOnly value={ownerName || ''} />
+                </label>
+              )}
+              <label className="venue-field">
+                <span>Trạng thái</span>
+                <select disabled value={venue?.status || 'ACTIVE'}>
+                  <option value="ACTIVE">Hoạt động</option>
+                  <option value="INACTIVE">Tạm ngưng</option>
+                  <option value="PENDING">Chờ duyệt</option>
+                </select>
+                <small>Đổi trạng thái bằng thao tác riêng tại trang chi tiết cơ sở.</small>
+              </label>
+              {error && <SweetNotice>{error}</SweetNotice>}
+            </fieldset>
           </div>
-          <label className="venue-field"><span>Giờ mở cửa</span><Input name="openTime" type="time" defaultValue={venue?.openTime?.slice(0, 5) || ''} /></label>
-          <label className="venue-field"><span>Giờ đóng cửa</span><Input name="closeTime" type="time" defaultValue={venue?.closeTime?.slice(0, 5) || ''} /></label>
-          {admin ? <div className="venue-field">
-            <label htmlFor="venue-owner">Chủ sở hữu <b>*</b></label>
-            <select id="venue-owner" required value={ownerId} disabled={loadingOwners || Boolean(ownerError)} onChange={event => setOwnerId(event.target.value)}>
-              <option value="">{loadingOwners ? 'Đang tải chủ sở hữu…' : 'Chọn chủ sở hữu…'}</option>
-              {owners.map(owner => <option key={owner.id} value={owner.id}>
-                {owner.fullName?.trim() || owner.username} · {owner.phone?.trim() || 'Chưa có số điện thoại'}
-              </option>)}
-            </select>
-            {ownerError && <SweetNotice>{ownerError}<Button type="button" variant="outline" onClick={() => setOwnerRevision(v => v + 1)}>Thử lại</Button></SweetNotice>}
-          </div> : <label className="venue-field"><span>Chủ sở hữu</span><Input readOnly value={ownerName || ''} /></label>}
-          <label className="venue-field"><span>Trạng thái</span><select disabled value={venue?.status || 'ACTIVE'}><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Tạm ngưng</option><option value="PENDING">Chờ duyệt</option></select><small>Đổi trạng thái bằng thao tác riêng tại trang chi tiết cơ sở.</small></label>
-          {error && <SweetNotice>{error}</SweetNotice>}
-        </fieldset>
-        </div>
-        <footer className="venue-editor-footer"><Button type="button" variant="outline" disabled={saving} onClick={onClose}>Hủy</Button><Button type="submit" disabled={!allowed || saving || Boolean(imageError)}>{saving ? 'Đang lưu...' : venue ? 'Lưu thay đổi' : 'Tạo mới'}</Button></footer>
-      </form>
-    </DialogContent>
-  </Dialog>;
+          <footer className="venue-editor-footer">
+            <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
+              Hủy
+            </Button>
+            <Button type="submit" disabled={!allowed || saving || Boolean(imageError)}>
+              {saving ? 'Đang lưu...' : venue ? 'Lưu thay đổi' : 'Tạo mới'}
+            </Button>
+          </footer>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }

@@ -12,10 +12,14 @@ vi.mock('@/services/courtService', () => ({
   reserveOperationsCourt: vi.fn(),
 }));
 vi.mock('@/services/venueService', () => ({
-  getManagementVenues: vi.fn(async () => ({ data: { content: [{ id: 1, name: 'Cơ sở' }], totalPages: 1 } })),
+  getManagementVenues: vi.fn(async () => ({
+    data: { content: [{ id: 1, name: 'Cơ sở' }], totalPages: 1 },
+  })),
 }));
 vi.mock('@/services/authz', () => ({ hasPermission: () => true, hasRole: () => false }));
-vi.mock('@/components/shared/owner-operations', () => ({ useOwnerOperations: () => ({ allowed: true }) }));
+vi.mock('@/components/shared/owner-operations', () => ({
+  useOwnerOperations: () => ({ allowed: true }),
+}));
 vi.mock('./court-configuration-dialog', () => ({ CourtConfigurationDialog: () => null }));
 vi.mock('./time-slot-manager', () => ({ TimeSlotManager: () => null }));
 
@@ -23,7 +27,13 @@ const courts = [
   { id: 1, name: 'Sân 1', status: 'AVAILABLE', peakStartTime: '17:00', peakEndTime: '21:00' },
   { id: 2, name: 'Sân 2', status: 'AVAILABLE', peakStartTime: '15:30', peakEndTime: '17:00' },
 ];
-const long = { timeSlotId: 90, startTime: '15:00:00', endTime: '16:30:00', price: 240000, available: true };
+const long = {
+  timeSlotId: 90,
+  startTime: '15:00:00',
+  endTime: '16:30:00',
+  price: 240000,
+  available: true,
+};
 const short = [
   { timeSlotId: 30, startTime: '15:00:00', endTime: '15:30:00', price: 50000, available: true },
   { timeSlotId: 31, startTime: '15:30:00', endTime: '16:00:00', price: 60000, available: true },
@@ -33,14 +43,21 @@ const short = [
 beforeEach(() => {
   vi.clearAllMocks();
   HTMLElement.prototype.scrollTo = vi.fn();
-  getCourtAvailability.mockImplementation(async id => ({ data: id === 1
-    ? [long, ...short.map(slot => ({ ...slot, price: null, available: false }))]
-    : [...short, { ...long, price: null, available: false }] }));
+  getCourtAvailability.mockImplementation(async (id) => ({
+    data:
+      id === 1
+        ? [long, ...short.map((slot) => ({ ...slot, price: null, available: false }))]
+        : [...short, { ...long, price: null, available: false }],
+  }));
   reserveOperationsCourt.mockResolvedValue({ data: { bookingCode: 'SH-test' } });
 });
 
 async function openGrid() {
-  render(<MemoryRouter initialEntries={['/admin/schedule?venueId=1']}><ScheduleGrid /></MemoryRouter>);
+  render(
+    <MemoryRouter initialEntries={['/admin/schedule?venueId=1']}>
+      <ScheduleGrid />
+    </MemoryRouter>,
+  );
   fireEvent.change(screen.getByLabelText('Ngày xem lịch'), { target: { value: '2099-11-20' } });
   await screen.findByRole('button', { name: /Sân 1: 15:00–16:30/ });
 }
@@ -50,15 +67,24 @@ it('renders a 90-minute cell spanning three timeline columns and books its origi
   const longButton = screen.getByRole('button', { name: /Sân 1: 15:00–16:30/ });
   expect(longButton.closest('td').colSpan).toBe(3);
   expect(longButton.closest('td').className).not.toContain('venue-hour-evening');
-  expect(screen.getByRole('button', { name: /Sân 2: 15:30–16:00/ }).closest('td').className).toContain('venue-hour-evening');
+  expect(
+    screen.getByRole('button', { name: /Sân 2: 15:30–16:00/ }).closest('td').className,
+  ).toContain('venue-hour-evening');
   fireEvent.click(longButton);
   fireEvent.click(screen.getByRole('button', { name: 'Tạo phiếu đặt sân' }));
   const dialog = screen.getByRole('dialog');
   expect(dialog.textContent).toContain('240.000');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo phiếu và giữ sân' }));
-  await waitFor(() => expect(reserveOperationsCourt).toHaveBeenCalledWith(1, expect.objectContaining({
-    date: '2099-11-20', timeSlotIds: [90], expectedTotal: 240000,
-  })));
+  await waitFor(() =>
+    expect(reserveOperationsCourt).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        date: '2099-11-20',
+        timeSlotIds: [90],
+        expectedTotal: 240000,
+      }),
+    ),
+  );
 });
 
 it('dragging across three short cells submits only that court’s contiguous original slots', async () => {
@@ -72,13 +98,19 @@ it('dragging across three short cells submits only that court’s contiguous ori
   const dialog = screen.getByRole('dialog');
   expect(dialog.textContent).toContain('170.000');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo phiếu và giữ sân' }));
-  await waitFor(() => expect(reserveOperationsCourt).toHaveBeenCalledWith(2, expect.objectContaining({
-    timeSlotIds: [30, 31, 32], expectedTotal: 170000,
-  })));
+  await waitFor(() =>
+    expect(reserveOperationsCourt).toHaveBeenCalledWith(
+      2,
+      expect.objectContaining({
+        timeSlotIds: [30, 31, 32],
+        expectedTotal: 170000,
+      }),
+    ),
+  );
 });
 
 it('keeps an API failure on its court row and still renders other courts', async () => {
-  getCourtAvailability.mockImplementation(async id => {
+  getCourtAvailability.mockImplementation(async (id) => {
     if (id === 2) throw new Error('offline');
     return { data: [long] };
   });

@@ -71,12 +71,16 @@ export default function ImageCropper({ file, onCrop, onCancel }) {
 
     ctx.drawImage(image, cropX, cropY, cropWidth, cropHeight, 0, 0, canvasWidth, canvasHeight);
 
-    canvas.toBlob((blob) => {
-      if (blob) {
-        const croppedFile = new File([blob], file.name, { type: 'image/jpeg' });
-        onCrop(croppedFile, URL.createObjectURL(croppedFile));
-      }
-    }, 'image/jpeg', 0.9);
+    canvas.toBlob(
+      (blob) => {
+        if (blob) {
+          const croppedFile = new File([blob], file.name, { type: 'image/jpeg' });
+          onCrop(croppedFile, URL.createObjectURL(croppedFile));
+        }
+      },
+      'image/jpeg',
+      0.9,
+    );
   };
 
   if (!imageSrc) return null;
@@ -105,10 +109,16 @@ export default function ImageCropper({ file, onCrop, onCancel }) {
           style={{ transform: `Translate(${position.x}px, ${position.y}px)` }}
         />
       </div>
-      <p className="text-xs text-muted-foreground">Kéo ảnh để chọn phần hiển thị đẹp nhất. Khung ảnh tự động khóa theo tỹ lệ 16:9.</p>
+      <p className="text-xs text-muted-foreground">
+        Kéo ảnh để chọn phần hiển thị đẹp nhất. Khung ảnh tự động khóa theo tỹ lệ 16:9.
+      </p>
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onCancel}>Hủy</Button>
-        <Button type="button" onClick={handleCrop}>ép dụng cắt</Button>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Hủy
+        </Button>
+        <Button type="button" onClick={handleCrop}>
+          ép dụng cắt
+        </Button>
       </div>
     </div>
   );

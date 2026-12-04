@@ -1,4 +1,4 @@
-import {venuePosition} from '@/services/venue-map.mjs';
+import { venuePosition } from '@/services/venue-map.mjs';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Maximize2, LocateFixed, Star } from 'lucide-react';
@@ -13,15 +13,23 @@ function clusterPadding(map) {
   const explorer = map.getContainer().closest('.venue-explorer');
   const search = explorer?.querySelector('.venue-map-top')?.getBoundingClientRect();
   const summary = explorer?.querySelector('.venue-map-summary')?.getBoundingClientRect();
-  const controls = explorer?.querySelector('.mapboxgl-ctrl-bottom-right .mapboxgl-ctrl-group')?.getBoundingClientRect();
+  const controls = explorer
+    ?.querySelector('.mapboxgl-ctrl-bottom-right .mapboxgl-ctrl-group')
+    ?.getBoundingClientRect();
   const fitButton = explorer?.querySelector('.venue-map-fit')?.getBoundingClientRect();
   const markerClearance = 22;
 
   return {
-    top: Math.ceil(Math.max(search?.bottom ?? viewport.top, fitButton?.bottom ?? viewport.top) - viewport.top + markerClearance),
+    top: Math.ceil(
+      Math.max(search?.bottom ?? viewport.top, fitButton?.bottom ?? viewport.top) -
+        viewport.top +
+        markerClearance,
+    ),
     bottom: Math.ceil(viewport.bottom - (summary?.top ?? viewport.bottom) + markerClearance),
     left: markerClearance,
-    right: Math.ceil(viewport.right - (controls?.width ? controls.left : viewport.right) + markerClearance),
+    right: Math.ceil(
+      viewport.right - (controls?.width ? controls.left : viewport.right) + markerClearance,
+    ),
   };
 }
 
@@ -31,108 +39,235 @@ export function VenuePlaceCard({ venue }) {
   const { averageRating } = venue;
   const reviewCount = venue.reviewCount ?? venue.publicReviewCount;
   const hasRating = Number.isFinite(averageRating) && reviewCount > 0;
-  return <article className="venue-place-card">
-    <div className="venue-place-card__image">
-      {image && !imageFailed ? <img src={image} alt={venue.name} loading="lazy" onError={() => setImageFailed(true)} /> : <MapPin size={28} aria-hidden="true" />}
-      <span className="venue-place-card__status"><span />Đang hoạt động</span>
-    </div>
-    <div className="venue-place-card__body">
-      <h3>{venue.name}</h3>
-      {hasRating ? <p className="venue-place-card__rating">
-        <strong><span className="sr-only">Điểm trung bình </span>{reviewNumber.format(averageRating)}<span className="sr-only"> trên 5</span></strong>
-        <span className="venue-place-card__stars" aria-hidden="true">
-          {Array.from({ length: 5 }, (_, index) => {
-            const percent = Math.min(1, Math.max(0, averageRating - index)) * 100;
-            return <span key={index} className="venue-place-card__star">
-              <Star />
-              <span className="venue-place-card__star-fill" style={{ width: percent + '%' }}><Star /></span>
-            </span>;
-          })}
+  return (
+    <article className="venue-place-card">
+      <div className="venue-place-card__image">
+        {image && !imageFailed ? (
+          <img src={image} alt={venue.name} loading="lazy" onError={() => setImageFailed(true)} />
+        ) : (
+          <MapPin size={28} aria-hidden="true" />
+        )}
+        <span className="venue-place-card__status">
+          <span />
+          Đang hoạt động
         </span>
-        <span className="venue-place-card__rating-count">({reviewNumber.format(reviewCount)}<span className="sr-only"> đánh giá</span>)</span>
-      </p> : <p className="venue-place-card__rating-count">Chưa có đánh giá</p>}
-      <p className="venue-place-card__address">{venue.address || 'Chưa cập nhật địa chỉ'}</p>
-      {venue.totalCourts != null && <p className="venue-place-card__courts">{reviewNumber.format(venue.totalCourts)} sân thể thao</p>}
-      <Link className="venue-place-card__link" to={`/venues/${venue.id}`}>Xem chi tiết <span aria-hidden="true">↗</span></Link>
-    </div>
-  </article>;
+      </div>
+      <div className="venue-place-card__body">
+        <h3>{venue.name}</h3>
+        {hasRating ? (
+          <p className="venue-place-card__rating">
+            <strong>
+              <span className="sr-only">Điểm trung bình </span>
+              {reviewNumber.format(averageRating)}
+              <span className="sr-only"> trên 5</span>
+            </strong>
+            <span className="venue-place-card__stars" aria-hidden="true">
+              {Array.from({ length: 5 }, (_, index) => {
+                const percent = Math.min(1, Math.max(0, averageRating - index)) * 100;
+                return (
+                  <span key={index} className="venue-place-card__star">
+                    <Star />
+                    <span className="venue-place-card__star-fill" style={{ width: percent + '%' }}>
+                      <Star />
+                    </span>
+                  </span>
+                );
+              })}
+            </span>
+            <span className="venue-place-card__rating-count">
+              ({reviewNumber.format(reviewCount)}
+              <span className="sr-only"> đánh giá</span>)
+            </span>
+          </p>
+        ) : (
+          <p className="venue-place-card__rating-count">Chưa có đánh giá</p>
+        )}
+        <p className="venue-place-card__address">{venue.address || 'Chưa cập nhật địa chỉ'}</p>
+        {venue.totalCourts != null && (
+          <p className="venue-place-card__courts">
+            {reviewNumber.format(venue.totalCourts)} sân thể thao
+          </p>
+        )}
+        <Link className="venue-place-card__link" to={`/venues/${venue.id}`}>
+          Xem chi tiết <span aria-hidden="true">↗</span>
+        </Link>
+      </div>
+    </article>
+  );
 }
 
-
-function MapContents({ markers, venues, focused, fitRequest, onClusterZoom, userPosition, locateRequest }) {
+function MapContents({
+  markers,
+  venues,
+  focused,
+  fitRequest,
+  onClusterZoom,
+  userPosition,
+  locateRequest,
+}) {
   const map = useMapbox();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    const update = () => setRevision(value => value + 1);
+    const update = () => setRevision((value) => value + 1);
     map.on('moveend', update);
     map.on('resize', update);
-    return () => { map.off('moveend', update); map.off('resize', update); };
+    return () => {
+      map.off('moveend', update);
+      map.off('resize', update);
+    };
   }, [map]);
-  // Area/search results determine the viewport independently of the user's marker.
-  useEffect(() => { fitMap(map,markers); }, [map, markers, fitRequest]);
-  const userLatitude=userPosition?.latitude,userLongitude=userPosition?.longitude;
-  useEffect(()=>{
-    const point=venuePosition({latitude:userLatitude,longitude:userLongitude});if(!point)return;
-    map.flyTo({center:lngLat(point),zoom:14,duration:animateMap()?600:0});
-  },[map,userLatitude,userLongitude,locateRequest]);
+
   useEffect(() => {
-    const marker = markers.find(item => item.id === focused?.id);
-    if (marker) map.flyTo({ center: lngLat(marker.position), zoom: Math.max(map.getZoom(), 16), duration: animateMap() ? 600 : 0 });
+    fitMap(map, markers);
+  }, [map, markers, fitRequest]);
+  const userLatitude = userPosition?.latitude,
+    userLongitude = userPosition?.longitude;
+  useEffect(() => {
+    const point = venuePosition({ latitude: userLatitude, longitude: userLongitude });
+    if (!point) return;
+    map.flyTo({ center: lngLat(point), zoom: 14, duration: animateMap() ? 600 : 0 });
+  }, [map, userLatitude, userLongitude, locateRequest]);
+  useEffect(() => {
+    const marker = markers.find((item) => item.id === focused?.id);
+    if (marker)
+      map.flyTo({
+        center: lngLat(marker.position),
+        zoom: Math.max(map.getZoom(), 16),
+        duration: animateMap() ? 600 : 0,
+      });
   }, [map, markers, focused]);
   const groups = useMemo(() => {
-    // Keep a result selected from search accessible even if venues share coordinates.
-    const selected = markers.find(item => item.id === focused?.id);
-    const nearby = selected ? markers.filter(item => item.id !== selected.id) : markers;
-    const clusters = groupVenueMarkers(nearby, position => map.project(lngLat(position)), map.getZoom() >= 18 ? 0 : 42);
-    return selected ? [...clusters, { key: `selected-${selected.id}`, position: selected.position, members: [selected] }] : clusters;
+
+    const selected = markers.find((item) => item.id === focused?.id);
+    const nearby = selected ? markers.filter((item) => item.id !== selected.id) : markers;
+    const clusters = groupVenueMarkers(
+      nearby,
+      (position) => map.project(lngLat(position)),
+      map.getZoom() >= 18 ? 0 : 42,
+    );
+    return selected
+      ? [
+          ...clusters,
+          { key: `selected-${selected.id}`, position: selected.position, members: [selected] },
+        ]
+      : clusters;
   }, [map, markers, revision, focused?.id]);
-  const venuesById = useMemo(() => new Map(venues.map(venue => [venue.id, venue])), [venues]);
-  return <><CurrentUserMarker position={userPosition}/>{groups.map(group => {
-    const count = group.members.length;
-    if (count > 1) {
-      return <MapboxMarker key={group.key} position={group.position} count={count}
-        label={`Phóng to khu vực có ${count} cơ sở`}
-        onClick={() => {
-          onClusterZoom?.();
-          const bounds = new mapboxgl.LngLatBounds();
-          group.members.forEach(item => bounds.extend(lngLat(item.position)));
-          map.fitBounds(bounds, {
-            padding: clusterPadding(map), retainPadding: false,
-            maxZoom: 19, duration: animateMap() ? 600 : 0,
-          });
-        }} />;
-    }
-    const [item] = group.members;
-    return <MapboxMarker key={group.key} position={group.position}
-      label={item.name} focused={item.id === focused?.id} focusRequest={focused?.request}>
-      <div className="venue-place-stack"><VenuePlaceCard venue={venuesById.get(item.id)} /></div>
-    </MapboxMarker>;
-  })}</>;
+  const venuesById = useMemo(() => new Map(venues.map((venue) => [venue.id, venue])), [venues]);
+  return (
+    <>
+      <CurrentUserMarker position={userPosition} />
+      {groups.map((group) => {
+        const count = group.members.length;
+        if (count > 1) {
+          return (
+            <MapboxMarker
+              key={group.key}
+              position={group.position}
+              count={count}
+              label={`Phóng to khu vực có ${count} cơ sở`}
+              onClick={() => {
+                onClusterZoom?.();
+                const bounds = new mapboxgl.LngLatBounds();
+                group.members.forEach((item) => bounds.extend(lngLat(item.position)));
+                map.fitBounds(bounds, {
+                  padding: clusterPadding(map),
+                  retainPadding: false,
+                  maxZoom: 19,
+                  duration: animateMap() ? 600 : 0,
+                });
+              }}
+            />
+          );
+        }
+        const [item] = group.members;
+        return (
+          <MapboxMarker
+            key={group.key}
+            position={group.position}
+            label={item.name}
+            focused={item.id === focused?.id}
+            focusRequest={focused?.request}
+          >
+            <div className="venue-place-stack">
+              <VenuePlaceCard venue={venuesById.get(item.id)} />
+            </div>
+          </MapboxMarker>
+        );
+      })}
+    </>
+  );
 }
 
-export function CurrentUserMarker({position}){
-  const map=useMapbox();const latitude=position?.latitude,longitude=position?.longitude;
-  useEffect(()=>{
-    const point=venuePosition({latitude,longitude});if(!point)return;
-    const element=document.createElement('div');element.className='venue-map-user-marker';
-    element.setAttribute('role','img');element.setAttribute('aria-label','Vị trí hiện tại của bạn');
-    const dot=document.createElement('span');dot.className='venue-map-user-dot';dot.setAttribute('aria-hidden','true');
+export function CurrentUserMarker({ position }) {
+  const map = useMapbox();
+  const latitude = position?.latitude,
+    longitude = position?.longitude;
+  useEffect(() => {
+    const point = venuePosition({ latitude, longitude });
+    if (!point) return;
+    const element = document.createElement('div');
+    element.className = 'venue-map-user-marker';
+    element.setAttribute('role', 'img');
+    element.setAttribute('aria-label', 'Vị trí hiện tại của bạn');
+    const dot = document.createElement('span');
+    dot.className = 'venue-map-user-dot';
+    dot.setAttribute('aria-hidden', 'true');
     element.append(dot);
-    const marker=new mapboxgl.Marker({element,anchor:'center'}).setLngLat(lngLat(point)).addTo(map);
-    return()=>marker.remove();
-  },[map,latitude,longitude]);
+    const marker = new mapboxgl.Marker({ element, anchor: 'center' })
+      .setLngLat(lngLat(point))
+      .addTo(map);
+    return () => marker.remove();
+  }, [map, latitude, longitude]);
   return null;
 }
 
-export function VenueExplorerMap({ markers, venues, focused, fitRequest, onFit, onClusterZoom, userPosition = null }) {
-  const [locateRequest,setLocateRequest]=useState(0);
-  return <>
-    <MapboxMap className="venue-explorer__canvas" label="Bản đồ cơ sở SportHub" scrollZoom={false}>
-      <MapContents userPosition={userPosition} locateRequest={locateRequest} markers={markers} venues={venues} focused={focused} fitRequest={fitRequest} onClusterZoom={onClusterZoom} />
-    </MapboxMap>
-    {venuePosition(userPosition)&&<button type="button" className="venue-map-locate" onClick={()=>setLocateRequest(n=>n+1)} aria-label="Về vị trí hiện tại của tôi"><LocateFixed size={17} aria-hidden="true"/><span>Vị trí của tôi</span></button>}
-    <button type="button" className="venue-map-fit" aria-label="Hiển thị tất cả kết quả trên bản đồ" onClick={onFit}>
-      <Maximize2 size={17} /><span>Xem toàn cảnh</span>
-    </button>
-  </>;
+export function VenueExplorerMap({
+  markers,
+  venues,
+  focused,
+  fitRequest,
+  onFit,
+  onClusterZoom,
+  userPosition = null,
+}) {
+  const [locateRequest, setLocateRequest] = useState(0);
+  return (
+    <>
+      <MapboxMap
+        className="venue-explorer__canvas"
+        label="Bản đồ cơ sở SportHub"
+        scrollZoom={false}
+      >
+        <MapContents
+          userPosition={userPosition}
+          locateRequest={locateRequest}
+          markers={markers}
+          venues={venues}
+          focused={focused}
+          fitRequest={fitRequest}
+          onClusterZoom={onClusterZoom}
+        />
+      </MapboxMap>
+      {venuePosition(userPosition) && (
+        <button
+          type="button"
+          className="venue-map-locate"
+          onClick={() => setLocateRequest((n) => n + 1)}
+          aria-label="Về vị trí hiện tại của tôi"
+        >
+          <LocateFixed size={17} aria-hidden="true" />
+          <span>Vị trí của tôi</span>
+        </button>
+      )}
+      <button
+        type="button"
+        className="venue-map-fit"
+        aria-label="Hiển thị tất cả kết quả trên bản đồ"
+        onClick={onFit}
+      >
+        <Maximize2 size={17} />
+        <span>Xem toàn cảnh</span>
+      </button>
+    </>
+  );
 }

@@ -25,8 +25,14 @@ export default function CheckInCamera({ onCode, onClose }) {
       try {
         const { default: decode } = await import('jsqr');
         if (!active) return;
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-        if (!active) { stop(); return; }
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+        if (!active) {
+          stop();
+          return;
+        }
         video.srcObject = stream;
         await video.play();
         if (!active) return;
@@ -41,23 +47,53 @@ export default function CheckInCamera({ onCode, onClose }) {
           canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
           context.drawImage(video, 0, 0, canvas.width, canvas.height);
           const frame = context.getImageData(0, 0, canvas.width, canvas.height);
-          const result = decode(frame.data, frame.width, frame.height, { inversionAttempts: 'dontInvert' });
-          if (result) { stop(); onCode(result.data); }
+          const result = decode(frame.data, frame.width, frame.height, {
+            inversionAttempts: 'dontInvert',
+          });
+          if (result) {
+            stop();
+            onCode(result.data);
+          }
         }, 180);
       } catch {
         stop();
-        if (active) setError('Không mở được camera. Hãy kiểm tra quyền camera hoặc chọn booking từ danh sách.');
+        if (active)
+          setError(
+            'Không mở được camera. Hãy kiểm tra quyền camera hoặc chọn booking từ danh sách.',
+          );
       }
     }
 
     start();
-    return () => { active = false; stop(); };
+    return () => {
+      active = false;
+      stop();
+    };
   }, [onCode]);
 
-  return <div className="space-y-3">
-    <video ref={videoRef} muted playsInline className={ready && !error ? 'aspect-video w-full rounded-xl bg-black object-contain' : 'hidden'} aria-label="Camera quét mã QR" />
-    {error ? <p role="alert" className="text-sm text-destructive">{error}</p>
-      : <p role="status" className="text-sm text-muted-foreground">{ready ? 'Đưa mã QR của khách vào khung hình.' : 'Đang mở camera…'}</p>}
-    <Button variant="outline" onClick={onClose}>Dùng danh sách booking</Button>
-  </div>;
+  return (
+    <div className="space-y-3">
+      <video
+        ref={videoRef}
+        muted
+        playsInline
+        className={
+          ready && !error ? 'aspect-video w-full rounded-xl bg-black object-contain' : 'hidden'
+        }
+        aria-label="Camera quét mã QR"
+      />
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : (
+        <p role="status" className="text-sm text-muted-foreground">
+          {ready ? 'Đưa mã QR của khách vào khung hình.' : 'Đang mở camera…'}
+        </p>
+      )}
+      <Button variant="outline" onClick={onClose}>
+        Dùng danh sách booking
+      </Button>
+    </div>
+  );
 }

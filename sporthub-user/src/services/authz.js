@@ -1,8 +1,6 @@
 import { jwtDecode } from 'jwt-decode';
 
-/**
- * Extract auth claims (roles, permissions, user info) from JWT token & localStorage
- */
+
 export function getAuthClaims({ mergeStoredUser = true } = {}) {
   const token = localStorage.getItem('accessToken');
   if (!token || token === 'undefined' || token === 'null') {
@@ -12,7 +10,7 @@ export function getAuthClaims({ mergeStoredUser = true } = {}) {
       userId: null,
       username: '',
       email: '',
-      isAuthenticated: false
+      isAuthenticated: false,
     };
   }
 
@@ -26,7 +24,7 @@ export function getAuthClaims({ mergeStoredUser = true } = {}) {
     const decoded = jwtDecode(token);
     if (decoded.exp && decoded.exp * 1000 <= Date.now()) throw new Error('Token expired');
 
-    // 1. User ID
+
     userId =
       decoded.userId ||
       decoded.nameid ||
@@ -34,7 +32,7 @@ export function getAuthClaims({ mergeStoredUser = true } = {}) {
       decoded.sub ||
       null;
 
-    // 2. Username
+
     username =
       decoded.unique_name ||
       decoded.name ||
@@ -43,13 +41,13 @@ export function getAuthClaims({ mergeStoredUser = true } = {}) {
       (decoded.userId != null ? decoded.sub : '') ||
       '';
 
-    // 3. Email
+
     email =
       decoded.email ||
       decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] ||
       '';
 
-    // 4. Roles (support single string, array, and .NET ClaimTypes.Role URI)
+
     const rawRoles =
       decoded.roles ||
       decoded.role ||
@@ -71,19 +69,22 @@ export function getAuthClaims({ mergeStoredUser = true } = {}) {
     }
     roles = Array.from(roleSet);
 
-    // 5. Permissions
-    const rawPerms =
-      decoded.permissions ||
-      decoded.permission ||
-      decoded.Permissions ||
-      [];
+
+    const rawPerms = decoded.permissions || decoded.permission || decoded.Permissions || [];
     const permList = Array.isArray(rawPerms) ? rawPerms : [rawPerms];
     permissions = permList.filter(Boolean).map((p) => String(p).trim().toUpperCase());
   } catch (error) {
-    return { roles: [], permissions: [], userId: null, username: '', email: '', isAuthenticated: false };
+    return {
+      roles: [],
+      permissions: [],
+      userId: null,
+      username: '',
+      email: '',
+      isAuthenticated: false,
+    };
   }
 
-  // Fallback / merge with stored user object if needed
+
   try {
     const storedUserStr = mergeStoredUser ? localStorage.getItem('user') : null;
     if (storedUserStr) {
@@ -115,7 +116,7 @@ export function getAuthClaims({ mergeStoredUser = true } = {}) {
       }
     }
   } catch {
-    // Ignore JSON parse errors
+
   }
 
   return {
@@ -124,29 +125,23 @@ export function getAuthClaims({ mergeStoredUser = true } = {}) {
     userId,
     username,
     email,
-    isAuthenticated: true
+    isAuthenticated: true,
   };
 }
 
-/**
- * Check if current user is logged in
- */
+
 export function isAuthenticated() {
   return getAuthClaims().isAuthenticated;
 }
 
-/**
- * Check if current user has any of the specified roles
- */
+
 export function hasRole(allowedRoles = []) {
   if (!allowedRoles || allowedRoles.length === 0) return true;
   const { roles } = getAuthClaims();
   return allowedRoles.some((r) => roles.includes(r.toUpperCase()));
 }
 
-/**
- * Check if current user has permission(s)
- */
+
 export function hasPermission(requiredPermissions = [], requireAll = false) {
   if (!requiredPermissions || requiredPermissions.length === 0) return true;
   const { roles, permissions, isAuthenticated } = getAuthClaims();
@@ -158,9 +153,7 @@ export function hasPermission(requiredPermissions = [], requireAll = false) {
   return perms.some((p) => permissions.includes(p.toUpperCase()));
 }
 
-/**
- * Get current user object from localStorage
- */
+
 export function getCurrentUser() {
   try {
     const userStr = localStorage.getItem('user');
@@ -172,5 +165,8 @@ export function getCurrentUser() {
 
 export function canManageVenue(venue, permission) {
   const { username } = getAuthClaims();
-  return hasPermission(permission) && (hasRole(['ADMIN']) || Boolean(username && venue?.ownerUsername === username));
+  return (
+    hasPermission(permission) &&
+    (hasRole(['ADMIN']) || Boolean(username && venue?.ownerUsername === username))
+  );
 }

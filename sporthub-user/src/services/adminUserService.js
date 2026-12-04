@@ -44,13 +44,9 @@ export const updateAdminUserAvatar = (id, file) => {
 
   formData.append('file', file);
 
-  return axiosClient.put(
-    `/admin/users/${id}/avatar`,
-    formData,
-    {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    }
-  );
+  return axiosClient.put(`/admin/users/${id}/avatar`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
 };

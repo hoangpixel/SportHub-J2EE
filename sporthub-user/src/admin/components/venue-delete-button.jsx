@@ -41,7 +41,20 @@ export default function VenueDeleteButton({ venue, onDeleted, className, iconOnl
 
   if (!allowed || !canManageVenue(venue, 'DELETE_OWN_VENUE')) return null;
 
-  return <Button size={iconOnly ? 'icon-sm' : 'sm'} variant={iconOnly ? 'ghost' : 'destructive'} disabled={deleting} onClick={handleDelete} className={iconOnly ? `venue-icon-button venue-icon-button-danger ${className || ''}` : className} aria-label={`Xóa cơ sở ${venue.name}`} title="Xóa cơ sở">
-    <Trash2 className="size-4" />{!iconOnly && (deleting ? 'Đang xóa...' : 'Xóa')}
-  </Button>;
+  return (
+    <Button
+      size={iconOnly ? 'icon-sm' : 'sm'}
+      variant={iconOnly ? 'ghost' : 'destructive'}
+      disabled={deleting}
+      onClick={handleDelete}
+      className={
+        iconOnly ? `venue-icon-button venue-icon-button-danger ${className || ''}` : className
+      }
+      aria-label={`Xóa cơ sở ${venue.name}`}
+      title="Xóa cơ sở"
+    >
+      <Trash2 className="size-4" />
+      {!iconOnly && (deleting ? 'Đang xóa...' : 'Xóa')}
+    </Button>
+  );
 }

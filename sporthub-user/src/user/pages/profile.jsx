@@ -4,12 +4,29 @@ import PrivateTextPreview from '@/components/shared/private-text-preview';
 import ProfileRankSummary from '@/user/components/profile-rank-summary';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { User, KeyRound, CalendarDays, Users, LogOut, Camera, Loader2, RotateCcw, Swords, Trophy } from 'lucide-react';
+import {
+  User,
+  KeyRound,
+  CalendarDays,
+  Users,
+  LogOut,
+  Camera,
+  Loader2,
+  RotateCcw,
+  Swords,
+  Trophy,
+} from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { userService } from '@/services/userService';
 import { authService } from '@/services/authService';
 import { showToast, showErrorAlert } from '@/services/toast';
@@ -18,14 +35,14 @@ import RankPanel from '../components/rank-panel';
 import UserAvatar from '@/components/auth/UserAvatar';
 import { publishCurrentUserProfile } from '@/services/currentUserProfile';
 
-export {default as ProfileSidebar} from '../components/account-sidebar';
+export { default as ProfileSidebar } from '../components/account-sidebar';
 export default function UserProfilePage() {
   const fileInputRef = useRef(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
-  // Profile data from backend
+
   const [profile, setProfile] = useState({
     id: null,
     username: '',
@@ -40,10 +57,15 @@ export default function UserProfilePage() {
     roles: [],
   });
 
-  // Selected new avatar file (pending save)
+
   const [selectedAvatarFile, setSelectedAvatarFile] = useState(null);
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState('');
-  useEffect(() => () => { if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl); }, [avatarPreviewUrl]);
+  useEffect(
+    () => () => {
+      if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl);
+    },
+    [avatarPreviewUrl],
+  );
 
   useEffect(() => {
     fetchProfile();
@@ -54,7 +76,7 @@ export default function UserProfilePage() {
       setIsLoading(true);
       const data = await userService.getProfile();
 
-      // Format dateOfBirth to YYYY-MM-DD for input type="date"
+
       let dobFormatted = '';
       if (data.dateOfBirth) {
         const dateObj = new Date(data.dateOfBirth);
@@ -115,17 +137,17 @@ export default function UserProfilePage() {
       setIsSaving(true);
       let latestAvatarUrl = profile.avatarUrl;
 
-      // 1. Nếu người dùng có chọn avatar mới -> upload trước
+
       if (selectedAvatarFile) {
         const avatarRes = await userService.updateAvatar(selectedAvatarFile);
         latestAvatarUrl = avatarRes.avatarUrl;
-        setProfile(current => ({ ...current, avatarUrl: latestAvatarUrl }));
+        setProfile((current) => ({ ...current, avatarUrl: latestAvatarUrl }));
         setSelectedAvatarFile(null);
         setAvatarPreviewUrl('');
         publishCurrentUserProfile(avatarRes);
       }
 
-      // 2. Cập nhật các trường thông tin cá nhân
+
       const updated = await userService.updateProfile({
         fullName: profile.fullName,
         phone: profile.phone,
@@ -136,7 +158,7 @@ export default function UserProfilePage() {
         avatarUrl: latestAvatarUrl,
       });
 
-      // Format dateOfBirth
+
       let dobFormatted = '';
       if (updated.dateOfBirth) {
         const dateObj = new Date(updated.dateOfBirth);
@@ -162,7 +184,7 @@ export default function UserProfilePage() {
         setAvatarPreviewUrl('');
       }
 
-      // Cập nhật thông tin toàn cục để Header navbar tự động đổi tên/avatar
+
       publishCurrentUserProfile({ ...updated, avatarUrl: updated.avatarUrl || latestAvatarUrl });
 
       showToast('Cập nhật thông tin cá nhân thành công!', 'success');
@@ -181,199 +203,213 @@ export default function UserProfilePage() {
 
   return (
     <AccountLayout>
+      <div className="min-w-0 flex-1 space-y-6">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Tài khoản của tôi</h1>
+          <p className="text-xs text-muted-foreground mt-1">
+            Cập nhật thông tin cá nhân để hoàn thiện trải nghiệm SportHub.
+          </p>
+        </div>
 
-          <div className="min-w-0 flex-1 space-y-6">
-            <div className="mb-6">
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">Tài khoản của tôi</h1>
-              <p className="text-xs text-muted-foreground mt-1">
-                Cập nhật thông tin cá nhân để hoàn thiện trải nghiệm SportHub.
-              </p>
-            </div>
+        <Card className="rounded-2xl border-border shadow-sm">
+          <CardContent className="p-5 sm:p-6">
+            {isLoading ? (
+              <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
+                <Loader2 className="size-8 animate-spin text-primary" />
+                <p className="text-sm">Đang tải thông tin cá nhân...</p>
+              </div>
+            ) : (
+              <>
 
-            <Card className="rounded-2xl border-border shadow-sm">
-              <CardContent className="p-5 sm:p-6">
-                {isLoading ? (
-                  <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
-                    <Loader2 className="size-8 animate-spin text-primary" />
-                    <p className="text-sm">Đang tải thông tin cá nhân...</p>
+                <div className="mb-8 grid min-w-0 items-center gap-6 border-b border-border pb-6 xl:px-12 xl:grid-cols-[minmax(0,1fr)_auto]">
+                  <div className="flex min-w-0 items-center gap-4">
+                    <div className="relative shrink-0 aspect-square">
+                      <AvatarPreview
+                        src={displayAvatar}
+                        name={displayName}
+                        className={cn(
+                          'size-20 shrink-0 aspect-square border-2 text-2xl',
+                          selectedAvatarFile
+                            ? 'border-amber-500 ring-2 ring-amber-500/20'
+                            : 'border-primary/30',
+                        )}
+                      />
+                      <input
+                        type="file"
+                        ref={fileInputRef}
+                        onChange={handleAvatarSelect}
+                        accept="image/*"
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isSaving}
+                        title="Chọn ảnh đại diện mới"
+                        aria-label="Chọn ảnh đại diện mới"
+                        className="absolute bottom-0 right-0 flex size-7 items-center justify-center rounded-full bg-primary text-white shadow-md hover:brightness-110 transition cursor-pointer disabled:opacity-50"
+                      >
+                        <Camera className="size-3.5" />
+                      </button>
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <h3 title={displayName} className="truncate text-lg font-bold">
+                        <PrivateTextPreview label="Họ tên" value={displayName} />
+                        {selectedAvatarFile && (
+                          <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-warning/10 text-warning-ink border border-amber-500/20">
+                            Ảnh mới chờ lưu
+                          </span>
+                        )}
+                      </h3>
+                      <PrivateTextPreview label="Tên đăng nhập" value={'@' + profile.username} />
+                      <PrivateTextPreview label="Email" value={profile.email} />
+                      <span className="inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
+                        {roleDisplay}
+                      </span>
+                    </div>
                   </div>
-                ) : (
-                  <>
-                    {/* User Avatar Header */}
-                    <div className="mb-8 grid min-w-0 items-center gap-6 border-b border-border pb-6 xl:px-12 xl:grid-cols-[minmax(0,1fr)_auto]"><div className="flex min-w-0 items-center gap-4">
-                      <div className="relative shrink-0 aspect-square">
-                        <AvatarPreview src={displayAvatar} name={displayName} className={cn('size-20 shrink-0 aspect-square border-2 text-2xl',
-                          selectedAvatarFile ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-primary/30')} />
-                        <input
-                          type="file"
-                          ref={fileInputRef}
-                          onChange={handleAvatarSelect}
-                          accept="image/*"
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          disabled={isSaving}
-                          title="Chọn ảnh đại diện mới" aria-label="Chọn ảnh đại diện mới"
-                          className="absolute bottom-0 right-0 flex size-7 items-center justify-center rounded-full bg-primary text-white shadow-md hover:brightness-110 transition cursor-pointer disabled:opacity-50"
-                        >
-                          <Camera className="size-3.5" />
-                        </button>
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <h3 title={displayName} className="truncate text-lg font-bold">
-                          <PrivateTextPreview label="Họ tên" value={displayName}/>
-                          {selectedAvatarFile && (
-                            <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-warning/10 text-warning-ink border border-amber-500/20">
-                              Ảnh mới chờ lưu
-                            </span>
-                          )}
-                        </h3>
-                        <PrivateTextPreview label="Tên đăng nhập" value={"@"+profile.username}/><PrivateTextPreview label="Email" value={profile.email}/>
-                        <span className="inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
-                          {roleDisplay}
-                        </span>
-                      </div>
+
+                  <ProfileRankSummary />
+                </div>
+
+                <form
+                  onSubmit={handleSave}
+                  className="space-y-4 [&_input]:h-11 [&_select]:h-11 [&_[data-slot=select-trigger]]:h-11"
+                >
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Tên đăng nhập</Label>
+                      <Input
+                        value={profile.username}
+                        disabled
+                        className="bg-muted text-sm cursor-not-allowed opacity-75"
+                      />
                     </div>
 
-                    <ProfileRankSummary/></div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Email</Label>
+                      <Input
+                        type="email"
+                        value={profile.email}
+                        disabled
+                        className="bg-muted text-sm cursor-not-allowed opacity-75"
+                      />
+                    </div>
 
-                    <form onSubmit={handleSave} className="space-y-4 [&_input]:h-11 [&_select]:h-11 [&_[data-slot=select-trigger]]:h-11">
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Tên đăng nhập</Label>
-                          <Input
-                            value={profile.username}
-                            disabled
-                            className="bg-muted text-sm cursor-not-allowed opacity-75"
-                          />
-                        </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Họ và tên *</Label>
+                      <Input
+                        value={profile.fullName}
+                        onChange={(e) => setProfile({ ...profile, fullName: e.target.value })}
+                        className="bg-background text-sm"
+                        placeholder="Nhập họ và tên"
+                        required
+                        disabled={isSaving}
+                      />
+                    </div>
 
-                        <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Email</Label>
-                          <Input
-                            type="email"
-                            value={profile.email}
-                            disabled
-                            className="bg-muted text-sm cursor-not-allowed opacity-75"
-                          />
-                        </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Số điện thoại</Label>
+                      <Input
+                        value={profile.phone}
+                        onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
+                        className="bg-background text-sm"
+                        placeholder="0912 345 678"
+                        disabled={isSaving}
+                      />
+                    </div>
 
-                        <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Họ và tên *</Label>
-                          <Input
-                            value={profile.fullName}
-                            onChange={(e) => setProfile({ ...profile, fullName: e.target.value })}
-                            className="bg-background text-sm"
-                            placeholder="Nhập họ và tên"
-                            required
-                            disabled={isSaving}
-                          />
-                        </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Giới tính</Label>
+                      <Select
+                        value={profile.gender}
+                        onValueChange={(val) => setProfile({ ...profile, gender: val })}
+                        disabled={isSaving}
+                      >
+                        <SelectTrigger className="bg-background text-sm w-full">
+                          <SelectValue placeholder="Chọn giới tính" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Nam">Nam</SelectItem>
+                          <SelectItem value="Nữ">Nữ</SelectItem>
+                          <SelectItem value="Khác">Khác</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-                        <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Số điện thoại</Label>
-                          <Input
-                            value={profile.phone}
-                            onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
-                            className="bg-background text-sm"
-                            placeholder="0912 345 678"
-                            disabled={isSaving}
-                          />
-                        </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Ngày sinh</Label>
+                      <Input
+                        type="date"
+                        value={profile.dateOfBirth}
+                        onChange={(e) => setProfile({ ...profile, dateOfBirth: e.target.value })}
+                        className="bg-background text-sm"
+                        disabled={isSaving}
+                      />
+                    </div>
 
-                        <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Giới tính</Label>
-                          <Select
-                            value={profile.gender}
-                            onValueChange={(val) => setProfile({ ...profile, gender: val })}
-                            disabled={isSaving}
-                          >
-                            <SelectTrigger className="bg-background text-sm w-full">
-                              <SelectValue placeholder="Chọn giới tính" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Nam">Nam</SelectItem>
-                              <SelectItem value="Nữ">Nữ</SelectItem>
-                              <SelectItem value="Khác">Khác</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label className="text-xs font-semibold">Thành phố / Tỉnh</Label>
+                      <Select
+                        value={profile.city}
+                        onValueChange={(val) => setProfile({ ...profile, city: val })}
+                        disabled={isSaving}
+                      >
+                        <SelectTrigger className="bg-background text-sm w-full">
+                          <SelectValue placeholder="Chọn thành phố" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</SelectItem>
+                          <SelectItem value="Hà Nội">Hà Nội</SelectItem>
+                          <SelectItem value="Đà Nẵng">Đà Nẵng</SelectItem>
+                          <SelectItem value="Cần Thơ">Cần Thơ</SelectItem>
+                          <SelectItem value="Hải Phòng">Hải Phòng</SelectItem>
+                          <SelectItem value="Bình Dương">Bình Dương</SelectItem>
+                          <SelectItem value="Đồng Nai">Đồng Nai</SelectItem>
+                          <SelectItem value="Khánh Hòa">Khánh Hòa</SelectItem>
+                          <SelectItem value="Bà Rịa - Vũng Tàu">Bà Rịa - Vũng Tàu</SelectItem>
+                          <SelectItem value="Khác">Khác</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-                        <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Ngày sinh</Label>
-                          <Input
-                            type="date"
-                            value={profile.dateOfBirth}
-                            onChange={(e) => setProfile({ ...profile, dateOfBirth: e.target.value })}
-                            className="bg-background text-sm"
-                            disabled={isSaving}
-                          />
-                        </div>
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label className="text-xs font-semibold">Địa chỉ chi tiết</Label>
+                      <Input
+                        value={profile.address}
+                        onChange={(e) => setProfile({ ...profile, address: e.target.value })}
+                        placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."
+                        className="bg-background text-sm"
+                        disabled={isSaving}
+                      />
+                    </div>
+                  </div>
 
-                        <div className="space-y-1.5 sm:col-span-2">
-                          <Label className="text-xs font-semibold">Thành phố / Tỉnh</Label>
-                          <Select
-                            value={profile.city}
-                            onValueChange={(val) => setProfile({ ...profile, city: val })}
-                            disabled={isSaving}
-                          >
-                            <SelectTrigger className="bg-background text-sm w-full">
-                              <SelectValue placeholder="Chọn thành phố" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</SelectItem>
-                              <SelectItem value="Hà Nội">Hà Nội</SelectItem>
-                              <SelectItem value="Đà Nẵng">Đà Nẵng</SelectItem>
-                              <SelectItem value="Cần Thơ">Cần Thơ</SelectItem>
-                              <SelectItem value="Hải Phòng">Hải Phòng</SelectItem>
-                              <SelectItem value="Bình Dương">Bình Dương</SelectItem>
-                              <SelectItem value="Đồng Nai">Đồng Nai</SelectItem>
-                              <SelectItem value="Khánh Hòa">Khánh Hòa</SelectItem>
-                              <SelectItem value="Bà Rịa - Vũng Tàu">Bà Rịa - Vũng Tàu</SelectItem>
-                              <SelectItem value="Khác">Khác</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-
-                        <div className="space-y-1.5 sm:col-span-2">
-                          <Label className="text-xs font-semibold">Địa chỉ chi tiết</Label>
-                          <Input
-                            value={profile.address}
-                            onChange={(e) => setProfile({ ...profile, address: e.target.value })}
-                            placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."
-                            className="bg-background text-sm"
-                            disabled={isSaving}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3 pt-4 border-t border-border mt-6">
-                        <Button
-                          type="submit"
-                          disabled={isSaving}
-                          className="font-bold px-6 flex items-center gap-2"
-                        >
-                          {isSaving && <Loader2 className="size-4 animate-spin" />}
-                          {isSaving ? 'Đang lưu...' : 'Lưu thay đổi'}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="px-6"
-                          disabled={isSaving}
-                          onClick={handleResetForm}
-                        >
-                          Hủy
-                        </Button>
-                      </div>
-                    </form>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+                  <div className="flex items-center gap-3 pt-4 border-t border-border mt-6">
+                    <Button
+                      type="submit"
+                      disabled={isSaving}
+                      className="font-bold px-6 flex items-center gap-2"
+                    >
+                      {isSaving && <Loader2 className="size-4 animate-spin" />}
+                      {isSaving ? 'Đang lưu...' : 'Lưu thay đổi'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="px-6"
+                      disabled={isSaving}
+                      onClick={handleResetForm}
+                    >
+                      Hủy
+                    </Button>
+                  </div>
+                </form>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </AccountLayout>
   );
 }

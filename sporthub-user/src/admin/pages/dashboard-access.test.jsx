@@ -12,7 +12,7 @@ vi.mock('@/services/use-venue-directory', () => ({
   useVenueDirectory: () => ({ data: [] }),
 }));
 vi.mock('@/services/dashboardService', async (importOriginal) => ({
-  ...await importOriginal(),
+  ...(await importOriginal()),
   getDashboard: vi.fn(),
 }));
 
@@ -24,9 +24,17 @@ afterEach(() => {
 it('opens the venue panel when staff can view venues alone', async () => {
   const claims = { sub: 'staff01', userId: 3, roles: ['STAFF'], permissions: ['VIEW_VENUES'] };
   localStorage.setItem('accessToken', 'e30.' + btoa(JSON.stringify(claims)) + '.signature');
-  getDashboard.mockResolvedValue({ canViewBookings: false, canViewMatches: false, canViewTournaments: false });
+  getDashboard.mockResolvedValue({
+    canViewBookings: false,
+    canViewMatches: false,
+    canViewTournaments: false,
+  });
 
-  render(<MemoryRouter><DashboardPage /></MemoryRouter>);
+  render(
+    <MemoryRouter>
+      <DashboardPage />
+    </MemoryRouter>,
+  );
 
   expect(await screen.findByText('Bản đồ cơ sở')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Cơ sở' }).getAttribute('aria-pressed')).toBe('true');

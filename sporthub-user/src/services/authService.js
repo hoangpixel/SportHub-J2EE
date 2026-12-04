@@ -5,10 +5,16 @@ export const authService = {
     return (await axiosClient.post('/auth/password-reset/request', { email })).data;
   },
   async verifyPasswordOtp(email, otp, challengeId) {
-    return (await axiosClient.post('/auth/password-reset/verify', { email, otp, challengeId })).data;
+    return (await axiosClient.post('/auth/password-reset/verify', { email, otp, challengeId }))
+      .data;
   },
   async resetPassword(email, resetToken, newPassword, confirmPassword) {
-    const response = await axiosClient.post('/auth/password-reset/reset', { email, resetToken, newPassword, confirmPassword });
+    const response = await axiosClient.post('/auth/password-reset/reset', {
+      email,
+      resetToken,
+      newPassword,
+      confirmPassword,
+    });
     localStorage.removeItem('accessToken');
     localStorage.removeItem('user');
     return response.data;
@@ -44,24 +50,29 @@ export const authService = {
       password: data.password,
       fullName: data.fullName?.trim(),
     });
-    const result=response.data;
-    const id=result?.id;
-    if(!(Number.isSafeInteger(id)&&id>0||typeof id==='string'&&/^[1-9][0-9]*$/.test(id))||result.username!==data.username?.trim()||result.fullName!==data.fullName?.trim()||result.email!==data.email?.trim().toLowerCase())throw Error('INVALID_REGISTRATION_RESPONSE');
+    const result = response.data;
+    const id = result?.id;
+    if (
+      !(
+        (Number.isSafeInteger(id) && id > 0) ||
+        (typeof id === 'string' && /^[1-9][0-9]*$/.test(id))
+      ) ||
+      result.username !== data.username?.trim() ||
+      result.fullName !== data.fullName?.trim() ||
+      result.email !== data.email?.trim().toLowerCase()
+    )
+      throw Error('INVALID_REGISTRATION_RESPONSE');
     return response.data;
   },
 
-  /**
-   * Đăng xuất khỏi hệ thống
-   */
+
   logout() {
     localStorage.removeItem('accessToken');
     localStorage.removeItem('user');
     window.location.href = '/login';
   },
 
-  /**
-   * Lấy thông tin người dùng hiện tại từ API
-   */
+
   async getMe() {
     const response = await axiosClient.get('/users/me');
     return response.data;

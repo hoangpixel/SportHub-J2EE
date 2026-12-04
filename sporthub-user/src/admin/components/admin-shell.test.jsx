@@ -5,9 +5,23 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminShell } from './admin-shell';
 import AccessRoute from '@/components/auth/AccessRoute';
 
-const adminPermissions = ['VIEW_VENUES', 'VIEW_COURTS', 'MANAGE_BOOKINGS', 'VIEW_SPORTS',
-  'VIEW_TOURNAMENTS', 'VIEW_MATCHES', 'VIEW_TEAMS', 'VIEW_PAYMENTS', 'MANAGE_VOUCHERS',
-  'VIEW_USERS', 'VIEW_ROLES', 'VIEW_PERMISSIONS', 'MODERATE_REVIEWS', 'VIEW_USER_SPORT_RANKS', 'MANAGE_RANK_SEASONS'];
+const adminPermissions = [
+  'VIEW_VENUES',
+  'VIEW_COURTS',
+  'MANAGE_BOOKINGS',
+  'VIEW_SPORTS',
+  'VIEW_TOURNAMENTS',
+  'VIEW_MATCHES',
+  'VIEW_TEAMS',
+  'VIEW_PAYMENTS',
+  'MANAGE_VOUCHERS',
+  'VIEW_USERS',
+  'VIEW_ROLES',
+  'VIEW_PERMISSIONS',
+  'MODERATE_REVIEWS',
+  'VIEW_USER_SPORT_RANKS',
+  'MANAGE_RANK_SEASONS',
+];
 
 vi.mock('@/hooks/use-current-user-profile', () => ({
   default: () => ({ fullName: 'Admin Profile', username: 'admin', avatarUrl: null }),
@@ -21,7 +35,13 @@ vi.mock('@/services/supportSocket', () => ({
 }));
 
 function session(roles, permissions) {
-  const claims = { sub: 'admin', userId: 1, roles, permissions, exp: Math.floor(Date.now() / 1000) + 3600 };
+  const claims = {
+    sub: 'admin',
+    userId: 1,
+    roles,
+    permissions,
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  };
   localStorage.setItem('accessToken', 'e30.' + btoa(JSON.stringify(claims)) + '.signature');
 }
 
@@ -29,16 +49,28 @@ function mount(roles, permissions = []) {
   session(roles, permissions);
   function Page() {
     const { pathname } = useLocation();
-    return <AdminShell><main data-testid="current-page">{pathname}</main></AdminShell>;
+    return (
+      <AdminShell>
+        <main data-testid="current-page">{pathname}</main>
+      </AdminShell>
+    );
   }
-  return render(<MemoryRouter initialEntries={['/admin']}><Page /></MemoryRouter>);
+  return render(
+    <MemoryRouter initialEntries={['/admin']}>
+      <Page />
+    </MemoryRouter>,
+  );
 }
 
 it('keeps branding, account and navigation fixed across dashboard, schedule and venues', async () => {
   const user = userEvent.setup();
   const { container } = mount(['ROLE_ADMIN'], adminPermissions);
   const sidebar = container.querySelector('aside');
-  const links = () => [...sidebar.querySelectorAll('nav a')].map(link => [link.getAttribute('href'), link.textContent]);
+  const links = () =>
+    [...sidebar.querySelectorAll('nav a')].map((link) => [
+      link.getAttribute('href'),
+      link.textContent,
+    ]);
   const originalLinks = links();
   expect(sidebar.querySelector('.venue-brand')).not.toBeNull();
   expect(within(sidebar).getByText('Admin Profile')).not.toBeNull();
@@ -91,7 +123,10 @@ it('matches the Owner menu to supported pages and hides voucher management for v
 });
 
 it('shows Staff dashboard and booking in both menus while hiding unsupported pages', () => {
-  mount(['ROLE_STAFF'], ['VIEW_VENUES', 'MANAGE_BOOKINGS', 'VIEW_PAYMENTS', 'VIEW_VOUCHERS', 'MODERATE_REVIEWS']);
+  mount(
+    ['ROLE_STAFF'],
+    ['VIEW_VENUES', 'MANAGE_BOOKINGS', 'VIEW_PAYMENTS', 'VIEW_VOUCHERS', 'MODERATE_REVIEWS'],
+  );
   for (const name of ['Điều hướng quản trị', 'Danh mục']) {
     const menu = within(screen.getByRole('navigation', { name }));
     expect(menu.getByRole('link', { name: /^Tổng quan$/i })).toBeTruthy();
@@ -101,7 +136,10 @@ it('shows Staff dashboard and booking in both menus while hiding unsupported pag
 });
 
 it('does not show Rank management without the explicit grant', () => {
-  mount(['ROLE_ADMIN'], adminPermissions.filter(value => value !== 'VIEW_USER_SPORT_RANKS'));
+  mount(
+    ['ROLE_ADMIN'],
+    adminPermissions.filter((value) => value !== 'VIEW_USER_SPORT_RANKS'),
+  );
   expect(screen.queryByRole('link', { name: 'Quản lý Rank' })).toBeNull();
   expect(screen.getByRole('link', { name: 'Mùa xếp hạng' })).toBeTruthy();
 });
@@ -119,13 +157,27 @@ it.each([
   ['/admin/bookings', 'STAFF', ['MANAGE_BOOKINGS'], true],
   ['/admin/bookings/operations', 'STAFF', ['MANAGE_BOOKINGS'], false],
   ['/admin/bookings/operations', 'STAFF', ['VIEW_OWNER_BOOKINGS'], true],
-])('applies the page policy to direct navigation for %s as %s', (page, role, permissions, allowed) => {
-  session(['ROLE_' + role], permissions);
-  render(<MemoryRouter initialEntries={[page]}>
-    <Routes>
-      <Route path={page} element={<AccessRoute adminPage={page}><h1>Trang quản trị</h1></AccessRoute>} />
-      <Route path="/" element={<h1>Trang chủ</h1>} />
-    </Routes>
-  </MemoryRouter>);
-  expect(screen.getByRole('heading', { name: allowed ? 'Trang quản trị' : 'Trang chủ' })).toBeTruthy();
-});
+])(
+  'applies the page policy to direct navigation for %s as %s',
+  (page, role, permissions, allowed) => {
+    session(['ROLE_' + role], permissions);
+    render(
+      <MemoryRouter initialEntries={[page]}>
+        <Routes>
+          <Route
+            path={page}
+            element={
+              <AccessRoute adminPage={page}>
+                <h1>Trang quản trị</h1>
+              </AccessRoute>
+            }
+          />
+          <Route path="/" element={<h1>Trang chủ</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole('heading', { name: allowed ? 'Trang quản trị' : 'Trang chủ' }),
+    ).toBeTruthy();
+  },
+);

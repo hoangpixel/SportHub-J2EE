@@ -31,20 +31,28 @@ export function recurringCustomerError(error, fallback) {
 export const recurringApi = {
   quote: (selection) => axiosClient.post('/booking-groups/quote', selection).then(data),
   submit: (body) => axiosClient.post(requests, body).then(data),
-  requests: (owner, page, keyword) => axiosClient.get(owner ? ownerRequests : requests + '/my', { params: { page, keyword } }).then(data),
-  previewOffer: (id, terms) => axiosClient.post(ownerRequests + '/' + id + '/quote', terms).then(data),
+  requests: (owner, page, keyword) =>
+    axiosClient
+      .get(owner ? ownerRequests : requests + '/my', { params: { page, keyword } })
+      .then(data),
+  previewOffer: (id, terms) =>
+    axiosClient.post(ownerRequests + '/' + id + '/quote', terms).then(data),
   offer: (id, body) => axiosClient.put(ownerRequests + '/' + id + '/offer', body).then(data),
   accept: (id, version) => axiosClient.put(requests + '/' + id + '/accept', { version }).then(data),
-  reject: (id, owner, body) => axiosClient.put((owner ? ownerRequests : requests) + '/' + id + '/reject', body).then(data),
-  mine: (page, keyword) => axiosClient.get('/booking-groups/my', { params: { page, keyword } }).then(data),
+  reject: (id, owner, body) =>
+    axiosClient.put((owner ? ownerRequests : requests) + '/' + id + '/reject', body).then(data),
+  mine: (page, keyword) =>
+    axiosClient.get('/booking-groups/my', { params: { page, keyword } }).then(data),
   detail: (id) => axiosClient.get(group(id)).then(data),
   cancel: (id) => axiosClient.put(group(id) + '/cancel').then(data),
   pay: (id) => axiosClient.post('/payments/payos' + group(id), {}, { timeout: 40000 }).then(data),
   payment: (id) => axiosClient.get('/payments/payos' + group(id)).then(data),
   ownerPolicy: (id) => axiosClient.get(ownerCourt(id) + '/recurring-policy').then(data),
-  savePolicy: (id, policy) => axiosClient.put(ownerCourt(id) + '/recurring-policy', policy).then(data),
+  savePolicy: (id, policy) =>
+    axiosClient.put(ownerCourt(id) + '/recurring-policy', policy).then(data),
   ownerDetail: (id, groupId) => axiosClient.get(ownerCourt(id) + group(groupId)).then(data),
-  owned: (id, page) => axiosClient.get(ownerCourt(id) + '/booking-groups', { params: { page } }).then(data),
+  owned: (id, page) =>
+    axiosClient.get(ownerCourt(id) + '/booking-groups', { params: { page } }).then(data),
   admin: (page) => axiosClient.get('/admin/booking-groups', { params: { page } }).then(data),
   adminDetail: (id) => axiosClient.get('/admin' + group(id)).then(data),
 };

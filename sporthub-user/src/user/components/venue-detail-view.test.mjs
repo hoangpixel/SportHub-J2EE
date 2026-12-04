@@ -2,25 +2,51 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { minimumCourtPrice } from './venue-detail-view.mjs';
-import { cleanVenueDescription, facilityNamesFromDescription, packVenueDescriptionWithFacilities } from '../../services/venue-facilities.mjs';
+import {
+  cleanVenueDescription,
+  facilityNamesFromDescription,
+  packVenueDescriptionWithFacilities,
+} from '../../services/venue-facilities.mjs';
 
 const date = '2026-11-20';
 const row = { status: 'ACTIVE', slotStartTime: '06:00:00', slotEndTime: '06:30:00', price: 130000 };
 
 test('court cards show actual configured minimum with its slot duration, not hourly hints', () => {
-  assert.deepEqual(minimumCourtPrice([row, { ...row, price: 150000, slotStartTime: '17:00', slotEndTime: '17:30' }], { pricePerHour: 999999 }, date), { duration: 30, min: 130000, max: 130000 });
-  assert.equal(minimumCourtPrice([{ ...row, slotEndTime: '07:30', price: 200000 }], {}, date).duration, 90);
+  assert.deepEqual(
+    minimumCourtPrice(
+      [row, { ...row, price: 150000, slotStartTime: '17:00', slotEndTime: '17:30' }],
+      { pricePerHour: 999999 },
+      date,
+    ),
+    { duration: 30, min: 130000, max: 130000 },
+  );
+  assert.equal(
+    minimumCourtPrice([{ ...row, slotEndTime: '07:30', price: 200000 }], {}, date).duration,
+    90,
+  );
 });
 
 test('missing, expired, future, inactive and invalid prices never fabricate a card price', () => {
-  for (const prices of [[], [{ ...row, status: 'INACTIVE' }], [{ ...row, effectiveTo: '2026-11-19' }], [{ ...row, effectiveFrom: '2026-11-21' }], [{ ...row, price: null }], [{ ...row, price: -1 }], [{ ...row, slotEndTime: '05:00' }]]) {
+  for (const prices of [
+    [],
+    [{ ...row, status: 'INACTIVE' }],
+    [{ ...row, effectiveTo: '2026-11-19' }],
+    [{ ...row, effectiveFrom: '2026-11-21' }],
+    [{ ...row, price: null }],
+    [{ ...row, price: -1 }],
+    [{ ...row, slotEndTime: '05:00' }],
+  ]) {
     assert.equal(minimumCourtPrice(prices, { pricePerHour: 100000 }, date), null);
   }
   assert.equal(minimumCourtPrice([{ ...row, price: 0 }], {}, date).min, 0);
 });
 
 test('public venue description and facilities use the existing API metadata separately', () => {
-  const description = packVenueDescriptionWithFacilities('Venue description', ['Parking', 'Changing room'], 123);
+  const description = packVenueDescriptionWithFacilities(
+    'Venue description',
+    ['Parking', 'Changing room'],
+    123,
+  );
   assert.equal(cleanVenueDescription(description), 'Venue description');
   assert.deepEqual(facilityNamesFromDescription(description), ['Parking', 'Changing room']);
   assert.equal(cleanVenueDescription(null), '');

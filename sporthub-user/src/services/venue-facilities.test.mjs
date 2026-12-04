@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanVenueDescription, facilityNamesFromDescription, packVenueDescriptionWithFacilities } from './venue-facilities.mjs';
+import {
+  cleanVenueDescription,
+  facilityNamesFromDescription,
+  packVenueDescriptionWithFacilities,
+} from './venue-facilities.mjs';
 
 test('facility metadata round-trips without leaking into the visible description', () => {
   const encoded = packVenueDescriptionWithFacilities('Intro text', ['Wifi', 'Parking'], 12);

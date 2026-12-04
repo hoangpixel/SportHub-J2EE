@@ -1,5 +1,5 @@
-import { afterEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { afterEach, vi } from 'vitest';
+import { cleanup } from '@testing-library/react';
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -24,8 +24,8 @@ window.matchMedia = (query) => ({
 Element.prototype.scrollIntoView = vi.fn();
 Element.prototype.getAnimations = () => [];
 HTMLDialogElement.prototype.showModal = function () {
-  this.setAttribute("open", "");
+  this.setAttribute('open', '');
 };
 HTMLDialogElement.prototype.close = function () {
-  this.removeAttribute("open");
+  this.removeAttribute('open');
 };

@@ -9,10 +9,7 @@ export const getPermissions = () => {
 };
 
 export const updateRolePermissions = (roleId, permissionCodes) => {
-  return axiosClient.put(
-    `/admin/access/roles/${roleId}/permissions`,
-    {
-      permissionCodes,
-    }
-  );
+  return axiosClient.put(`/admin/access/roles/${roleId}/permissions`, {
+    permissionCodes,
+  });
 };

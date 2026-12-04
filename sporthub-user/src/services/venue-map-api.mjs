@@ -8,8 +8,12 @@ export async function fetchVenueMapPages(load, params = {}, signal) {
   do {
     signal?.throwIfAborted();
     const { data } = await load({ ...params, page, size: 100 }, signal);
-    if (!Array.isArray(data?.content) || !Number.isInteger(data.totalPages) || data.totalPages < 0
-      || (data.totalPages === 0 && data.content.length > 0)) {
+    if (
+      !Array.isArray(data?.content) ||
+      !Number.isInteger(data.totalPages) ||
+      data.totalPages < 0 ||
+      (data.totalPages === 0 && data.content.length > 0)
+    ) {
       throw new Error('Dữ liệu cơ sở trên bản đồ không hợp lệ.');
     }
     totalPages = data.totalPages;
@@ -21,7 +25,11 @@ export async function fetchVenueMapPages(load, params = {}, signal) {
 
 export async function lookupVenueAddress(post, address, { signal } = {}) {
   const { data } = await post('/owner/venues/geocode', venueAddressParts(address), { signal });
-  if (!data || !Object.hasOwn(data, 'location') || (data.location !== null && !venuePosition(data.location))) {
+  if (
+    !data ||
+    !Object.hasOwn(data, 'location') ||
+    (data.location !== null && !venuePosition(data.location))
+  ) {
     throw new Error('Dữ liệu tìm địa chỉ không hợp lệ.');
   }
   return data.location;

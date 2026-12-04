@@ -27,15 +27,11 @@ export const updateSportIcon = (id, file) => {
   const formData = new FormData();
   formData.append('file', file);
 
-  return axiosClient.put(
-    `/admin/sports/${id}/icon`,
-    formData,
-    {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    }
-  );
+  return axiosClient.put(`/admin/sports/${id}/icon`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
 };
 
 export const deleteSport = (id) => {

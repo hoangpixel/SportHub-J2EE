@@ -18,13 +18,7 @@ import {
 import Swal from 'sweetalert2';
 
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -45,11 +39,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 
 import {
   Dialog,
@@ -60,10 +50,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
-import {
-  PageHeader,
-  StatusBadge,
-} from '@/components/shared';
+import { PageHeader, StatusBadge } from '@/components/shared';
 
 import { cn } from '@/services/utils';
 import { getRoles } from '@/services/accessControlService';
@@ -78,14 +65,11 @@ import {
   updateAdminUserStatus,
 } from '@/services/adminUserService';
 
-import {
-  showErrorAlert,
-  showToast,
-} from '@/services/toast';
+import { showErrorAlert, showToast } from '@/services/toast';
 
-// ==========================================
-// ROLE META
-// ==========================================
+
+
+
 const roleMeta = {
   ADMIN: {
     label: 'Quản trị',
@@ -142,11 +126,7 @@ const initials = (name = '') => {
 };
 
 const emptyToNull = (value) => {
-  if (
-    value === undefined ||
-    value === null ||
-    value === ''
-  ) {
+  if (value === undefined || value === null || value === '') {
     return null;
   }
 
@@ -164,41 +144,29 @@ export default function UsersPage() {
   const [userSort, setUserSort] = useState('id:desc');
 
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] =
-    useState(0);
-  const [totalElements, setTotalElements] =
-    useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
 
-  const [loading, setLoading] =
-    useState(true);
-  const [saving, setSaving] =
-    useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  // USER FORM
-  const [formOpen, setFormOpen] =
-    useState(false);
 
-  const [editingUser, setEditingUser] =
-    useState(null);
+  const [formOpen, setFormOpen] = useState(false);
 
-  const [userForm, setUserForm] =
-    useState(emptyUserForm);
+  const [editingUser, setEditingUser] = useState(null);
 
-  const [avatarFile, setAvatarFile] =
-    useState(null);
+  const [userForm, setUserForm] = useState(emptyUserForm);
 
-  const [avatarPreview, setAvatarPreview] =
-    useState('');
+  const [avatarFile, setAvatarFile] = useState(null);
 
-  // ROLE MODAL
-  const [roleUser, setRoleUser] =
-    useState(null);
+  const [avatarPreview, setAvatarPreview] = useState('');
 
-  const [selectedRoles, setSelectedRoles] =
-    useState([]);
 
-  const [savingRoles, setSavingRoles] =
-    useState(false);
+  const [roleUser, setRoleUser] = useState(null);
+
+  const [selectedRoles, setSelectedRoles] = useState([]);
+
+  const [savingRoles, setSavingRoles] = useState(false);
 
   const pageSize = 10;
 
@@ -208,56 +176,44 @@ export default function UsersPage() {
   const canUpdateUserStatus = hasPermission('UPDATE_USER_STATUS');
   const canUpdateUserRoles = hasPermission('UPDATE_USER_ROLES');
 
-  // ==========================================
-  // LOAD ROLES
-  // ==========================================
+
+
+
   const loadRoles = async () => {
     try {
       const response = await getRoles();
 
       setRoles(response.data || []);
     } catch (error) {
-      console.error(
-        'Lỗi tải role:',
-        error
-      );
+      console.error('Lỗi tải role:', error);
     }
   };
 
-  // ==========================================
-  // LOAD USERS
-  // ==========================================
+
+
+
   const loadUsers = async () => {
     try {
       setLoading(true);
 
-      const response =
-        await getAdminUsers(
-          keyword,
-          page,
-          pageSize,
-          { status: statusFilter || undefined, role: roleFilter || undefined, sortBy: userSort.split(':')[0], direction: userSort.split(':')[1] }
-        );
+      const response = await getAdminUsers(keyword, page, pageSize, {
+        status: statusFilter || undefined,
+        role: roleFilter || undefined,
+        sortBy: userSort.split(':')[0],
+        direction: userSort.split(':')[1],
+      });
 
       const data = response.data;
 
       setUsers(data.content || []);
-      setTotalPages(
-        data.totalPages || 0
-      );
-      setTotalElements(
-        data.totalElements || 0
-      );
+      setTotalPages(data.totalPages || 0);
+      setTotalElements(data.totalElements || 0);
     } catch (error) {
-      console.error(
-        'Lỗi tải danh sách user:',
-        error
-      );
+      console.error('Lỗi tải danh sách user:', error);
 
       showErrorAlert(
         'Không thể tải người dùng',
-        error.response?.data?.message ||
-          'Đã xảy ra lỗi khi tải danh sách tài khoản.'
+        error.response?.data?.message || 'Đã xảy ra lỗi khi tải danh sách tài khoản.',
       );
     } finally {
       setLoading(false);
@@ -272,9 +228,9 @@ export default function UsersPage() {
     loadUsers();
   }, [keyword, page, statusFilter, roleFilter, userSort]);
 
-  // ==========================================
-  // SEARCH DEBOUNCE
-  // ==========================================
+
+
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setPage(0);
@@ -284,23 +240,22 @@ export default function UsersPage() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  // ==========================================
-  // ROLE COUNTS
-  // ==========================================
+
+
+
   const roleCounts = useMemo(() => {
     const result = {};
 
     roles.forEach((role) => {
-      result[role.name] =
-        role.userCount || 0;
+      result[role.name] = role.userCount || 0;
     });
 
     return result;
   }, [roles]);
 
-  // ==========================================
-  // FORM CHANGE
-  // ==========================================
+
+
+
   const updateForm = (name, value) => {
     setUserForm((current) => ({
       ...current,
@@ -308,9 +263,9 @@ export default function UsersPage() {
     }));
   };
 
-  // ==========================================
-  // OPEN CREATE
-  // ==========================================
+
+
+
   const openCreate = () => {
     setEditingUser(null);
     setUserForm(emptyUserForm);
@@ -321,9 +276,9 @@ export default function UsersPage() {
     setFormOpen(true);
   };
 
-  // ==========================================
-  // OPEN EDIT
-  // ==========================================
+
+
+
   const openEdit = (user) => {
     setEditingUser(user);
 
@@ -334,41 +289,30 @@ export default function UsersPage() {
       fullName: user.fullName || '',
       phone: user.phone || '',
       gender: user.gender || '',
-      dateOfBirth:
-        user.dateOfBirth || '',
+      dateOfBirth: user.dateOfBirth || '',
       city: user.city || '',
       address: user.address || '',
-      status:
-        user.status || 'ACTIVE',
-      role:
-        user.roles?.[0] || 'USER',
+      status: user.status || 'ACTIVE',
+      role: user.roles?.[0] || 'USER',
     });
 
     setAvatarFile(null);
 
-    setAvatarPreview(
-      user.avatarUrl || ''
-    );
+    setAvatarPreview(user.avatarUrl || '');
 
     setFormOpen(true);
   };
 
-  // ==========================================
-  // CLOSE FORM
-  // ==========================================
+
+
+
   const closeForm = () => {
     if (saving) {
       return;
     }
 
-    if (
-      avatarPreview?.startsWith(
-        'blob:'
-      )
-    ) {
-      URL.revokeObjectURL(
-        avatarPreview
-      );
+    if (avatarPreview?.startsWith('blob:')) {
+      URL.revokeObjectURL(avatarPreview);
     }
 
     setFormOpen(false);
@@ -378,82 +322,51 @@ export default function UsersPage() {
     setAvatarPreview('');
   };
 
-  // ==========================================
-  // SELECT AVATAR
-  // ==========================================
-  const handleSelectAvatar = (
-    event
-  ) => {
-    const file =
-      event.target.files?.[0];
+
+
+
+  const handleSelectAvatar = (event) => {
+    const file = event.target.files?.[0];
 
     if (!file) {
       return;
     }
 
-    if (
-      !file.type.startsWith(
-        'image/'
-      )
-    ) {
-      showErrorAlert(
-        'File không hợp lệ',
-        'Vui lòng chọn một file hình ảnh.'
-      );
+    if (!file.type.startsWith('image/')) {
+      showErrorAlert('File không hợp lệ', 'Vui lòng chọn một file hình ảnh.');
 
       event.target.value = '';
       return;
     }
 
-    if (
-      avatarPreview?.startsWith(
-        'blob:'
-      )
-    ) {
-      URL.revokeObjectURL(
-        avatarPreview
-      );
+    if (avatarPreview?.startsWith('blob:')) {
+      URL.revokeObjectURL(avatarPreview);
     }
 
-    const previewUrl =
-      URL.createObjectURL(file);
+    const previewUrl = URL.createObjectURL(file);
 
     setAvatarFile(file);
     setAvatarPreview(previewUrl);
   };
 
-  // ==========================================
-  // CREATE / UPDATE USER
-  // ==========================================
-  const handleSubmitUser = async (
-    event
-  ) => {
+
+
+
+  const handleSubmitUser = async (event) => {
     event.preventDefault();
 
     if (!userForm.username.trim()) {
-      showErrorAlert(
-        'Thiếu thông tin',
-        'Username không được để trống.'
-      );
+      showErrorAlert('Thiếu thông tin', 'Username không được để trống.');
       return;
     }
 
     if (!userForm.email.trim()) {
-      showErrorAlert(
-        'Thiếu thông tin',
-        'Email không được để trống.'
-      );
+      showErrorAlert('Thiếu thông tin', 'Email không được để trống.');
       return;
     }
 
-    if (
-      !editingUser &&
-      userForm.password.length < 8
-    ) {
-      showErrorAlert(
-        'Mật khẩu không hợp lệ',
-        'Mật khẩu phải có ít nhất 8 ký tự.'
-      );
+    if (!editingUser && userForm.password.length < 8) {
+      showErrorAlert('Mật khẩu không hợp lệ', 'Mật khẩu phải có ít nhất 8 ký tự.');
       return;
     }
 
@@ -462,408 +375,312 @@ export default function UsersPage() {
 
       let savedUser;
 
-      // ============================
-      // UPDATE
-      // ============================
+
+
+
       if (editingUser) {
         const payload = {
-          username:
-            userForm.username.trim(),
+          username: userForm.username.trim(),
 
-          email:
-            userForm.email.trim(),
+          email: userForm.email.trim(),
 
-          fullName: emptyToNull(
-            userForm.fullName.trim()
-          ),
+          fullName: emptyToNull(userForm.fullName.trim()),
 
-          phone: emptyToNull(
-            userForm.phone.trim()
-          ),
+          phone: emptyToNull(userForm.phone.trim()),
 
-          gender: emptyToNull(
-            userForm.gender
-          ),
+          gender: emptyToNull(userForm.gender),
 
-          dateOfBirth:
-            emptyToNull(
-              userForm.dateOfBirth
-            ),
+          dateOfBirth: emptyToNull(userForm.dateOfBirth),
 
-          city: emptyToNull(
-            userForm.city.trim()
-          ),
+          city: emptyToNull(userForm.city.trim()),
 
-          address: emptyToNull(
-            userForm.address.trim()
-          ),
+          address: emptyToNull(userForm.address.trim()),
         };
 
-        const response =
-          await updateAdminUser(
-            editingUser.id,
-            payload
-          );
+        const response = await updateAdminUser(editingUser.id, payload);
 
         savedUser = response.data;
       }
 
-      // ============================
-      // CREATE
-      // ============================
+
+
+
       else {
         const payload = {
-          username:
-            userForm.username.trim(),
+          username: userForm.username.trim(),
 
-          email:
-            userForm.email.trim(),
+          email: userForm.email.trim(),
 
-          password:
-            userForm.password,
+          password: userForm.password,
 
-          fullName: emptyToNull(
-            userForm.fullName.trim()
-          ),
+          fullName: emptyToNull(userForm.fullName.trim()),
 
-          phone: emptyToNull(
-            userForm.phone.trim()
-          ),
+          phone: emptyToNull(userForm.phone.trim()),
 
-          gender: emptyToNull(
-            userForm.gender
-          ),
+          gender: emptyToNull(userForm.gender),
 
-          dateOfBirth:
-            emptyToNull(
-              userForm.dateOfBirth
-            ),
+          dateOfBirth: emptyToNull(userForm.dateOfBirth),
 
-          city: emptyToNull(
-            userForm.city.trim()
-          ),
+          city: emptyToNull(userForm.city.trim()),
 
-          address: emptyToNull(
-            userForm.address.trim()
-          ),
+          address: emptyToNull(userForm.address.trim()),
 
-          status:
-            userForm.status ||
-            'ACTIVE',
+          status: userForm.status || 'ACTIVE',
 
-          roles: [
-            userForm.role ||
-              'USER',
-          ],
+          roles: [userForm.role || 'USER'],
         };
 
-        const response =
-          await createAdminUser(
-            payload
-          );
+        const response = await createAdminUser(payload);
 
         savedUser = response.data;
       }
 
-      // ============================
-      // AVATAR
-      // ============================
-      if (
-        avatarFile &&
-        savedUser?.id
-      ) {
-        await updateAdminUserAvatar(
-          savedUser.id,
-          avatarFile
-        );
+
+
+
+      if (avatarFile && savedUser?.id) {
+        await updateAdminUserAvatar(savedUser.id, avatarFile);
       }
 
-      showToast(
-        editingUser
-          ? 'Cập nhật người dùng thành công'
-          : 'Tạo người dùng thành công'
-      );
+      showToast(editingUser ? 'Cập nhật người dùng thành công' : 'Tạo người dùng thành công');
 
       closeForm();
 
-      await Promise.all([
-        loadUsers(),
-        loadRoles(),
-      ]);
+      await Promise.all([loadUsers(), loadRoles()]);
     } catch (error) {
-      console.error(
-        'Lỗi lưu người dùng:',
-        error
-      );
+      console.error('Lỗi lưu người dùng:', error);
 
       showErrorAlert(
         'Không thể lưu người dùng',
-        error.response?.data?.message ||
-          'Dữ liệu không hợp lệ.'
+        error.response?.data?.message || 'Dữ liệu không hợp lệ.',
       );
     } finally {
       setSaving(false);
     }
   };
 
-  // ==========================================
-  // OPEN ROLE MODAL
-  // ==========================================
+
+
+
   const openRoleModal = (user) => {
     setRoleUser(user);
 
-    setSelectedRoles(
-      user.roles || []
+    setSelectedRoles(user.roles || []);
+  };
+
+
+
+
+  const toggleRole = (roleName) => {
+    setSelectedRoles((current) =>
+      current.includes(roleName)
+        ? current.filter((item) => item !== roleName)
+        : [...current, roleName],
     );
   };
 
-  // ==========================================
-  // TOGGLE ROLE
-  // ==========================================
-  const toggleRole = (
-    roleName
-  ) => {
-    setSelectedRoles(
-      (current) =>
-        current.includes(roleName)
-          ? current.filter(
-              (item) =>
-                item !== roleName
-            )
-          : [
-              ...current,
-              roleName,
-            ]
-    );
+
+
+
+  const handleSaveRoles = async () => {
+    if (!roleUser || selectedRoles.length === 0) {
+      return;
+    }
+
+    try {
+      setSavingRoles(true);
+
+      await updateAdminUserRoles(roleUser.id, selectedRoles);
+
+      showToast(`Đã cập nhật vai trò cho ${roleUser.username}`);
+
+      setRoleUser(null);
+
+      await Promise.all([loadUsers(), loadRoles()]);
+    } catch (error) {
+      console.error('Lỗi cập nhật role:', error);
+
+      showErrorAlert(
+        'Không thể cập nhật vai trò',
+        error.response?.data?.message || 'Đã xảy ra lỗi.',
+      );
+    } finally {
+      setSavingRoles(false);
+    }
   };
 
-  // ==========================================
-  // SAVE ROLES
-  // ==========================================
-  const handleSaveRoles =
-    async () => {
-      if (
-        !roleUser ||
-        selectedRoles.length === 0
-      ) {
-        return;
-      }
 
-      try {
-        setSavingRoles(true);
 
-        await updateAdminUserRoles(
-          roleUser.id,
-          selectedRoles
-        );
 
-        showToast(
-          `Đã cập nhật vai trò cho ${roleUser.username}`
-        );
+  const handleDeactivate = async (user) => {
+    const result = await Swal.fire({
+      icon: 'warning',
 
-        setRoleUser(null);
+      title: 'Vô hiệu hóa tài khoản?',
 
-        await Promise.all([
-          loadUsers(),
-          loadRoles(),
-        ]);
-      } catch (error) {
-        console.error(
-          'Lỗi cập nhật role:',
-          error
-        );
-
-        showErrorAlert(
-          'Không thể cập nhật vai trò',
-          error.response?.data
-            ?.message ||
-            'Đã xảy ra lỗi.'
-        );
-      } finally {
-        setSavingRoles(false);
-      }
-    };
-
-  // ==========================================
-  // DEACTIVATE
-  // ==========================================
-  const handleDeactivate =
-    async (user) => {
-      const result =
-        await Swal.fire({
-          icon: 'warning',
-
-          title:
-            'Vô hiệu hóa tài khoản?',
-
-          html: `
+      html: `
             Tài khoản <b>${user.username}</b>
             sẽ không thể đăng nhập cho đến khi
             được kích hoạt lại.
           `,
 
-          showCancelButton: true,
+      showCancelButton: true,
 
-          confirmButtonText:
-            'Vô hiệu hóa',
+      confirmButtonText: 'Vô hiệu hóa',
 
-          cancelButtonText: 'Hủy',
+      cancelButtonText: 'Hủy',
 
-          confirmButtonColor:
-            'var(--destructive)',
+      confirmButtonColor: 'var(--destructive)',
 
-          reverseButtons: true,
-        });
+      reverseButtons: true,
+    });
 
-      if (
-        !result.isConfirmed
-      ) {
-        return;
-      }
+    if (!result.isConfirmed) {
+      return;
+    }
 
-      try {
-        await deactivateAdminUser(
-          user.id
-        );
+    try {
+      await deactivateAdminUser(user.id);
 
-        showToast(
-          'Đã vô hiệu hóa tài khoản'
-        );
+      showToast('Đã vô hiệu hóa tài khoản');
 
-        await loadUsers();
-      } catch (error) {
-        showErrorAlert(
-          'Không thể vô hiệu hóa',
-          error.response?.data
-            ?.message ||
-            'Đã xảy ra lỗi.'
-        );
-      }
-    };
+      await loadUsers();
+    } catch (error) {
+      showErrorAlert('Không thể vô hiệu hóa', error.response?.data?.message || 'Đã xảy ra lỗi.');
+    }
+  };
 
-  // ==========================================
-  // ACTIVATE
-  // ==========================================
-  const handleActivate =
-    async (user) => {
-      try {
-        await updateAdminUserStatus(
-          user.id,
-          'ACTIVE'
-        );
 
-        showToast(
-          'Đã kích hoạt lại tài khoản'
-        );
 
-        await loadUsers();
-      } catch (error) {
-        showErrorAlert(
-          'Không thể kích hoạt tài khoản',
-          error.response?.data
-            ?.message ||
-            'Đã xảy ra lỗi.'
-        );
-      }
-    };
+
+  const handleActivate = async (user) => {
+    try {
+      await updateAdminUserStatus(user.id, 'ACTIVE');
+
+      showToast('Đã kích hoạt lại tài khoản');
+
+      await loadUsers();
+    } catch (error) {
+      showErrorAlert(
+        'Không thể kích hoạt tài khoản',
+        error.response?.data?.message || 'Đã xảy ra lỗi.',
+      );
+    }
+  };
 
   return (
     <>
-      {/* ========================= */}
-      {/* HEADER */}
-      {/* ========================= */}
-      <PageHeader
-        title="Người dùng"
-        description="users · user_profiles · roles · user_roles"
-      >
-      {canCreateUser && (
-        <Button onClick={openCreate}>
-          <Plus className="size-4" />
-          Thêm người dùng
-        </Button>
-      )}
-      {hasPermission('VIEW_USERS')&&<BatchImportExportButton resource="ACCOUNT" filters={{keyword,status:statusFilter,role:roleFilter,sortBy:userSort.split(':')[0],direction:userSort.split(':')[1]}}/>}
+
+
+
+      <PageHeader title="Người dùng" description="users · user_profiles · roles · user_roles">
+        {canCreateUser && (
+          <Button onClick={openCreate}>
+            <Plus className="size-4" />
+            Thêm người dùng
+          </Button>
+        )}
+        {hasPermission('VIEW_USERS') && (
+          <BatchImportExportButton
+            resource="ACCOUNT"
+            filters={{
+              keyword,
+              status: statusFilter,
+              role: roleFilter,
+              sortBy: userSort.split(':')[0],
+              direction: userSort.split(':')[1],
+            }}
+          />
+        )}
       </PageHeader>
 
-      {/* ========================= */}
-      {/* ROLE SUMMARY */}
-      {/* ========================= */}
-      <section
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-        aria-label="Vai trò"
-      >
-        {Object.entries(
-          roleMeta
-        ).map(
-          ([
-            roleName,
-            meta,
-          ]) => (
-            <Card
-              key={roleName}
-            >
-              <CardContent className="flex items-center gap-3">
-                <span
-                  className={cn(
-                    'flex size-10 items-center justify-center rounded-lg',
-                    meta.className
-                  )}
-                >
-                  <ShieldCheck className="size-5" />
-                </span>
 
-                <div className="flex flex-1 flex-col leading-tight">
-                  <span className="text-sm font-semibold">
-                    {meta.label}
-                  </span>
 
-                  <span className="text-xs text-muted-foreground">
-                    {meta.desc}
-                  </span>
-                </div>
 
-                <span className="font-mono text-xl font-semibold">
-                  {roleCounts[
-                    roleName
-                  ] || 0}
-                </span>
-              </CardContent>
-            </Card>
-          )
-        )}
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Vai trò">
+        {Object.entries(roleMeta).map(([roleName, meta]) => (
+          <Card key={roleName}>
+            <CardContent className="flex items-center gap-3">
+              <span
+                className={cn(
+                  'flex size-10 items-center justify-center rounded-lg',
+                  meta.className,
+                )}
+              >
+                <ShieldCheck className="size-5" />
+              </span>
+
+              <div className="flex flex-1 flex-col leading-tight">
+                <span className="text-sm font-semibold">{meta.label}</span>
+
+                <span className="text-xs text-muted-foreground">{meta.desc}</span>
+              </div>
+
+              <span className="font-mono text-xl font-semibold">{roleCounts[roleName] || 0}</span>
+            </CardContent>
+          </Card>
+        ))}
       </section>
 
-      {/* ========================= */}
-      {/* USER TABLE */}
-      {/* ========================= */}
+
+
+
       <Card>
         <CardHeader className="flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
-            <CardTitle>
-              Danh sách tài khoản
-            </CardTitle>
+            <CardTitle>Danh sách tài khoản</CardTitle>
 
-            <CardDescription>
-              {totalElements}{' '}
-              tài khoản
-            </CardDescription>
+            <CardDescription>{totalElements}{" "}{"tài khoản"}</CardDescription>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <select aria-label="Lọc trạng thái người dùng" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(0); }} className="border rounded p-2 bg-background"><option value="">Mọi trạng thái</option><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Vô hiệu hóa</option></select>
-            <select aria-label="Lọc vai trò" value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(0); }} className="border rounded p-2 bg-background"><option value="">Mọi vai trò</option>{['USER','OWNER','STAFF','ADMIN'].map(r => <option key={r}>{r}</option>)}</select>
-            <select aria-label="Sắp xếp người dùng" value={userSort} onChange={e => { setUserSort(e.target.value); setPage(0); }} className="border rounded p-2 bg-background"><option value="id:desc">Mới nhất</option><option value="username:asc">Username A-Z</option><option value="email:asc">Email A-Z</option></select>
+            <select
+              aria-label="Lọc trạng thái người dùng"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(0);
+              }}
+              className="border rounded p-2 bg-background"
+            >
+              <option value="">Mọi trạng thái</option>
+              <option value="ACTIVE">Hoạt động</option>
+              <option value="INACTIVE">Vô hiệu hóa</option>
+            </select>
+            <select
+              aria-label="Lọc vai trò"
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value);
+                setPage(0);
+              }}
+              className="border rounded p-2 bg-background"
+            >
+              <option value="">Mọi vai trò</option>
+              {['USER', 'OWNER', 'STAFF', 'ADMIN'].map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Sắp xếp người dùng"
+              value={userSort}
+              onChange={(e) => {
+                setUserSort(e.target.value);
+                setPage(0);
+              }}
+              className="border rounded p-2 bg-background"
+            >
+              <option value="id:desc">Mới nhất</option>
+              <option value="username:asc">Username A-Z</option>
+              <option value="email:asc">Email A-Z</option>
+            </select>
           </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 
             <Input
               value={search}
-              onChange={(event) =>
-                setSearch(
-                  event.target.value
-                )
-              }
+              onChange={(event) => setSearch(event.target.value)}
               placeholder="Username hoặc email..."
               className="h-9 w-64 pl-8"
             />
@@ -875,253 +692,178 @@ export default function UsersPage() {
             <div className="flex min-h-64 items-center justify-center gap-2 text-muted-foreground">
               <Loader2 className="size-5 animate-spin text-primary" />
 
-              <span className="text-sm">
-                Đang tải người dùng...
-              </span>
+              <span className="text-sm">Đang tải người dùng...</span>
             </div>
-          ) : users.length ===
-            0 ? (
+          ) : users.length === 0 ? (
             <div className="py-14 text-center text-sm text-muted-foreground">
-              Không tìm thấy người
-              dùng.
+              Không tìm thấy người dùng.
             </div>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-4">
-                    Người dùng
-                  </TableHead>
+                  <TableHead className="pl-4">Người dùng</TableHead>
 
-                  <TableHead>
-                    Liên hệ
-                  </TableHead>
+                  <TableHead>Liên hệ</TableHead>
 
-                  <TableHead>
-                    Vai trò
-                  </TableHead>
+                  <TableHead>Vai trò</TableHead>
 
-                  <TableHead>
-                    Khu vực
-                  </TableHead>
+                  <TableHead>Khu vực</TableHead>
 
-                  <TableHead>
-                    Trạng thái
-                  </TableHead>
+                  <TableHead>Trạng thái</TableHead>
 
-                  <TableHead className="text-center">
-                    Hành động
-                  </TableHead>
+                  <TableHead className="text-center">Hành động</TableHead>
                 </TableRow>
               </TableHeader>
 
               <TableBody>
-                {users.map(
-                  (user) => (
-                    <TableRow
-                      key={user.id}
-                    >
-                      {/* USER */}
-                      <TableCell className="pl-4">
-                        <div className="flex items-center gap-3">
-                          <Avatar>
-                            {user.avatarUrl && (
-                              <AvatarImage
-                                src={
-                                  user.avatarUrl
-                                }
-                                alt={
-                                  user.fullName
-                                }
-                              />
-                            )}
+                {users.map((user) => (
+                  <TableRow key={user.id}>
 
-                            <AvatarFallback className="bg-accent text-[11px] font-semibold text-accent-foreground">
-                              {initials(
-                                user.fullName ||
-                                  user.username
-                              )}
-                            </AvatarFallback>
-                          </Avatar>
+                    <TableCell className="pl-4">
+                      <div className="flex items-center gap-3">
+                        <Avatar>
+                          {user.avatarUrl && (
+                            <AvatarImage src={user.avatarUrl} alt={user.fullName} />
+                          )}
 
-                          <div className="flex flex-col leading-tight">
-                            <span className="text-sm font-medium">
-                              {user.fullName ||
-                                user.username}
-                            </span>
+                          <AvatarFallback className="bg-accent text-[11px] font-semibold text-accent-foreground">
+                            {initials(user.fullName || user.username)}
+                          </AvatarFallback>
+                        </Avatar>
 
-                            <span className="font-mono text-[11px] text-muted-foreground">
-                              @
-                              {
-                                user.username
-                              }{' '}
-                              · #
-                              {String(
-                                user.id
-                              ).padStart(
-                                4,
-                                '0'
-                              )}
-                            </span>
-                          </div>
-                        </div>
-                      </TableCell>
-
-                      {/* CONTACT */}
-                      <TableCell>
                         <div className="flex flex-col leading-tight">
-                          <span className="text-sm">
-                            {
-                              user.email
-                            }
+                          <span className="text-sm font-medium">
+                            {user.fullName || user.username}
                           </span>
 
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {user.phone ||
-                              '—'}
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            @{user.username}{" "}{"· #"}{String(user.id).padStart(4, '0')}
                           </span>
                         </div>
-                      </TableCell>
+                      </div>
+                    </TableCell>
 
-                      {/* ROLES */}
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {(
-                            user.roles ||
-                            []
-                          ).map(
-                            (role) => {
-                              const meta =
-                                roleMeta[
-                                  role
-                                ];
 
-                              return (
-                                <span
-                                  key={
-                                    role
-                                  }
-                                  className={cn(
-                                    'rounded-md px-2 py-0.5 text-[11px] font-medium',
-                                    meta?.className ||
-                                      'bg-muted text-muted-foreground'
-                                  )}
-                                >
-                                  {meta?.label ||
-                                    role}
-                                </span>
-                              );
-                            }
-                          )}
-                        </div>
-                      </TableCell>
+                    <TableCell>
+                      <div className="flex flex-col leading-tight">
+                        <span className="text-sm">{user.email}</span>
 
-                      {/* CITY */}
-                      <TableCell className="text-sm text-muted-foreground">
-                        {user.city ||
-                          '—'}
-                      </TableCell>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {user.phone || '—'}
+                        </span>
+                      </div>
+                    </TableCell>
 
-                      {/* STATUS */}
-                      <TableCell>
-                        {user.status ===
-                        'ACTIVE' ? (
-                          <StatusBadge tone="success">
-                            Hoạt động
-                          </StatusBadge>
-                        ) : (
-                          <StatusBadge tone="destructive">
-                            Vô hiệu hóa
-                          </StatusBadge>
+
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        {(user.roles || []).map((role) => {
+                          const meta = roleMeta[role];
+
+                          return (
+                            <span
+                              key={role}
+                              className={cn(
+                                'rounded-md px-2 py-0.5 text-[11px] font-medium',
+                                meta?.className || 'bg-muted text-muted-foreground',
+                              )}
+                            >
+                              {meta?.label || role}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </TableCell>
+
+
+                    <TableCell className="text-sm text-muted-foreground">
+                      {user.city || '—'}
+                    </TableCell>
+
+
+                    <TableCell>
+                      {user.status === 'ACTIVE' ? (
+                        <StatusBadge tone="success">Hoạt động</StatusBadge>
+                      ) : (
+                        <StatusBadge tone="destructive">Vô hiệu hóa</StatusBadge>
+                      )}
+                    </TableCell>
+
+
+                    <TableCell>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        {canUpdateUser && (
+                          <Button size="sm" variant="outline" onClick={() => openEdit(user)}>
+                            <Pencil className="size-4" />
+                            Sửa
+                          </Button>
                         )}
-                      </TableCell>
 
-                      {/* ACTION */}
-                      <TableCell>
-                        <div className="flex flex-wrap items-center justify-center gap-2">
-                          {canUpdateUser && (
-                            <Button size="sm" variant="outline" onClick={() => openEdit(user)}>
-                              <Pencil className="size-4" />
-                              Sửa
-                            </Button>
-                          )}
+                        {canUpdateUserRoles && (
+                          <Button size="sm" variant="outline" onClick={() => openRoleModal(user)}>
+                            <UserCog className="size-4" />
+                            Vai trò
+                          </Button>
+                        )}
 
-                          {canUpdateUserRoles && (
-                            <Button size="sm" variant="outline" onClick={() => openRoleModal(user)}>
-                              <UserCog className="size-4" />
-                              Vai trò
-                            </Button>
-                          )}
-
-                          {user.status === 'ACTIVE' ? (
-                            canDeleteUser && (
-                              <Button size="sm" variant="destructive" onClick={() => handleDeactivate(user)}>
+                        {user.status === 'ACTIVE'
+                          ? canDeleteUser && (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => handleDeactivate(user)}
+                              >
                                 <Ban className="size-4" />
                                 Khóa
                               </Button>
                             )
-                          ) : (
-                            canUpdateUserStatus && (
-                              <Button size="sm" variant="outline" onClick={() => handleActivate(user)}>
+                          : canUpdateUserStatus && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleActivate(user)}
+                              >
                                 <RotateCcw className="size-4" />
                                 Kích hoạt
                               </Button>
-                            )
-                          )}
+                            )}
 
-                          {!canUpdateUser && !canUpdateUserRoles && !canDeleteUser && !canUpdateUserStatus && (
+                        {!canUpdateUser &&
+                          !canUpdateUserRoles &&
+                          !canDeleteUser &&
+                          !canUpdateUserStatus && (
                             <span className="text-xs text-muted-foreground">Chỉ xem</span>
                           )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )
-                )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
           )}
 
-          {/* PAGINATION */}
+
           {totalPages > 1 && (
             <div className="flex items-center justify-center gap-3 border-t p-4">
               <Button
                 variant="outline"
                 size="icon-sm"
-                disabled={
-                  page === 0
-                }
-                onClick={() =>
-                  setPage(
-                    (current) =>
-                      Math.max(
-                        current -
-                          1,
-                        0
-                      )
-                  )
-                }
+                disabled={page === 0}
+                onClick={() => setPage((current) => Math.max(current - 1, 0))}
               >
                 <ChevronLeft className="size-4" />
               </Button>
 
               <span className="text-xs font-semibold text-muted-foreground">
-                Trang {page + 1} /{' '}
-                {totalPages}
+                Trang {page + 1}{" /"}{" "}{totalPages}
               </span>
 
               <Button
                 variant="outline"
                 size="icon-sm"
-                disabled={
-                  page >=
-                  totalPages - 1
-                }
-                onClick={() =>
-                  setPage(
-                    (current) =>
-                      current + 1
-                  )
-                }
+                disabled={page >= totalPages - 1}
+                onClick={() => setPage((current) => current + 1)}
               >
                 <ChevronRight className="size-4" />
               </Button>
@@ -1130,9 +872,9 @@ export default function UsersPage() {
         </CardContent>
       </Card>
 
-      {/* ===================================== */}
-      {/* CREATE / EDIT USER MODAL */}
-      {/* ===================================== */}
+
+
+
       <Dialog
         open={formOpen}
         onOpenChange={(open) => {
@@ -1144,9 +886,7 @@ export default function UsersPage() {
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[620px]">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold">
-              {editingUser
-                ? 'Chỉnh sửa người dùng'
-                : 'Thêm mới người dùng'}
+              {editingUser ? 'Chỉnh sửa người dùng' : 'Thêm mới người dùng'}
             </DialogTitle>
 
             <DialogDescription>
@@ -1156,404 +896,241 @@ export default function UsersPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <form
-            onSubmit={
-              handleSubmitUser
-            }
-            className="space-y-5 py-2"
-          >
-            {/* ================= */}
-            {/* AVATAR */}
-            {/* ================= */}
+          <form onSubmit={handleSubmitUser} className="space-y-5 py-2">
+
+
+
             {canUpdateUser && (
-            <div className="space-y-2">
-              <Label>
-                Ảnh đại diện
-              </Label>
+              <div className="space-y-2">
+                <Label>Ảnh đại diện</Label>
 
-              <div className="flex flex-col gap-4 rounded-xl border bg-muted/20 p-4 sm:flex-row sm:items-center">
-                <div className="flex justify-center">
-                  <Avatar className="size-24">
-                    {avatarPreview && (
-                      <AvatarImage
-                        src={
-                          avatarPreview
-                        }
-                        alt="Avatar preview"
-                      />
+                <div className="flex flex-col gap-4 rounded-xl border bg-muted/20 p-4 sm:flex-row sm:items-center">
+                  <div className="flex justify-center">
+                    <Avatar className="size-24">
+                      {avatarPreview && <AvatarImage src={avatarPreview} alt="Avatar preview" />}
+
+                      <AvatarFallback className="text-xl font-bold">
+                        {initials(userForm.fullName || userForm.username)}
+                      </AvatarFallback>
+                    </Avatar>
+                  </div>
+
+                  <div className="flex flex-1 flex-col gap-2">
+                    <input
+                      id="user-avatar-input"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleSelectAvatar}
+                    />
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-fit"
+                      onClick={() => document.getElementById('user-avatar-input')?.click()}
+                    >
+                      <Camera className="size-4" />
+                      Chọn ảnh đại diện
+                    </Button>
+
+                    {avatarFile ? (
+                      <p className="max-w-[350px] truncate text-xs font-medium">
+                        {avatarFile.name}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Chọn hình ảnh để xem trước trước khi lưu.
+                      </p>
                     )}
-
-                    <AvatarFallback className="text-xl font-bold">
-                      {initials(
-                        userForm.fullName ||
-                          userForm.username
-                      )}
-                    </AvatarFallback>
-                  </Avatar>
-                </div>
-
-                <div className="flex flex-1 flex-col gap-2">
-                  <input
-                    id="user-avatar-input"
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={
-                      handleSelectAvatar
-                    }
-                  />
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-fit"
-                    onClick={() =>
-                      document
-                        .getElementById(
-                          'user-avatar-input'
-                        )
-                        ?.click()
-                    }
-                  >
-                    <Camera className="size-4" />
-
-                    Chọn ảnh đại diện
-                  </Button>
-
-                  {avatarFile ? (
-                    <p className="max-w-[350px] truncate text-xs font-medium">
-                      {
-                        avatarFile.name
-                      }
-                    </p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      Chọn hình ảnh để
-                      xem trước trước
-                      khi lưu.
-                    </p>
-                  )}
+                  </div>
                 </div>
               </div>
-            </div>
             )}
 
-            {/* ================= */}
-            {/* USERNAME */}
-            {/* ================= */}
+
+
+
             <div className="space-y-1.5">
               <Label htmlFor="username">
                 Tên đăng nhập
-                <span className="ml-1 text-destructive">
-                  *
-                </span>
+                <span className="ml-1 text-destructive">*</span>
               </Label>
 
               <Input
                 id="username"
-                value={
-                  userForm.username
-                }
-                onChange={(event) =>
-                  updateForm(
-                    'username',
-                    event.target.value
-                  )
-                }
+                value={userForm.username}
+                onChange={(event) => updateForm('username', event.target.value)}
                 placeholder="VD: nguyenvana"
               />
             </div>
 
-            {/* ================= */}
-            {/* EMAIL */}
-            {/* ================= */}
+
+
+
             <div className="space-y-1.5">
               <Label htmlFor="email">
                 Email
-                <span className="ml-1 text-destructive">
-                  *
-                </span>
+                <span className="ml-1 text-destructive">*</span>
               </Label>
 
               <Input
                 id="email"
                 type="email"
-                value={
-                  userForm.email
-                }
-                onChange={(event) =>
-                  updateForm(
-                    'email',
-                    event.target.value
-                  )
-                }
+                value={userForm.email}
+                onChange={(event) => updateForm('email', event.target.value)}
                 placeholder="example@gmail.com"
               />
             </div>
 
-            {/* ================= */}
-            {/* PASSWORD CREATE */}
-            {/* ================= */}
+
+
+
             {!editingUser && (
               <div className="space-y-1.5">
                 <Label htmlFor="password">
                   Mật khẩu
-                  <span className="ml-1 text-destructive">
-                    *
-                  </span>
+                  <span className="ml-1 text-destructive">*</span>
                 </Label>
 
                 <Input
                   id="password"
                   type="password"
-                  value={
-                    userForm.password
-                  }
-                  onChange={(
-                    event
-                  ) =>
-                    updateForm(
-                      'password',
-                      event.target
-                        .value
-                    )
-                  }
+                  value={userForm.password}
+                  onChange={(event) => updateForm('password', event.target.value)}
                   placeholder="Tối thiểu 8 ký tự"
                 />
               </div>
             )}
 
-            {/* ================= */}
-            {/* FULL NAME */}
-            {/* ================= */}
+
+
+
             <div className="space-y-1.5">
-              <Label htmlFor="fullName">
-                Họ và tên
-              </Label>
+              <Label htmlFor="fullName">Họ và tên</Label>
 
               <Input
                 id="fullName"
-                value={
-                  userForm.fullName
-                }
-                onChange={(event) =>
-                  updateForm(
-                    'fullName',
-                    event.target.value
-                  )
-                }
+                value={userForm.fullName}
+                onChange={(event) => updateForm('fullName', event.target.value)}
                 placeholder="Nguyễn Văn A"
               />
             </div>
 
-            {/* PHONE + GENDER */}
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="phone">
-                  Số điện thoại
-                </Label>
+                <Label htmlFor="phone">Số điện thoại</Label>
 
                 <Input
                   id="phone"
-                  value={
-                    userForm.phone
-                  }
-                  onChange={(
-                    event
-                  ) =>
-                    updateForm(
-                      'phone',
-                      event.target
-                        .value
-                    )
-                  }
+                  value={userForm.phone}
+                  onChange={(event) => updateForm('phone', event.target.value)}
                   placeholder="0912345678"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label>
-                  Giới tính
-                </Label>
+                <Label>Giới tính</Label>
 
                 <Select
-                  value={
-                    userForm.gender
-                  }
-                  onValueChange={(
-                    value
-                  ) =>
-                    updateForm(
-                      'gender',
-                      value
-                    )
-                  }
+                  value={userForm.gender}
+                  onValueChange={(value) => updateForm('gender', value)}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Chọn giới tính" />
                   </SelectTrigger>
 
                   <SelectContent>
-                    <SelectItem value="Nam">
-                      Nam
-                    </SelectItem>
+                    <SelectItem value="Nam">Nam</SelectItem>
 
-                    <SelectItem value="Nữ">
-                      Nữ
-                    </SelectItem>
+                    <SelectItem value="Nữ">Nữ</SelectItem>
 
-                    <SelectItem value="Khác">
-                      Khác
-                    </SelectItem>
+                    <SelectItem value="Khác">Khác</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
 
-            {/* DOB */}
+
             <div className="space-y-1.5">
-              <Label htmlFor="dateOfBirth">
-                Ngày sinh
-              </Label>
+              <Label htmlFor="dateOfBirth">Ngày sinh</Label>
 
               <Input
                 id="dateOfBirth"
                 type="date"
-                value={
-                  userForm.dateOfBirth
-                }
-                onChange={(event) =>
-                  updateForm(
-                    'dateOfBirth',
-                    event.target.value
-                  )
-                }
+                value={userForm.dateOfBirth}
+                onChange={(event) => updateForm('dateOfBirth', event.target.value)}
               />
             </div>
 
-            {/* CITY */}
+
             <div className="space-y-1.5">
-              <Label htmlFor="city">
-                Thành phố
-              </Label>
+              <Label htmlFor="city">Thành phố</Label>
 
               <Input
                 id="city"
-                value={
-                  userForm.city
-                }
-                onChange={(event) =>
-                  updateForm(
-                    'city',
-                    event.target.value
-                  )
-                }
+                value={userForm.city}
+                onChange={(event) => updateForm('city', event.target.value)}
                 placeholder="TP. Hồ Chí Minh"
               />
             </div>
 
-            {/* ADDRESS */}
+
             <div className="space-y-1.5">
-              <Label htmlFor="address">
-                Địa chỉ
-              </Label>
+              <Label htmlFor="address">Địa chỉ</Label>
 
               <Input
                 id="address"
-                value={
-                  userForm.address
-                }
-                onChange={(event) =>
-                  updateForm(
-                    'address',
-                    event.target.value
-                  )
-                }
+                value={userForm.address}
+                onChange={(event) => updateForm('address', event.target.value)}
                 placeholder="Nhập địa chỉ..."
               />
             </div>
 
-            {/* ================= */}
-            {/* CREATE ONLY */}
-            {/* ================= */}
+
+
+
             {!editingUser && (
               <div className="grid gap-4 sm:grid-cols-2">
-                {/* STATUS */}
+
                 <div className="space-y-1.5">
-                  <Label>
-                    Trạng thái
-                  </Label>
+                  <Label>Trạng thái</Label>
 
                   <Select
-                    value={
-                      userForm.status
-                    }
-                    onValueChange={(
-                      value
-                    ) =>
-                      updateForm(
-                        'status',
-                        value
-                      )
-                    }
+                    value={userForm.status}
+                    onValueChange={(value) => updateForm('status', value)}
                   >
                     <SelectTrigger className="w-full">
                       <SelectValue />
                     </SelectTrigger>
 
                     <SelectContent>
-                      <SelectItem value="ACTIVE">
-                        Hoạt động
-                      </SelectItem>
+                      <SelectItem value="ACTIVE">Hoạt động</SelectItem>
 
-                      <SelectItem value="INACTIVE">
-                        Vô hiệu hóa
-                      </SelectItem>
+                      <SelectItem value="INACTIVE">Vô hiệu hóa</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
-                {/* ROLE */}
+
                 <div className="space-y-1.5">
-                  <Label>
-                    Vai trò
-                  </Label>
+                  <Label>Vai trò</Label>
 
                   <Select
-                    value={
-                      userForm.role
-                    }
-                    onValueChange={(
-                      value
-                    ) =>
-                      updateForm(
-                        'role',
-                        value
-                      )
-                    }
+                    value={userForm.role}
+                    onValueChange={(value) => updateForm('role', value)}
                   >
                     <SelectTrigger className="w-full">
                       <SelectValue />
                     </SelectTrigger>
 
                     <SelectContent>
-                      {roles.map(
-                        (role) => (
-                          <SelectItem
-                            key={
-                              role.id
-                            }
-                            value={
-                              role.name
-                            }
-                          >
-                            {roleMeta[
-                              role.name
-                            ]?.label ||
-                              role.name}
-                          </SelectItem>
-                        )
-                      )}
+                      {roles.map((role) => (
+                        <SelectItem key={role.id} value={role.name}>
+                          {roleMeta[role.name]?.label || role.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -1561,21 +1138,11 @@ export default function UsersPage() {
             )}
 
             <DialogFooter className="pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={saving}
-                onClick={
-                  closeForm
-                }
-              >
+              <Button type="button" variant="outline" disabled={saving} onClick={closeForm}>
                 Hủy
               </Button>
 
-              <Button
-                type="submit"
-                disabled={saving}
-              >
+              <Button type="submit" disabled={saving}>
                 {saving ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
@@ -1598,125 +1165,77 @@ export default function UsersPage() {
         </DialogContent>
       </Dialog>
 
-      {/* ===================================== */}
-      {/* ROLE MODAL */}
-      {/* ===================================== */}
+
+
+
       <Dialog
         open={Boolean(roleUser)}
         onOpenChange={(open) => {
-          if (
-            !open &&
-            !savingRoles
-          ) {
+          if (!open && !savingRoles) {
             setRoleUser(null);
           }
         }}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>
-              Phân vai trò
-            </DialogTitle>
+            <DialogTitle>Phân vai trò</DialogTitle>
 
             <DialogDescription>
-              Cập nhật vai trò cho{' '}
-              <strong>
-                {roleUser?.username}
-              </strong>
-              .
+              {"Cập nhật vai trò cho"}{" "}<strong>{roleUser?.username}</strong>.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-2 py-2">
-            {roles.map(
-              (role) => {
-                const checked =
-                  selectedRoles.includes(
-                    role.name
-                  );
+            {roles.map((role) => {
+              const checked = selectedRoles.includes(role.name);
 
-                const meta =
-                  roleMeta[
-                    role.name
-                  ];
+              const meta = roleMeta[role.name];
 
-                return (
-                  <button
-                    key={role.id}
-                    type="button"
-                    onClick={() =>
-                      toggleRole(
-                        role.name
-                      )
-                    }
+              return (
+                <button
+                  key={role.id}
+                  type="button"
+                  onClick={() => toggleRole(role.name)}
+                  className={cn(
+                    'flex w-full items-center gap-3 rounded-xl border p-3 text-left transition',
+                    checked ? 'border-primary bg-primary/5' : 'hover:bg-muted',
+                  )}
+                >
+                  <span
                     className={cn(
-                      'flex w-full items-center gap-3 rounded-xl border p-3 text-left transition',
+                      'flex size-5 items-center justify-center rounded border',
                       checked
-                        ? 'border-primary bg-primary/5'
-                        : 'hover:bg-muted'
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border',
                     )}
                   >
-                    <span
-                      className={cn(
-                        'flex size-5 items-center justify-center rounded border',
-                        checked
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'border-border'
-                      )}
-                    >
-                      {checked && (
-                        <Check className="size-3.5" />
-                      )}
+                    {checked && <Check className="size-3.5" />}
+                  </span>
+
+                  <span className="flex-1">
+                    <span className="block text-sm font-semibold">{meta?.label || role.name}</span>
+
+                    <span className="block text-xs text-muted-foreground">
+                      {meta?.desc || 'Vai trò hệ thống'}
                     </span>
+                  </span>
+                </button>
+              );
+            })}
 
-                    <span className="flex-1">
-                      <span className="block text-sm font-semibold">
-                        {meta?.label ||
-                          role.name}
-                      </span>
-
-                      <span className="block text-xs text-muted-foreground">
-                        {meta?.desc ||
-                          'Vai trò hệ thống'}
-                      </span>
-                    </span>
-                  </button>
-                );
-              }
-            )}
-
-            {selectedRoles.length ===
-              0 && (
+            {selectedRoles.length === 0 && (
               <p className="text-xs font-medium text-destructive">
-                Người dùng phải có ít
-                nhất một vai trò.
+                Người dùng phải có ít nhất một vai trò.
               </p>
             )}
           </div>
 
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={
-                savingRoles
-              }
-              onClick={() =>
-                setRoleUser(null)
-              }
-            >
+            <Button variant="outline" disabled={savingRoles} onClick={() => setRoleUser(null)}>
               Hủy
             </Button>
 
-            <Button
-              disabled={
-                savingRoles ||
-                selectedRoles.length ===
-                  0
-              }
-              onClick={
-                handleSaveRoles
-              }
-            >
+            <Button disabled={savingRoles || selectedRoles.length === 0} onClick={handleSaveRoles}>
               {savingRoles ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />

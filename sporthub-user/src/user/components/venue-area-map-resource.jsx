@@ -11,10 +11,24 @@ export function VenueAreaMapResource({ sportId, area, userPosition = null, revis
     setLoading(true);
     setError('');
     getVenueMapData({ sportId: sportId || undefined }, controller.signal)
-      .then(data => { if (!controller.signal.aborted) setVenues(data); })
-      .catch(failure => { if (!controller.signal.aborted) setError(venueError(failure)); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      .then((data) => {
+        if (!controller.signal.aborted) setVenues(data);
+      })
+      .catch((failure) => {
+        if (!controller.signal.aborted) setError(venueError(failure));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
     return () => controller.abort();
   }, [sportId, revision]);
-  return <VenueAreaMap userPosition={userPosition} venues={venues} loading={loading} error={error} area={area} />;
+  return (
+    <VenueAreaMap
+      userPosition={userPosition}
+      venues={venues}
+      loading={loading}
+      error={error}
+      area={area}
+    />
+  );
 }

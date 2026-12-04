@@ -8,13 +8,18 @@ export function SportImage({ src, alt, className }) {
 
   if (!source || failedSource === source) {
     return (
-      <div role="img" aria-label={alt + ': Ch\u01b0a c\u00f3 \u1ea3nh'}
-        className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-muted text-muted-foreground">
+      <div
+        role="img"
+        aria-label={alt + ': Ch\u01b0a c\u00f3 \u1ea3nh'}
+        className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-muted text-muted-foreground"
+      >
         <ImageOff className="size-10" aria-hidden="true" />
         <span className="text-xs">{'Ch\u01b0a c\u00f3 \u1ea3nh'}</span>
       </div>
     );
   }
 
-  return <img src={source} alt={alt} className={className} onError={() => setFailedSource(source)} />;
+  return (
+    <img src={source} alt={alt} className={className} onError={() => setFailedSource(source)} />
+  );
 }

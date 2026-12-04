@@ -10,14 +10,17 @@ describe('Policy B presentation permissions', () => {
     [['OWNER'], [], false, false, false],
     [['OWNER'], ['MANAGE_SUPPORT'], true, false, true],
     [['OWNER'], ['MANAGE_GENERAL_SUPPORT'], false, false, false],
-    [['OWNER','STAFF'], ['MANAGE_GENERAL_SUPPORT'], true, true, false],
+    [['OWNER', 'STAFF'], ['MANAGE_GENERAL_SUPPORT'], true, true, false],
     [['ADMIN'], [], true, true, true],
     [['USER'], ['MANAGE_GENERAL_SUPPORT'], false, false, false],
-  ])('%j %j menu=%s generalReply=%s scopedReply=%s', (roles, permissions, menu, generalReply, scopedReply) => {
-    const u = {roles, permissions};
-    expect(canOpenSupport(u)).toBe(menu);
-    expect(canReplySupport(u,generic)).toBe(generalReply);
-    expect(canReplySupport(u,scoped)).toBe(scopedReply);
-    expect(canReplySupport(u,{...generic,status:'CLOSED'})).toBe(false);
-  });
+  ])(
+    '%j %j menu=%s generalReply=%s scopedReply=%s',
+    (roles, permissions, menu, generalReply, scopedReply) => {
+      const u = { roles, permissions };
+      expect(canOpenSupport(u)).toBe(menu);
+      expect(canReplySupport(u, generic)).toBe(generalReply);
+      expect(canReplySupport(u, scoped)).toBe(scopedReply);
+      expect(canReplySupport(u, { ...generic, status: 'CLOSED' })).toBe(false);
+    },
+  );
 });
