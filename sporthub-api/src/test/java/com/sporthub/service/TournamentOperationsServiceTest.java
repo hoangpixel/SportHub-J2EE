@@ -13,6 +13,7 @@ import java.time.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 /** Real audit SQL with mocked JPA routing/locks. Does not certify MySQL concurrency. */
 class TournamentOperationsServiceTest {
@@ -27,7 +28,7 @@ class TournamentOperationsServiceTest {
   jdbc.execute("CREATE TABLE tournament_season_bindings(tournament_id BIGINT,season_id BIGINT,sport_id BIGINT)");jdbc.update("INSERT INTO tournament_season_bindings VALUES(7,10,6)");
   jdbc.execute("CREATE TABLE tournament_operation_events(command_id CHAR(36) PRIMARY KEY,tournament_id BIGINT,revision BIGINT,operation VARCHAR(10),actor_user_id BIGINT,reason VARCHAR(500),previous_end_date DATE,resulting_end_date DATE,occurred_at TIMESTAMP(6),UNIQUE(tournament_id,revision))");
   em=mock(EntityManager.class);management=mock(TournamentManagementService.class);
-  service=spy(new TournamentOperationsService(jdbc,management));doNothing().when(service).verifyInstalled();ReflectionTestUtils.setField(service,"em",em);
+  service=spy(new TournamentOperationsService(jdbc,management,new MockEnvironment()));doNothing().when(service).verifyInstalled();ReflectionTestUtils.setField(service,"em",em);
   Sport sport=new Sport();sport.setId(6L);tournament=new Tournament();tournament.setId(7L);tournament.setSport(sport);tournament.setStatus("ONGOING");tournament.setStartDate(today.minusDays(2));tournament.setEndDate(today.minusDays(1));
   when(em.find(eq(Tournament.class),eq(7L),any(LockModeType.class))).thenReturn(tournament);when(em.find(Sport.class,6L,LockModeType.PESSIMISTIC_WRITE)).thenReturn(sport);
   season=mock(RankSeasonEntity.class);when(season.getId()).thenReturn(10L);Instant start=today.minusDays(10).atStartOfDay(ZoneOffset.UTC).toInstant(),end=today.plusDays(10).atStartOfDay(ZoneOffset.UTC).toInstant();when(season.getEndAt()).thenReturn(end);when(season.snapshot()).thenReturn(new Season(10,6,SeasonStatus.ACTIVE,2,start,end,start));

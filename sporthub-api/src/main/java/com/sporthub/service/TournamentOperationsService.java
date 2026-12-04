@@ -1,5 +1,7 @@
 package com.sporthub.service;
 
+import com.sporthub.config.CloudRuntime;
+import com.sporthub.config.TournamentOperationsMigration;
 import com.sporthub.entity.*;
 import com.sporthub.exception.*;
 import com.sporthubrank.persistence.RankSeasonEntity;
@@ -7,6 +9,7 @@ import com.sporthub.domain.tournament.SeasonRegistrationPolicy;
 import jakarta.persistence.*;
 import java.time.*;
 import java.util.*;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.*;
@@ -17,7 +20,14 @@ public class TournamentOperationsService {
     @PersistenceContext private EntityManager em;
     private final JdbcTemplate jdbc;
     private final TournamentManagementService management;
-    public TournamentOperationsService(JdbcTemplate jdbc,TournamentManagementService management){this.jdbc=jdbc;this.management=management;}
+    private final Environment environment;
+
+    public TournamentOperationsService(
+            JdbcTemplate jdbc, TournamentManagementService management, Environment environment) {
+        this.jdbc = jdbc;
+        this.management = management;
+        this.environment = environment;
+    }
     public record Command(String commandId,long expectedRevision,LocalDate endDate,String reason){
         public Command {
             if(commandId==null||!UUID.fromString(commandId).toString().equals(commandId)||expectedRevision<0||expectedRevision==Long.MAX_VALUE
@@ -28,7 +38,9 @@ public class TournamentOperationsService {
     public record Event(String commandId,long revision,String operation,long actorId,String actorName,String reason,LocalDate previousEndDate,LocalDate endDate,LocalDateTime occurredAt){}
     public record SeasonWindow(String name,String status,Instant startAt,Instant endAt,LocalDate latestTournamentEndDate,boolean expired){}
     public record Overview(long revision,String status,LocalDate endDate,long pendingMatches,long liveMatches,long completedMatches,List<Event> history,SeasonWindow season){}
-    void verifyInstalled(){com.sporthub.config.TournamentOperationsMigration.verify(jdbc);}
+    void verifyInstalled() {
+        TournamentOperationsMigration.verify(jdbc, CloudRuntime.active(environment));
+    }
     @Transactional(readOnly=true)
     public Overview overview(long actor,long id){management.detail(actor,id);verifyInstalled();return overview(id);}
     private Overview overview(long id){

@@ -13,11 +13,14 @@ public final class TournamentOperationsMigration {
         if(row.rank()!=18||!"18".equals(row.version())||!SCRIPT.equals(row.script())||!row.success()||!"SQL".equals(row.type())||row.checksum()!=MembershipMigrationManifest.checksum(SCRIPT,new String(source(),StandardCharsets.UTF_8)))throw new IllegalStateException("V18_HISTORY_CHANGED");
     }
     public static void verify(JdbcTemplate jdbc){
+        verify(jdbc, false);
+    }
+    public static void verify(JdbcTemplate jdbc, boolean cloudRuntime){
         var history=DevelopmentAutoMigration.history(jdbc);
         if(history.size()<18||history.size()>RecurringBookingRequestMigration.VERSION)throw new IllegalStateException("V18_REQUIRED");last(history.get(17));if(history.size()>=19)OpenPlayDirectGuestsMigration.last(history.get(18));if(history.size()>=20)ContractPaymentsMigration.last(history.get(19));if(history.size()>=21)SalaryReceiptMigration.last(history.get(20));if(history.size()>=22)TournamentImageMigration.last(history.get(21));if(history.size()>=23)VenueBatchMigration.last(history.get(22));if(history.size()>=24)RecurringBookingRequestMigration.history(RuntimeMigrationSelection.sources(),RuntimeMigrationSelection.repositorySources().get(TournamentUnrankedSchemaVerifier.SCRIPT),history);
         var columns=jdbc.queryForList(VenueOperationsSchemaVerifier.COLUMNS,String.class);
         for(String expected:java.util.List.of("tournament_operation_events.reason varchar(500) NO - -","tournament_operation_events.revision bigint NO - -","tournament_operation_events.occurred_at datetime(6) NO - -"))if(!columns.contains(expected))throw new IllegalStateException("V18_METADATA_CHANGED");
-        verifyTriggers(jdbc::queryForList);
+        verifyTriggers(sql -> jdbc.queryForList(cloudRuntime ? CloudRuntime.metadataSql(sql) : sql));
     }
     static void verifyTriggers(java.util.function.Function<String,java.util.List<java.util.Map<String,Object>>> query){
         var rows=query.apply("SELECT TRIGGER_NAME,EVENT_MANIPULATION,ACTION_TIMING,ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='tournament_operation_events'");
