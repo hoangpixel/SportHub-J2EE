@@ -232,7 +232,7 @@ public class TeamService {
                                     + "%";
                     java.util.List<?> rows =
                             em.createNativeQuery(
-                                            "SELECT u.id,u.username,p.full_name,p.avatar_url FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.status='ACTIVE' AND (u.username LIKE :q ESCAPE '!' OR p.full_name LIKE :q ESCAPE '!') ORDER BY u.id")
+                                            "SELECT u.id,u.username,p.full_name,p.avatar_url FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.status='ACTIVE' AND (u.username LIKE :q ESCAPE '!' OR u.email LIKE :q ESCAPE '!' OR p.full_name LIKE :q ESCAPE '!') ORDER BY u.id")
                                     .setParameter("q", pattern)
                                     .setMaxResults(20)
                                     .getResultList();

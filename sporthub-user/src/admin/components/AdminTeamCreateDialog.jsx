@@ -98,13 +98,14 @@ export default function AdminTeamCreateDialog({ open, onClose, sports, onSaved, 
       }}
     >
       <DialogContent
-        className="max-h-[90dvh] overflow-y-auto p-5 sm:max-w-[540px] sm:p-6"
+        className="max-h-[90dvh] overflow-hidden p-5 sm:max-w-[540px] sm:p-6"
         showCloseButton={!busy}
       >
         <DialogTitle>Tạo đội mới</DialogTitle>
         <DialogDescription>
           Chọn chủ đội và tạo đội thay mặt người dùng. Chủ đội không tự động được tính là cầu thủ.
         </DialogDescription>
+        <div className="max-h-[calc(90dvh-13rem)] space-y-4 overflow-y-auto pr-1">
         <form onSubmit={search} className="space-y-2">
           <label className="block text-sm font-medium">
             Tìm chủ đội
@@ -148,6 +149,16 @@ export default function AdminTeamCreateDialog({ open, onClose, sports, onSaved, 
               </li>
             ))}
           </ul>
+          {owner && (
+            <div className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3">
+              <AvatarPreview src={owner.avatarUrl} name={owner.fullName || owner.username} username={owner.username} className="size-11 shrink-0" />
+              <div className="min-w-0 text-sm">
+                <p className="truncate font-semibold">{owner.fullName || owner.username}</p>
+                <p className="truncate text-muted-foreground">@{owner.username}</p>
+                <p className="truncate text-xs text-muted-foreground">{owner.email}</p>
+              </div>
+            </div>
+          )}
         </form>
         <form onSubmit={save}>
           <fieldset disabled={busy || unknown} className="space-y-4">
@@ -188,7 +199,7 @@ export default function AdminTeamCreateDialog({ open, onClose, sports, onSaved, 
                 onChange={(e) => setDescription(e.target.value)}
               />
             </label>
-            <div className="flex justify-end gap-3">
+            <div className="sticky bottom-0 flex justify-end gap-3 border-t bg-background pt-4">
               <Button variant="outline" type="button" onClick={onClose}>
                 Hủy bỏ
               </Button>
@@ -205,6 +216,7 @@ export default function AdminTeamCreateDialog({ open, onClose, sports, onSaved, 
             chức năng tạo đang khóa để tránh trùng.
           </p>
         )}
+        </div>
       </DialogContent>
     </Dialog>
   );

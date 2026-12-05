@@ -115,12 +115,15 @@ export default function SportRankBackfillDialog({ sport, onClose }) {
                   ['Còn thiếu Rank', preview.missingRanks], ['Không đủ điều kiện', preview.ineligible],
                   ['Xung đột', preview.conflicts], ['Rank dự kiến tạo', preview.plannedRanks],
                   ['Enrollment dự kiến tạo', preview.plannedEnrollments],
-                ].map(([label, count]) => (
-                  <div key={label} className="rounded-lg border bg-muted/30 p-2.5">
+                ].map(([label, count]) => {
+                  const tone = label.includes('Đủ') ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : label.includes('Đã') ? 'border-blue-300 bg-blue-50 text-blue-900' : label.includes('thiếu') || label.includes('Enrollment') ? 'border-amber-300 bg-amber-50 text-amber-900' : label.includes('Xung') ? 'border-red-300 bg-red-50 text-red-900' : 'border-muted bg-muted/30';
+                  return (
+                  <div key={label} className={`rounded-lg border p-2.5 ${tone}`}>
                     <dt className="text-xs text-muted-foreground">{label}</dt>
                     <dd className="text-lg font-semibold tabular-nums">{count}</dd>
                   </div>
-                ))}
+                  );
+                })}
               </dl>
               <p className="text-sm text-muted-foreground">Rank mới bắt đầu ở IRON, Elo 0 và 0 trận xếp hạng.</p>
               {preview.reason && <p className="text-sm">{copy[preview.reason] || 'Kế hoạch chưa đủ điều kiện.'}</p>}

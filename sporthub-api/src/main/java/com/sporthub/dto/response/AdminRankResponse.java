@@ -10,6 +10,7 @@ public record AdminRankResponse(
         String username,
         String email,
         String fullName,
+        String avatarUrl,
         @JsonSerialize(using = ToStringSerializer.class) Long sportId,
         String sportName,
         int ratingPoints,

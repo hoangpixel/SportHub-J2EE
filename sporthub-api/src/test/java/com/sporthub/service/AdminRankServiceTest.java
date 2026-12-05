@@ -25,6 +25,7 @@ class AdminRankServiceTest {
                     "player",
                     "player@test.invalid",
                     "Player",
+                    null,
                     2L,
                     "Tennis",
                     -351,

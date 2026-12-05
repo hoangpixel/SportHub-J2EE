@@ -26,6 +26,7 @@ class AdminRankControllerTest {
                     "player",
                     "p@test.invalid",
                     null,
+                    null,
                     2L,
                     "Tennis",
                     -351,

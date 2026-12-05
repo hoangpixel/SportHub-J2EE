@@ -12,7 +12,7 @@ public interface AdminRankRepository extends Repository<UserSportRank, Long> {
     String PROJECTION =
             """
         select new com.sporthub.dto.response.AdminRankResponse(
-            r.id, u.id, u.username, u.email, p.fullName, s.id, s.name,
+            r.id, u.id, u.username, u.email, p.fullName, p.avatarUrl, s.id, s.name,
             r.ratingPoints, r.rankTier, r.rankedMatches, r.wins, r.losses, r.draws,
             r.createdAt, r.updatedAt)
         from UserSportRank r join r.user u join r.sport s left join u.profile p

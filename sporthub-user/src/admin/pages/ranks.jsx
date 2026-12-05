@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { rankTierLabel } from '@/services/rank-appearance';
 import { RankBadge } from '@/components/shared/rank-emblem';
+import AvatarPreview from '@/components/shared/avatar-preview';
 import SearchableSelect from '@/components/shared/searchable-select';
 import {
   getAdminRanks,
@@ -214,10 +215,13 @@ export default function AdminRanksPage() {
                       {list.data.content.map((r) => (
                         <tr key={r.id} className="border-b">
                           <td className="p-3 text-left">
-                            <div className="max-w-56">
-                              <p className="truncate font-medium" title={r.fullName || r.username}>{r.fullName || r.username}</p>
-                              <p className="truncate" title={r.username}>{r.username}</p>
-                              <p className="truncate text-xs text-muted-foreground" title={r.email}>{r.email}</p>
+                            <div className="flex min-w-0 max-w-64 items-center gap-3">
+                              <AvatarPreview src={r.avatarUrl} name={r.fullName || r.username} username={r.username} className="size-9 shrink-0" />
+                              <div className="min-w-0">
+                                <p className="truncate font-medium" title={r.fullName || r.username}>{r.fullName || r.username}</p>
+                                <p className="truncate" title={r.username}>{r.username}</p>
+                                <p className="truncate text-xs text-muted-foreground" title={r.email}>{r.email}</p>
+                              </div>
                             </div>
                           </td>
                           <td className="p-3 text-left">{r.sportName}</td>
@@ -292,10 +296,20 @@ export default function AdminRanksPage() {
           {detail.error && <p role="alert">{detail.error}</p>}
           {detail.data && (
             <>
-              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mb-4 flex min-w-0 items-center gap-3">
+                <AvatarPreview src={detail.data.avatarUrl} name={detail.data.fullName || detail.data.username} username={detail.data.username} className="size-14 shrink-0" />
+                <div className="min-w-0">
+                  <p className="truncate text-lg font-semibold" title={detail.data.fullName || detail.data.username}>{detail.data.fullName || detail.data.username}</p>
+                  <p className="truncate text-sm text-muted-foreground" title={detail.data.username}>{detail.data.username}</p>
+                  <p className="truncate text-sm text-muted-foreground" title={detail.data.email}>{detail.data.email}</p>
+                </div>
+              </div>
+              <div className="mb-4 flex items-center justify-center rounded-xl border p-4">
+                <RankBadge tier={detail.data.rankTier} size="lg" elo={detail.data.ratingPoints} />
+              </div>
+              <dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                 {[
                   ['Tài khoản', detail.data.username],
-                  ['Họ tên', detail.data.fullName || 'Chưa có'],
                   ['Email', detail.data.email],
                   ['Môn thể thao', detail.data.sportName],
                   ['Elo', detail.data.ratingPoints],
@@ -305,8 +319,8 @@ export default function AdminRanksPage() {
                     'Thắng / Thua / Hòa',
                     detail.data.wins + ' / ' + detail.data.losses + ' / ' + detail.data.draws,
                   ],
-                  ['Ngày tạo', detail.data.createdAt || 'Chưa có'],
-                  ['Cập nhật', detail.data.updatedAt || 'Chưa có'],
+                  ['Ngày tạo', detail.data.createdAt ? new Date(detail.data.createdAt).toLocaleString('vi-VN') : 'Chưa có'],
+                  ['Cập nhật', detail.data.updatedAt ? new Date(detail.data.updatedAt).toLocaleString('vi-VN') : 'Chưa có'],
                 ].map(([label, value]) => (
                   <div key={label}>
                     <dt className="text-sm text-muted-foreground">{label}</dt>
