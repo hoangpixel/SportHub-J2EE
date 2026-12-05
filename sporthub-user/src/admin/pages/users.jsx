@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useMemo, useState } from 'react';
 import BatchImportExportButton from '@/components/batch/BatchImportExportButton';
 import { hasPermission } from '@/services/authz';
@@ -634,7 +635,7 @@ export default function UsersPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <select
+            <NativeSearchableSelect
               aria-label="Lọc trạng thái người dùng"
               value={statusFilter}
               onChange={(e) => {
@@ -646,8 +647,8 @@ export default function UsersPage() {
               <option value="">Mọi trạng thái</option>
               <option value="ACTIVE">Hoạt động</option>
               <option value="INACTIVE">Vô hiệu hóa</option>
-            </select>
-            <select
+            </NativeSearchableSelect>
+            <NativeSearchableSelect
               aria-label="Lọc vai trò"
               value={roleFilter}
               onChange={(e) => {
@@ -660,8 +661,8 @@ export default function UsersPage() {
               {['USER', 'OWNER', 'STAFF', 'ADMIN'].map((r) => (
                 <option key={r}>{r}</option>
               ))}
-            </select>
-            <select
+            </NativeSearchableSelect>
+            <NativeSearchableSelect
               aria-label="Sắp xếp người dùng"
               value={userSort}
               onChange={(e) => {
@@ -673,7 +674,7 @@ export default function UsersPage() {
               <option value="id:desc">Mới nhất</option>
               <option value="username:asc">Username A-Z</option>
               <option value="email:asc">Email A-Z</option>
-            </select>
+            </NativeSearchableSelect>
           </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -1037,7 +1038,7 @@ export default function UsersPage() {
                   value={userForm.gender}
                   onValueChange={(value) => updateForm('gender', value)}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger aria-label="Giới tính" className="w-full">
                     <SelectValue placeholder="Chọn giới tính" />
                   </SelectTrigger>
 
@@ -1101,7 +1102,7 @@ export default function UsersPage() {
                     value={userForm.status}
                     onValueChange={(value) => updateForm('status', value)}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Trạng thái tài khoản" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
 
@@ -1121,7 +1122,7 @@ export default function UsersPage() {
                     value={userForm.role}
                     onValueChange={(value) => updateForm('role', value)}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Vai trò" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
 

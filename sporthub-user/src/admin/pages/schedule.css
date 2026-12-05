@@ -20,7 +20,7 @@
   min-width: 0;
   gap: 8px;
 }
-.venue-schedule-page .venue-schedule-toolbar > [data-slot="select-trigger"] {
+.venue-schedule-page .venue-schedule-toolbar > [data-slot="searchable-select"] {
   width: 240px;
   max-width: 100%;
   height: 36px;
@@ -164,7 +164,7 @@
   .venue-schedule-page .venue-schedule-toolbar {
     width: 100%;
   }
-  .venue-schedule-page .venue-schedule-toolbar > [data-slot="select-trigger"] {
+  .venue-schedule-page .venue-schedule-toolbar > [data-slot="searchable-select"] {
     width: 100%;
   }
   .venue-schedule-page .venue-density {

@@ -1,3 +1,4 @@
+import { findDropdownOption, chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { useState } from 'react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -53,11 +54,11 @@ it('explains an unavailable selector and enables it as soon as the selected spor
   });
   api.getTournamentCourts.mockResolvedValueOnce([]);
   const { rerender } = render(<Harness sportId="" />);
-  await screen.findByRole('option', { name: 'Venue A' });
-  fireEvent.change(screen.getByLabelText('Cơ sở tổ chức'), { target: { value: '41' } });
+  await findDropdownOption(screen.getByLabelText('Cơ sở tổ chức'), 'Venue A');
+  await chooseDropdownOption(screen.getByLabelText('Cơ sở tổ chức'), '41');
   const court = screen.getByLabelText('Sân thi đấu mặc định');
   expect(court.disabled).toBe(true);
-  expect(screen.getByRole('option', { name: 'Chọn môn thể thao trước' }).selected).toBe(true);
+  expect(court.textContent).toContain('Chọn môn thể thao trước');
   expect(api.getTournamentCourts).not.toHaveBeenCalled();
 
   rerender(<Harness sportId={2} sportName="Badminton" />);
@@ -66,9 +67,9 @@ it('explains an unavailable selector and enables it as soon as the selected spor
   expect(screen.getByRole('button', { name: 'Save fixture' }).disabled).toBe(false);
 
   rerender(<Harness sportId={1} sportName="Football" />);
-  await screen.findByRole('option', { name: 'Court A' });
+  await findDropdownOption(screen.getByLabelText('Sân thi đấu mặc định'), 'Court A');
   expect(court.disabled).toBe(false);
-  fireEvent.change(court, { target: { value: '61' } });
+  await chooseDropdownOption(court, '61');
   expect(screen.getByLabelText('Selected Court').textContent).toBe('61');
 });
 it('requires a location for a restricted organizer before enabling save', async () => {
@@ -78,28 +79,28 @@ it('requires a location for a restricted organizer before enabling save', async 
     venueRequired: true,
   });
   render(<Harness />);
-  await screen.findByRole('option', { name: 'Venue A' });
+  await findDropdownOption(screen.getByLabelText('Cơ sở tổ chức'), 'Venue A');
   const venue = screen.getByLabelText('Cơ sở tổ chức');
   const save = screen.getByRole('button', { name: 'Save fixture' });
-  expect(venue.required).toBe(true);
+  expect(venue.getAttribute('aria-required')).toBe('true');
   expect(save.disabled).toBe(true);
-  fireEvent.change(venue, { target: { value: '41' } });
+  await chooseDropdownOption(venue, '41');
   await waitFor(() => expect(save.disabled).toBe(false));
 });
 it('loads actual dependent choices, clears Court when Venue changes and blocks unsupported Court persistence', async () => {
   render(<Harness />);
-  await screen.findByRole('option', { name: 'Venue A' });
-  fireEvent.change(screen.getByLabelText('Cơ sở tổ chức'), { target: { value: '41' } });
-  await screen.findByRole('option', { name: 'Court A' });
+  await findDropdownOption(screen.getByLabelText('Cơ sở tổ chức'), 'Venue A');
+  await chooseDropdownOption(screen.getByLabelText('Cơ sở tổ chức'), '41');
+  await findDropdownOption(screen.getByLabelText('Sân thi đấu mặc định'), 'Court A');
   expect(api.getTournamentCourts).toHaveBeenLastCalledWith(41, 1);
-  fireEvent.change(screen.getByLabelText('Sân thi đấu mặc định'), { target: { value: '61' } });
+  await chooseDropdownOption(screen.getByLabelText('Sân thi đấu mặc định'), '61');
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Save fixture' }).disabled).toBe(true),
   );
   expect(screen.getByRole('alert').textContent).toContain('Bỏ chọn sân');
-  fireEvent.change(screen.getByLabelText('Cơ sở tổ chức'), { target: { value: '42' } });
+  await chooseDropdownOption(screen.getByLabelText('Cơ sở tổ chức'), '42');
   expect(screen.getByLabelText('Selected Court').textContent).toBe('none');
-  await screen.findByRole('option', { name: 'Court B' });
+  await findDropdownOption(screen.getByLabelText('Sân thi đấu mặc định'), 'Court B');
   expect(screen.queryByRole('option', { name: 'Court A' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Save fixture' }).disabled).toBe(false);
 });
@@ -123,10 +124,10 @@ it('ignores late responses for the previous Venue', async () => {
       }),
   );
   render(<Harness />);
-  await screen.findByRole('option', { name: 'Venue A' });
-  fireEvent.change(screen.getByLabelText('Cơ sở tổ chức'), { target: { value: '41' } });
+  await findDropdownOption(screen.getByLabelText('Cơ sở tổ chức'), 'Venue A');
+  await chooseDropdownOption(screen.getByLabelText('Cơ sở tổ chức'), '41');
   await waitFor(() => expect(first).toBeTypeOf('function'));
-  fireEvent.change(screen.getByLabelText('Cơ sở tổ chức'), { target: { value: '42' } });
+  await chooseDropdownOption(screen.getByLabelText('Cơ sở tổ chức'), '42');
   await waitFor(() => expect(second).toBeTypeOf('function'));
   await act(async () =>
     second([{ id: 62, name: 'Current Court', venueId: 42, sportId: 1, status: 'AVAILABLE' }]),
@@ -134,6 +135,6 @@ it('ignores late responses for the previous Venue', async () => {
   await act(async () =>
     first([{ id: 61, name: 'Stale Court', venueId: 41, sportId: 1, status: 'AVAILABLE' }]),
   );
+  expect(await findDropdownOption(screen.getByLabelText('Sân thi đấu mặc định'), 'Current Court')).toBeTruthy();
   expect(screen.queryByRole('option', { name: 'Stale Court' })).toBeNull();
-  expect(screen.getByRole('option', { name: 'Current Court' })).toBeTruthy();
 });

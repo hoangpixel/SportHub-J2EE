@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useNearby, distanceKm, distanceLabel } from '@/services/nearby';
 import { fetchVenueMapPages } from '@/services/venue-map-api.mjs';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -223,7 +224,7 @@ export default function UserVenuesPage() {
               />
               <label className="block space-y-1 text-sm">
                 <span>Môn thể thao</span>
-                <select
+                <NativeSearchableSelect
                   className="h-10 w-full rounded-md border bg-background px-2"
                   value={sportId}
                   onChange={(event) => changeFilter(setSportId)(event.target.value)}
@@ -234,7 +235,7 @@ export default function UserVenuesPage() {
                       {sport.name}
                     </option>
                   ))}
-                </select>
+                </NativeSearchableSelect>
               </label>
               {sportError && (
                 <p role="alert" className="text-xs text-destructive">
@@ -243,7 +244,7 @@ export default function UserVenuesPage() {
               )}
               <label className="block space-y-1 text-sm">
                 <span>Sắp xếp</span>
-                <select
+                <NativeSearchableSelect
                   className="h-10 w-full rounded-md border bg-background px-2"
                   disabled={Boolean(nearby.position)}
                   value={sort}
@@ -252,7 +253,7 @@ export default function UserVenuesPage() {
                   <option value="name:asc">Tên A–Z</option>
                   <option value="name:desc">Tên Z–A</option>
                   <option value="id:desc">Mới nhất</option>
-                </select>
+                </NativeSearchableSelect>
               </label>
               <div className="space-y-3 border-t pt-4">
                 <label className="flex items-center gap-2 rounded-xl border bg-muted/40 p-3 text-sm font-medium">

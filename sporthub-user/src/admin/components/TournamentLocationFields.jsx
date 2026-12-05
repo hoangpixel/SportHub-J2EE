@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useId, useState } from 'react';
 import {
   getTournamentVenues,
@@ -110,7 +111,7 @@ export default function TournamentLocationFields({
       <legend className="px-1 text-sm font-semibold">Địa điểm tổ chức</legend>
       <label className="grid gap-1.5 text-sm">
         Cơ sở tổ chức
-        <select
+        <NativeSearchableSelect
           aria-label="Cơ sở tổ chức"
           className={control}
           required={venueRequired}
@@ -134,11 +135,11 @@ export default function TournamentLocationFields({
               {v.name}
             </option>
           ))}
-        </select>
+        </NativeSearchableSelect>
       </label>
       <label className="grid gap-1.5 text-sm">
         Sân thi đấu mặc định
-        <select
+        <NativeSearchableSelect
           aria-label="Sân thi đấu mặc định"
           aria-describedby={courtHelp ? courtHelpId : undefined}
           className={
@@ -166,7 +167,7 @@ export default function TournamentLocationFields({
               {court.name}
             </option>
           ))}
-        </select>
+        </NativeSearchableSelect>
         {courtHelp && (
           <span id={courtHelpId} className="text-xs text-muted-foreground">
             {courtHelp}

@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import BatchImportExportButton from '@/components/batch/BatchImportExportButton';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
@@ -185,7 +186,7 @@ export default function VenuesPage() {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <select
+        <NativeSearchableSelect
           aria-label="Lọc môn thể thao"
           value={sportId}
           onChange={(event) => {
@@ -199,8 +200,8 @@ export default function VenuesPage() {
               {sport.name}
             </option>
           ))}
-        </select>
-        <select
+        </NativeSearchableSelect>
+        <NativeSearchableSelect
           aria-label="Lọc trạng thái"
           value={status}
           onChange={(event) => {
@@ -212,7 +213,7 @@ export default function VenuesPage() {
           <option value="ACTIVE">Hoạt động</option>
           <option value="INACTIVE">Tạm ngưng</option>
           <option value="PENDING">Chờ duyệt</option>
-        </select>
+        </NativeSearchableSelect>
         <span className="venue-filter-count">
           {loading ? (
             'Đang tải...'

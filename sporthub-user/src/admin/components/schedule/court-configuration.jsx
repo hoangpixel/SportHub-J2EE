@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Clock, Trash2 } from 'lucide-react';
@@ -348,7 +349,7 @@ export function CourtConfiguration({ courtId, onSaved, readOnly = false }) {
                     {prices.map((item, index) => (
                       <tr key={index} className="hover:bg-muted/20">
                         <td className="px-3 py-2">
-                          <select
+                          <NativeSearchableSelect
                             aria-label={`Khung giờ dòng ${index + 1}`}
                             className={`${controlClass} w-full min-w-36`}
                             required
@@ -361,10 +362,10 @@ export function CourtConfiguration({ courtId, onSaved, readOnly = false }) {
                                 {slot.startTime.slice(0, 5)} – {slot.endTime.slice(0, 5)}
                               </option>
                             ))}
-                          </select>
+                          </NativeSearchableSelect>
                         </td>
                         <td className="px-3 py-2">
-                          <select
+                          <NativeSearchableSelect
                             aria-label={`Ngày áp dụng dòng ${index + 1}`}
                             className={`${controlClass} w-full min-w-28`}
                             value={item.dayOfWeek}
@@ -376,7 +377,7 @@ export function CourtConfiguration({ courtId, onSaved, readOnly = false }) {
                                 {day}
                               </option>
                             ))}
-                          </select>
+                          </NativeSearchableSelect>
                         </td>
                         <td className="px-3 py-2">
                           <Input

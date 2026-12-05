@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { canOpenSupport, canReplySupport } from '@/services/supportAccess';
 import CreateSupportDialog from '@/admin/components/create-support-dialog';
@@ -672,7 +673,7 @@ export default function MessagesPage() {
             <label htmlFor="staff-support-status" className="block text-xs font-semibold">
               Lọc trạng thái
             </label>
-            <select
+            <NativeSearchableSelect
               id="staff-support-status"
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value)}
@@ -682,7 +683,7 @@ export default function MessagesPage() {
               <option value="OPEN">Đang xử lý</option>
               <option value="RESOLVED">Đã xử lý</option>
               <option value="CLOSED">Đã đóng</option>
-            </select>
+            </NativeSearchableSelect>
           </div>
 
           <div className="flex max-h-[570px] flex-col overflow-y-auto">

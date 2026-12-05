@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import './tournaments.css';
 import TournamentResultsView from '@/components/tournaments/TournamentResultsView';
 import { useEffect, useRef, useState } from 'react';
@@ -200,7 +201,7 @@ function TournamentList() {
           value={draft.keyword}
           onChange={(e) => setDraft((d) => ({ ...d, keyword: e.target.value }))}
         />
-        <select
+        <NativeSearchableSelect
           className={fieldClass}
           aria-label="Môn thể thao"
           value={draft.sportId}
@@ -212,8 +213,8 @@ function TournamentList() {
               {s.name}
             </option>
           ))}
-        </select>
-        <select
+        </NativeSearchableSelect>
+        <NativeSearchableSelect
           className={fieldClass}
           aria-label="Trạng thái giải"
           value={draft.status}
@@ -225,7 +226,7 @@ function TournamentList() {
               {label}
             </option>
           ))}
-        </select>
+        </NativeSearchableSelect>
         <Button
           type="submit"
           className="h-10 rounded-full bg-foreground font-bold text-background"

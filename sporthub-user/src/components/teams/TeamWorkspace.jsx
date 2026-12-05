@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import TeamUnavailableDetail from './TeamUnavailableDetail';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -279,7 +280,7 @@ export default function TeamWorkspace({ admin = false }) {
                 {view === 'create' && (
                   <div className="space-y-1">
                     <Label htmlFor="team-sport">Môn thể thao *</Label>
-                    <select
+                    <NativeSearchableSelect
                       id="team-sport"
                       required
                       className="w-full rounded-md border border-input bg-background p-2 text-sm"
@@ -293,7 +294,7 @@ export default function TeamWorkspace({ admin = false }) {
                             {s.name}
                           </option>
                         ))}
-                    </select>
+                    </NativeSearchableSelect>
                   </div>
                 )}
                 <TeamLogoPicker
@@ -497,7 +498,7 @@ export default function TeamWorkspace({ admin = false }) {
                 setPage(1);
               }}
             />
-            <select
+            <NativeSearchableSelect
               aria-label="Lọc môn thể thao"
               className="rounded-md border border-input bg-background p-2 text-sm"
               value={sportId}
@@ -512,8 +513,8 @@ export default function TeamWorkspace({ admin = false }) {
                   {s.name}
                 </option>
               ))}
-            </select>
-            <select
+            </NativeSearchableSelect>
+            <NativeSearchableSelect
               aria-label="Lọc trạng thái"
               className="rounded-md border border-input bg-background p-2 text-sm"
               value={status}
@@ -525,7 +526,7 @@ export default function TeamWorkspace({ admin = false }) {
               <option value="">Tất cả trạng thái được phép xem</option>
               <option value="ACTIVE">Hoạt động</option>
               <option value="INACTIVE">Vô hiệu hóa</option>
-            </select>
+            </NativeSearchableSelect>
           </div>
           {loading ? (
             <p role="status">Đang tải danh sách đội…</p>

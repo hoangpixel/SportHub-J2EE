@@ -52,6 +52,7 @@ it('renders persisted values without mutation controls or invented membership/hi
   await screen.findByText('Real Player');
   expect(screen.getByText('-351')).toBeTruthy();
   expect(within(screen.getByRole('table')).getByText('Sắt')).toBeTruthy();
+  expect(screen.getByRole('table').querySelector('[data-rank-tier="IRON"] img')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Tạo Rank|Reset|Xóa|Chỉnh Elo/ })).toBeNull();
   expect(screen.queryByRole('navigation', { name: 'Phân trang Rank' })).toBeNull();
   expect(screen.getByRole('table').parentElement.className).toContain('overflow-x-auto');
@@ -59,10 +60,13 @@ it('renders persisted values without mutation controls or invented membership/hi
 it('applies search, sport and Tier together and resets page', async () => {
   render(<AdminRanksPage />);
   await screen.findByText('Real Player');
-  await screen.findByRole('option', { name: 'Tennis' });
   fireEvent.change(screen.getByLabelText('Tìm tài khoản'), { target: { value: 'play' } });
-  fireEvent.change(screen.getByLabelText('Môn thể thao'), { target: { value: '2' } });
-  fireEvent.change(screen.getByLabelText('Bậc'), { target: { value: 'IRON' } });
+  fireEvent.click(screen.getByLabelText('Môn thể thao'));
+  fireEvent.click(await screen.findByRole('option', { name: 'Tennis' }));
+  fireEvent.click(screen.getByLabelText('Bậc'));
+  fireEvent.change(await screen.findByPlaceholderText('Nhập để tìm…'), { target: { value: 'sat' } });
+  fireEvent.click(await screen.findByRole('option', { name: 'Sắt' }));
+  expect(api.getAdminRanks).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));
   await waitFor(() =>
     expect(api.getAdminRanks).toHaveBeenLastCalledWith({
@@ -151,11 +155,19 @@ it('loads more Sport options without pretending first page is the entire invento
       data: { content: [{ id: 2, name: 'Tennis' }], number: 0, last: false },
     })
     .mockResolvedValueOnce({
-      data: { content: [{ id: 3, name: 'Football' }], number: 1, last: true },
+      data: { content: [{ id: '9007199254740993', name: 'Bóng đá' }], number: 1, last: true },
     });
   render(<AdminRanksPage />);
+  fireEvent.click(screen.getByLabelText('Môn thể thao'));
   await screen.findByRole('option', { name: 'Tennis' });
+  fireEvent.click(screen.getByLabelText('Môn thể thao'));
   fireEvent.click(screen.getByRole('button', { name: 'Tải thêm môn thể thao' }));
-  await screen.findByRole('option', { name: 'Football' });
-  expect(getSports).toHaveBeenLastCalledWith('', 1, 50);
+  await waitFor(() => expect(getSports).toHaveBeenLastCalledWith('', 1, 50));
+  fireEvent.click(screen.getByLabelText('Môn thể thao'));
+  fireEvent.change(await screen.findByPlaceholderText('Nhập để tìm…'), { target: { value: 'bong da' } });
+  fireEvent.click(await screen.findByRole('option', { name: 'Bóng đá' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));
+  await waitFor(() =>
+    expect(api.getAdminRanks).toHaveBeenLastCalledWith(expect.objectContaining({ sportId: '9007199254740993' })),
+  );
 });

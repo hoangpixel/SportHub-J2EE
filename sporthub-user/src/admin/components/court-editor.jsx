@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useRef, useState } from 'react';
@@ -279,7 +280,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
                 <span>
                   Môn thể thao <b>*</b>
                 </span>
-                <select
+                <NativeSearchableSelect
                   name="sportId"
                   defaultValue={court?.sportId || ''}
                   required
@@ -293,7 +294,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
                       {sport.name}
                     </option>
                   ))}
-                </select>
+                </NativeSearchableSelect>
               </label>
               <label className="venue-field">
                 <span>Loại sân</span>
@@ -472,7 +473,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
               </div>
               <label className="venue-field">
                 <span>Trạng thái</span>
-                <select name="status" defaultValue={court?.status || 'AVAILABLE'}>
+                <NativeSearchableSelect name="status" defaultValue={court?.status || 'AVAILABLE'}>
                   {court?.status &&
                     !['AVAILABLE', 'MAINTENANCE', 'INACTIVE'].includes(court.status) && (
                       <option value={court.status}>
@@ -482,7 +483,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
                   <option value="AVAILABLE">Hoạt động</option>
                   <option value="MAINTENANCE">Bảo trì</option>
                   <option value="INACTIVE">Tạm ngưng</option>
-                </select>
+                </NativeSearchableSelect>
               </label>
             </fieldset>
           </div>

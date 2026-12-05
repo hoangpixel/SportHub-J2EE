@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useState } from 'react';
 import api from '@/config/axiosClient';
 import CrudFormDialog, { ContractFormGroup } from '@/admin/components/contract-dialog';
@@ -57,10 +58,10 @@ export function PlanEditor({ plan, busy, error, onSave }) {
       />
       <label>
         Trạng thái
-        <select name="isActive" defaultValue={String(plan?.is_active ?? true)} className={field}>
+        <NativeSearchableSelect name="isActive" defaultValue={String(plan?.is_active ?? true)} className={field}>
           <option value="true">Đang mở</option>
           <option value="false">Tạm ngừng đăng ký mới</option>
-        </select>
+        </NativeSearchableSelect>
       </label>
       <label>
         Tên gói
@@ -86,10 +87,10 @@ export function PlanEditor({ plan, busy, error, onSave }) {
       </label>
       <label>
         Chu kỳ
-        <select name="cycle" defaultValue={plan?.billing_cycle || 'MONTHLY'} className={field}>
+        <NativeSearchableSelect name="cycle" defaultValue={plan?.billing_cycle || 'MONTHLY'} className={field}>
           <option value="MONTHLY">Tháng</option>
           <option value="YEARLY">Năm</option>
-        </select>
+        </NativeSearchableSelect>
       </label>
       <label>
         Tiền tệ
@@ -191,7 +192,7 @@ export function PlatformSubscription({ plans, busy, error, onSave }) {
       <ContractFormGroup title="Gói dịch vụ & thời hạn" />
       <label className="sm:col-span-2">
         Gói dịch vụ
-        <select
+        <NativeSearchableSelect
           name="planId"
           value={planId}
           required
@@ -205,7 +206,7 @@ export function PlatformSubscription({ plans, busy, error, onSave }) {
               {p.billing_cycle === 'MONTHLY' ? 'tháng' : 'năm'}
             </option>
           ))}
-        </select>
+        </NativeSearchableSelect>
       </label>
       <label>
         Bắt đầu (giờ Việt Nam)
@@ -330,7 +331,7 @@ export function ContractChoice({
       )}
       <label className="block text-sm">
         {label}
-        <select
+        <NativeSearchableSelect
           name={name}
           required
           value={selected?.id || ''}
@@ -349,7 +350,7 @@ export function ContractChoice({
               {row.username ? ' (@' + row.username + ')' : ''}
             </option>
           ))}
-        </select>
+        </NativeSearchableSelect>
       </label>
       {error && (
         <div className="col-span-full">
@@ -398,7 +399,7 @@ export function useContractList(
           placeholder="Tìm mã, tên hoặc tài khoản…"
           className={field + ' sm:w-64'}
         />
-        <select
+        <NativeSearchableSelect
           aria-label={`Lọc ${filterLabel} danh sách`}
           value={status}
           onChange={(e) => {
@@ -432,7 +433,7 @@ export function useContractList(
               }[value] || value}
             </option>
           ))}
-        </select>
+        </NativeSearchableSelect>
         {filtered.length === 0 && (
           <p className="w-full text-sm text-muted-foreground">Không có kết quả phù hợp.</p>
         )}

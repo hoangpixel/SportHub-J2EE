@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useRef, useState } from 'react';
 import Swal from 'sweetalert2';
@@ -153,7 +154,7 @@ export function PriceGenerator({
           <fieldset disabled={saving || disabled} className="venue-quick-fields">
             <label>
               Độ dài mỗi khung giờ
-              <select
+              <NativeSearchableSelect
                 name="durationMinutes"
                 required
                 value={form.durationMinutes}
@@ -166,7 +167,7 @@ export function PriceGenerator({
                       {duration} phút / ô{duration === defaultDuration ? ' (Theo môn)' : ''}
                     </option>
                   ))}
-              </select>
+              </NativeSearchableSelect>
             </label>
             <label>
               Giá Giờ thường <small>(ngoài giờ cao điểm)</small>
@@ -206,14 +207,14 @@ export function PriceGenerator({
             </label>
             <label>
               Áp dụng cho ngày
-              <select name="dayOfWeek" value={form.dayOfWeek} onChange={change}>
+              <NativeSearchableSelect name="dayOfWeek" value={form.dayOfWeek} onChange={change}>
                 <option value="">Mọi ngày (Mặc định)</option>
                 {days.map((day, index) => (
                   <option key={day} value={index + 1}>
                     {day}
                   </option>
                 ))}
-              </select>
+              </NativeSearchableSelect>
             </label>
             <Button type="submit" disabled={Boolean(prerequisite)}>
               <Zap size={15} />

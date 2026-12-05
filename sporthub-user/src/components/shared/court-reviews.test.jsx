@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CourtReviews from './court-reviews';
@@ -65,9 +66,7 @@ describe('public court reviews', () => {
     expect(within(first.closest('article')).getByText('<b>Văn bản</b>').children).toHaveLength(0);
     expect(screen.getByText('Đã chỉnh sửa')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Sau' }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Chọn sân để xem đánh giá' }), {
-      target: { value: '2' },
-    });
+    await chooseDropdownOption(screen.getByRole('combobox', { name: 'Chọn sân để xem đánh giá' }), '2');
     expect(await screen.findByText('Đánh giá sân Hai')).toBeTruthy();
     const requests = reviewApi.publicReviews.mock.calls;
     expect(requests.map((call) => call.slice(0, 3))).toEqual([

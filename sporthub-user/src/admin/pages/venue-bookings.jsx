@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -201,7 +202,7 @@ export default function BookingsPage() {
             <div className="abk-filter-grid">
               <label>
                 Cơ sở
-                <select
+                <NativeSearchableSelect
                   value={venue}
                   onChange={(e) => {
                     setFilters({ ...empty });
@@ -217,11 +218,11 @@ export default function BookingsPage() {
                       {v.name}
                     </option>
                   ))}
-                </select>
+                </NativeSearchableSelect>
               </label>
               <label>
                 Sân
-                <select
+                <NativeSearchableSelect
                   value={filters.courtId}
                   onChange={(e) => change('courtId', e.target.value)}
                   disabled={!venue}
@@ -232,7 +233,7 @@ export default function BookingsPage() {
                       {c.name}
                     </option>
                   ))}
-                </select>
+                </NativeSearchableSelect>
               </label>
               <label>
                 Ngày chơi
@@ -244,14 +245,14 @@ export default function BookingsPage() {
               </label>
               <label>
                 Trạng thái
-                <select value={filters.status} onChange={(e) => change('status', e.target.value)}>
+                <NativeSearchableSelect value={filters.status} onChange={(e) => change('status', e.target.value)}>
                   <option value="">Tất cả trạng thái</option>
                   {Object.entries(states).map(([key, [label]]) => (
                     <option key={key} value={key}>
                       {label}
                     </option>
                   ))}
-                </select>
+                </NativeSearchableSelect>
               </label>
               <label className="abk-search">
                 Khách / mã đặt sân

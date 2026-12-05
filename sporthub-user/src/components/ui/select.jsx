@@ -2,8 +2,60 @@
 import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { cn } from 'cn';
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from 'lucide-react';
+import SearchableSelect, { optionText } from '@/components/shared/searchable-select';
 
-const Select = SelectPrimitive.Root;
+function Select({ children, value, onValueChange, disabled, ...props }) {
+  const nodes = React.Children.toArray(children);
+  const trigger = nodes.find((node) => node.type === SelectTrigger);
+  const content = nodes.find((node) => node.type === SelectContent);
+  const items = React.Children.toArray(content?.props.children);
+  if (
+    !trigger || !content || nodes.length !== 2 || items.some((item) => item.type !== SelectItem) ||
+    value === undefined || !onValueChange || Object.keys(props).length
+  ) {
+    return (
+      <SelectPrimitive.Root value={value} onValueChange={onValueChange} disabled={disabled} {...props}>
+        {children}
+      </SelectPrimitive.Root>
+    );
+  }
+
+  const options = items.map(({ props: item }) => ({
+    value: item.value,
+    label: item.label ?? optionText(item.children).replace(/\s+/g, ' ').trim(),
+    disabled: item.disabled,
+    content: item.children,
+  }));
+  const { children: triggerChildren, className, size = 'default', ...triggerProps } = trigger.props;
+  const option = options.find((item) => item.value === value);
+  const triggerContent = (
+    <span className="flex min-w-0 items-center gap-1.5 truncate">
+      {React.Children.map(triggerChildren, (node) =>
+        node?.type === SelectValue
+          ? <span data-slot="select-value" className="truncate">{node.props.children ?? option?.content ?? node.props.placeholder}</span>
+          : node,
+      )}
+    </span>
+  );
+  return (
+    <SearchableSelect
+      label={null}
+      hideLabel
+      options={options}
+      value={value}
+      disabled={disabled}
+      onChange={(next) => {
+        const selected = options.find((item) => String(item.value) === next);
+        if (selected) onValueChange(selected.value);
+      }}
+      triggerProps={{ 'data-slot': 'select-trigger', 'data-size': size, ...triggerProps }}
+      triggerClassName={cn(size === 'sm' ? 'h-7' : 'h-9', className)}
+      triggerContent={triggerContent}
+      renderOption={(item) => item.content}
+      rootProps={{ 'data-slot': 'searchable-select' }}
+    />
+  );
+}
 
 function SelectGroup({ className, ...props }) {
   return (

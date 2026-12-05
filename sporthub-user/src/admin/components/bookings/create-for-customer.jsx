@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useRef, useState } from 'react';
 import { bookingApi, money, apiError, bookingDateToday } from '@/services/bookingService';
 import { adminBookingApi } from '@/services/adminBookingService';
@@ -137,7 +138,7 @@ export default function CreateForCustomer({ onCreated }) {
       <fieldset disabled={busy || Boolean(result)} className="flex flex-wrap gap-3">
         <label>
           Khách
-          <select
+          <NativeSearchableSelect
             className="block border rounded p-2"
             value={customerId}
             onChange={(e) => {
@@ -151,11 +152,11 @@ export default function CreateForCustomer({ onCreated }) {
                 {u.username} (#{u.id})
               </option>
             ))}
-          </select>
+          </NativeSearchableSelect>
         </label>
         <label>
           Sân
-          <select
+          <NativeSearchableSelect
             className="block border rounded p-2"
             value={courtId}
             onChange={(e) => {
@@ -169,7 +170,7 @@ export default function CreateForCustomer({ onCreated }) {
                 {c.name}
               </option>
             ))}
-          </select>
+          </NativeSearchableSelect>
         </label>
         <label>
           Ngày

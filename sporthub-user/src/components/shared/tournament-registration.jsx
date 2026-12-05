@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
@@ -136,7 +137,7 @@ export default function TournamentRegistration({ tournament, manager = false }) 
         >
           <label className="block">
             Đội
-            <select
+            <NativeSearchableSelect
               className="ml-2 rounded border bg-background p-2"
               value={choice}
               disabled={Boolean(editing) || busy}
@@ -157,7 +158,7 @@ export default function TournamentRegistration({ tournament, manager = false }) 
                     {item.name}
                   </option>
                 ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
           {team && (
             <fieldset className="space-y-2" disabled={busy}>

@@ -31,6 +31,12 @@ export function SportPicker({
   hideLabel = false,
   compact = false,
   triggerClassName,
+  triggerProps,
+  loadingText = 'Đang tải danh sách môn thể thao…',
+  errorText = 'Không thể tải danh sách môn thể thao. Vui lòng thử lại.',
+  renderOption,
+  triggerContent,
+  rootProps,
 }) {
   const labelId = useId(),
     valueId = useId();
@@ -39,17 +45,17 @@ export function SportPicker({
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState('');
   const options =
-    loading || error
-      ? []
-      : (includeAll ? [allSports, ...sports] : sports).filter((s) =>
-          sportSearchText(s.name).includes(sportSearchText(query)),
-        );
+    (includeAll ? [allSports, ...sports] : sports).filter((s) =>
+      sportSearchText(s.name).includes(sportSearchText(query)),
+    );
   const selected = value ?? (includeAll ? allSports : null);
   return (
-    <div className={cn('min-w-0', !hideLabel && 'space-y-2')}>
-      <span id={labelId} className={hideLabel ? 'sr-only' : 'block text-sm font-semibold'}>
-        {label}
-      </span>
+    <span className={cn('min-w-0', label && !hideLabel ? 'grid gap-2' : 'block')} {...rootProps}>
+      {label && (
+        <span id={labelId} className={hideLabel ? 'sr-only' : 'block text-sm font-semibold'}>
+          {label}
+        </span>
+      )}
       <Combobox.Root
         items={options}
         value={selected}
@@ -77,8 +83,11 @@ export function SportPicker({
             trigger.current = node;
             if (triggerRef) triggerRef.current = node;
           }}
-          disabled={disabled || loading || !!error || !sports.length}
-          aria-labelledby={labelId}
+          type="button"
+          disabled={disabled || (!sports.length && !includeAll && !loading && !error)}
+          aria-labelledby={label ? labelId : undefined}
+          title={selected?.name || placeholder}
+          {...triggerProps}
           className={cn(
             buttonVariants({ variant: 'outline', size: 'lg' }),
             'w-full justify-between gap-3 px-3 text-left',
@@ -87,7 +96,7 @@ export function SportPicker({
           )}
         >
           <span id={valueId} className="min-w-0 truncate">
-            {selected?.name || placeholder}
+            {triggerContent ?? (selected ? selected.name : placeholder)}
           </span>
           <ChevronDown size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />
         </Combobox.Trigger>
@@ -119,15 +128,17 @@ export function SportPicker({
               <div aria-live="polite" className="px-3 text-sm">
                 {loading && (
                   <p role="status" className="py-5 text-muted-foreground">
-                    Đang tải danh sách môn thể thao…
+                    {loadingText}
                   </p>
                 )}
                 {!loading && error && (
                   <div role="alert" className="space-y-3 py-4">
-                    <p>Không thể tải danh sách môn thể thao. Vui lòng thử lại.</p>
-                    <Button variant="outline" onClick={retry}>
-                      Thử lại
-                    </Button>
+                    <p>{typeof error === 'string' ? error : errorText}</p>
+                    {retry && (
+                      <Button type="button" variant="outline" onClick={retry}>
+                        Thử lại
+                      </Button>
+                    )}
                   </div>
                 )}
                 {!loading && !error && options.length === 0 && (
@@ -135,21 +146,23 @@ export function SportPicker({
                 )}
               </div>
               <Combobox.List
-                aria-label={`Kết quả tìm ${label.toLocaleLowerCase('vi')}`}
+                aria-label={label ? `Kết quả tìm ${label.toLocaleLowerCase('vi')}` : 'Kết quả tìm kiếm'}
                 className="max-h-[min(18rem,40dvh)] overflow-y-auto p-1"
               >
                 {(sport) => (
                   <Combobox.Item
                     key={sport.id}
                     value={sport}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-3 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                    data-option-value={sport.id}
+                    disabled={sport.disabled}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-3 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50"
                   >
                     <span className="w-4 shrink-0">
                       <Combobox.ItemIndicator>
                         <Check size={16} aria-hidden="true" />
                       </Combobox.ItemIndicator>
                     </span>
-                    <span className="min-w-0 break-words">{sport.name}</span>
+                    <span className="min-w-0 break-words">{renderOption?.(sport) ?? sport.name}</span>
                   </Combobox.Item>
                 )}
               </Combobox.List>
@@ -162,6 +175,6 @@ export function SportPicker({
           Tìm theo tên có dấu hoặc không dấu trong tất cả môn thể thao.
         </p>
       )}
-    </div>
+    </span>
   );
 }

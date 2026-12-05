@@ -1,3 +1,4 @@
+import { findDropdownOption, chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import Panel from './TournamentResultV2Panel';
@@ -115,10 +116,8 @@ it('CREATED uses verified initial read and shows scheduling rather than a result
     lastCommandId: null,
   });
   render(<Panel tournamentId="4" />);
-  await screen.findByRole('option', { name: /Home FC/ });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Trận đấu đã lưu' }), {
-    target: { value: '9' },
-  });
+  await findDropdownOption(screen.getByLabelText('Trận đấu đã lưu'), /Home FC/);
+  await chooseDropdownOption(screen.getByRole('combobox', { name: 'Trận đấu đã lưu' }), '9');
   await screen.findByRole('button', { name: 'Xác nhận xếp lịch' });
   expect(screen.getByText(/Cần chọn sân và xếp lịch/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Lưu kết quả trận đấu' })).toBeNull();
@@ -129,10 +128,8 @@ it('CREATED uses verified initial read and shows scheduling rather than a result
 it('committed score and winner are rendered only after an authoritative competition GET', async () => {
   api.readMatch.mockResolvedValue(complete());
   render(<Panel tournamentId="4" />);
-  await screen.findByRole('option', { name: /Home FC/ });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Trận đấu đã lưu' }), {
-    target: { value: '9' },
-  });
+  await findDropdownOption(screen.getByLabelText('Trận đấu đã lưu'), /Home FC/);
+  await chooseDropdownOption(screen.getByRole('combobox', { name: 'Trận đấu đã lưu' }), '9');
   await screen.findByText('Trận đấu đã kết thúc');
   api.readCompetition.mockResolvedValue({
     groups: [],
@@ -147,10 +144,8 @@ it('committed score and winner are rendered only after an authoritative competit
 });
 async function open() {
   render(<Panel tournamentId="4" />);
-  await screen.findByRole('option', { name: /Home FC/ });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Trận đấu đã lưu' }), {
-    target: { value: '9' },
-  });
+  await findDropdownOption(screen.getByLabelText('Trận đấu đã lưu'), /Home FC/);
+  await chooseDropdownOption(screen.getByRole('combobox', { name: 'Trận đấu đã lưu' }), '9');
   await screen.findByLabelText('Nguyễn Minh An');
 }
 function fair() {
@@ -232,8 +227,8 @@ it('knockout ties stay disabled', async () => {
 it('503 Match read is unavailable and cannot enable controls', async () => {
   api.readMatch.mockRejectedValue({ response: { status: 503 } });
   render(<Panel tournamentId="4" />);
-  await screen.findByRole('option', { name: /Home FC/ });
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: '9' } });
+  await findDropdownOption(screen.getByLabelText('Trận đấu đã lưu'), /Home FC/);
+  await chooseDropdownOption(screen.getByRole('combobox', { name: 'Trận đấu đã lưu' }), '9');
   await screen.findByText(/hiện chưa khả dụng/);
   expect(screen.queryByRole('button', { name: 'Xác nhận tinh thần thể thao' })).toBeNull();
   expect(api.attest).not.toHaveBeenCalled();
@@ -242,7 +237,7 @@ it('503 Match read is unavailable and cannot enable controls', async () => {
 it('permission claim required and roles alone never enable UI or GET', () => {
   auth.hasPermission.mockReturnValue(false);
   render(<Panel tournamentId="4" />);
-  expect(screen.getByRole('combobox').disabled).toBe(true);
+  expect(screen.getByRole('combobox', { name: 'Trận đấu đã lưu' }).disabled).toBe(true);
   expect(api.fixtures).not.toHaveBeenCalled();
   expect(api.readMatch).not.toHaveBeenCalled();
 });
@@ -314,8 +309,8 @@ it('409 invalidates cached view and forces new GET/version', async () => {
 it('unavailable frozen roster blocks writes and never substitutes membership', async () => {
   api.frozenPlayers.mockRejectedValue({ response: { status: 409 } });
   render(<Panel tournamentId="4" />);
-  await screen.findByRole('option', { name: /Home FC/ });
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: '9' } });
+  await findDropdownOption(screen.getByLabelText('Trận đấu đã lưu'), /Home FC/);
+  await chooseDropdownOption(screen.getByRole('combobox', { name: 'Trận đấu đã lưu' }), '9');
   await screen.findByRole('alert');
   expect(screen.getByRole('button', { name: 'Xác nhận tinh thần thể thao' }).disabled).toBe(true);
   expect(api.attest).not.toHaveBeenCalled();
@@ -388,7 +383,7 @@ it('opens a specific match from the management page without paging or reselectin
   expect(screen.getByText('Home FC', { selector: '.match-summary-team strong' })).toBeTruthy();
   expect(screen.getByText('Away FC', { selector: '.match-summary-team strong' })).toBeTruthy();
   expect(screen.getByLabelText('Hai đội đối đầu')).toBeTruthy();
-  expect(busy).toHaveBeenLastCalledWith(false);
+  await waitFor(() => expect(busy).toHaveBeenLastCalledWith(false));
 });
 
 it('shows saved scores instead of empty player and score forms for completed matches', async () => {

@@ -184,7 +184,7 @@ export const FormModal = ({
                       loadingAddress && (field.name === 'province' || field.name === 'district')
                     }
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label={field.label} className="w-full">
                       <SelectValue
                         placeholder={field.placeholder || `Chọn ${field.label.toLowerCase()}...`}
                       >

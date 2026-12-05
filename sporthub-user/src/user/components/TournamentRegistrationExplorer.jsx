@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import RegistrationNominationV2 from './RegistrationNominationV2';
 import { useEffect, useRef, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -178,7 +179,7 @@ export default function TournamentRegistrationExplorer() {
           </p>
           <label className="grid gap-1">
             Đội sở hữu cùng môn
-            <select
+            <NativeSearchableSelect
               value={teamId}
               disabled={detailBusy}
               onChange={(e) => selectTeam(e.target.value)}
@@ -189,7 +190,7 @@ export default function TournamentRegistrationExplorer() {
                   {t.name}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
           {teams.length === 0 && <p>Không có đội ACTIVE sở hữu cùng môn.</p>}
           {members.map((m) => (

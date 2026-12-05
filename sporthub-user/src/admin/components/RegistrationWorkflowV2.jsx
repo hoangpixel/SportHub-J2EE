@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { StatusBadge } from '@/components/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -212,7 +213,7 @@ export default function RegistrationWorkflowV2({ tournamentId, onInventory, onBu
       <div className="tmd-registration-toolbar">
         <label>
           Trạng thái
-          <select
+          <NativeSearchableSelect
             aria-label="Lọc trạng thái đăng ký"
             value={status}
             onChange={(e) => {
@@ -226,7 +227,7 @@ export default function RegistrationWorkflowV2({ tournamentId, onInventory, onBu
                 {{ PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Bị từ chối' }[s]}
               </option>
             ))}
-          </select>
+          </NativeSearchableSelect>
         </label>
         <Button variant="outline" disabled={!cap?.available || !permitted || busy} onClick={reload}>
           Tải lại đăng ký

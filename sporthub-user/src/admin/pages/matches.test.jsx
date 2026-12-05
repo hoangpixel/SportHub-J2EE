@@ -1,3 +1,4 @@
+import { chooseDropdownOption, findDropdownOption } from '@/test/choose-dropdown-option';
 vi.mock('@/services/authz', () => ({
   hasPermission: vi.fn(() => true),
   getAuthClaims: () => ({ userId: '1', isAuthenticated: true }),
@@ -63,8 +64,8 @@ it('opens the guarded V2 operator for the exact match without legacy commands', 
 it('initializes the server tournament filter from the tournament page link', async () => {
   mount('/admin/matches?tournamentId=7');
   await waitFor(() => expect(getStaffMatches).toHaveBeenLastCalledWith(0, '7', {}));
-  await screen.findByRole('option', { name: 'Giải giao lưu' });
-  expect(screen.getByLabelText('Giải đấu').value).toBe('7');
+  await findDropdownOption(screen.getByLabelText('Giải đấu'), 'Giải giao lưu');
+  expect(screen.getByLabelText('Giải đấu').dataset.value).toBe('7');
 });
 it('scoreboard does not directly submit start or result commands', () => {
   const operate = vi.fn();
@@ -76,11 +77,12 @@ it('scoreboard does not directly submit start or result commands', () => {
 });
 it('filters server pages and clears the route tournament and all filters', async () => {
   mount();
-  await screen.findByRole('option', { name: 'Giải giao lưu' });
+  await findDropdownOption(screen.getByLabelText('Giải đấu'), 'Giải giao lưu');
+  fireEvent.click(screen.getByLabelText('Giải đấu'));
   fireEvent.click(screen.getByRole('button', { name: 'Sau' }));
   await waitFor(() => expect(getStaffMatches).toHaveBeenLastCalledWith(1, undefined, {}));
-  fireEvent.change(screen.getByLabelText('Giải đấu'), { target: { value: '7' } });
-  fireEvent.change(screen.getByLabelText('Trạng thái'), { target: { value: 'IN_PROGRESS' } });
+  await chooseDropdownOption(screen.getByLabelText('Giải đấu'), '7');
+  await chooseDropdownOption(screen.getByLabelText('Trạng thái'), 'IN_PROGRESS');
   fireEvent.change(screen.getByLabelText('Ngày thi đấu'), { target: { value: '2099-12-02' } });
   await waitFor(() =>
     expect(getStaffMatches).toHaveBeenLastCalledWith(0, '7', {

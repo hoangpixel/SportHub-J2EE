@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Star } from 'lucide-react';
@@ -90,7 +91,7 @@ function ReviewItem({ review, own = false, startEditing = false, onEdited }) {
         <form onSubmit={save} className="space-y-2">
           <label>
             Số sao
-            <select
+            <NativeSearchableSelect
               aria-label="Số sao chỉnh sửa"
               value={rating}
               onChange={(e) => setRating(e.target.value)}
@@ -98,7 +99,7 @@ function ReviewItem({ review, own = false, startEditing = false, onEdited }) {
               {[1, 2, 3, 4, 5].map((n) => (
                 <option key={n}>{n}</option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
           <Textarea
             aria-label="Nhận xét chỉnh sửa"

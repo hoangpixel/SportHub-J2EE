@@ -1,3 +1,4 @@
+import { chooseDropdownOption, findDropdownOption } from '@/test/choose-dropdown-option';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import Panel from './TournamentMatchLifecyclePanel';
@@ -53,8 +54,8 @@ function show(view = base) {
   );
 }
 async function fill() {
-  await screen.findByRole('option', { name: 'Sân Pickleball' });
-  fireEvent.change(screen.getByLabelText('Sân thi đấu'), { target: { value: '8' } });
+  await findDropdownOption(screen.getByLabelText('Sân thi đấu'), 'Sân Pickleball');
+  await chooseDropdownOption(screen.getByLabelText('Sân thi đấu'), '8');
   fireEvent.change(screen.getByLabelText('Giờ thi đấu Việt Nam'), {
     target: { value: '2026-12-01T20:00' },
   });
@@ -90,7 +91,7 @@ it('unavailable writer never posts', async () => {
   api.capabilities.mockResolvedValue({ available: false });
   show();
   await screen.findByText(/Máy chủ chưa bật workflow/);
-  await fill();
+  expect(screen.getByLabelText('Sân thi đấu').disabled).toBe(true);
   expect(screen.getByRole('button', { name: 'Xác nhận xếp lịch' }).disabled).toBe(true);
   expect(api.submit).not.toHaveBeenCalled();
 });
@@ -143,14 +144,16 @@ it('legacy unknown intent unlocks only after authenticated NOT_APPLIED GET; neve
     JSON.stringify({ kind: 'schedule', commandId: A, version: '1' }),
   );
   show();
-  await fill();
+  expect(screen.getByLabelText('Sân thi đấu').disabled).toBe(true);
   expect(screen.getByRole('button', { name: 'Xác nhận xếp lịch' }).disabled).toBe(true);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Đối chiếu lệnh đã gửi' }).disabled).toBe(false));
   api.inspectCommand.mockResolvedValue({ outcome: 'NOT_APPLIED' });
   fireEvent.click(screen.getByRole('button', { name: 'Đối chiếu lệnh đã gửi' }));
   await screen.findByText(/Máy chủ xác nhận chưa có lệnh/);
   expect(sessionStorage.getItem(legacyKey)).toBeNull();
   expect(sessionStorage.getItem(legacyKey + '.resolved.' + A)).not.toBeNull();
   expect(api.submit).not.toHaveBeenCalled();
+  await fill();
   expect(screen.getByRole('button', { name: 'Xác nhận xếp lịch' }).disabled).toBe(false);
 });
 it('lookup unavailable or changed version retains intent; later verified receipt clears it', async () => {
@@ -159,7 +162,8 @@ it('lookup unavailable or changed version retains intent; later verified receipt
     JSON.stringify({ kind: 'schedule', commandId: A, version: '1', context: scope.identity }),
   );
   show();
-  await fill();
+  expect(screen.getByLabelText('Sân thi đấu').disabled).toBe(true);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Đối chiếu lệnh đã gửi' }).disabled).toBe(false));
   api.inspectCommand.mockRejectedValue(Error('network'));
   fireEvent.click(screen.getByRole('button', { name: 'Đối chiếu lệnh đã gửi' }));
   await screen.findByText(/Chưa đối chiếu được/);

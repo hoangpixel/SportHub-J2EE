@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, it, expect, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -44,7 +45,7 @@ it('passes applied filters and refreshes catalog after shared import', async () 
   );
   await screen.findByRole('button', { name: 'Batch VENUE' });
   fireEvent.change(screen.getByLabelText('Tìm cơ sở'), { target: { value: 'ABC' } });
-  fireEvent.change(screen.getByLabelText('Lọc trạng thái'), { target: { value: 'ACTIVE' } });
+  await chooseDropdownOption(screen.getByLabelText('Lọc trạng thái'), 'ACTIVE');
   await waitFor(() =>
     expect(state.props.at(-1).filters).toEqual({ keyword: 'ABC', status: 'ACTIVE', sportId: '' }),
   );

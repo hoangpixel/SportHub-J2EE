@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { AdminReadState } from '@/admin/components/admin-read-state';
 import {
   versionText,
@@ -180,7 +181,7 @@ export function SeasonFilters({ sports, sportId, onSport }) {
   return (
     <label className="space-y-1 text-sm font-medium">
       Môn thể thao
-      <select
+      <NativeSearchableSelect
         className={selectClass}
         aria-label="Môn thể thao"
         value={sportId}
@@ -192,7 +193,7 @@ export function SeasonFilters({ sports, sportId, onSport }) {
             {s.name}
           </option>
         ))}
-      </select>
+      </NativeSearchableSelect>
     </label>
   );
 }
@@ -335,7 +336,7 @@ export function CreateSeasonDialog({
               <div className="grid items-start gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="create-sportId">Môn thể thao</Label>
-                  <select
+                  <NativeSearchableSelect
                     id="create-sportId"
                     required
                     className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
@@ -354,7 +355,7 @@ export function CreateSeasonDialog({
                         {s.name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSearchableSelect>
                   <p
                     id="create-sport-help"
                     role={!choices.length ? 'status' : undefined}
@@ -567,7 +568,7 @@ export default function RankSeasonsPage() {
                 />
                 <label className="space-y-1 text-sm">
                   Nhóm
-                  <select
+                  <NativeSearchableSelect
                     aria-label="Nhóm mùa"
                     className={selectClass}
                     value={category}
@@ -577,11 +578,11 @@ export default function RankSeasonsPage() {
                     <option value="current">Hiện tại</option>
                     <option value="upcoming">Sắp diễn ra</option>
                     <option value="history">Lịch sử</option>
-                  </select>
+                  </NativeSearchableSelect>
                 </label>
                 <label className="space-y-1 text-sm">
                   Trạng thái
-                  <select
+                  <NativeSearchableSelect
                     aria-label="Trạng thái mùa"
                     className={selectClass}
                     value={status}
@@ -593,7 +594,7 @@ export default function RankSeasonsPage() {
                         {label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSearchableSelect>
                 </label>
                 <label className="space-y-1 text-sm">
                   Tìm tên hoặc số mùa

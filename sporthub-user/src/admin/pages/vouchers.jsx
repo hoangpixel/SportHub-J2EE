@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { Copy, Plus, Search, TicketPercent } from 'lucide-react';
@@ -405,7 +406,7 @@ function VoucherManagement({ token }) {
               ))}
               <label className="space-y-1 text-sm">
                 <span>Loại giảm</span>
-                <select
+                <NativeSearchableSelect
                   aria-label="Loại giảm"
                   disabled={busy || Boolean(pending)}
                   className="h-9 w-full rounded-md border bg-card px-2"
@@ -414,7 +415,7 @@ function VoucherManagement({ token }) {
                 >
                   <option value="FIXED">Theo số tiền</option>
                   <option value="PERCENTAGE">Theo phần trăm</option>
-                </select>
+                </NativeSearchableSelect>
               </label>
               <div className="flex flex-wrap items-end gap-2">
                 <Button type="submit" disabled={busy || Boolean(pending)}>
@@ -454,7 +455,7 @@ function VoucherManagement({ token }) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-              <select
+              <NativeSearchableSelect
                 aria-label="Lọc trạng thái voucher"
                 className="rounded-md border bg-card px-2"
                 value={filter}
@@ -463,7 +464,7 @@ function VoucherManagement({ token }) {
                 <option value="all">Tất cả trạng thái</option>
                 <option>ACTIVE</option>
                 <option>INACTIVE</option>
-              </select>
+              </NativeSearchableSelect>
               <Button
                 disabled={busy || Boolean(pending)}
                 onClick={() => {

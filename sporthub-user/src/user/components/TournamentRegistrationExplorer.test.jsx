@@ -1,3 +1,4 @@
+import { findDropdownOption, chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import Explorer from './TournamentRegistrationExplorer';
@@ -64,10 +65,10 @@ it('real IDs from GET select own team and ACTIVE members without claiming Rank e
   render(<Explorer />);
   await screen.findByText('Real ranked cup');
   fireEvent.click(screen.getByRole('button', { name: 'Xem giải thật' }));
-  await screen.findByRole('option', { name: 'Owned team' });
+  await findDropdownOption(await screen.findByLabelText('Đội sở hữu cùng môn'), 'Owned team');
   expect(discovery.discoverTournament).toHaveBeenCalledWith('14');
   expect(screen.queryByRole('option', { name: 'Wrong sport' })).toBeNull();
-  fireEvent.change(screen.getByLabelText('Đội sở hữu cùng môn'), { target: { value: '22' } });
+  await chooseDropdownOption(screen.getByLabelText('Đội sở hữu cùng môn'), '22');
   await screen.findByText(/Accepted user/);
   expect(getMembers).toHaveBeenCalledWith(22, 0);
   expect(screen.queryByText(/Unaccepted user/)).toBeNull();
@@ -83,8 +84,8 @@ it('MOCK transport: verified V2 capability submits only selected real IDs and a 
   api.post.mockRejectedValue({ response: { status: 503 } });
   render(<Explorer />);
   fireEvent.click(await screen.findByRole('button', { name: 'Xem giải thật' }));
-  await screen.findByRole('option', { name: 'Owned team' });
-  fireEvent.change(screen.getByLabelText('Đội sở hữu cùng môn'), { target: { value: '22' } });
+  await findDropdownOption(await screen.findByLabelText('Đội sở hữu cùng môn'), 'Owned team');
+  await chooseDropdownOption(screen.getByLabelText('Đội sở hữu cùng môn'), '22');
   fireEvent.click(await screen.findByLabelText(/Accepted user/));
   fireEvent.click(screen.getByRole('button', { name: 'Gửi đề cử' }));
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gửi đề cử' }));

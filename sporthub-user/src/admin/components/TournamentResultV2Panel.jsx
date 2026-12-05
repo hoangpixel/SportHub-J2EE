@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import './match-operator.css';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -389,7 +390,7 @@ export default function TournamentResultV2Panel({
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid min-w-0 flex-1 gap-1 text-sm">
             Trận đấu đã lưu
-            <select
+            <NativeSearchableSelect
               aria-label="Trận đấu đã lưu"
               className={inputClass}
               disabled={!allowed || busy}
@@ -402,7 +403,7 @@ export default function TournamentResultV2Panel({
                   {m.team1Name || 'Chưa xác định'} / {m.team2Name || 'Chưa xác định'}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
           <Button variant="outline" disabled={!allowed || busy || !matchId} onClick={refresh}>
             Tải lại trận đấu

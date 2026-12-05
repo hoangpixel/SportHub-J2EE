@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
 import CrudFormDialog from '@/components/shared/crud-form-dialog';
@@ -306,11 +307,11 @@ function StaffAssignments({ venueId, venueActive }) {
         </label>
         <label>
           Trạng thái phân công
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
+          <NativeSearchableSelect value={status} onChange={(event) => setStatus(event.target.value)}>
             <option value="">Tất cả</option>
             <option value="true">Đang phụ trách</option>
             <option value="false">Đã thu hồi</option>
-          </select>
+          </NativeSearchableSelect>
         </label>
       </div>
       <RemoteState resource={staff} label="nhân viên đã phân công" />
@@ -409,7 +410,7 @@ function OperationalCourts({ venueId, venueName }) {
         </label>
         <label>
           Trạng thái sân
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
+          <NativeSearchableSelect value={status} onChange={(event) => setStatus(event.target.value)}>
             <option value="">Tất cả</option>
             {operationalStatuses.map(([value, label]) => (
               <option key={value} value={value}>
@@ -417,7 +418,7 @@ function OperationalCourts({ venueId, venueName }) {
               </option>
             ))}
             <option value="INACTIVE">Ngừng hoạt động</option>
-          </select>
+          </NativeSearchableSelect>
         </label>
       </div>
       <RemoteState resource={courts} label="dữ liệu vận hành sân" />
@@ -495,7 +496,7 @@ export function CourtStatusEditor({ court, venueActive, onSaved }) {
           <div className="venue-dialog-scroll space-y-3">
             <label className="venue-field">
               <span>Trạng thái</span>
-              <select
+              <NativeSearchableSelect
                 value={status}
                 onChange={(event) => setStatus(event.target.value)}
                 disabled={mutation.busy}
@@ -505,7 +506,7 @@ export function CourtStatusEditor({ court, venueActive, onSaved }) {
                     {label}
                   </option>
                 ))}
-              </select>
+              </NativeSearchableSelect>
             </label>
             {status !== 'AVAILABLE' && (
               <p className="venue-field-help">Sân sẽ tạm dừng nhận booking mới.</p>

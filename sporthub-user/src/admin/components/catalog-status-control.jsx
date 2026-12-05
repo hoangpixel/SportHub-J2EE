@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useRef, useState } from 'react';
@@ -40,7 +41,7 @@ export default function CatalogStatusControl({ kind, id, status, onChanged }) {
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-2">
-        <select
+        <NativeSearchableSelect
           aria-label={kind === 'venue' ? 'Trạng thái cơ sở' : 'Trạng thái sân'}
           className="h-8 rounded-md border bg-background px-2 text-xs"
           value={selected}
@@ -55,7 +56,7 @@ export default function CatalogStatusControl({ kind, id, status, onChanged }) {
               {label}
             </option>
           ))}
-        </select>
+        </NativeSearchableSelect>
         <Button
           type="button"
           size="sm"

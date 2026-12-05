@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -146,7 +147,7 @@ export default function CourtReviews({ courts, loading, error, onRetry }) {
               {courts.length > 1 ? (
                 <label className="block w-full space-y-1 text-sm font-medium sm:max-w-sm">
                   <span>Chọn sân để xem đánh giá</span>
-                  <select
+                  <NativeSearchableSelect
                     className="h-10 w-full rounded-md border bg-background px-3"
                     value={String(selected.id)}
                     onChange={(event) => setCourtId(event.target.value)}
@@ -156,7 +157,7 @@ export default function CourtReviews({ courts, loading, error, onRetry }) {
                         {court.name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSearchableSelect>
                 </label>
               ) : (
                 <p className="text-sm font-semibold">{selected.name}</p>

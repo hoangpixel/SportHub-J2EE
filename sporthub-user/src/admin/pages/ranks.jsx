@@ -11,6 +11,8 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { rankTierLabel } from '@/services/rank-appearance';
+import { RankBadge } from '@/components/shared/rank-emblem';
+import SearchableSelect from '@/components/shared/searchable-select';
 import {
   getAdminRanks,
   getAdminRank,
@@ -20,7 +22,6 @@ import {
 import { getSports } from '@/services/sportService';
 
 const emptyFilters = { keyword: '', sportId: '', tier: '' };
-const selectClass = 'h-9 rounded-md border bg-background px-3 text-sm';
 export default function AdminRanksPage() {
   const [draft, setDraft] = useState(emptyFilters);
   const [filters, setFilters] = useState(emptyFilters);
@@ -132,42 +133,34 @@ export default function AdminRanksPage() {
               Tìm tài khoản
               <Input
                 value={draft.keyword}
+                className="h-9"
                 maxLength={100}
                 placeholder="Tiền tố username hoặc email"
                 onChange={(e) => setDraft({ ...draft, keyword: e.target.value })}
               />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
-              Môn thể thao
-              <select
-                className={selectClass}
+            <div className="lg:w-52">
+              <SearchableSelect
+                label="Môn thể thao"
+                options={[{ value: '', label: 'Tất cả môn' }, ...sports.items.map((s) => ({ value: s.id, label: s.name }))]}
                 value={draft.sportId}
-                onChange={(e) => setDraft({ ...draft, sportId: e.target.value })}
-              >
-                <option value="">Tất cả môn</option>
-                {sports.items.map((s) => (
-                  <option key={String(s.id)} value={String(s.id)}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              Bậc
-              <select
-                className={selectClass}
+                onChange={(sportId) => setDraft({ ...draft, sportId })}
+                loading={sports.loading}
+                error={sports.error}
+                retry={() => loadSports(sports.page + 1)}
+                triggerClassName="h-9"
+              />
+            </div>
+            <div className="lg:w-44">
+              <SearchableSelect
+                label="Bậc"
+                options={[{ value: '', label: 'Tất cả bậc' }, ...RANK_TIERS.map((tier) => ({ value: tier, label: rankTierLabel(tier) }))]}
                 value={draft.tier}
-                onChange={(e) => setDraft({ ...draft, tier: e.target.value })}
-              >
-                <option value="">Tất cả bậc</option>
-                {RANK_TIERS.map((t) => (
-                  <option key={t} value={t}>
-                    {rankTierLabel(t)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit">Áp dụng</Button>
+                onChange={(tier) => setDraft({ ...draft, tier })}
+                triggerClassName="h-9"
+              />
+            </div>
+            <Button type="submit" className="h-9">Áp dụng</Button>
           </form>
           {sports.error && (
             <p role="alert" className="text-sm text-destructive">
@@ -209,8 +202,8 @@ export default function AdminRanksPage() {
                     <thead>
                       <tr>
                         {['Tài khoản', 'Môn', 'Elo', 'Bậc', 'Thắng', 'Thua', 'Hòa', 'Thao tác'].map(
-                          (h) => (
-                            <th key={h} scope="col" className="whitespace-nowrap border-b p-3">
+                          (h, index) => (
+                            <th key={h} scope="col" className={`whitespace-nowrap border-b p-3 ${index < 2 ? 'text-left' : 'text-center'}`}>
                               {h}
                             </th>
                           ),
@@ -220,18 +213,20 @@ export default function AdminRanksPage() {
                     <tbody>
                       {list.data.content.map((r) => (
                         <tr key={r.id} className="border-b">
-                          <td className="p-3">
-                            <p className="font-medium">{r.fullName || r.username}</p>
-                            <p>{r.username}</p>
-                            <p className="text-xs text-muted-foreground">{r.email}</p>
+                          <td className="p-3 text-left">
+                            <div className="max-w-56">
+                              <p className="truncate font-medium" title={r.fullName || r.username}>{r.fullName || r.username}</p>
+                              <p className="truncate" title={r.username}>{r.username}</p>
+                              <p className="truncate text-xs text-muted-foreground" title={r.email}>{r.email}</p>
+                            </div>
                           </td>
-                          <td className="p-3">{r.sportName}</td>
-                          <td className="p-3">{r.ratingPoints}</td>
-                          <td className="p-3">{rankTierLabel(r.rankTier)}</td>
-                          <td className="p-3">{r.wins}</td>
-                          <td className="p-3">{r.losses}</td>
-                          <td className="p-3">{r.draws}</td>
-                          <td className="p-3">
+                          <td className="p-3 text-left">{r.sportName}</td>
+                          <td className="p-3 text-center tabular-nums">{r.ratingPoints}</td>
+                          <td className="p-3 text-center"><RankBadge tier={r.rankTier} size="sm" className="whitespace-nowrap" /></td>
+                          <td className="p-3 text-center tabular-nums">{r.wins}</td>
+                          <td className="p-3 text-center tabular-nums">{r.losses}</td>
+                          <td className="p-3 text-center tabular-nums">{r.draws}</td>
+                          <td className="p-3 text-center">
                             <Button
                               variant="outline"
                               onClick={() => setSelected(r.id)}
@@ -304,7 +299,7 @@ export default function AdminRanksPage() {
                   ['Email', detail.data.email],
                   ['Môn thể thao', detail.data.sportName],
                   ['Elo', detail.data.ratingPoints],
-                  ['Bậc', rankTierLabel(detail.data.rankTier)],
+                  ['Bậc', <RankBadge tier={detail.data.rankTier} size="sm" />],
                   ['Trận xếp hạng', detail.data.rankedMatches],
                   [
                     'Thắng / Thua / Hòa',

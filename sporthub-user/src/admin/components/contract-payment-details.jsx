@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useRef, useState } from 'react';
 import Swal from 'sweetalert2';
 import { showConfirmAlert, showErrorAlert } from '@/services/toast';
@@ -66,7 +67,7 @@ function ReceivingBankFields({ account }) {
       </label>
       <label>
         Ngân hàng
-        <select
+        <NativeSearchableSelect
           name="bankBin"
           required
           value={bin}
@@ -81,7 +82,7 @@ function ReceivingBankFields({ account }) {
               {bank.name} — {bank.fullName}
             </option>
           ))}
-        </select>
+        </NativeSearchableSelect>
       </label>
       {query &&
         !matches.some((bank) =>

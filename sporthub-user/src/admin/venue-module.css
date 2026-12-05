@@ -164,7 +164,7 @@
   flex: 1 1 240px;
   max-width: 320px;
 }
-.venue-filterbar > select {
+.venue-filterbar > [data-slot="searchable-select"] {
   width: 176px;
 }
 .venue-filter-count {
@@ -883,7 +883,7 @@
   align-items: center;
   gap: 8px;
 }
-.venue-schedule-toolbar > select {
+.venue-schedule-toolbar > [data-slot="searchable-select"] {
   width: 240px;
 }
 .venue-date-navigation {
@@ -1008,7 +1008,7 @@
   .venue-filterbar {
     padding: 16px;
   }
-  .venue-filterbar > input, .venue-filterbar > select {
+  .venue-filterbar > input, .venue-filterbar > [data-slot="searchable-select"] {
     width: 100%;
     max-width: none;
     flex-basis: 100%;
@@ -1028,7 +1028,7 @@
   .venue-dialog-scroll {
     padding: 0 16px 16px;
   }
-  .venue-schedule-toolbar > select {
+  .venue-schedule-toolbar > [data-slot="searchable-select"] {
     width: 100%;
   }
   .venue-schedule-legend {

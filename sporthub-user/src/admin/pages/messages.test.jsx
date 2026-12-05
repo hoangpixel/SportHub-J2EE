@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 
 vi.mock('@/components/shared/sweet-notice', () => ({
   default: ({ children, icon }) => (
@@ -211,7 +212,7 @@ describe('Support capability presentation', () => {
     await waitFor(() =>
       expect(api.sendStaffSupportMessage).toHaveBeenCalledWith(1, 'Synthetic reply'),
     );
-    await userEvent.selectOptions(filter, 'RESOLVED');
+    await chooseDropdownOption(filter, 'RESOLVED');
     await waitFor(() =>
       expect(api.getStaffSupportConversations).toHaveBeenCalledWith('RESOLVED', 0, 50),
     );

@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -32,10 +33,7 @@ it('keeps create action and wires actual account filters to shared resource butt
   );
   await screen.findByRole('button', { name: 'Thêm người dùng' });
   expect(screen.getByTestId('batch-adapter').textContent).toContain('ACCOUNT');
-  await userEvent.selectOptions(
-    screen.getByRole('combobox', { name: 'Lọc trạng thái người dùng' }),
-    'ACTIVE',
-  );
+  await chooseDropdownOption(screen.getByRole('combobox', { name: 'Lọc trạng thái người dùng' }), 'ACTIVE');
   await waitFor(() =>
     expect(screen.getByTestId('batch-adapter').textContent).toContain('"status":"ACTIVE"'),
   );

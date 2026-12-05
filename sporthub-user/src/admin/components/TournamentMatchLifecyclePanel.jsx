@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { getTournament } from '@/services/tournamentManagementService';
@@ -289,7 +290,7 @@ export default function TournamentMatchLifecyclePanel({
         <form onSubmit={(e) => submit('schedule', e)} className="grid gap-3 sm:grid-cols-2">
           <label>
             Cơ sở
-            <select
+            <NativeSearchableSelect
               aria-label="Cơ sở thi đấu"
               className={input}
               disabled={!enabled || !!tournament?.location?.venueId}
@@ -302,11 +303,11 @@ export default function TournamentMatchLifecyclePanel({
                   {v.name}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
           <label>
             Sân
-            <select
+            <NativeSearchableSelect
               aria-label="Sân thi đấu"
               className={input}
               disabled={!enabled || !venue}
@@ -319,7 +320,7 @@ export default function TournamentMatchLifecyclePanel({
                   {c.name}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
           <label>
             Bắt đầu dự kiến (giờ Việt Nam)

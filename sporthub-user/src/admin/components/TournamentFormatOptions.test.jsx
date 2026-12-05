@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
@@ -47,28 +48,26 @@ function Harness() {
     />
   );
 }
-it('switching and collapsing cards preserves valid mode, final, third and shared criterion values', () => {
+it('switching and collapsing cards preserves valid mode, final, third and shared criterion values', async () => {
   render(<Harness />);
   expand(4);
-  fireEvent.change(screen.getByLabelText('Chế độ 4 đội'), { target: { value: 'RoundRobin' } });
+  await chooseDropdownOption(screen.getByLabelText('Chế độ 4 đội'), 'RoundRobin');
   expand(5);
   fireEvent.click(screen.getByLabelText('Chung kết sau vòng tròn 5 đội'));
   fireEvent.click(screen.getByLabelText('Tranh hạng ba cho 5 đội'));
   expand(12);
-  fireEvent.change(screen.getByLabelText('Số bảng 12 đội'), { target: { value: 'FourGroups' } });
-  fireEvent.change(screen.getByLabelText('Tiêu chí bằng điểm vòng bảng'), {
-    target: { value: 'GdFirst' },
-  });
+  await chooseDropdownOption(screen.getByLabelText('Số bảng 12 đội'), 'FourGroups');
+  await chooseDropdownOption(screen.getByLabelText('Tiêu chí bằng điểm vòng bảng'), 'GdFirst');
   expand(4);
-  expect(screen.getByLabelText('Chế độ 4 đội').value).toBe('RoundRobin');
+  expect(screen.getByLabelText('Chế độ 4 đội').dataset.value).toBe('RoundRobin');
   expect(screen.queryByLabelText('Tranh hạng ba cho 4 đội')).toBeNull();
   expand(5);
   expect(screen.getByLabelText('Chung kết sau vòng tròn 5 đội').checked).toBe(true);
   expect(screen.getByLabelText('Tranh hạng ba cho 5 đội').checked).toBe(true);
   expand(5);
   expand(12);
-  expect(screen.getByLabelText('Số bảng 12 đội').value).toBe('FourGroups');
-  expect(screen.getByLabelText('Tiêu chí bằng điểm vòng bảng').value).toBe('GdFirst');
+  expect(screen.getByLabelText('Số bảng 12 đội').dataset.value).toBe('FourGroups');
+  expect(screen.getByLabelText('Tiêu chí bằng điểm vòng bảng').dataset.value).toBe('GdFirst');
 });
 it('capacity changes collapse cards and remove unreachable panels without writing any option', () => {
   const option = vi.fn();

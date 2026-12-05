@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
@@ -89,7 +90,7 @@ function TournamentDirectory({ base, admin }) {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
-            <select
+            <NativeSearchableSelect
               aria-label="Môn thể thao"
               className="rounded border bg-background p-2"
               value={sport}
@@ -101,8 +102,8 @@ function TournamentDirectory({ base, admin }) {
                   {name}
                 </option>
               ))}
-            </select>
-            <select
+            </NativeSearchableSelect>
+            <NativeSearchableSelect
               aria-label="Trạng thái"
               className="rounded border bg-background p-2"
               value={status}
@@ -114,7 +115,7 @@ function TournamentDirectory({ base, admin }) {
                   {name}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </div>
           {visible.length === 0 && <p>Không có giải đấu phù hợp.</p>}
           <ul className="grid gap-3 sm:grid-cols-2">
@@ -242,7 +243,7 @@ function TournamentDetails({ id, base, admin }) {
             >
               <label>
                 {"Trạng thái mới "}
-                <select
+                <NativeSearchableSelect
                   required
                   className="rounded border bg-background p-2"
                   value={nextStatus}
@@ -254,7 +255,7 @@ function TournamentDetails({ id, base, admin }) {
                       {statuses[status]}
                     </option>
                   ))}
-                </select>
+                </NativeSearchableSelect>
               </label>
               {nextStatus === 'CANCELLED' && (
                 <label>

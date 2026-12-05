@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 
 vi.mock('@/components/shared/sweet-notice', () => ({
   default: ({ children, icon }) => (
@@ -116,7 +117,7 @@ it('requires a venue choice when the selected customer booked at two assigned ve
   await userEvent.type(screen.getByLabelText('Nội dung tin nhắn'), 'Kiểm tra đặt sân');
   const submit = screen.getByRole('button', { name: 'Tạo & gửi tin nhắn' });
   expect(submit.disabled).toBe(true);
-  await userEvent.selectOptions(venue, '2');
+  await chooseDropdownOption(venue, '2');
   await userEvent.click(submit);
   expect(api.get).toHaveBeenCalledWith(
     '/staff/support/conversations/customers/100/venues',

@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { PageHeader } from '@/components/shared';
 import { useEffect, useRef, useState } from 'react';
 import Swal from 'sweetalert2';
@@ -242,7 +243,7 @@ export default function PermissionsPage() {
                 </label>
                 <label className="space-y-2 text-sm">
                   <span className="block">Module</span>
-                  <select
+                  <NativeSearchableSelect
                     aria-label="Lọc module quyền"
                     className="h-10 w-full rounded-lg border bg-background px-3"
                     value={module}
@@ -254,7 +255,7 @@ export default function PermissionsPage() {
                     ].map((label) => (
                       <option key={label}>{label}</option>
                     ))}
-                  </select>
+                  </NativeSearchableSelect>
                 </label>
               </div>
               <PermissionList

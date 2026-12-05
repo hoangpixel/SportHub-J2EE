@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useNearby, sortNearby, distanceKm, distanceLabel } from '@/services/nearby';
 import { useOpenPlayClock } from '@/user/components/use-open-play-clock';
 import SweetNotice from '@/components/shared/sweet-notice';
@@ -194,25 +195,25 @@ export default function UserOpenPlayPage() {
             </label>
             <label>
               <span>Môn thể thao</span>
-              <select value={sport} onChange={(e) => setSport(e.target.value)}>
+              <NativeSearchableSelect value={sport} onChange={(e) => setSport(e.target.value)}>
                 <option value="">Tất cả môn</option>
                 {[...catalog].map(([id, name]) => (
                   <option key={id} value={id}>
                     {name}
                   </option>
                 ))}
-              </select>
+              </NativeSearchableSelect>
             </label>
             <label>
               <span>Trình độ</span>
-              <select value={level} onChange={(e) => setLevel(e.target.value)}>
+              <NativeSearchableSelect value={level} onChange={(e) => setLevel(e.target.value)}>
                 <option value="">Mọi trình độ</option>
                 {Object.entries(openPlayLevels).map(([id, name]) => (
                   <option key={id} value={id}>
                     {name}
                   </option>
                 ))}
-              </select>
+              </NativeSearchableSelect>
             </label>
             <label>
               <span>Ngày chơi</span>

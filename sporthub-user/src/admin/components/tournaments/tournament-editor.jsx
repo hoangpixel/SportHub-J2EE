@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { useEffect, useState } from 'react';
@@ -109,7 +110,7 @@ export default function TournamentEditor({ tournament, onSave, onCancel }) {
         </label>
         <label>
           Môn thể thao
-          <select
+          <NativeSearchableSelect
             className={inputClass}
             value={form.sportId}
             disabled={Boolean(tournament)}
@@ -122,11 +123,11 @@ export default function TournamentEditor({ tournament, onSave, onCancel }) {
                 {sport.name}
               </option>
             ))}
-          </select>
+          </NativeSearchableSelect>
         </label>
         <label>
           Cơ sở
-          <select
+          <NativeSearchableSelect
             className={inputClass}
             value={form.venueId}
             onChange={(event) => change('venueId', event.target.value)}
@@ -137,11 +138,11 @@ export default function TournamentEditor({ tournament, onSave, onCancel }) {
                 {venue.name}
               </option>
             ))}
-          </select>
+          </NativeSearchableSelect>
         </label>
         <label>
           Số đội tối đa
-          <select
+          <NativeSearchableSelect
             className={inputClass}
             value={form.maxTeams}
             onChange={(event) => change('maxTeams', Number(event.target.value))}
@@ -149,7 +150,7 @@ export default function TournamentEditor({ tournament, onSave, onCancel }) {
             {capacities.map((value) => (
               <option key={value}>{value}</option>
             ))}
-          </select>
+          </NativeSearchableSelect>
         </label>
         {fields.map(([key, label]) => (
           <label key={key}>
@@ -197,36 +198,36 @@ export default function TournamentEditor({ tournament, onSave, onCancel }) {
         </label>
         <label>
           Thể thức 4 đội
-          <select
+          <NativeSearchableSelect
             className={inputClass}
             value={form.options.fourTeams}
             onChange={(event) => option('fourTeams', Number(event.target.value))}
           >
             <option value={0}>Vòng tròn</option>
             <option value={1}>Loại trực tiếp</option>
-          </select>
+          </NativeSearchableSelect>
         </label>
         <label>
           Thể thức 12 đội
-          <select
+          <NativeSearchableSelect
             className={inputClass}
             value={form.options.twelveTeams}
             onChange={(event) => option('twelveTeams', Number(event.target.value))}
           >
             <option value={0}>3 bảng</option>
             <option value={1}>4 bảng</option>
-          </select>
+          </NativeSearchableSelect>
         </label>
         <label>
           Tiêu chí ưu tiên khi bằng điểm
-          <select
+          <NativeSearchableSelect
             className={inputClass}
             value={form.options.tieBreaker}
             onChange={(event) => option('tieBreaker', Number(event.target.value))}
           >
             <option value={0}>Đối đầu</option>
             <option value={1}>Hiệu số</option>
-          </select>
+          </NativeSearchableSelect>
         </label>
         <div className="flex flex-col gap-2">
           <label>

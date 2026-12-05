@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Banknote, RotateCcw, Search, Wallet, Receipt } from 'lucide-react';
@@ -258,7 +259,7 @@ function PaymentManagement({ token }) {
                       className="min-w-0 pl-8"
                     />
                   </div>
-                  <select
+                  <NativeSearchableSelect
                     aria-label="Lọc trạng thái thanh toán"
                     value={filter}
                     onChange={(event) => setFilter(event.target.value)}
@@ -270,7 +271,7 @@ function PaymentManagement({ token }) {
                         {meta.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSearchableSelect>
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Tìm kiếm, bộ lọc và tổng tiền áp dụng cho trang đang xem.

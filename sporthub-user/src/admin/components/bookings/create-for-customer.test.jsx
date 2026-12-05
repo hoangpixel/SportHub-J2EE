@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 vi.mock('@/services/bookingService', () => ({
@@ -33,8 +34,8 @@ it('quotes for the selected customer and reuses the same request after an ambigu
     .mockResolvedValueOnce({ bookingCode: 'BK1', userId: 2, createdBy: 1 });
   render(<CreateForCustomer onCreated={vi.fn()} />);
   await screen.findByText('customer (#2)');
-  fireEvent.change(screen.getByLabelText('Khách'), { target: { value: '2' } });
-  fireEvent.change(screen.getByLabelText('Sân'), { target: { value: '3' } });
+  await chooseDropdownOption(screen.getByLabelText('Khách'), '2');
+  await chooseDropdownOption(screen.getByLabelText('Sân'), '3');
   fireEvent.click(await screen.findByRole('checkbox'));
   fireEvent.click(screen.getByRole('button', { name: 'Lấy báo giá' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận tạo booking cho khách' }));

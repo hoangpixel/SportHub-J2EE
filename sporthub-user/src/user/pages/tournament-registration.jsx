@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
@@ -160,7 +161,7 @@ export default function TournamentRegistrationPage() {
                 {options.tournamentName} — policy {options.rules.version}
               </h2>
               <Label htmlFor="registration-team">Đội bạn làm đội trưởng</Label>
-              <select
+              <NativeSearchableSelect
                 id="registration-team"
                 required
                 value={teamId}
@@ -177,7 +178,7 @@ export default function TournamentRegistrationPage() {
                     {team.name}
                   </option>
                 ))}
-              </select>
+              </NativeSearchableSelect>
               {!captainedTeams.length && (
                 <p className="text-sm">Chưa có đội ACTIVE cùng môn mà bạn là đội trưởng.</p>
               )}

@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import CrudFormDialog from '@/components/shared/crud-form-dialog';
 import { showConfirmAlert } from '@/services/toast';
@@ -124,7 +125,7 @@ export function TimeSlotManager({ onChanged, expanded = false }) {
                 </label>
                 <label className="text-sm">
                   Trạng thái
-                  <select
+                  <NativeSearchableSelect
                     aria-label="Trạng thái khung giờ"
                     className="block h-9 rounded-md border bg-background px-2"
                     value={form.status}
@@ -132,7 +133,7 @@ export function TimeSlotManager({ onChanged, expanded = false }) {
                   >
                     <option value="ACTIVE">Hoạt động</option>
                     <option value="INACTIVE">Ngừng hoạt động</option>
-                  </select>
+                  </NativeSearchableSelect>
                 </label>
                 <Button type="submit">
                   {saving ? 'Đang lưu...' : editing ? 'Lưu sửa khung giờ' : 'Thêm khung giờ'}
@@ -165,7 +166,7 @@ export function TimeSlotManager({ onChanged, expanded = false }) {
               >
                 Sinh giờ chuẩn 30/60/90 phút
               </Button>
-              <select
+              <NativeSearchableSelect
                 aria-label="Lọc khung giờ"
                 className="h-9 rounded-md border bg-background px-2 text-sm"
                 value={filter}
@@ -174,7 +175,7 @@ export function TimeSlotManager({ onChanged, expanded = false }) {
                 <option value="ACTIVE">Đang hoạt động</option>
                 <option value="INACTIVE">Ngừng hoạt động</option>
                 <option value="">Tất cả</option>
-              </select>
+              </NativeSearchableSelect>
             </div>
             {loading ? (
               <p role="status">Đang tải khung giờ...</p>

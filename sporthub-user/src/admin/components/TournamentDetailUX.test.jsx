@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -196,9 +197,7 @@ it('pending defaults to registration, summary uses API counts, modal has viewpor
   expect(dialog.className).toContain('sm:max-w-[1120px]');
   expect(dialog.className).toContain('overflow-hidden');
   const before = client.get.mock.calls.filter(([u]) => u.endsWith('/registrations')).length;
-  fireEvent.change(within(dialog).getByLabelText('Lọc trạng thái đăng ký'), {
-    target: { value: 'PENDING' },
-  });
+  await chooseDropdownOption(within(dialog).getByLabelText('Lọc trạng thái đăng ký'), 'PENDING');
   await waitFor(() =>
     expect(client.get.mock.calls.filter(([u]) => u.endsWith('/registrations')).length).toBe(
       before + 1,
@@ -223,7 +222,7 @@ it('pending defaults to registration, summary uses API counts, modal has viewpor
     'true',
   );
   fireEvent.click(within(dialog).getByRole('tab', { name: 'Đăng ký & duyệt đội' }));
-  expect(within(dialog).getByLabelText('Lọc trạng thái đăng ký').value).toBe('PENDING');
+  expect(within(dialog).getByLabelText('Lọc trạng thái đăng ký').dataset.value).toBe('PENDING');
   expect(client.post).not.toHaveBeenCalled();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

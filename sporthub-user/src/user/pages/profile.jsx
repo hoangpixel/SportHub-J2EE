@@ -326,7 +326,7 @@ export default function UserProfilePage() {
                         onValueChange={(val) => setProfile({ ...profile, gender: val })}
                         disabled={isSaving}
                       >
-                        <SelectTrigger className="bg-background text-sm w-full">
+                        <SelectTrigger aria-label="Giới tính" className="bg-background text-sm w-full">
                           <SelectValue placeholder="Chọn giới tính" />
                         </SelectTrigger>
                         <SelectContent>
@@ -355,7 +355,7 @@ export default function UserProfilePage() {
                         onValueChange={(val) => setProfile({ ...profile, city: val })}
                         disabled={isSaving}
                       >
-                        <SelectTrigger className="bg-background text-sm w-full">
+                        <SelectTrigger aria-label="Thành phố / Tỉnh" className="bg-background text-sm w-full">
                           <SelectValue placeholder="Chọn thành phố" />
                         </SelectTrigger>
                         <SelectContent>

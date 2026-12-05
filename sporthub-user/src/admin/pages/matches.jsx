@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { hasPermission } from '@/services/authz';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -278,7 +279,7 @@ export default function MatchesPage() {
           </label>
           <label>
             <span>Giải đấu</span>
-            <select
+            <NativeSearchableSelect
               value={filters.tournamentId}
               onChange={(e) => changeFilter('tournamentId', e.target.value)}
             >
@@ -288,18 +289,18 @@ export default function MatchesPage() {
                   {t.name}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
           <label>
             <span>Trạng thái</span>
-            <select value={filters.status} onChange={(e) => changeFilter('status', e.target.value)}>
+            <NativeSearchableSelect value={filters.status} onChange={(e) => changeFilter('status', e.target.value)}>
               <option value="">Tất cả trạng thái</option>
               {['CREATED', 'SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].map((status) => (
                 <option key={status} value={status}>
                   {statuses[status][0]}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
           <label>
             <span>Ngày thi đấu</span>

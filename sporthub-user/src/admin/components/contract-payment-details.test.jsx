@@ -1,3 +1,4 @@
+import { chooseDropdownOption, findDropdownOption } from '@/test/choose-dropdown-option';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { it, expect, vi, beforeEach } from 'vitest';
@@ -54,7 +55,7 @@ it('keeps bank form values when API rejects a save', async () => {
   const u = userEvent.setup();
   render(<ReceivingAccount />);
   await u.click(screen.getByRole('button', { name: 'Cấu hình tài khoản nhận' }));
-  await u.selectOptions(screen.getByLabelText('Ngân hàng'), '970436');
+  await chooseDropdownOption(screen.getByLabelText('Ngân hàng'), '970436');
   await u.type(screen.getByLabelText('Số tài khoản'), '123456');
   await u.type(screen.getByLabelText('Tên chủ tài khoản'), 'SPORT HUB');
   await u.click(screen.getByRole('button', { name: 'Lưu tài khoản' }));
@@ -180,9 +181,9 @@ it('searches banks without accents and automatically saves the selected bank BIN
   render(<ReceivingAccount />);
   await u.click(screen.getByRole('button', { name: 'Cấu hình tài khoản nhận' }));
   await u.type(screen.getByLabelText('Tìm ngân hàng'), 'ngoai thuong');
-  expect(screen.getByRole('option', { name: /^Vietcombank/ })).toBeTruthy();
+  expect(await findDropdownOption(screen.getByLabelText('Ngân hàng'), /^Vietcombank/)).toBeTruthy();
   expect(screen.queryByRole('option', { name: /Agribank/ })).toBeNull();
-  await u.selectOptions(screen.getByLabelText('Ngân hàng'), '970436');
+  await chooseDropdownOption(screen.getByLabelText('Ngân hàng'), '970436');
   expect(screen.getByLabelText('Mã BIN ngân hàng').value).toBe('970436');
   expect(screen.getByLabelText('Mã BIN ngân hàng').readOnly).toBe(true);
   await u.type(screen.getByLabelText('Số tài khoản'), '123456');
@@ -204,9 +205,9 @@ it('preselects saved bank and retains legacy BINs outside the catalog', async ()
   render(<ReceivingAccount />);
   await screen.findByText(/STAFF.*999999/);
   await u.click(screen.getByRole('button', { name: 'Cấu hình tài khoản nhận' }));
-  expect(screen.getByLabelText('Ngân hàng').value).toBe('999999');
+  expect(screen.getByLabelText('Ngân hàng').dataset.value).toBe('999999');
   expect(screen.getByLabelText('Số tài khoản').value).toBe('012345');
-  await u.selectOptions(screen.getByLabelText('Ngân hàng'), '970422');
+  await chooseDropdownOption(screen.getByLabelText('Ngân hàng'), '970422');
   expect(screen.getByLabelText('Mã BIN ngân hàng').value).toBe('970422');
   expect(screen.getByLabelText('Số tài khoản').value).toBe('012345');
 });

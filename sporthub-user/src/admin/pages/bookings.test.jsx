@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -75,7 +76,7 @@ it('server paging and filters use the grouped endpoint', async () => {
       expect.objectContaining({ params: expect.objectContaining({ page: 1, size: 12 }) }),
     ),
   );
-  fireEvent.change(screen.getByLabelText('Trạng thái'), { target: { value: 'PENDING' } });
+  await chooseDropdownOption(screen.getByLabelText('Trạng thái'), 'PENDING');
   await waitFor(() =>
     expect(api.get).toHaveBeenCalledWith(
       '/operations/venues/bookings',
@@ -132,15 +133,15 @@ it('opens details from the booking code and closes on Escape', async () => {
 it('starts in all venues and restores that view after selecting an empty venue', async () => {
   mount();
   await screen.findByText('18:00–20:00');
-  expect(screen.getByLabelText('Cơ sở').value).toBe('');
+  expect(screen.getByLabelText('Cơ sở').dataset.value).toBe('');
   expect(within(screen.getByRole('table')).getByText('Phú Thọ')).toBeTruthy();
   const all = response;
   response = { content: [], totalElements: 0, totalPages: 0 };
-  fireEvent.change(screen.getByLabelText('Cơ sở'), { target: { value: '1' } });
+  await chooseDropdownOption(screen.getByLabelText('Cơ sở'), '1');
   await screen.findByText('Không có lượt đặt phù hợp');
   expect(api.get).toHaveBeenCalledWith('/operations/venues/1/bookings', expect.anything());
   response = all;
   fireEvent.click(screen.getByRole('button', { name: 'Xem tất cả cơ sở' }));
   await screen.findByText('18:00–20:00');
-  expect(screen.getByLabelText('Cơ sở').value).toBe('');
+  expect(screen.getByLabelText('Cơ sở').dataset.value).toBe('');
 });

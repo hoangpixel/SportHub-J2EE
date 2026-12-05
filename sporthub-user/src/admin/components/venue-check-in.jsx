@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useCallback, useEffect, useState } from 'react';
 import { Clock3, MapPin, QrCode, ScanLine, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -258,14 +259,14 @@ export default function VenueCheckIn({ venueId, onAccessRevoked }) {
           </label>
           <label>
             Sân
-            <select value={court} onChange={(event) => setCourt(event.target.value)}>
+            <NativeSearchableSelect value={court} onChange={(event) => setCourt(event.target.value)}>
               <option value="">Tất cả sân</option>
               {Array.from(courts, ([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
         </div>
         {listError ? (

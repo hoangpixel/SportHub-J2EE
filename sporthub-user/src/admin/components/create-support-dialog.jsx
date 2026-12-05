@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import SupportCustomerSelect from './support-customer-select';
 import { useEffect, useRef, useState } from 'react';
@@ -105,7 +106,7 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
         {venues.length > 1 && (
           <label className="block text-sm font-semibold">
             Cơ sở
-            <select
+            <NativeSearchableSelect
               className="mt-1 block w-full rounded-lg border border-input bg-background p-2"
               value={venueId}
               onChange={(event) => setVenueId(event.target.value)}
@@ -116,12 +117,12 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
                   {venue.name}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
         )}
         <label className="block text-sm font-semibold">
           Chủ đề
-          <select
+          <NativeSearchableSelect
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
             className="mt-1 block w-full rounded-lg border border-input bg-background p-2"
@@ -129,7 +130,7 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
             {['Đặt sân', 'Thanh toán', 'Giải đấu', 'Tài khoản', 'Khác'].map((t) => (
               <option key={t}>{t}</option>
             ))}
-          </select>
+          </NativeSearchableSelect>
         </label>
         <label className="block text-sm">
           Tiêu đề chi tiết (tùy chọn)

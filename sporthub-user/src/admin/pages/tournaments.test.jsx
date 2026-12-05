@@ -1,3 +1,4 @@
+import { findDropdownOption, chooseDropdownOption, changeFormField } from '@/test/choose-dropdown-option';
 vi.mock('@/services/authz', () => ({
   hasPermission: vi.fn(() => true),
   getAuthClaims: () => ({ userId: '1', isAuthenticated: true }),
@@ -190,27 +191,13 @@ it('pagination uses total not current content and preserves search through modal
 it('create modal selects actual Sport duration and never accepts manual duration', async () => {
   render(<TournamentsPage />);
   const d = await open('Tạo giải đấu');
-  await screen.findByRole('option', {
-    name: 'Sport B',
-  });
-  fireEvent.change(within(d).getByLabelText('Môn thể thao'), {
-    target: {
-      value: '1',
-    },
-  });
+  await findDropdownOption(screen.getByLabelText('Môn thể thao'), 'Sport B');
+  await chooseDropdownOption(within(d).getByLabelText('Môn thể thao'), '1');
   expect(within(d).getByText(/Thời lượng từ môn: 37/)).toBeTruthy();
-  fireEvent.change(within(d).getByLabelText('Môn thể thao'), {
-    target: {
-      value: '2',
-    },
-  });
+  await chooseDropdownOption(within(d).getByLabelText('Môn thể thao'), '2');
   expect(within(d).getByText(/Thời lượng từ môn: 22/)).toBeTruthy();
   expect(within(d).queryByLabelText('Match duration')).toBeNull();
-  fireEvent.change(within(d).getByLabelText('Môn thể thao'), {
-    target: {
-      value: '3',
-    },
-  });
+  await chooseDropdownOption(within(d).getByLabelText('Môn thể thao'), '3');
   fireEvent.submit(d.querySelector('form'));
   await screen.findByText('Môn chưa có thời lượng hợp lệ. Cần cấu hình môn trước.');
   expect(api.createTournament).not.toHaveBeenCalled();
@@ -375,9 +362,7 @@ it('successful create uses selected Sport and server receipt then refreshes in p
   });
   render(<TournamentsPage />);
   const d = await open('Tạo giải đấu');
-  await screen.findByRole('option', {
-    name: 'Sport A',
-  });
+  await findDropdownOption(screen.getByLabelText('Môn thể thao'), 'Sport A');
   for (const [label, value] of [
     ['Tên giải', 'New Cup'],
     ['Môn thể thao', '1'],
@@ -386,11 +371,7 @@ it('successful create uses selected Sport and server receipt then refreshes in p
     ['Bắt đầu giải', '2027-01-03'],
     ['Kết thúc giải', '2027-01-05'],
   ])
-    fireEvent.change(within(d).getByLabelText(label), {
-      target: {
-        value,
-      },
-    });
+    await changeFormField(within(d).getByLabelText(label), value);
   fireEvent.submit(d.querySelector('form'));
   await waitFor(() =>
     expect(api.createTournament).toHaveBeenCalledWith(
@@ -465,20 +446,14 @@ it('preview from an unsaved create form needs no V6 write and returns to unchang
   });
   render(<TournamentsPage />);
   let d = await open('Tạo giải đấu');
-  await screen.findByRole('option', {
-    name: 'Sport A',
-  });
+  await findDropdownOption(screen.getByLabelText('Môn thể thao'), 'Sport A');
   for (const [label, value] of [
     ['Tên giải', 'Unsaved'],
     ['Môn thể thao', '1'],
     ['Bắt đầu giải', '2027-01-03'],
     ['Kết thúc giải', '2027-01-05'],
   ])
-    fireEvent.change(within(d).getByLabelText(label), {
-      target: {
-        value,
-      },
-    });
+    await changeFormField(within(d).getByLabelText(label), value);
   fireEvent.click(
     within(d).getByRole('button', {
       name: 'Xem trước thể thức',
@@ -524,7 +499,7 @@ it.each(['create', 'edit'])(
         .every((b) => b.getAttribute('aria-expanded') === 'false'),
     ).toBe(true);
     if (kind === 'create') {
-      await screen.findByRole('option', { name: 'Sport A' });
+      await findDropdownOption(screen.getByLabelText('Môn thể thao'), 'Sport A');
       for (const [label, value] of [
         ['Tên giải', 'Dynamic Cup'],
         ['Môn thể thao', '1'],
@@ -533,37 +508,33 @@ it.each(['create', 'edit'])(
         ['Bắt đầu giải', '2027-01-03'],
         ['Kết thúc giải', '2027-01-05'],
       ])
-        fireEvent.change(within(d).getByLabelText(label), { target: { value } });
-      fireEvent.change(within(d).getByLabelText('Số đội tối đa'), { target: { value: '16' } });
+        await changeFormField(within(d).getByLabelText(label), value);
+      await chooseDropdownOption(within(d).getByLabelText('Số đội tối đa'), '16');
       expand(4);
-      fireEvent.change(within(d).getByLabelText('Chế độ 4 đội'), {
-        target: { value: 'RoundRobin' },
-      });
+      await chooseDropdownOption(within(d).getByLabelText('Chế độ 4 đội'), 'RoundRobin');
       expand(12);
       expect(card(4).getAttribute('aria-expanded')).toBe('false');
-      fireEvent.change(within(d).getByLabelText('Số bảng 12 đội'), {
-        target: { value: 'FourGroups' },
-      });
+      await chooseDropdownOption(within(d).getByLabelText('Số bảng 12 đội'), 'FourGroups');
       expand(5);
       fireEvent.click(within(d).getByLabelText('Chung kết sau vòng tròn 5 đội'));
     }
     expand(4);
-    expect(within(d).getByLabelText('Chế độ 4 đội').value).toBe('RoundRobin');
+    expect(within(d).getByLabelText('Chế độ 4 đội').dataset.value).toBe('RoundRobin');
     expand(12);
-    expect(within(d).getByLabelText('Số bảng 12 đội').value).toBe('FourGroups');
+    expect(within(d).getByLabelText('Số bảng 12 đội').dataset.value).toBe('FourGroups');
     expect(api.createTournament).not.toHaveBeenCalled();
     expect(api.updateTournament).not.toHaveBeenCalled();
-    fireEvent.change(within(d).getByLabelText('Số đội tối đa'), { target: { value: '4' } });
+    await chooseDropdownOption(within(d).getByLabelText('Số đội tối đa'), '4');
     expect(within(d).queryByRole('button', { name: 'Thể thức 5 đội' })).toBeNull();
     expect(card(4).getAttribute('aria-expanded')).toBe('false');
     expand(4);
-    expect(within(d).getByLabelText('Chế độ 4 đội').value).toBe('RoundRobin');
-    fireEvent.change(within(d).getByLabelText('Số đội tối đa'), { target: { value: '16' } });
+    expect(within(d).getByLabelText('Chế độ 4 đội').dataset.value).toBe('RoundRobin');
+    await chooseDropdownOption(within(d).getByLabelText('Số đội tối đa'), '16');
     expand(12);
-    expect(within(d).getByLabelText('Số bảng 12 đội').value).toBe('ThreeGroups');
+    expect(within(d).getByLabelText('Số bảng 12 đội').dataset.value).toBe('ThreeGroups');
     expand(5);
     expect(within(d).getByLabelText('Chung kết sau vòng tròn 5 đội').checked).toBe(false);
-    fireEvent.change(within(d).getByLabelText('Số đội tối đa'), { target: { value: '4' } });
+    await chooseDropdownOption(within(d).getByLabelText('Số đội tối đa'), '4');
     api.createTournament.mockResolvedValue(row);
     api.updateTournament.mockResolvedValue(row);
     fireEvent.submit(d.querySelector('form'));
@@ -582,18 +553,18 @@ it.each(['create', 'edit'])(
 it('Create loads real Venue/Court choices but never saves an unapproved default Court', async () => {
   render(<TournamentsPage />);
   const d = await open('Tạo giải đấu');
-  await screen.findByRole('option', { name: 'Real venue' });
-  fireEvent.change(within(d).getByLabelText('Môn thể thao'), { target: { value: '1' } });
-  fireEvent.change(within(d).getByLabelText('Cơ sở tổ chức'), { target: { value: '41' } });
-  await screen.findByRole('option', { name: 'Real court' });
-  fireEvent.change(within(d).getByLabelText('Sân thi đấu mặc định'), { target: { value: '61' } });
+  await findDropdownOption(screen.getByLabelText('Cơ sở tổ chức'), 'Real venue');
+  await chooseDropdownOption(within(d).getByLabelText('Môn thể thao'), '1');
+  await chooseDropdownOption(within(d).getByLabelText('Cơ sở tổ chức'), '41');
+  await findDropdownOption(screen.getByLabelText('Sân thi đấu mặc định'), 'Real court');
+  await chooseDropdownOption(within(d).getByLabelText('Sân thi đấu mặc định'), '61');
   await waitFor(() =>
     expect(within(d).getByRole('button', { name: 'Lưu giải đấu' }).disabled).toBe(true),
   );
   expect(api.createTournament).not.toHaveBeenCalled();
   expect(within(d).queryByLabelText('Cầu thủ tối thiểu')).toBeNull();
   expect(within(d).queryByLabelText('Cầu thủ tối đa')).toBeNull();
-  fireEvent.change(within(d).getByLabelText('Sân thi đấu mặc định'), { target: { value: '' } });
+  await chooseDropdownOption(within(d).getByLabelText('Sân thi đấu mặc định'), '');
   await waitFor(() =>
     expect(within(d).getByRole('button', { name: 'Lưu giải đấu' }).disabled).toBe(false),
   );
@@ -605,8 +576,8 @@ it('Edit preserves legacy player limits while sending a real Venue selection', a
   });
   render(<TournamentsPage />);
   const d = await open('Sửa Server Cup');
-  await screen.findByRole('option', { name: 'Real venue' });
-  fireEvent.change(within(d).getByLabelText('Cơ sở tổ chức'), { target: { value: '41' } });
+  await findDropdownOption(screen.getByLabelText('Cơ sở tổ chức'), 'Real venue');
+  await chooseDropdownOption(within(d).getByLabelText('Cơ sở tổ chức'), '41');
   fireEvent.submit(d.querySelector('form'));
   await waitFor(() =>
     expect(api.updateTournament).toHaveBeenCalledWith(
@@ -641,9 +612,9 @@ it('verified V7 saves Court identity and reopening reads the authoritative saved
   api.updateTournament.mockResolvedValue(saved);
   render(<TournamentsPage />);
   let d = await open('Sửa Server Cup');
-  fireEvent.change(within(d).getByLabelText('Cơ sở tổ chức'), { target: { value: '41' } });
-  await screen.findByRole('option', { name: 'Real court' });
-  fireEvent.change(within(d).getByLabelText('Sân thi đấu mặc định'), { target: { value: '61' } });
+  await chooseDropdownOption(within(d).getByLabelText('Cơ sở tổ chức'), '41');
+  await findDropdownOption(screen.getByLabelText('Sân thi đấu mặc định'), 'Real court');
+  await chooseDropdownOption(within(d).getByLabelText('Sân thi đấu mặc định'), '61');
   expect(within(d).getByRole('button', { name: 'Lưu giải đấu' }).disabled).toBe(false);
   fireEvent.submit(d.querySelector('form'));
   await waitFor(() =>
@@ -657,8 +628,8 @@ it('verified V7 saves Court identity and reopening reads the authoritative saved
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   api.getTournament.mockResolvedValue(saved);
   d = await open('Sửa Server Cup');
-  await screen.findByRole('option', { name: 'Real court' });
-  expect(within(d).getByLabelText('Sân thi đấu mặc định').value).toBe('61');
+  await findDropdownOption(screen.getByLabelText('Sân thi đấu mặc định'), 'Real court');
+  expect(within(d).getByLabelText('Sân thi đấu mặc định').dataset.value).toBe('61');
 });
 it('create and edit expose roster limits, send exact values and reload them from server', async () => {
   const saved = { ...row, name: 'Roster Cup', minPlayersPerTeam: 2, maxPlayersPerTeam: 4 };
@@ -679,7 +650,7 @@ it('create and edit expose roster limits, send exact values and reload them from
     ['Số vận động viên tối thiểu mỗi đội', '2'],
     ['Số vận động viên tối đa mỗi đội', '4'],
   ])
-    fireEvent.change(within(d).getByLabelText(label), { target: { value } });
+    await changeFormField(within(d).getByLabelText(label), value);
   fireEvent.submit(d.querySelector('form'));
   await waitFor(() =>
     expect(api.createTournament).toHaveBeenCalledWith(

@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import {
   Table,
   TableBody,
@@ -51,13 +52,13 @@ function ReviewFilter({ label, value, onChange, children }) {
   return (
     <label className="space-y-1 text-sm">
       {label}
-      <select
+      <NativeSearchableSelect
         className="block h-9 w-full rounded-md border bg-background px-2"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
         {children}
-      </select>
+      </NativeSearchableSelect>
     </label>
   );
 }

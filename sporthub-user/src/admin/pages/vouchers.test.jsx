@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -89,9 +90,7 @@ it('searches on the server across pages and resets page when filters are applied
     }),
   );
   fireEvent.change(screen.getByLabelText('Tìm voucher'), { target: { value: ' OTHER ' } });
-  fireEvent.change(screen.getByLabelText('Lọc trạng thái voucher'), {
-    target: { value: 'INACTIVE' },
-  });
+  await chooseDropdownOption(screen.getByLabelText('Lọc trạng thái voucher'), 'INACTIVE');
   fireEvent.click(screen.getByRole('button', { name: 'Tìm kiếm' }));
   await waitFor(() =>
     expect(api.list).toHaveBeenLastCalledWith(0, 'voucher-session', 10, {

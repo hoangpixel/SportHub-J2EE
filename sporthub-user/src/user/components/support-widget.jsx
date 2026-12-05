@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import SupportHistorySelect from './support-history-select';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -327,7 +328,7 @@ export default function SupportWidget({ onClose, username }) {
         {newMode && (
           <label className="block text-xs">
             Chủ đề
-            <select
+            <NativeSearchableSelect
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               className="mt-1 w-full rounded-lg border border-input bg-background p-2"
@@ -335,7 +336,7 @@ export default function SupportWidget({ onClose, username }) {
               {['Đặt sân', 'Thanh toán', 'Giải đấu', 'Tài khoản', 'Khác'].map((s) => (
                 <option key={s}>{s}</option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
         )}
         {selected?.assignedStaff && (

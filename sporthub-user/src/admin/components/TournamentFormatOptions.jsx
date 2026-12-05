@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { supportedCounts, formatDescription } from '@/services/tournamentFormats';
@@ -99,7 +100,7 @@ export default function TournamentFormatOptions({
                   {n === 4 && !readOnly && (
                     <label className="grid gap-1.5 text-xs font-medium">
                       Chế độ 4 đội
-                      <select
+                      <NativeSearchableSelect
                         aria-label="Chế độ 4 đội"
                         className={control}
                         value={options.fourTeams}
@@ -107,13 +108,13 @@ export default function TournamentFormatOptions({
                       >
                         <option value="Knockout">Loại trực tiếp</option>
                         <option value="RoundRobin">Vòng tròn</option>
-                      </select>
+                      </NativeSearchableSelect>
                     </label>
                   )}
                   {n === 12 && !readOnly && (
                     <label className="grid gap-1.5 text-xs font-medium">
                       Số bảng 12 đội
-                      <select
+                      <NativeSearchableSelect
                         aria-label="Số bảng 12 đội"
                         className={control}
                         value={options.twelveTeams}
@@ -121,7 +122,7 @@ export default function TournamentFormatOptions({
                       >
                         <option value="ThreeGroups">3 bảng</option>
                         <option value="FourGroups">4 bảng</option>
-                      </select>
+                      </NativeSearchableSelect>
                     </label>
                   )}
                   {n === 5 &&
@@ -174,7 +175,7 @@ export default function TournamentFormatOptions({
           ) : (
             <label className="grid gap-1.5 text-xs font-medium">
               Tiêu chí bằng điểm vòng bảng
-              <select
+              <NativeSearchableSelect
                 aria-label="Tiêu chí bằng điểm vòng bảng"
                 className={control}
                 value={options.tieBreaker}
@@ -182,7 +183,7 @@ export default function TournamentFormatOptions({
               >
                 <option value="H2hFirst">Đối đầu trước hiệu số</option>
                 <option value="GdFirst">Hiệu số trước đối đầu</option>
-              </select>
+              </NativeSearchableSelect>
             </label>
           )}
         </section>

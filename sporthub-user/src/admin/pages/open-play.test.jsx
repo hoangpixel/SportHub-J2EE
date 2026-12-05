@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -69,9 +70,9 @@ it('loads server pagination and applies court, day, state and host filters', asy
       expect.anything(),
     ),
   );
-  fireEvent.change(screen.getByLabelText('Sân'), { target: { value: '3' } });
+  await chooseDropdownOption(screen.getByLabelText('Sân'), '3');
   fireEvent.change(screen.getByLabelText('Ngày chơi'), { target: { value: '2099-12-02' } });
-  fireEvent.change(screen.getByLabelText('Trạng thái kèo'), { target: { value: 'FULL' } });
+  await chooseDropdownOption(screen.getByLabelText('Trạng thái kèo'), 'FULL');
   await waitFor(() =>
     expect(api.list).toHaveBeenLastCalledWith(
       expect.objectContaining({ page: 0, courtId: '3', day: '2099-12-02', status: 'FULL' }),

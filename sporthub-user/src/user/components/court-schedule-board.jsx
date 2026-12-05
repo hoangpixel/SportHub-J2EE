@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 ﻿import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -364,7 +365,7 @@ export function CourtScheduleBoard({ court, venue, initialDate, onContinue }) {
         <div className="court-booking-controls">
           <label className="space-y-2 text-sm font-semibold">
             <span className="block">Sân ưu tiên</span>
-            <select
+            <NativeSearchableSelect
               className="court-booking-select"
               value={activeCourt.id}
               disabled={!ready}
@@ -378,7 +379,7 @@ export function CourtScheduleBoard({ court, venue, initialDate, onContinue }) {
                   {item.name}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
           <div className="min-w-0 space-y-2">
             <p className="text-sm font-semibold">Thời lượng</p>

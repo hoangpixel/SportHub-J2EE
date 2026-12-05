@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 ﻿import { beforeEach, expect, test, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -129,7 +130,7 @@ test('submits a recurring request with an advisory conflict and opens My Booking
     </MemoryRouter>,
   );
 
-  fireEvent.change(await screen.findByLabelText('Thời hạn'), { target: { value: '3' } });
+  await chooseDropdownOption(await screen.findByLabelText('Thời hạn'), '3');
   fireEvent.click(screen.getByRole('button', { name: 'Thứ 2' }));
   fireEvent.click(await screen.findByRole('button', { name: '08:00 – 09:00' }));
   expect(screen.queryByRole('button', { name: '09:00 – 10:00' })).toBeNull();

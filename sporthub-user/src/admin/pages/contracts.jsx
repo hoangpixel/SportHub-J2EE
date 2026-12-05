@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import {
   PlanEditor,
   PlatformSubscription,
@@ -103,7 +104,7 @@ function PayrollForm({ contract, periods, busy, error, onSubmit }) {
       <ContractFormGroup title="Chọn kỳ chốt lương" />
       <label className="col-span-full">
         Kỳ lương
-        <select
+        <NativeSearchableSelect
           className={field}
           value={mode}
           onChange={(event) => setSelection(event.target.value)}
@@ -112,7 +113,7 @@ function PayrollForm({ contract, periods, busy, error, onSubmit }) {
           <option value="today">Chốt đến hôm nay</option>
           {(final || mode === 'final') && <option value="final">Kỳ cuối hợp đồng</option>}
           <option value="custom">Tùy chỉnh kỳ</option>
-        </select>
+        </NativeSearchableSelect>
       </label>
       <p className="col-span-full text-sm text-muted-foreground">
         {custom

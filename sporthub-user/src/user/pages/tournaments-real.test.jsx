@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -437,7 +438,7 @@ it('filters and pagination use server contracts and never a mock list', async ()
     ),
   );
   const calls = api.get.mock.calls.length;
-  fireEvent.change(screen.getByLabelText('Môn thể thao'), { target: { value: '6' } });
+  await chooseDropdownOption(screen.getByLabelText('Môn thể thao'), '6');
   expect(api.get.mock.calls.length).toBe(calls);
   fireEvent.click(screen.getByRole('button', { name: 'Lọc giải đấu' }));
   await waitFor(() =>

@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Users, Search, SlidersHorizontal, Eye, ShieldCheck, CalendarDays } from 'lucide-react';
@@ -381,7 +382,7 @@ export default function OpenPlayManagementPage() {
           </label>
           <label>
             <span>Sân</span>
-            <select value={filters.courtId} onChange={(e) => change('courtId', e.target.value)}>
+            <NativeSearchableSelect value={filters.courtId} onChange={(e) => change('courtId', e.target.value)}>
               <option value="">Tất cả sân</option>
               {courts
                 .filter((c) => !filters.sportId || String(c.sportId) === filters.sportId)
@@ -390,18 +391,18 @@ export default function OpenPlayManagementPage() {
                     {c.venue} · {c.name}
                   </option>
                 ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
           <label>
             <span>Môn thể thao</span>
-            <select value={filters.sportId} onChange={(e) => change('sportId', e.target.value)}>
+            <NativeSearchableSelect value={filters.sportId} onChange={(e) => change('sportId', e.target.value)}>
               <option value="">Tất cả môn</option>
               {sports.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
           <label>
             <span>Ngày chơi</span>
@@ -413,14 +414,14 @@ export default function OpenPlayManagementPage() {
           </label>
           <label>
             <span>Trạng thái kèo</span>
-            <select value={filters.status} onChange={(e) => change('status', e.target.value)}>
+            <NativeSearchableSelect value={filters.status} onChange={(e) => change('status', e.target.value)}>
               <option value="">Tất cả trạng thái</option>
               {Object.entries(openPlayStates).map(([key, [label]]) => (
                 <option key={key} value={key}>
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
         </div>
         {optionsError && (

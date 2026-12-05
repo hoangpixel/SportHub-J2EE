@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useRef, useState } from 'react';
@@ -500,7 +501,7 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
                   <label htmlFor="venue-owner">
                     Chủ sở hữu <b>*</b>
                   </label>
-                  <select
+                  <NativeSearchableSelect
                     id="venue-owner"
                     required
                     value={ownerId}
@@ -516,7 +517,7 @@ export default function VenueEditor({ venue, onClose, onSaved }) {
                         {owner.phone?.trim() || 'Chưa có số điện thoại'}
                       </option>
                     ))}
-                  </select>
+                  </NativeSearchableSelect>
                   {ownerError && (
                     <SweetNotice>
                       {ownerError}

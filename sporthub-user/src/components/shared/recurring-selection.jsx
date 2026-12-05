@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { bookingDateToday, money } from '@/services/bookingService';
@@ -71,7 +72,7 @@ export function RecurringSelection({
         </label>
         <label className="space-y-1 text-sm font-medium">
           Thời hạn
-          <select
+          <NativeSearchableSelect
             className={selectClass}
             disabled={fixedPackage || disabled}
             value={selection.months}
@@ -82,7 +83,7 @@ export function RecurringSelection({
                 {month} tháng{discounts ? ' · gợi ý giảm ' + discounts[month - 1] + '%' : ''}
               </option>
             ))}
-          </select>
+          </NativeSearchableSelect>
         </label>
       </div>
       <fieldset className="space-y-2">

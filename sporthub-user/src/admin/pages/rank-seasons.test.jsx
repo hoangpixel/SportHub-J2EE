@@ -1,3 +1,4 @@
+import { changeFormField, chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -119,7 +120,7 @@ async function createForm() {
     ['Bắt đầu (giờ Việt Nam)', '2026-11-30T07:00'],
     ['Kết thúc (giờ Việt Nam)', '2026-12-05T07:00'],
   ])
-    fireEvent.change(within(dialog).getByLabelText(name), { target: { value } });
+    await changeFormField(within(dialog).getByLabelText(name), value);
   await waitFor(() =>
     expect(within(dialog).getByRole('button', { name: 'Tạo mùa' }).disabled).toBe(false),
   );
@@ -264,7 +265,7 @@ it('server name/status filters and zero-based pagination preserve scope and tota
     '/rank-seasons',
     expect.objectContaining({ params: expect.objectContaining({ page: 1 }) }),
   );
-  fireEvent.change(screen.getByLabelText('Trạng thái mùa'), { target: { value: 'ACTIVE' } });
+  await chooseDropdownOption(screen.getByLabelText('Trạng thái mùa'), 'ACTIVE');
   await waitFor(() =>
     expect(client.get).toHaveBeenLastCalledWith(
       '/rank-seasons',

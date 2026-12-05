@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { rankTierLabel } from '@/services/rank-appearance';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useEffect, useState } from 'react';
@@ -125,7 +126,7 @@ export default function SeasonRankings() {
       <div className="flex flex-wrap gap-4">
         <label>
           {"Môn thể thao "}
-          <select
+          <NativeSearchableSelect
             className="ml-2 rounded border bg-background p-2"
             value={sport}
             onChange={(event) => {
@@ -142,12 +143,12 @@ export default function SeasonRankings() {
                 {item.name}
               </option>
             ))}
-          </select>
+          </NativeSearchableSelect>
         </label>
         {!historyMode && (
           <label>
             {"Mùa "}
-            <select
+            <NativeSearchableSelect
               className="ml-2 rounded border bg-background p-2"
               value={selected}
               onChange={(event) => {
@@ -162,7 +163,7 @@ export default function SeasonRankings() {
                   {season.name}
                 </option>
               ))}
-            </select>
+            </NativeSearchableSelect>
           </label>
         )}
       </div>

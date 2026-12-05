@@ -1,3 +1,4 @@
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
@@ -21,7 +22,7 @@ it('shows terms and quotas, requires explicit consent and clears it when the quo
   const save = vi.fn();
   const { rerender } = render(<PlatformSubscription plans={[plan]} onSave={save} />);
   await user.click(screen.getByRole('button', { name: 'Đăng ký hợp đồng nền tảng' }));
-  await user.selectOptions(screen.getByLabelText('Gói dịch vụ'), '1');
+  await chooseDropdownOption(screen.getByLabelText('Gói dịch vụ'), '1');
   expect(screen.getByText('Điều khoản phiên bản A')).toBeTruthy();
   expect(screen.getByText(/Tối đa 2 cơ sở/)).toBeTruthy();
   const checkbox = screen.getByRole('checkbox');
@@ -65,7 +66,7 @@ it('filters and paginates contracts without dropping search matches on later pag
   expect(screen.getByText('owner12')).toBeTruthy();
   await user.type(screen.getByLabelText('Tìm trong danh sách'), 'owner12');
   expect(screen.getAllByRole('listitem')).toHaveLength(1);
-  await user.selectOptions(screen.getByLabelText('Lọc trạng thái danh sách'), 'ACTIVE');
+  await chooseDropdownOption(screen.getByLabelText('Lọc trạng thái danh sách'), 'ACTIVE');
   expect(screen.queryAllByRole('listitem')).toHaveLength(0);
 });
 

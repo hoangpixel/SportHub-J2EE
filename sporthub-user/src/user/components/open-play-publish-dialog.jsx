@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useState } from 'react';
 import { CalendarDays, MapPin, Users, Wallet, Flag } from 'lucide-react';
 import {
@@ -164,13 +165,13 @@ export default function OpenPlayPublishDialog({ booking, onDismiss, onPublished 
                 </label>
                 <label className="op-publish-field">
                   Trình độ
-                  <select value={form.level} onChange={(e) => change('level', e.target.value)}>
+                  <NativeSearchableSelect value={form.level} onChange={(e) => change('level', e.target.value)}>
                     {Object.entries(openPlayLevels).map(([id, name]) => (
                       <option key={id} value={id}>
                         {name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSearchableSelect>
                 </label>
                 <fieldset className="op-publish-deadline">
                   <legend>Hạn tham gia (giờ Việt Nam)</legend>

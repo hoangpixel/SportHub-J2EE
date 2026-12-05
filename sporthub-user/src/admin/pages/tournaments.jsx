@@ -1,3 +1,4 @@
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { hasPermission } from '@/services/authz';
 import TournamentImageField from '@/admin/components/TournamentImageField';
 import {
@@ -479,7 +480,7 @@ export default function TournamentsPage() {
           />
         </Field>
         <Field name="Lọc môn">
-          <select
+          <NativeSearchableSelect
             className={styles}
             value={filters.sportId}
             onChange={(e) =>
@@ -496,10 +497,10 @@ export default function TournamentsPage() {
                 {s.name}
               </option>
             ))}
-          </select>
+          </NativeSearchableSelect>
         </Field>
         <Field name="Trạng thái">
-          <select
+          <NativeSearchableSelect
             className={styles}
             value={filters.status}
             onChange={(e) =>
@@ -516,7 +517,7 @@ export default function TournamentsPage() {
                 {label}
               </option>
             ))}
-          </select>
+          </NativeSearchableSelect>
         </Field>
       </section>
       {sportsError && <p role="alert">{sportsError}</p>}
@@ -648,7 +649,7 @@ export default function TournamentsPage() {
                     />
                   </Field>
                   <Field name="Môn thể thao" error={validation.sportId}>
-                    <select
+                    <NativeSearchableSelect
                       required
                       className={styles}
                       disabled={modal === 'edit'}
@@ -661,7 +662,7 @@ export default function TournamentsPage() {
                           {s.name}
                         </option>
                       ))}
-                    </select>
+                    </NativeSearchableSelect>
                   </Field>
                   <Field name="Mở đăng ký" error={validation.registrationStart}>
                     <input
@@ -700,7 +701,7 @@ export default function TournamentsPage() {
                     />
                   </Field>
                   <Field name="Số đội tối đa" error={validation.maxTeams}>
-                    <select
+                    <NativeSearchableSelect
                       className={styles}
                       value={form.maxTeams}
                       onChange={(e) => change('maxTeams', Number(e.target.value))}
@@ -708,7 +709,7 @@ export default function TournamentsPage() {
                       {counts.map((n) => (
                         <option key={n}>{n}</option>
                       ))}
-                    </select>
+                    </NativeSearchableSelect>
                   </Field>
                   <Field
                     name="Số vận động viên tối thiểu mỗi đội"
@@ -877,7 +878,7 @@ export default function TournamentsPage() {
                   Không sử dụng roster/Rank giả.
                 </p>
                 <Field name="Số đội mẫu">
-                  <select
+                  <NativeSearchableSelect
                     className={styles}
                     value={sampleCount}
                     onChange={(e) => {
@@ -890,7 +891,7 @@ export default function TournamentsPage() {
                       .map((n) => (
                         <option key={n}>{n}</option>
                       ))}
-                  </select>
+                  </NativeSearchableSelect>
                 </Field>
                 <TournamentFormatOptions
                   options={form.options}
