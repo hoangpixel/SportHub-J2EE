@@ -1,11 +1,11 @@
-import { chooseDropdownOption, findDropdownOption } from '@/test/choose-dropdown-option';
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 vi.mock('@/services/authz', () => ({
   hasPermission: vi.fn(() => true),
   getAuthClaims: () => ({ userId: '1', isAuthenticated: true }),
 }));
 import { beforeEach, it, expect, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { hasPermission } from '@/services/authz';
 import MatchesPage, { StaffMatchControl } from './matches';
 import {
@@ -40,20 +40,82 @@ const match = {
   team1Name: 'A',
   team2Name: 'B',
 };
+function HistoryControls() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (
+    <>
+      <output aria-label="URL hiện tại">{location.pathname + location.search}</output>
+      <button onClick={() => navigate(-1)}>Browser Back</button>
+      <button onClick={() => navigate(1)}>Browser Forward</button>
+    </>
+  );
+}
 const mount = (url = '/admin/matches') =>
   render(
     <MemoryRouter initialEntries={[url]}>
       <MatchesPage />
+      <HistoryControls />
     </MemoryRouter>,
   );
 beforeEach(() => {
   vi.resetAllMocks();
   hasPermission.mockReturnValue(true);
   getStaffMatches.mockResolvedValue({ data: { content: [match], last: false } });
-  getMatchTournaments.mockResolvedValue({ data: [{ id: 7, name: 'Giải giao lưu' }] });
+  getMatchTournaments.mockResolvedValue({
+    data: [{ id: 7, name: 'Giải giao lưu' }, { id: 8, name: 'Giải cầu lông' }],
+  });
 });
-it('opens the guarded V2 operator for the exact match without legacy commands', async () => {
+it('lists and searches tournaments without loading matches at the top level', async () => {
   mount();
+  expect(await screen.findByRole('link', { name: 'Giải giao lưu' })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Tìm giải theo tên'), {
+    target: { value: 'cau long' },
+  });
+  expect(screen.queryByRole('link', { name: 'Giải giao lưu' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Giải cầu lông' })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Danh sách trận đấu' })).toBeNull();
+  expect(getStaffMatches).not.toHaveBeenCalled();
+});
+
+it('uses URL history for opening a tournament, returning to the list, and going back or forward', async () => {
+  getStaffMatches.mockResolvedValue({
+    data: { content: [match, { ...match, id: 11, tournamentId: 8, team1Name: 'Đội ngoài phạm vi' }], last: true },
+  });
+  mount();
+  fireEvent.click(await screen.findByRole('link', { name: 'Giải giao lưu' }));
+  expect(screen.getByLabelText('URL hiện tại').textContent).toBe('/admin/matches?tournamentId=7');
+  await screen.findByRole('button', { name: 'Điều hành trận đấu' });
+  expect(screen.getAllByRole('button', { name: 'Điều hành trận đấu' })).toHaveLength(1);
+  expect(screen.queryByText('Đội ngoài phạm vi')).toBeNull();
+  expect(getStaffMatches).toHaveBeenCalledExactlyOnceWith(0, '7', {});
+  fireEvent.click(screen.getByRole('link', { name: 'Quay lại danh sách giải' }));
+  await screen.findByRole('link', { name: 'Giải cầu lông' });
+  expect(screen.getByLabelText('URL hiện tại').textContent).toBe('/admin/matches');
+  expect(getStaffMatches).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Browser Back' }));
+  await screen.findByRole('button', { name: 'Điều hành trận đấu' });
+  expect(screen.getByLabelText('URL hiện tại').textContent).toBe('/admin/matches?tournamentId=7');
+  fireEvent.click(screen.getByRole('button', { name: 'Browser Forward' }));
+  await screen.findByRole('link', { name: 'Giải cầu lông' });
+  expect(screen.getByLabelText('URL hiện tại').textContent).toBe('/admin/matches');
+  expect(getStaffMatches).toHaveBeenCalledTimes(2);
+});
+
+it('shows a catalogue API error, retries, and shows an empty result', async () => {
+  getMatchTournaments.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ data: [] });
+  mount();
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+  expect(await screen.findByText('Chưa có giải đấu')).toBeTruthy();
+  expect(getStaffMatches).not.toHaveBeenCalled();
+});
+
+it('opens the guarded V2 operator for the exact match without legacy commands', async () => {
+  getStaffMatches.mockResolvedValue({
+    data: { content: [{ ...match, status: 'CREATED' }], last: true },
+  });
+  mount('/admin/matches?tournamentId=7');
   fireEvent.click(await screen.findByRole('button', { name: 'Điều hành trận đấu' }));
   await screen.findByText('V2 giải 7 trận 10 · A');
   expect(startMatch).not.toHaveBeenCalled();
@@ -64,8 +126,16 @@ it('opens the guarded V2 operator for the exact match without legacy commands', 
 it('initializes the server tournament filter from the tournament page link', async () => {
   mount('/admin/matches?tournamentId=7');
   await waitFor(() => expect(getStaffMatches).toHaveBeenLastCalledWith(0, '7', {}));
-  await findDropdownOption(screen.getByLabelText('Giải đấu'), 'Giải giao lưu');
-  expect(screen.getByLabelText('Giải đấu').dataset.value).toBe('7');
+  expect(await screen.findByRole('heading', { name: 'Giải giao lưu' })).toBeTruthy();
+});
+it('opens the existing completed match results in the selected tournament', async () => {
+  getStaffMatches.mockResolvedValue({
+    data: { content: [{ ...match, status: 'COMPLETED', team1Score: 2, team2Score: 1 }], last: true },
+  });
+  mount('/admin/matches?tournamentId=7');
+  fireEvent.click(await screen.findByRole('button', { name: 'Xem trận đấu' }));
+  expect(await screen.findByText('V2 giải 7 trận 10 · A')).toBeTruthy();
+  expect(recordMatchResult).not.toHaveBeenCalled();
 });
 it('scoreboard does not directly submit start or result commands', () => {
   const operate = vi.fn();
@@ -75,13 +145,11 @@ it('scoreboard does not directly submit start or result commands', () => {
   expect(startMatch).not.toHaveBeenCalled();
   expect(recordMatchResult).not.toHaveBeenCalled();
 });
-it('filters server pages and clears the route tournament and all filters', async () => {
-  mount();
-  await findDropdownOption(screen.getByLabelText('Giải đấu'), 'Giải giao lưu');
-  fireEvent.click(screen.getByLabelText('Giải đấu'));
+it('filters server pages and clears filters within the selected tournament', async () => {
+  mount('/admin/matches?tournamentId=7');
+  await screen.findByRole('button', { name: 'Điều hành trận đấu' });
   fireEvent.click(screen.getByRole('button', { name: 'Sau' }));
-  await waitFor(() => expect(getStaffMatches).toHaveBeenLastCalledWith(1, undefined, {}));
-  await chooseDropdownOption(screen.getByLabelText('Giải đấu'), '7');
+  await waitFor(() => expect(getStaffMatches).toHaveBeenLastCalledWith(1, '7', {}));
   await chooseDropdownOption(screen.getByLabelText('Trạng thái'), 'IN_PROGRESS');
   fireEvent.change(screen.getByLabelText('Ngày thi đấu'), { target: { value: '2099-12-02' } });
   await waitFor(() =>
@@ -101,7 +169,8 @@ it('filters server pages and clears the route tournament and all filters', async
     }),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Xóa bộ lọc' }));
-  await waitFor(() => expect(getStaffMatches).toHaveBeenLastCalledWith(0, undefined, {}));
+  await waitFor(() => expect(getStaffMatches).toHaveBeenLastCalledWith(0, '7', {}));
+  expect(screen.getByLabelText('URL hiện tại').textContent).toBe('/admin/matches?tournamentId=7');
 });
 
 it('marks only scheduled matches whose start time has passed as late', () => {
@@ -121,7 +190,7 @@ it('marks only scheduled matches whose start time has passed as late', () => {
 
 it('view-only operators see match information without mounting mutation controls', async () => {
   hasPermission.mockImplementation((permissions) => permissions.includes('VIEW_MATCHES'));
-  mount();
+  mount('/admin/matches?tournamentId=7');
   fireEvent.click(await screen.findByRole('button', { name: 'Xem trận đấu' }));
   expect(screen.getByRole('region', { name: 'Thông tin trận đấu' })).toBeTruthy();
   expect(screen.queryByText('V2 giải 7 trận 10 · A')).toBeNull();

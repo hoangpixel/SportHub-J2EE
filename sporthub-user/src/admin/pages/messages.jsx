@@ -2,7 +2,8 @@ import NativeSearchableSelect from '@/components/shared/native-searchable-select
 import SweetNotice from '@/components/shared/sweet-notice';
 import { canOpenSupport, canReplySupport } from '@/services/supportAccess';
 import CreateSupportDialog from '@/admin/components/create-support-dialog';
-import { CheckCheck, Clock3, MoreHorizontal, Search, Send, UserRound } from 'lucide-react';
+import UserAvatar from '@/components/auth/UserAvatar';
+import { CheckCheck, Clock3, Loader2, MoreHorizontal, Search, Send, UserRound } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { PageHeader } from '@/components/shared';
 import axiosClient from '@/config/axiosClient';
@@ -17,16 +18,6 @@ import {
 } from '@/services/supportService';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createSupportSocket, subscribeSupportInbox } from '@/services/supportSocket';
-
-function initials(name) {
-  if (!name) return 'KH';
-  return name
-    .split(' ')
-    .slice(-2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase();
-}
 
 function formatTime(value) {
   if (!value) return '';
@@ -59,6 +50,20 @@ function statusClass(status) {
   if (status === 'RESOLVED') return 'bg-warning/10 text-warning-ink';
   if (status === 'CLOSED') return 'bg-muted text-muted-foreground';
   return 'bg-muted text-muted-foreground';
+}
+
+function sameConversation(a, b) {
+  return a?.id === b?.id && a?.status === b?.status && a?.lastMessageAt === b?.lastMessageAt &&
+    a?.assignedStaff?.id === b?.assignedStaff?.id &&
+    a?.customer?.id === b?.customer?.id &&
+    a?.customer?.avatarUrl === b?.customer?.avatarUrl &&
+    a?.customer?.fullName === b?.customer?.fullName &&
+    a?.customer?.username === b?.customer?.username &&
+    a?.customer?.email === b?.customer?.email;
+}
+
+function sameRows(previous, next) {
+  return previous.length === next.length && previous.every((row, index) => sameConversation(row, next[index]));
 }
 
 export default function MessagesPage() {
@@ -141,6 +146,7 @@ export default function MessagesPage() {
     const client = createSupportSocket(
       token,
       () => {
+        inboxSubscriptionRef.current?.unsubscribe();
         refreshRef.current?.();
         inboxSubscriptionRef.current = subscribeSupportInbox(client, () => refreshRef.current?.());
       },
@@ -181,13 +187,15 @@ export default function MessagesPage() {
         if (last) break;
       }
       setListError(null);
-      setConversations([...new Map(items.map((item) => [item.id, item])).values()]);
+      const nextConversations = [...new Map(items.map((item) => [item.id, item])).values()];
+      setConversations((previous) => sameRows(previous, nextConversations) ? previous : nextConversations);
       loadedPageRef.current = fetchedPage;
       setListPage(fetchedPage);
       setListMore(!last);
       setSelectedConversation((current) => {
         if (!current) return items[0] || null;
-        return items.find((item) => item.id === current.id) || current;
+        const next = items.find((item) => item.id === current.id);
+        return next && !sameConversation(current, next) ? next : current;
       });
     } catch (error) {
       if (!current(epoch) || request !== listRequestRef.current) return;
@@ -708,14 +716,12 @@ export default function MessagesPage() {
                   <button
                     key={conversation.id}
                     onClick={() => setSelectedConversation(conversation)}
-                    className={`flex items-start gap-3 border-b border-border p-4 text-left transition hover:bg-muted/60 ${active ? 'bg-primary/8' : ''}`}
+                    className={`flex min-w-0 items-start gap-3 border-b border-border p-4 text-left transition hover:bg-muted/60 ${active ? 'bg-primary/8' : ''}`}
                   >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
-                      {initials(name)}
-                    </span>
+                    <UserAvatar src={conversation.customer?.avatarUrl} name={name} className="size-10" />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2">
-                        <strong className="truncate text-sm">{name}</strong>
+                        <strong className="truncate text-sm" title={name}>{name}</strong>
                         <small className="shrink-0 text-[10px] text-muted-foreground">
                           {formatTime(conversation.lastMessageAt)}
                         </small>
@@ -754,16 +760,14 @@ export default function MessagesPage() {
           ) : (
             <>
               <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-bold text-primary">
-                    {initials(customer?.fullName || customer?.username)}
-                  </span>
+                <div className="flex min-w-0 max-w-full items-center gap-3">
+                  <UserAvatar key={customer?.id} src={customer?.avatarUrl} name={customer?.fullName || customer?.username || 'Khách hàng'} className="size-10" />
                   <div className="min-w-0">
-                    <h3 className="truncate font-bold">
+                    <h3 className="truncate font-bold" title={customer?.fullName || customer?.username}>
                       {customer?.fullName || customer?.username || 'Khách hàng'}
                     </h3>
-                    <p className="truncate text-xs text-muted-foreground">
-                      @{customer?.username}{" ·"}{" "}{selectedConversation.subject || 'Yêu cầu hỗ trợ'}
+                    <p className="truncate text-xs text-muted-foreground" title={customer?.username ? '@' + customer.username : undefined}>
+                      {customer?.username && `@${customer.username} · `}{selectedConversation.subject || 'Yêu cầu hỗ trợ'}
                     </p>
                   </div>
                 </div>
@@ -886,7 +890,7 @@ export default function MessagesPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="mb-2 flex gap-2">
+                    <div className="mb-3 flex flex-wrap gap-2">
                       <button
                         className="rounded-full border border-border px-3 py-1 text-[11px] text-muted-foreground hover:bg-muted"
                         onClick={() => setDraft('Mình đã kiểm tra và sẽ hỗ trợ bạn ngay nhé.')}
@@ -900,13 +904,16 @@ export default function MessagesPage() {
                         Xin thêm thông tin
                       </button>
                     </div>
-                    <label htmlFor="staff-support-reply" className="block text-xs font-semibold">
+                    <div className="space-y-3 rounded-xl border border-border bg-background p-3 sm:p-4">
+                    <div className="space-y-1">
+                    <label htmlFor="staff-support-reply" className="block text-sm font-semibold">
                       Phản hồi công khai
                     </label>
                     <p id="staff-support-reply-help" className="text-xs text-muted-foreground">
                       Enter để gửi, Shift+Enter để xuống dòng.
                     </p>
-                    <div className="flex items-end gap-2 rounded-xl border border-input bg-muted/30 p-2">
+                    </div>
+                    <div className="flex items-end gap-2">
                       <textarea
                         id="staff-support-reply"
                         aria-describedby="staff-support-reply-help"
@@ -925,16 +932,18 @@ export default function MessagesPage() {
                         }}
                         placeholder="Nhập tin nhắn..."
                         rows={1}
-                        className="max-h-24 min-h-9 flex-1 resize-none bg-transparent px-1 py-2 text-sm outline-none"
+                        className="field-sizing-content max-h-32 min-h-16 min-w-0 flex-1 resize-none overflow-y-auto rounded-lg border border-input bg-muted/30 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                       <button
                         onClick={sendMessage}
                         disabled={sending || !draft.trim()}
+                        aria-busy={sending}
                         className="rounded-lg bg-primary p-2 text-primary-foreground shadow-sm transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
                         aria-label="Gửi tin nhắn"
                       >
-                        <Send className="size-4" />
+                        {sending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Send aria-hidden="true" className="size-4" />}
                       </button>
+                    </div>
                     </div>
                   </>
                 )}
@@ -943,19 +952,18 @@ export default function MessagesPage() {
           )}
         </section>
 
-        <aside className="hidden border-l border-border bg-muted/20 p-5 lg:block">
+        <aside className="hidden min-w-0 border-l border-border bg-muted/20 p-5 lg:block">
           {!selectedConversation ? (
             <div className="text-center text-xs text-muted-foreground">Chưa chọn khách hàng.</div>
           ) : (
             <>
               <div className="flex flex-col items-center border-b border-border pb-5">
-                <span className="flex size-20 items-center justify-center rounded-full bg-primary/15 text-xl font-bold text-primary">
-                  {initials(customer?.fullName || customer?.username)}
-                </span>
-                <h3 className="mt-3 text-center font-bold">
+                <UserAvatar key={customer?.id} src={customer?.avatarUrl} name={customer?.fullName || customer?.username || 'Khách hàng'} className="size-20 text-xl" />
+                <h3 className="mt-3 min-w-0 max-w-full truncate text-center font-bold" title={customer?.fullName || customer?.username}>
                   {customer?.fullName || customer?.username}
                 </h3>
-                <p className="text-xs text-muted-foreground">@{customer?.username}</p>
+                {customer?.username && <p className="max-w-full truncate text-xs text-muted-foreground" title={`@${customer.username}`}>@{customer.username}</p>}
+                {customer?.email && <p className="max-w-full truncate text-xs text-muted-foreground" title={customer.email}>{customer.email}</p>}
                 <span
                   className={`mt-2 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass(selectedConversation.status)}`}
                 >

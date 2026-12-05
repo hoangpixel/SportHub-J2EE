@@ -6,7 +6,7 @@ vi.mock('@/components/shared/sweet-notice', () => ({
   ),
 }));
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import MessagesPage from './messages';
 import * as api from '@/services/supportService';
@@ -80,6 +80,8 @@ describe('Admin realtime conversation', () => {
   it('keeps message DOM and the list visible during a delayed realtime refresh', async () => {
     render(<MessagesPage />);
     const message = await screen.findByText(first.content);
+    const composer = screen.getByLabelText('Phản hồi công khai');
+    fireEvent.change(composer, { target: { value: 'Bản nháp' } });
     await act(async () => socket.connect());
     await waitFor(() => expect(socket.notify).toBeTypeOf('function'));
     let finish;
@@ -98,6 +100,8 @@ describe('Admin realtime conversation', () => {
     expect(screen.queryByText('Đang tải hội thoại...')).toBeNull();
     await act(async () => finish({ data: { content: [first], last: true } }));
     expect(screen.getByText(first.content)).toBe(message);
+    expect(screen.getByLabelText('Phản hồi công khai')).toBe(composer);
+    expect(composer.value).toBe('Bản nháp');
   });
   it('allows replying without claiming, updates the operator and deduplicates REST plus realtime', async () => {
     const user = userEvent.setup();
@@ -133,6 +137,59 @@ describe('Admin realtime conversation', () => {
     await act(async () => socket.notify());
     await waitFor(() => expect(screen.getAllByText(reply.content)).toHaveLength(1));
   });
+});
+
+it('renders profile photos in all three locations and resets the selected avatar when switching', async () => {
+  const avatarUrl = 'https://example.invalid/customer.png';
+  const withPhoto = { ...conversation, customer: { ...conversation.customer, avatarUrl } };
+  const withoutPhoto = {
+    ...conversation,
+    id: 2,
+    subject: 'Lịch sân',
+    customer: { id: 3, fullName: 'Trần Minh Anh', username: 'other' },
+  };
+  api.getStaffSupportConversations.mockResolvedValue({
+    data: { content: [withPhoto, withoutPhoto], last: true },
+  });
+  render(<MessagesPage />);
+  await screen.findByText(first.content);
+  const photos = screen.getAllByRole('img', { name: 'Ảnh đại diện của Khách hàng A' });
+  expect(photos).toHaveLength(3);
+  for (const avatar of photos) {
+    const image = avatar.querySelector('img');
+    expect(image.getAttribute('src')).toBe(avatarUrl);
+    fireEvent.load(image);
+    expect(image.classList.contains('invisible')).toBe(false);
+    fireEvent.error(image);
+    expect(image.classList.contains('invisible')).toBe(true);
+    expect(within(avatar).getByText('HA')).toBeTruthy();
+  }
+  await userEvent.click(screen.getByRole('button', { name: /Lịch sân/ }));
+  expect(screen.getAllByRole('img', { name: 'Ảnh đại diện của Khách hàng A' })).toHaveLength(1);
+  const fallbacks = screen.getAllByRole('img', { name: 'Ảnh đại diện của Trần Minh Anh' });
+  expect(fallbacks).toHaveLength(3);
+  for (const avatar of fallbacks) {
+    expect(avatar.querySelector('img')).toBeNull();
+    expect(within(avatar).getByText('MA')).toBeTruthy();
+  }
+});
+
+it('inserts a new line on Shift+Enter and exposes a disabled sending state after Enter', async () => {
+  render(<MessagesPage />);
+  await screen.findByText(first.content);
+  const input = screen.getByLabelText('Phản hồi công khai');
+  const send = screen.getByRole('button', { name: 'Gửi tin nhắn' });
+  expect(send.disabled).toBe(true);
+  let finish;
+  api.sendStaffSupportMessage.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  await userEvent.type(input, 'Dòng đầu{Shift>}{Enter}{/Shift}Dòng sau');
+  expect(input.value).toBe('Dòng đầu\nDòng sau');
+  expect(api.sendStaffSupportMessage).not.toHaveBeenCalled();
+  await userEvent.type(input, '{Enter}');
+  expect(api.sendStaffSupportMessage).toHaveBeenCalledExactlyOnceWith(1, input.value);
+  expect(send.disabled).toBe(true);
+  expect(send.getAttribute('aria-busy')).toBe('true');
+  await act(async () => finish({ data: { ...first, id: 2, sender: operator, content: input.value } }));
 });
 
 describe('Support capability presentation', () => {

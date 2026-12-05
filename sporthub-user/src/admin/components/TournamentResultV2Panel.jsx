@@ -710,22 +710,25 @@ export default function TournamentResultV2Panel({
           khả dụng; dữ liệu đang nhập không được coi là kết quả đã lưu.
         </p>
         {full?.groups.map((g) => (
-          <div key={g.number} className="overflow-x-auto">
-            <h4>{g.name}</h4>
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
-                  <th>Đội chính thức</th>
-                  <th>Đã đấu</th>
-                  <th>Điểm</th>
-                  <th>Bàn thắng</th>
-                  <th>Bàn thua</th>
+          <div key={g.number} className="overflow-hidden rounded-xl border bg-card shadow-sm">
+            <div className="border-b bg-muted/40 px-4 py-3">
+              <h4 className="font-semibold">{g.name}</h4>
+            </div>
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-sm">
+              <thead className="bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
+                <tr className="border-b">
+                  <th className="px-4 py-3 text-left">Đội chính thức</th>
+                  <th className="px-3 py-3 text-center">Đã đấu</th>
+                  <th className="px-3 py-3 text-center">Điểm</th>
+                  <th className="px-3 py-3 text-center">Bàn thắng</th>
+                  <th className="px-3 py-3 text-center">Bàn thua</th>
                 </tr>
               </thead>
               <tbody>
-                {g.rows.map((r) => (
-                  <tr key={r.entryId}>
-                    <td>
+                {g.rows.map((r, index) => (
+                  <tr key={r.entryId} className={`border-b last:border-0 ${index === 0 ? 'bg-primary/5' : ''}`}>
+                    <td className="max-w-64 truncate px-4 py-3 text-left font-medium" title={competitionNames[r.entryId]}>
                       {competitionNames[r.entryId] ||
                         (r.entryId === view?.homeEntryId
                           ? teamName(0)
@@ -733,14 +736,15 @@ export default function TournamentResultV2Panel({
                             ? teamName(1)
                             : 'Chưa cập nhật tên đội')}
                     </td>
-                    <td>{r.played}</td>
-                    <td>{r.points}</td>
-                    <td>{r.goalsFor}</td>
-                    <td>{r.goalsAgainst}</td>
+                    <td className="px-3 py-3 text-center tabular-nums">{r.played}</td>
+                    <td className="px-3 py-3 text-center text-base font-bold tabular-nums">{r.points}</td>
+                    <td className="px-3 py-3 text-center tabular-nums">{r.goalsFor}</td>
+                    <td className="px-3 py-3 text-center tabular-nums">{r.goalsAgainst}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         ))}
       </div>

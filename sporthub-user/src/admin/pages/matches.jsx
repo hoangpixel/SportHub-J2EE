@@ -1,6 +1,6 @@
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { hasPermission } from '@/services/authz';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Dialog,
   DialogContent,
@@ -14,11 +14,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Trophy,
+  ArrowLeft,
+  ChevronRight,
   Swords,
-  Clock3,
-  Users,
-  Play,
-  CheckCircle2,
   CalendarDays,
   ShieldCheck,
   Search,
@@ -138,50 +136,140 @@ export function StaffMatchControl({ match, onOperate, canManage = true }) {
 export default function MatchesPage() {
   const canRead = hasPermission(['VIEW_MATCHES', 'MANAGE_MATCHES']),
     canManage = hasPermission(['MANAGE_MATCHES']);
+  const [searchParams] = useSearchParams();
+  const routeTournament = searchParams.get('tournamentId');
+  const tournamentId = /^[1-9][0-9]*$/.test(routeTournament ?? '') ? routeTournament : null;
+  const [catalog, setCatalog] = useState({ items: [], loading: true, error: '' });
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    if (!canRead) return;
+    const request = new AbortController();
+    setCatalog({ items: [], loading: true, error: '' });
+    getMatchTournaments(request.signal)
+      .then(({ data }) => {
+        if (!request.signal.aborted) setCatalog({ items: data, loading: false, error: '' });
+      })
+      .catch(() => {
+        if (!request.signal.aborted)
+          setCatalog({ items: [], loading: false, error: 'Không tải được danh sách giải đấu.' });
+      });
+    return () => request.abort();
+  }, [canRead, catalogRevision]);
+  if (!canRead) return <p role="alert">Bạn chưa có quyền xem trận đấu.</p>;
+
+  function tournamentLink(id) {
+    const next = new URLSearchParams(searchParams);
+    if (id == null) next.delete('tournamentId');
+    else next.set('tournamentId', String(id));
+    return { search: next.toString() };
+  }
+
+  const selectedTournament = catalog.items.find((item) => String(item.id) === tournamentId);
+  const searchName = (value) => value.trim().toLocaleLowerCase('vi-VN')
+    .normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
+  const visibleTournaments = catalog.items.filter((item) => searchName(item.name).includes(searchName(query)));
+
+  return (
+    <main className="venue-module matches-page">
+      <PageHeader
+        headingAs="h1"
+        title="Điều hành trận đấu"
+        description={tournamentId ? 'Theo dõi các cặp đấu và kết quả của giải.' : 'Chọn một giải để xem và điều hành các trận đấu.'}
+      />
+      {tournamentId ? (
+        <TournamentMatches
+          key={tournamentId}
+          tournamentId={tournamentId}
+          tournament={selectedTournament}
+          backLink={tournamentLink(null)}
+          canManage={canManage}
+        />
+      ) : (
+        <section className="matches-list-section" aria-label="Danh sách giải đấu" aria-busy={catalog.loading}>
+          <div className="matches-list-heading">
+            <div><Trophy size={18} aria-hidden="true" /><h2>Danh sách giải đấu</h2></div>
+            <label className="w-full sm:max-w-64">
+              <span className="sr-only">Tìm giải theo tên</span>
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm giải theo tên…" />
+            </label>
+          </div>
+          {routeTournament !== null && <p className="match-error" role="alert">Mã giải trên đường dẫn không hợp lệ.</p>}
+          {catalog.loading ? (
+            <div className="matches-empty" role="status">
+              <span className="matches-loading-dot" />
+              Đang tải danh sách giải đấu…
+            </div>
+          ) : catalog.error ? (
+            <div className="matches-empty">
+              <p className="match-error" role="alert">{catalog.error}</p>
+              <Button variant="outline" onClick={() => setCatalogRevision((n) => n + 1)}>Thử lại</Button>
+            </div>
+          ) : visibleTournaments.length ? (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {visibleTournaments.map((item) => (
+                <Link key={item.id} to={tournamentLink(item.id)}
+                  className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-primary hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-ring">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Trophy size={19} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <strong className="block truncate text-sm" title={item.name}>{item.name}</strong>
+                    {item.sportName && <span className="block truncate text-xs text-muted-foreground">{item.sportName}</span>}
+                    {item.status && <span className="mt-1 block text-xs text-muted-foreground">{tournamentStatuses[item.status] || item.status}</span>}
+                  </span>
+                  <ChevronRight size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="matches-empty">
+              <Trophy size={28} aria-hidden="true" />
+              <h3>{catalog.items.length ? 'Không tìm thấy giải phù hợp' : 'Chưa có giải đấu'}</h3>
+              {catalog.items.length > 0 && <p>Thử tìm bằng tên khác.</p>}
+            </div>
+          )}
+        </section>
+      )}
+    </main>
+  );
+}
+
+const tournamentStatuses = {
+  UPCOMING: 'Sắp diễn ra',
+  REGISTRATION_OPEN: 'Đang mở đăng ký',
+  ONGOING: 'Đang diễn ra',
+  COMPLETED: 'Đã kết thúc',
+  CANCELLED: 'Đã hủy',
+};
+
+function TournamentMatches({ tournamentId, tournament, backLink, canManage }) {
   const [items, setItems] = useState([]),
     [page, setPage] = useState(0),
     [last, setLast] = useState(true);
   const [error, setError] = useState(''),
     [loading, setLoading] = useState(true);
-  const [searchParams, setSearchParams] = useSearchParams();
-  const routeTournament = searchParams.get('tournamentId') || '';
   const [filters, setFilters] = useState({
-    tournamentId: /^[1-9][0-9]*$/.test(routeTournament) ? routeTournament : '',
     status: '',
     day: '',
     keyword: '',
   });
   const [selected, setSelected] = useState(null),
     [operationBusy, setOperationBusy] = useState(false);
-  useEffect(() => {
-    setFilters((f) => ({
-      ...f,
-      tournamentId: /^[1-9][0-9]*$/.test(routeTournament) ? routeTournament : '',
-    }));
-    setPage(0);
-  }, [routeTournament]);
-  const [keyword, setKeyword] = useState(''),
-    [tournaments, setTournaments] = useState([]),
-    [tournamentError, setTournamentError] = useState('');
+  const [keyword, setKeyword] = useState('');
   const requests = useRef(0);
   const load = useCallback(async () => {
-    if (!canRead) {
-      setItems([]);
-      setLoading(false);
-      return;
-    }
     const request = ++requests.current;
     setLoading(true);
     setError('');
     try {
-      const { tournamentId, ...rest } = filters;
       const { data } = await getStaffMatches(
         page,
-        tournamentId || undefined,
-        Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== '')),
+        tournamentId,
+        Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '')),
       );
       if (request === requests.current) {
-        setItems(data.content);
+        setItems(data.content.filter((match) => String(match.tournamentId) === tournamentId));
         setLast(data.last);
       }
     } catch (e) {
@@ -192,7 +280,7 @@ export default function MatchesPage() {
     } finally {
       if (request === requests.current) setLoading(false);
     }
-  }, [page, filters, canRead]);
+  }, [page, filters, tournamentId]);
   useEffect(() => {
     load();
     return () => {
@@ -200,47 +288,34 @@ export default function MatchesPage() {
     };
   }, [load]);
   useEffect(() => {
-    if (!canRead) return;
-    const request = new AbortController();
-    getMatchTournaments(request.signal)
-      .then(({ data }) => {
-        if (!request.signal.aborted) setTournaments(data);
-      })
-      .catch(() => {
-        if (!request.signal.aborted) setTournamentError('Không tải được danh sách giải đấu.');
-      });
-    return () => request.abort();
-  }, [canRead]);
-  useEffect(() => {
+    if (keyword === filters.keyword) return;
     const timer = setTimeout(() => {
       setFilters((f) => (f.keyword === keyword ? f : { ...f, keyword }));
       setPage(0);
     }, 350);
     return () => clearTimeout(timer);
-  }, [keyword]);
+  }, [keyword, filters.keyword]);
   function changeFilter(name, value) {
-    if (name === 'tournamentId') {
-      setSearchParams(value ? { tournamentId: value } : {});
-    }
     setFilters((f) => ({ ...f, [name]: value }));
     setPage(0);
   }
   function clearFilters() {
-    setSearchParams({});
     setKeyword('');
-    setFilters({ tournamentId: '', status: '', day: '', keyword: '' });
+    setFilters({ status: '', day: '', keyword: '' });
     setPage(0);
   }
   const filtered = Object.values(filters).some(Boolean);
   const liveCount = items.filter((m) => m.status === 'IN_PROGRESS').length;
-  if (!canRead) return <p role="alert">Bạn chưa có quyền xem trận đấu.</p>;
   return (
-    <main className="venue-module matches-page">
-      <PageHeader
-        headingAs="h1"
-        title="Điều hành trận đấu"
-        description="Theo dõi các cặp đấu, bắt đầu trận và xác nhận kết quả thi đấu."
-      />
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="min-w-0 break-words text-xl font-semibold">
+          {tournament?.name || items[0]?.tournamentName || `Giải đấu #${tournamentId}`}
+        </h2>
+        <Link to={backLink} className="inline-flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+          <ArrowLeft size={16} aria-hidden="true" /> Quay lại danh sách giải
+        </Link>
+      </div>
       <div className="matches-overview">
         <span className="matches-overview-icon">
           <Swords size={23} aria-hidden="true" />
@@ -278,20 +353,6 @@ export default function MatchesPage() {
             </div>
           </label>
           <label>
-            <span>Giải đấu</span>
-            <NativeSearchableSelect
-              value={filters.tournamentId}
-              onChange={(e) => changeFilter('tournamentId', e.target.value)}
-            >
-              <option value="">Tất cả giải đấu</option>
-              {tournaments.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </NativeSearchableSelect>
-          </label>
-          <label>
             <span>Trạng thái</span>
             <NativeSearchableSelect value={filters.status} onChange={(e) => changeFilter('status', e.target.value)}>
               <option value="">Tất cả trạng thái</option>
@@ -311,11 +372,6 @@ export default function MatchesPage() {
             />
           </label>
         </div>
-        {tournamentError && (
-          <p role="alert" className="match-error">
-            {tournamentError}
-          </p>
-        )}
       </section>
       <section className="matches-list-section" aria-label="Danh sách trận đấu" aria-busy={loading}>
         <div className="matches-list-heading">
@@ -469,6 +525,6 @@ export default function MatchesPage() {
           Sau
         </Button>
       </nav>
-    </main>
+    </>
   );
 }

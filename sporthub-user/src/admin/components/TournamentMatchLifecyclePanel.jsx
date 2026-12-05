@@ -264,8 +264,7 @@ export default function TournamentMatchLifecyclePanel({
       {pending && (
         <>
           <p role="status">
-            Lệnh xếp lịch/bắt đầu cần được đối chiếu. Không gửi lại POST. Nút dưới đây chỉ đọc trạng
-            thái lệnh gốc trên máy chủ.
+            Previous action needs a status check.
           </p>
           {stored?.storageKey === legacyKey && (
             <p>
@@ -274,7 +273,7 @@ export default function TournamentMatchLifecyclePanel({
             </p>
           )}
           <Button variant="outline" disabled={busy || !stored || !cap?.context} onClick={reconcile}>
-            Đối chiếu lệnh đã gửi
+            {'Ki\u1ec3m tra tr\u1ea1ng th\u00e1i'}
           </Button>
         </>
       )}

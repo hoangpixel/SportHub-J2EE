@@ -121,11 +121,11 @@ it('timeout/remount stays locked; only exact GET evidence unlocks without POST r
   const rendered = show();
   await fill();
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xếp lịch' }));
-  await screen.findByText(/Lệnh xếp lịch\/bắt đầu cần được đối chiếu/);
+  await screen.findByText(/Previous action needs a status check/);
   expect(sessionStorage.getItem(key)).not.toBeNull();
   rendered.unmount();
   const remount = show({ ...base, status: 'SCHEDULED', version: '2', lastCommandId: B });
-  await screen.findByText(/Lệnh xếp lịch\/bắt đầu cần được đối chiếu/);
+  await screen.findByText(/Previous action needs a status check/);
   expect(screen.getByRole('button', { name: 'Bắt đầu trận đấu' }).disabled).toBe(true);
   remount.rerender(
     <Panel
@@ -146,9 +146,9 @@ it('legacy unknown intent unlocks only after authenticated NOT_APPLIED GET; neve
   show();
   expect(screen.getByLabelText('Sân thi đấu').disabled).toBe(true);
   expect(screen.getByRole('button', { name: 'Xác nhận xếp lịch' }).disabled).toBe(true);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Đối chiếu lệnh đã gửi' }).disabled).toBe(false));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Ki\u1ec3m tra tr\u1ea1ng th\u00e1i' }).disabled).toBe(false));
   api.inspectCommand.mockResolvedValue({ outcome: 'NOT_APPLIED' });
-  fireEvent.click(screen.getByRole('button', { name: 'Đối chiếu lệnh đã gửi' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Ki\u1ec3m tra tr\u1ea1ng th\u00e1i' }));
   await screen.findByText(/Máy chủ xác nhận chưa có lệnh/);
   expect(sessionStorage.getItem(legacyKey)).toBeNull();
   expect(sessionStorage.getItem(legacyKey + '.resolved.' + A)).not.toBeNull();
@@ -163,17 +163,17 @@ it('lookup unavailable or changed version retains intent; later verified receipt
   );
   show();
   expect(screen.getByLabelText('Sân thi đấu').disabled).toBe(true);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Đối chiếu lệnh đã gửi' }).disabled).toBe(false));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Ki\u1ec3m tra tr\u1ea1ng th\u00e1i' }).disabled).toBe(false));
   api.inspectCommand.mockRejectedValue(Error('network'));
-  fireEvent.click(screen.getByRole('button', { name: 'Đối chiếu lệnh đã gửi' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Ki\u1ec3m tra tr\u1ea1ng th\u00e1i' }));
   await screen.findByText(/Chưa đối chiếu được/);
   expect(sessionStorage.getItem(key)).not.toBeNull();
   api.inspectCommand.mockResolvedValue({ outcome: 'UNRESOLVED' });
-  fireEvent.click(screen.getByRole('button', { name: 'Đối chiếu lệnh đã gửi' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Ki\u1ec3m tra tr\u1ea1ng th\u00e1i' }));
   await screen.findByText(/Chưa thể xác định lệnh gốc/);
   expect(sessionStorage.getItem(key)).not.toBeNull();
   api.inspectCommand.mockResolvedValue({ outcome: 'APPLIED' });
-  fireEvent.click(screen.getByRole('button', { name: 'Đối chiếu lệnh đã gửi' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Ki\u1ec3m tra tr\u1ea1ng th\u00e1i' }));
   await screen.findByText(/Đã xác minh lệnh gốc đã được lưu/);
   expect(sessionStorage.getItem(key)).toBeNull();
   expect(api.submit).not.toHaveBeenCalled();
@@ -185,7 +185,7 @@ it('switching databases with identical numeric IDs does not reuse a scoped inten
   );
   show();
   await fill();
-  expect(screen.queryByRole('button', { name: 'Đối chiếu lệnh đã gửi' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Ki\u1ec3m tra tr\u1ea1ng th\u00e1i' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Xác nhận xếp lịch' }).disabled).toBe(false);
   expect(api.submit).not.toHaveBeenCalled();
 });
