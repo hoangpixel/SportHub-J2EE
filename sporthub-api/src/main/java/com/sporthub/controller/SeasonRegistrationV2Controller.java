@@ -231,9 +231,14 @@ public class SeasonRegistrationV2Controller {
             Authentication auth,
             @PathVariable long sportId,
             @PathVariable long seasonId,
-            @RequestParam(defaultValue = "FINALIZE") String operation) {
+            @RequestParam(defaultValue = "FINALIZE") String operation,
+            @RequestParam(defaultValue = "false") boolean includeProjection,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
         if (!java.util.Set.of("FINALIZE", "VOID").contains(operation))
             throw new IllegalArgumentException("INVALID_TERMINAL_OPERATION");
+        if (includeProjection && operation.equals("FINALIZE"))
+            return seasonWriter().finalizationPreview(actor(auth), sportId, seasonId, page, size);
         return seasonWriter()
                 .terminalPreview(actor(auth), sportId, seasonId, operation.equals("FINALIZE"));
     }

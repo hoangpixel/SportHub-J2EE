@@ -107,6 +107,12 @@ public final class JpaSeasonLifecycleWriter {
                 .preview(sport, season, actor, finalize);
     }
 
+    JpaSeasonTerminalWriter.Inspection inspectFinalization(long sport, long season, long actor,
+            int page, int size) {
+        return new JpaSeasonTerminalWriter(store, em, authorization, evidence, clock)
+                .inspect(sport, season, actor, true, page, size);
+    }
+
     private Receipt command(
             long sport, Long season, long actor, Function<SeasonLifecycleCore, Decision> decide) {
         if (sport <= 0 || actor <= 0 || season != null && season <= 0)

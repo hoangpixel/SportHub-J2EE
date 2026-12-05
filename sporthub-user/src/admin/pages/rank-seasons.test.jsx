@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import RankSeasonsPage, { SeasonDetail } from './rank-seasons';
+import { RankReadinessPage, RankSchedulerPage } from '@/admin/components/season-monitoring';
 import client from '@/config/axiosClient';
 import { hasPermission } from '@/services/authz';
 
@@ -42,6 +43,21 @@ beforeEach(() => {
   client.get.mockImplementation(async (url, { params } = {}) => {
     if (url === '/workflows/v2/capabilities')
       return { data: { protocol: 'SEASON_REGISTRATION_V2', available, reason: 'TEST_BOUNDARY' } };
+    if (url === '/rank-seasons/9') {
+      const row = rows.find((r) => r.id === '9');
+      if (!row) throw { response: { status: 404 } };
+      return { data: {
+        season: { ...row, seasonNumber: row.number, enrollmentCount: row.enrolledUsers, sportName: 'Pickleball' },
+        audits: { items: [], total: 0 }, finalization: null, voidAudit: null,
+      } };
+    }
+    if (url === '/rank-seasons') {
+      const filtered = rows.filter(r => (!params.status || r.status === params.status)
+        && (!params.search || r.name.includes(params.search) || String(r.number) === params.search));
+      return { data: { items: filtered.slice(params.page * 20, (params.page + 1) * 20)
+        .map(r => ({ ...r, sportName:'Pickleball', seasonNumber:r.number, enrollmentCount:r.enrolledUsers })),
+        total: filtered.length, page: params.page, size: 20 } };
+    }
     if (url === '/workflows/v2/sports/6/seasons') {
       const filtered = rows.filter(
         (r) =>
@@ -130,8 +146,8 @@ it('reuses the original create modal, sends only the V2 DTO with Vietnam-to-UTC 
     screen.getByRole('link', { name: 'Xem chi tiết mùa 1: Mùa kiểm thử' }).getAttribute('href'),
   ).toContain('?sportId=6');
   expect(
-    client.get.mock.calls.filter(([url]) => url.endsWith('/seasons')).length,
-  ).toBeGreaterThanOrEqual(3);
+    client.get.mock.calls.filter(([url]) => url === '/rank-seasons').length,
+  ).toBeGreaterThanOrEqual(2);
   expect(sessionStorage.length).toBe(0);
 });
 it('detail and activation use server status/version and read back ACTIVE without legacy endpoints', async () => {
@@ -149,7 +165,7 @@ it('detail and activation use server status/version and read back ACTIVE without
     { timeout: 15000 },
   );
   expect(await screen.findByText('Bản số 8')).toBeTruthy();
-  expect(client.get.mock.calls.every(([url]) => url.startsWith('/workflows/v2/'))).toBe(true);
+  expect(client.get.mock.calls.every(([url]) => url.startsWith('/workflows/v2/') || url.startsWith('/rank-seasons'))).toBe(true);
   expect(screen.queryByRole('button', { name: /Chốt mùa|Hủy mùa/ })).toBeNull();
 });
 it.each([400, 403, 409, 503])(
@@ -245,13 +261,13 @@ it('server name/status filters and zero-based pagination preserve scope and tota
   fireEvent.click(screen.getByRole('button', { name: 'Sau' }));
   await screen.findByRole('link', { name: 'Xem chi tiết mùa 21: Mùa 21' });
   expect(client.get).toHaveBeenLastCalledWith(
-    '/workflows/v2/sports/6/seasons',
+    '/rank-seasons',
     expect.objectContaining({ params: expect.objectContaining({ page: 1 }) }),
   );
   fireEvent.change(screen.getByLabelText('Trạng thái mùa'), { target: { value: 'ACTIVE' } });
   await waitFor(() =>
     expect(client.get).toHaveBeenLastCalledWith(
-      '/workflows/v2/sports/6/seasons',
+      '/rank-seasons',
       expect.objectContaining({ params: expect.objectContaining({ page: 0, status: 'ACTIVE' }) }),
     ),
   );
@@ -325,7 +341,7 @@ it.each([403, 503])(
   async (status) => {
     const get = client.get.getMockImplementation();
     client.get.mockImplementation((url, options) =>
-      url.endsWith('/seasons') ? Promise.reject({ response: { status } }) : get(url, options),
+      url === '/rank-seasons' ? Promise.reject({ response: { status } }) : get(url, options),
     );
     mount();
     const error = await screen.findByRole('alert');
@@ -333,7 +349,7 @@ it.each([403, 503])(
       status === 403 ? 'không có quyền' : 'Không thể tải dữ liệu mùa giải',
     );
     expect(client.post).not.toHaveBeenCalled();
-    expect(client.get.mock.calls.every(([url]) => url.startsWith('/workflows/v2/'))).toBe(true);
+    expect(client.get.mock.calls.every(([url]) => url.startsWith('/workflows/v2/') || url.startsWith('/rank-seasons'))).toBe(true);
     expect(screen.queryByText('Chưa có dữ liệu mùa.')).toBeNull();
   },
 );
@@ -361,7 +377,7 @@ it('retries a failed list and preserves the reference column order with the actu
   const get = client.get.getMockImplementation();
   let fail = true;
   client.get.mockImplementation((url, options) => {
-    if (fail && url.endsWith('/seasons')) return Promise.reject({ response: { status: 503 } });
+    if (fail && url === '/rank-seasons') return Promise.reject({ response: { status: 503 } });
     return get(url, options);
   });
   rows = [fixture({ enrolledUsers: '17' })];
@@ -385,4 +401,49 @@ it('retries a failed list and preserves the reference column order with the actu
     'Thao tác',
   ]);
   expect(within(table).getByText('17 đã ghi nhận')).toBeTruthy();
+});
+
+it('reloads persisted lifecycle and terminal audit for a closed season', async () => {
+  rows = [fixture({ status: 'CLOSED', version: 4 })];
+  const get = client.get.getMockImplementation();
+  const event = {
+    id: '1', source: 'MANUAL', actorUserId: '21', previousStatus: 'CLOSING', newStatus: 'CLOSED',
+    previousVersion: 3, newVersion: 4, occurredAt: '2026-12-05T00:00:00Z', snapshotCount: 20,
+  };
+  client.get.mockImplementation(async (url, options) => {
+    const result = await get(url, options);
+    return url === '/rank-seasons/9'
+      ? { data: { ...result.data, audits: { items: [event], total: 1 }, finalization: event } }
+      : result;
+  });
+  const first = mount(<SeasonDetail id="9" />);
+  await screen.findByText('Snapshot: 20', { exact: true });
+  first.unmount();
+  mount(<SeasonDetail id="9" />);
+  await screen.findByText('Snapshot: 20', { exact: true });
+  expect(client.get.mock.calls.filter(([url]) => url === '/rank-seasons/9')).toHaveLength(2);
+});
+
+it('reads the overview and keeps unknown evidence and scheduler capability visible', async () => {
+  const get = client.get.getMockImplementation();
+  client.get.mockImplementation(async (url, options) => {
+    if (url === '/rank-seasons/readiness') return { data: {
+      items: [{ id: '6', name: 'Pickleball', dataReadiness: 'UNKNOWN_OR_UNVERIFIABLE',
+        findings: [{ code: 'WORKFLOW_EVIDENCE_NOT_CHECKED', description: 'Kiểm tra theo mùa' }] }],
+      total: 3, needsReviewCount: 2, consistentCount: 0, dataReadiness: 'UNKNOWN_OR_UNVERIFIABLE',
+    } };
+    if (url === '/rank-seasons/scheduler') return { data: {
+      enabled: false, configured: true, runtimeMode: 'V27_WORKFLOW_V2', reason: 'V27_AUTOMATION_UNAVAILABLE',
+      pollIntervalSeconds: 60, batchSize: 100, lastTick: null,
+    } };
+    return get(url, options);
+  });
+  const first = mount(<RankReadinessPage />);
+  await screen.findByText('Môn có dữ liệu nhất quán');
+  expect(client.get).toHaveBeenCalledWith('/rank-seasons/readiness',
+    { params: { page: 0, size: 10 }, timeout: 15000 });
+  first.unmount();
+  mount(<RankSchedulerPage />);
+  await waitFor(() => expect(client.get).toHaveBeenCalledWith('/rank-seasons/scheduler', { timeout: 15000 }));
+  expect(await screen.findByText(/V27 chưa hỗ trợ/)).toBeTruthy();
 });

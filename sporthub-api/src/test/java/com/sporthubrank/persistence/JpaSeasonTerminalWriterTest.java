@@ -574,6 +574,28 @@ class JpaSeasonTerminalWriterTest {
     }
 
     @Test
+    void projectedStandingsArePaginatedAndUseTheVerifiedCanonicalResetWithoutWriting() {
+        ratedResult();
+        var first = writer.inspectFinalization(2, 5, 9, 0, 1);
+        var second = writer.inspectFinalization(2, 5, 9, 1, 1);
+        assertEquals(SeasonEvidencePort.Status.VERIFIED, first.evidence().scope().status());
+        assertEquals(fingerprint(true), first.evidence().fingerprint());
+        assertEquals(first.evidence().fingerprint(), second.evidence().fingerprint());
+        assertEquals(2, first.total());
+        assertEquals(2, second.total());
+        assertEquals(1, first.standings().size());
+        assertEquals(1, second.standings().size());
+        assertEquals(11, first.standings().getFirst().lifetime().ratingPoints());
+        assertEquals(5, first.standings().getFirst().nextRating());
+        assertEquals(-113, second.standings().getFirst().lifetime().ratingPoints());
+        assertEquals(-57, second.standings().getFirst().nextRating());
+        assertEquals(11, high.getRatingPoints());
+        assertEquals(-113, low.getRatingPoints());
+        assertTrue(snapshots.isEmpty());
+        assertTrue(finals.isEmpty());
+    }
+
+    @Test
     void v2ReceiptSealRunsInsideOriginalOwnerAndFailureRollsBack() {
         ratedResult();
         String hash = fingerprint(true);

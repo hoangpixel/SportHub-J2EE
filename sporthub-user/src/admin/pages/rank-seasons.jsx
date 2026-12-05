@@ -31,14 +31,14 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import * as api from '@/services/seasonRegistrationV2';
+import { seasonService } from '@/services/seasonService';
+import { ReadinessPanel } from '@/admin/components/season-monitoring';
 import { hasPermission } from '@/services/authz';
 import { useSeasonCommands } from '@/admin/components/use-season-commands';
 import SeasonTerminalPanel from '@/admin/components/SeasonTerminalPanel';
 import {
   vietnamTimeToUtc,
   vietnamDate as localDate,
-  seasonRow,
-  readSeason,
   seasonUiError as seasonError,
 } from '@/services/season-admin-v2';
 import { getPublicSports } from '@/services/parity-adapters';
@@ -186,7 +186,7 @@ export function SeasonFilters({ sports, sportId, onSport }) {
         value={sportId}
         onChange={(e) => onSport(e.target.value)}
       >
-        <option value="">Chọn môn thể thao</option>
+        <option value="">Tất cả môn</option>
         {sports.map((s) => (
           <option key={s.id} value={s.id}>
             {s.name}
@@ -484,21 +484,13 @@ export default function RankSeasonsPage() {
     if (sports.data?.length) setSport((current) => current || String(sports.data[0].id));
   }, [sports.data]);
   const list = useSeasonRead(
-    () =>
-      enabled && sportId ? api.seasonList(sportId, page - 1, { keyword: search, status }) : null,
-    [enabled, sportId, page, search, status],
+    () => enabled ? seasonService.list({
+      sportId: sportId || undefined, status: status || undefined, category: category || undefined,
+      search: search || undefined, page: page - 1, size: 20,
+    }) : null,
+    [enabled, sportId, page, search, status, category],
   );
-  const items = (list.data?.content || [])
-    .map(seasonRow)
-    .filter(
-      (s) =>
-        !category ||
-        (category === 'current'
-          ? s.status === 'ACTIVE'
-          : category === 'upcoming'
-            ? s.status === 'UPCOMING'
-            : ['CLOSING', 'CLOSED', 'VOIDED'].includes(s.status)),
-    );
+  const items = list.data?.items || [];
   const change = (setter) => (value) => {
     setter(value);
     setPage(1);
@@ -579,7 +571,7 @@ export default function RankSeasonsPage() {
                     aria-label="Nhóm mùa"
                     className={selectClass}
                     value={category}
-                    onChange={(e) => setCategory(e.target.value)}
+                    onChange={(e) => change(setCategory)(e.target.value)}
                   >
                     <option value="">Tất cả</option>
                     <option value="current">Hiện tại</option>
@@ -604,9 +596,9 @@ export default function RankSeasonsPage() {
                   </select>
                 </label>
                 <label className="space-y-1 text-sm">
-                  Tìm tên mùa
+                  Tìm tên hoặc số mùa
                   <Input
-                    aria-label="Tìm tên mùa"
+                    aria-label="Tìm tên hoặc số mùa"
                     className="w-full"
                     maxLength={150}
                     value={search}
@@ -616,9 +608,7 @@ export default function RankSeasonsPage() {
               </div>
               {sports.error && <AdminReadState error={sports.error} retry={sports.retry} />}
               <p className="text-xs text-muted-foreground">
-                Tìm tên mùa trên toàn bộ danh sách của môn đã chọn. Nhóm chỉ lọc trang hiện tại;
-                phân trang theo tổng số máy chủ trả về. Thời gian hiển thị theo giờ Việt Nam
-                (UTC+07:00).
+                Bộ lọc và phân trang áp dụng trên toàn bộ dữ liệu. Thời gian theo giờ Việt Nam (UTC+07:00).
               </p>
               <AdminReadState
                 loading={list.loading || capability.loading}
@@ -715,21 +705,22 @@ export function RankSeasonDetailPage() {
 }
 export function SeasonDetail({ id }) {
   const [params] = useSearchParams();
-  const [sportId, setSport] = useState(params.get('sportId') || '');
+  const requestedSport = params.get('sportId') || undefined;
+  const [auditPage, setAuditPage] = useState(1);
+  const [readinessOpen, setReadinessOpen] = useState(false);
   const [action, setAction] = useState(null);
   const actionOpener = useRef(null),
     refreshOpener = useRef(null);
-  const [terminalReceipt, setTerminalReceipt] = useState(null);
-  const sports = useSeasonRead(sportsRead),
-    capability = useSeasonRead(api.capabilities);
+  const capability = useSeasonRead(api.capabilities);
   const permitted = hasPermission('MANAGE_RANK_SEASONS');
   const enabled = capability.data?.available === true && permitted;
   const commands = useSeasonCommands(enabled, permitted);
   const detail = useSeasonRead(
-    () => (enabled && sportId ? readSeason(sportId, id) : null),
-    [enabled, sportId, id],
+    () => enabled ? seasonService.detail(id, { sportId: requestedSport, auditPage: auditPage - 1, auditSize: 20 }) : null,
+    [enabled, requestedSport, id, auditPage],
   );
-  const season = detail.data;
+  const season = detail.data?.season;
+  const sportId = season?.sportId;
   const possible = seasonAction(season);
   async function submit(e) {
     e.preventDefault();
@@ -749,7 +740,7 @@ export function SeasonDetail({ id }) {
       detail.retry();
     }
   }
-  const sportName = sports.data?.find((s) => String(s.id) === String(season?.sportId))?.name;
+  const sportName = season?.sportName;
   const seasonNote =
     {
       CLOSED: 'Mùa đã chốt. Thành tích cuối mùa đã được lưu.',
@@ -787,17 +778,6 @@ export function SeasonDetail({ id }) {
           detail.retry();
         }}
       />
-      {permitted && !sportId && (
-        <Card>
-          <CardContent className="space-y-3">
-            <SeasonFilters sports={sports.data || []} sportId={sportId} onSport={setSport} />
-            <p role="status" className="text-sm text-muted-foreground">
-              Chọn môn thể thao để xem thông tin mùa.
-            </p>
-            {sports.error && <AdminReadState error={sports.error} retry={sports.retry} />}
-          </CardContent>
-        </Card>
-      )}
       <AdminReadState
         loading={detail.loading || capability.loading}
         error={detail.error}
@@ -821,6 +801,13 @@ export function SeasonDetail({ id }) {
                 ['Phiên bản dữ liệu', versionText(season.version)],
                 ['Bằng chứng kích hoạt mùa', localDate(season.activatedAt)],
                 ['Người chơi đã ghi nhận', season.enrollmentCount ?? 'Chưa xác định'],
+                ['Tỷ lệ Elo sau reset', season.resetRatio == null ? '—' : (season.resetRatio * 100) + '%'],
+                ['Trình tự kết quả', season.resultSequence ?? '—'],
+                ['Trận đã gắn mùa', season.boundMatchCount],
+                ['Trận hoàn tất / đang chờ', season.completedMatchCount + ' / ' + season.pendingMatchCount],
+                ['Snapshot', season.snapshotCount],
+                ['Đã chốt', localDate(season.closedAt)],
+                ['Đã hủy', localDate(season.voidedAt)],
               ].map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-muted-foreground">{label}</dt>
@@ -841,34 +828,32 @@ export function SeasonDetail({ id }) {
                 {possible === 'activate' ? 'Kích hoạt mùa' : 'Ngừng nhận trận xếp hạng mới'}
               </Button>
             )}
-            <details open={terminalReceipt ? true : undefined} className="rounded-xl border p-4">
-              <summary className="cursor-pointer rounded font-semibold focus-visible:outline-2 focus-visible:outline-ring">
-                Lịch sử thao tác
-              </summary>
-              {terminalReceipt ? (
-                <LifecycleAudit
-                  audits={{
-                    total: 1,
-                    items: [
-                      {
-                        id: terminalReceipt.auditId ?? terminalReceipt.commandId,
-                        source: 'MANUAL',
-                        actorUserId: terminalReceipt.actorUserId,
-                        previousStatus: 'CLOSING',
-                        newStatus: terminalReceipt.status,
-                        previousVersion: terminalReceipt.version - 1,
-                        newVersion: terminalReceipt.version,
-                        occurredAt: terminalReceipt.occurredAt,
-                      },
-                    ],
-                  }}
-                />
-              ) : (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Máy chủ hiện chỉ trả biên nhận chốt hoặc hủy khi thực hiện thao tác. Chưa có dữ
-                  liệu lịch sử chuyển trạng thái để hiển thị.
-                </p>
-              )}
+            <ol aria-label="Vòng đời mùa" className="flex flex-wrap items-center gap-2 text-sm">
+              {['UPCOMING','ACTIVE','CLOSING','CLOSED'].map((state) => (
+                <li key={state} aria-current={season.status === state ? 'step' : undefined}
+                  className={cn('rounded-lg border px-3 py-2', season.status === state && 'border-primary bg-primary/10 font-semibold')}>
+                  {statusText(state)}
+                </li>
+              ))}
+              {season.status === 'VOIDED' && <li className="rounded-lg border border-destructive px-3 py-2">{statusText('VOIDED')}</li>}
+            </ol>
+            <details className="rounded-xl border p-4">
+              <summary className="cursor-pointer rounded font-semibold">Nhật ký mùa</summary>
+              <LifecycleAudit audits={detail.data.audits} />
+              <SeasonPager total={detail.data.audits.total} page={auditPage} size={20}
+                onPage={setAuditPage} disabled={detail.loading} label="Phân trang nhật ký" />
+              {[detail.data.finalization, detail.data.voidAudit].filter(Boolean).map((event) => (
+                <div key={event.newStatus + event.id} className="mt-3 space-y-1 rounded-lg bg-muted p-3 text-sm">
+                  <p className="font-semibold">{statusText(event.newStatus)} · {localDate(event.occurredAt)}</p>
+                  <p>{sourceText(event.source)} · Người dùng #{event.actorUserId} · {event.previousVersion} → {event.newVersion}</p>
+                  {event.reason && <p>Lý do: {event.reason}</p>}
+                  {event.snapshotCount != null && <p>Snapshot: {event.snapshotCount}</p>}
+                </div>
+              ))}
+            </details>
+            <details className="rounded-xl border p-4" onToggle={(e) => setReadinessOpen(e.currentTarget.open)}>
+              <summary className="cursor-pointer rounded font-semibold">Kiểm tra điều kiện</summary>
+              {readinessOpen && <div className="mt-4"><ReadinessPanel key={season.version} id={id} /></div>}
             </details>
           </CardContent>
         </Card>
@@ -877,10 +862,7 @@ export function SeasonDetail({ id }) {
         <SeasonTerminalPanel
           key={`${season.id}:${season.version}`}
           season={season}
-          onSaved={(receipt) => {
-            setTerminalReceipt(receipt);
-            detail.retry();
-          }}
+          onSaved={detail.retry}
         />
       )}
       <Dialog

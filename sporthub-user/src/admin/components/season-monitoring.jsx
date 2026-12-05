@@ -21,14 +21,15 @@ import {
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { localDate, SeasonPager, useSeasonRead } from '@/components/shared/season-ui';
+import { SeasonPager, useSeasonRead } from '@/components/shared/season-ui';
+import { vietnamDate as localDate } from '@/services/season-admin-v2';
+import SearchableSelect from '@/components/shared/searchable-select';
 import { seasonService as api } from '@/services/seasonService';
 import { getPublicSports } from '@/services/parity-adapters';
 import { seasonLabels } from '@/services/season-contract';
 
 import {
   actionText,
-  activityText,
   diagnosticText,
   installationText,
   lifecycleText,
@@ -160,10 +161,10 @@ export function Findings({ findings = [] }) {
         return (
           <li key={i} className="rounded-xl border bg-muted/20 p-4 text-sm leading-relaxed">
             <div className="flex flex-wrap items-center gap-2">
-              <strong>{title}</strong>
+              <strong>{f.description || title}</strong>
               <StatusBadge>{f.blocksEvidence ? 'Cần xử lý' : 'Thông tin'}</StatusBadge>
             </div>
-            <p className="mt-1 text-muted-foreground">{description}</p>
+            {!f.description && <p className="mt-1 text-muted-foreground">{description}</p>}
             <div className="mt-3">
               <Technical value={f} />
             </div>
@@ -175,8 +176,6 @@ export function Findings({ findings = [] }) {
 }
 
 function ReadinessOverview({ data, unavailable = false }) {
-  const items = data.items || [];
-
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-3">
@@ -190,9 +189,9 @@ function ReadinessOverview({ data, unavailable = false }) {
           icon={ListChecks}
           label="Môn cần xử lý hoặc xác minh"
           value={
-            unavailable ? 'Chưa xác định' : items.filter((s) => needsReview(s.dataReadiness)).length
+            unavailable ? 'Chưa xác định' : data.needsReviewCount ?? '—'
           }
-          hint="Chỉ tính các môn trên trang này"
+          hint="Toàn bộ môn trong phạm vi kiểm tra"
         />
         <Metric
           icon={ShieldCheck}
@@ -200,9 +199,9 @@ function ReadinessOverview({ data, unavailable = false }) {
           value={
             unavailable
               ? 'Chưa xác định'
-              : items.filter((s) => s.dataReadiness === 'EVIDENCE_CONSISTENT').length
+              : data.consistentCount ?? '—'
           }
-          hint="Chỉ tính các môn trên trang này"
+          hint="Toàn bộ môn trong phạm vi kiểm tra"
         />
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
@@ -215,7 +214,7 @@ function ReadinessOverview({ data, unavailable = false }) {
 
 function SportResult({ sport, sports }) {
   const [title, description] = readinessText(sport.dataReadiness);
-  const name = sports.find((s) => s.id === sport.id)?.name || `Môn thể thao #${sport.id}`;
+  const name = sport.name || sports.find((s) => String(s.id) === String(sport.id))?.name || `Môn thể thao #${sport.id}`;
 
   return (
     <Card>
@@ -226,7 +225,7 @@ function SportResult({ sport, sports }) {
             <div className="min-w-0">
               <h3 className="text-lg font-semibold [overflow-wrap:anywhere]">{name}</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                {sport.seasonCount ?? 'Chưa rõ số'} mùa giải · {sport.matchCount ?? 'Chưa rõ số'}{" trận đấu"}
+                {sport.seasonCount ?? 'Chưa rõ số'} mùa giải · {sport.rankCount ?? '—'} Rank · {sport.matchCount ?? 'Chưa rõ số'}{" trận đấu"}
               </p>
             </div>
           </div>
@@ -280,17 +279,16 @@ function SportResult({ sport, sports }) {
 function SeasonReadiness({ data }) {
   const fields = [
     ['Trạng thái mùa', seasonLabels[data.status] || 'Chưa xác định'],
-    ['Bước xử lý', lifecycleText(data.lifecycle)],
+    ['Bước xử lý', seasonLabels[data.lifecycle] || lifecycleText(data.lifecycle)],
     ['Bằng chứng kích hoạt mùa', localDate(data.activationProof)],
-    ['Hoạt động thi đấu', activityText(data.activity)],
     ['Dữ liệu xác minh', data.evidenceConsistent === true ? 'Nhất quán' : 'Chưa được xác nhận'],
     ['Điều kiện dữ liệu', data.candidateGateEligible === true ? 'Đã đạt' : 'Chưa đạt'],
-    ['Xác nhận hoàn tất mùa', 'Xem tại trang chi tiết mùa'],
+    ['Minh chứng chốt', data.finalizationEvidence ?? 'Chưa xác minh'],
+    ['Minh chứng hủy', data.voidEvidence ?? 'Chưa xác minh'],
     ['Người chơi có dữ liệu đầu mùa', data.enrollmentCount ?? '—'],
     ['Trận đã gắn mùa', data.boundMatchCount ?? '—'],
     ['Trận đã hoàn tất', data.completedMatchCount ?? '—'],
     ['Trận chưa hoàn tất', data.pendingMatchCount ?? '—'],
-    ['Lượt đi tiếp không qua thi đấu chưa gắn mùa', data.observedUnboundWalkovers ?? '—'],
   ];
 
   return (
@@ -326,6 +324,8 @@ function SeasonReadiness({ data }) {
                 {row.userId ? ` · Người chơi #${row.userId}` : ''}
               </summary>
               <div className="mt-3 space-y-3">
+                {row.currentRating != null && <p>{row.rankTier} · {row.currentRating} Elo · phiên bản kích hoạt {row.activationVersion}</p>}
+                {row.tournamentId && <p>Giải #{row.tournamentId} · {row.status}</p>}
                 <Findings findings={row.findings} />
                 <Technical value={row} />
               </div>
@@ -417,14 +417,16 @@ export function ReadinessView({ data, sports = [], unavailable = false }) {
 
 export function ReadinessPanel({ id, revision, onData, onForbidden }) {
   const [page, setPage] = useState(1);
+  const [sportId, setSportId] = useState('');
 
   const state = useSeasonRead(
     () =>
       api.readiness(id, {
-        page,
+        page: page - 1,
         size: 10,
+        ...(sportId ? { sportId } : {}),
       }),
-    [id, page, revision],
+    [id, page, sportId, revision],
   );
 
   const sports = useSeasonRead(sportsRead);
@@ -451,6 +453,12 @@ export function ReadinessPanel({ id, revision, onData, onForbidden }) {
           {state.loading ? 'Đang kiểm tra…' : 'Kiểm tra lại'}
         </Button>
       </div>
+      {!id && (
+        <div className="max-w-xs">
+          <SearchableSelect label="Môn thể thao" value={sportId} onChange={(next) => { setSportId(next); setPage(1); }}
+            options={[{ value: '', label: 'Tất cả môn' }, ...(sports.data || []).map((s) => ({ value: s.id, label: s.name }))]} />
+        </div>
+      )}
       <AdminReadState {...state} />
       {sports.error && (
         <div className="rounded-lg border p-3 text-sm">
@@ -536,6 +544,9 @@ export function SchedulerView({ data, unavailable = false }) {
           </div>
         </CardContent>
       </Card>
+      {data.reason === 'V27_AUTOMATION_UNAVAILABLE' && (
+        <p className="rounded-lg border p-4 text-sm">Runtime V27 chưa hỗ trợ ghi tự động theo Workflow V2. Lịch ghi legacy bị chặn trên profile này.</p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric
           icon={Timer}

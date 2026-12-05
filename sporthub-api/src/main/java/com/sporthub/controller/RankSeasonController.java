@@ -1,28 +1,22 @@
 package com.sporthub.controller;
 
-import com.sporthub.service.RankSeasonLifecycleService;
-import com.sporthub.service.RankSeasonLifecycleService.Season;
 import com.sporthub.service.GuardedSeasonRankingReader;
 import com.sporthub.service.SeasonRankingReader.Leaderboard;
 import com.sporthub.service.SeasonRankingReader.Page;
 import com.sporthub.service.SeasonRankingReader.PublicSeason;
 import com.sporthub.service.SeasonRankingReader.OwnRank;
-import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 
 @RestController
 @RequestMapping("/api")
 @PreAuthorize("isAuthenticated()")
 @RequiredArgsConstructor
 public class RankSeasonController {
-    private final RankSeasonLifecycleService seasons;
     private final GuardedSeasonRankingReader rankings;
-    private final SeasonLifecycleController lifecycle;
 
     @GetMapping("/season-rankings/sports/{sportId}/seasons")
     public Page<PublicSeason> list(
@@ -61,25 +55,4 @@ public class RankSeasonController {
         return rankings.mine(actor.getName(), sportId, page, size);
     }
 
-    @GetMapping("/rank-seasons/{id}")
-    @PreAuthorize("hasAuthority('MANAGE_RANK_SEASONS')")
-    public Season get(Authentication actor, @PathVariable long id) {
-        lifecycle.requireManager(actor);
-        return seasons.get(id);
-    }
-
-    @GetMapping("/rank-seasons/{id}/readiness")
-    @PreAuthorize("hasAuthority('MANAGE_RANK_SEASONS')")
-    public RankSeasonLifecycleService.Readiness readiness(
-            Authentication actor, @PathVariable long id, HttpServletResponse response) {
-        var preview = lifecycle.finalizePreview(actor, id, response);
-        var season = seasons.get(id);
-        return new RankSeasonLifecycleService.Readiness(
-                id,
-                season.status(),
-                true,
-                preview.expectedVersion(),
-                season.resultSequence(),
-                List.of());
-    }
 }

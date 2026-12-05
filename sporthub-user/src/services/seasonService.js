@@ -38,8 +38,6 @@ const page = async (url, params) => {
 export const seasonService = Object.freeze({
   ...Object.fromEntries(
     [
-      'list',
-      'detail',
       'preview',
       'completionPreview',
       'complete',
@@ -47,12 +45,17 @@ export const seasonService = Object.freeze({
       'create',
       'transition',
       'void',
-      'readiness',
-      'scheduler',
       'mine',
       'matches',
     ].map((name) => [name, blocked]),
   ),
+  list: async (params) => (await api.get('/rank-seasons', { params, timeout: 15000 })).data,
+  detail: async (id, params) => (await api.get('/rank-seasons/' + encodeURIComponent(id), { params, timeout: 15000 })).data,
+  readiness: async (id, params = {}) => {
+    const path = id == null ? '/rank-seasons/readiness' : '/rank-seasons/' + encodeURIComponent(id) + '/readiness';
+    return (await api.get(path, { params, timeout: 15000 })).data;
+  },
+  scheduler: () => read('/rank-seasons/scheduler'),
   history: async (options = {}) => {
     const data = await page('/ranks/seasons/me', options);
     if (

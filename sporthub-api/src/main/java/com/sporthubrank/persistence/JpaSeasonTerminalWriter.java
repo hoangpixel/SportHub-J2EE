@@ -49,6 +49,13 @@ final class JpaSeasonTerminalWriter {
 
     SeasonEvidencePort.TerminalEvidence preview(
             long sport, long season, long actor, boolean finalize) {
+        return inspect(sport, season, actor, finalize, 0, 0).evidence();
+    }
+
+    record Inspection(SeasonEvidencePort.TerminalEvidence evidence,
+            List<Standing> standings, int total) {}
+
+    Inspection inspect(long sport, long season, long actor, boolean finalize, int page, int size) {
         return store.execute(
                 sport,
                 season,
@@ -63,10 +70,14 @@ final class JpaSeasonTerminalWriter {
                     require(
                             s.season().status() == SeasonStatus.CLOSING,
                             "Terminal evidence requires CLOSING");
-                    previewFinalization(c, s);
+                    var standings = previewFinalization(c, s);
                     var result = finalize ? evidence.completion(c, s) : evidence.emptySeason(c, s);
                     authorize(c, actor, finalize);
-                    return result;
+                    if (!finalize || size == 0 || result.scope().status() != SeasonEvidencePort.Status.VERIFIED)
+                        return new Inspection(result, List.of(), 0);
+                    int start = (int) Math.min((long) page * size, standings.size());
+                    int end = Math.min(start + size, standings.size());
+                    return new Inspection(result, List.copyOf(standings.subList(start, end)), standings.size());
                 });
     }
 

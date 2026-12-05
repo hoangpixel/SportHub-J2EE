@@ -83,6 +83,27 @@ public final class SeasonWorkflowV2 {
         return terminal.terminalEvidence(sport, season, actor, finalize);
     }
 
+    public record ProjectionRow(String userId, int position, int finalRating, String finalTier,
+            int nextRating, String nextTier) {}
+
+    public record Projection(List<ProjectionRow> items, int page, int size, int total) {}
+
+    public record TerminalInspection(SeasonEvidencePort.Evidence scope, String fingerprint,
+            SeasonEvidencePort.EmptyClassification classification, Projection projection) {}
+
+    public TerminalInspection finalizationPreview(long actor, long sport, long season, int page, int size) {
+        if (terminal == null) throw new IllegalStateException("TERMINAL_SCHEMA_NOT_READY");
+        if (page < 0 || size < 1 || size > 100) throw new IllegalArgumentException("INVALID_PAGE");
+        var result = terminal.inspectFinalization(sport, season, actor, page, size);
+        var proof = result.evidence();
+        var rows = result.standings().stream()
+                .map(s -> new ProjectionRow(Long.toString(s.lifetime().userId()), s.position(),
+                        s.lifetime().ratingPoints(), s.lifetime().rankTier(), s.nextRating(), s.nextTier()))
+                .toList();
+        return new TerminalInspection(proof.scope(), proof.fingerprint(), proof.classification(),
+                new Projection(rows, page, size, result.total()));
+    }
+
     public Receipt terminalReceipt(long actor, long sport, long season, String command) {
         uuid(command);
         if (terminal == null) throw new IllegalStateException("TERMINAL_SCHEMA_NOT_READY");
@@ -99,12 +120,6 @@ public final class SeasonWorkflowV2 {
                                     List.of(),
                                     List.of(),
                                     Set.of());
-                    if (!new JpaSeasonAuthorization(em)
-                            .hasCurrentGrant(
-                                    context,
-                                    actor,
-                                    SeasonAuthorizationPort.Grant.FINALIZE_RANK_SEASONS))
-                        throw new SecurityException("PERSISTED_TERMINAL_GRANT_REQUIRED");
                     var rows =
                             em.createNativeQuery(
                                             "SELECT actor_user_id,season_id,operation,CAST(receipt_json AS CHAR CHARACTER SET utf8mb4),command_fingerprint FROM season_workflow_commands WHERE command_id=:c")
@@ -119,6 +134,14 @@ public final class SeasonWorkflowV2 {
                                     && s.longValue() == season
                                     && Set.of("FINALIZE", "VOID").contains(row[2]),
                             "TERMINAL_RECEIPT_SCOPE_MISMATCH");
+                    if (!new JpaSeasonAuthorization(em)
+                            .hasCurrentGrant(
+                                    context,
+                                    actor,
+                                    "VOID".equals(row[2])
+                                            ? SeasonAuthorizationPort.Grant.MANAGE_RANK_SEASONS
+                                            : SeasonAuthorizationPort.Grant.FINALIZE_RANK_SEASONS))
+                        throw new SecurityException("PERSISTED_TERMINAL_GRANT_REQUIRED");
                     try {
                         var result = json.readValue(row[3].toString(), Receipt.class);
                         require(

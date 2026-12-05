@@ -63,6 +63,10 @@ export const diagnosticCopy = {
 };
 
 export const readinessCopy = {
+  UNKNOWN_OR_UNVERIFIABLE: [
+    'Chưa đủ thông tin để xác minh',
+    'Xem chi tiết từng mùa để đối chiếu minh chứng thi đấu và điều kiện chốt mùa.',
+  ],
   NOT_ESTABLISHED_NO_DATA: [
     'Chưa có dữ liệu để đánh giá',
     'Chưa ghi nhận dữ liệu mùa giải để kiểm tra.',
@@ -82,7 +86,7 @@ export const readinessCopy = {
   ],
   EVIDENCE_CONSISTENT: [
     'Dữ liệu xác minh nhất quán',
-    'Các dữ liệu được kiểm tra đã khớp; thao tác chốt mùa vẫn đang khóa.',
+    'Minh chứng đã kiểm tra nhất quán. Hệ thống vẫn kiểm tra lại quyền và phiên bản khi gửi lệnh.',
   ],
   BLOCKED_OR_UNPROVEN: [
     'Cần xử lý hoặc xác minh thêm',

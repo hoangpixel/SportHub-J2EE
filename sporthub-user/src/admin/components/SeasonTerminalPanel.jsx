@@ -13,6 +13,8 @@ import {
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { versionText } from '@/services/season-admin-copy';
+import { SeasonPager } from '@/components/shared/season-ui';
+import { RankBadge } from '@/components/shared/rank-emblem';
 import { seasonUiError } from '@/services/season-admin-v2';
 import './season-admin.css';
 
@@ -39,6 +41,7 @@ export default function SeasonTerminalPanel({ season, onSaved }) {
   const opener = useRef(null);
   const canFinalize = hasPermission('FINALIZE_RANK_SEASONS');
   const canVoid = hasPermission('MANAGE_RANK_SEASONS');
+  const canRecover = pending?.operation === 'VOID' ? canVoid : canFinalize;
   const closing = season.status === 'CLOSING' && Date.parse(season.endAt) <= Date.now();
   const isVoid = review?.operation === 'VOID';
 
@@ -70,7 +73,7 @@ export default function SeasonTerminalPanel({ season, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      const options = operation === 'VOID' ? { params: { operation } } : undefined;
+      const options = operation === 'VOID' ? { params: { operation } } : { params: { includeProjection: true } };
       const { data } = await client.get(path + '/terminal-preview', options);
       const scope = data?.scope;
       if (
@@ -87,6 +90,32 @@ export default function SeasonTerminalPanel({ season, onSaved }) {
       setAck(false);
       setReason('');
       setReview({ operation, data });
+    } catch (failure) {
+      setError(seasonUiError(failure));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function projectionPage(page) {
+    if (lock.current || !review || isVoid) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const { data } = await client.get(path + '/terminal-preview', {
+        params: { includeProjection: true, page: page - 1 },
+      });
+      if (data?.scope?.status !== 'VERIFIED' || data.scope.version !== season.version ||
+          String(data.scope.seasonId) !== String(season.id) ||
+          String(data.scope.sportId) !== String(season.sportId) ||
+          data.fingerprint !== review.data.fingerprint) {
+        setReview(null);
+        setError('Dữ liệu mùa đã thay đổi. Hãy mở lại bản xem trước.');
+        return;
+      }
+      setReview({ operation: 'FINALIZE', data });
     } catch (failure) {
       setError(seasonUiError(failure));
     } finally {
@@ -137,7 +166,7 @@ export default function SeasonTerminalPanel({ season, onSaved }) {
   }
 
   async function reconcile() {
-    if (lock.current || !canFinalize || !pending || pending.invalid) return;
+    if (lock.current || !pending || pending.invalid || !canRecover) return;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -181,14 +210,14 @@ export default function SeasonTerminalPanel({ season, onSaved }) {
           <div className="space-y-2">
             <Button
               variant="outline"
-              disabled={busy || pending.invalid || !canFinalize}
+              disabled={busy || pending.invalid || !canRecover}
               onClick={reconcile}
             >
               Tra cứu kết quả yêu cầu gốc
             </Button>
-            {!canFinalize && (
+            {!canRecover && (
               <p className="text-sm text-muted-foreground">
-                Máy chủ yêu cầu quyền chốt mùa để tra cứu biên nhận.
+                Cần quyền tương ứng với thao tác gốc để tra cứu biên nhận.
               </p>
             )}
           </div>
@@ -253,7 +282,26 @@ export default function SeasonTerminalPanel({ season, onSaved }) {
                   Tôi xác nhận chốt mùa và tính lại điểm Elo theo chính sách hiện hành.
                 </label>
               )}
-              <DialogFooter>
+              {!isVoid && review?.data.projection && (
+            <div className="space-y-2 text-sm">
+              <p className="font-semibold">Người chơi bị ảnh hưởng: {review.data.projection.total}</p>
+              <div className="max-h-52 overflow-auto">
+                <table className="w-full text-left">
+                  <thead><tr><th>Hạng</th><th>Người chơi</th><th>Elo cuối mùa</th><th>Elo sau reset</th></tr></thead>
+                  <tbody>{review.data.projection.items.map((row) => (
+                    <tr key={row.userId} className="border-t">
+                      <td>{row.position}</td><td>#{row.userId}</td>
+                      <td className="p-1"><RankBadge tier={row.finalTier} size="sm" elo={row.finalRating} /></td>
+                      <td className="p-1"><RankBadge tier={row.nextTier} size="sm" elo={row.nextRating} /></td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              <SeasonPager total={review.data.projection.total} page={review.data.projection.page + 1}
+                size={review.data.projection.size} onPage={projectionPage} disabled={busy} label="Phân trang bản xem trước" />
+            </div>
+          )}
+          <DialogFooter>
                 <Button
                   type="button"
                   variant="outline"
