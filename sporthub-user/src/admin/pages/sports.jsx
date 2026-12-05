@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { hasPermission } from '@/services/authz';
 import BatchImportExportButton from '@/components/batch/BatchImportExportButton';
+import SportRankBackfillDialog from '@/admin/components/SportRankBackfillDialog';
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   Plus,
   Search,
   Trash2,
+  UserPlus,
   Volleyball,
 } from 'lucide-react';
 
@@ -105,12 +107,14 @@ export default function SportsPage() {
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [rankBackfillSport, setRankBackfillSport] = useState(null);
 
   const pageSize = 10;
 
   const canCreateSport = hasPermission('CREATE_SPORT');
   const canUpdateSport = hasPermission('UPDATE_SPORT');
   const canDeleteSport = hasPermission('DELETE_SPORT');
+  const canBackfillRank = hasPermission('MANAGE_RANK_SEASONS');
 
 
 
@@ -474,7 +478,14 @@ export default function SportsPage() {
                           </Button>
                         )}
 
-                        {!canUpdateSport && !canDeleteSport && (
+                        {canBackfillRank && (
+                          <Button size="sm" variant="outline" onClick={() => setRankBackfillSport(sport)}
+                            aria-label={`Bổ sung Rank cho ${sport.name}`}>
+                            <UserPlus className="size-4" aria-hidden="true" />
+                            Bổ sung Rank
+                          </Button>
+                        )}
+                        {!canUpdateSport && !canDeleteSport && !canBackfillRank && (
                           <span className="text-xs text-muted-foreground">Chỉ xem</span>
                         )}
                       </div>
@@ -674,6 +685,10 @@ export default function SportsPage() {
       </Dialog>
 
 
+      {rankBackfillSport && (
+        <SportRankBackfillDialog key={rankBackfillSport.id} sport={rankBackfillSport}
+          onClose={() => setRankBackfillSport(null)} />
+      )}
       <ConfirmDeleteModal
         isOpen={Boolean(deleteTarget)}
         onClose={() => {

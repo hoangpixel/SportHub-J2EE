@@ -49,17 +49,17 @@ public final class RankCreationCore {
 
                         return new Result(rank, false);
                     }
-                    Rank rank = persistInitial(currentUserId, sportId, locked::insertRank);
-                    active.ifPresent(
-                            season ->
-                                    locked.insertEnrollment(
-                                            newRankEnrollment(
-                                                    season,
-                                                    rank,
-                                                    clock.instant()
-                                                            .truncatedTo(ChronoUnit.MICROS))));
+                    Rank rank = insertLocked(currentUserId, sportId, locked, active,
+                            clock.instant().truncatedTo(ChronoUnit.MICROS));
                     return new Result(rank, true);
                 });
+    }
+
+    public static Rank insertLocked(long userId, long sportId, RankCreationStore.LockedSport locked,
+            java.util.Optional<Season> active, java.time.Instant occurred) {
+        Rank rank = persistInitial(userId, sportId, locked::insertRank);
+        active.ifPresent(season -> locked.insertEnrollment(newRankEnrollment(season, rank, occurred)));
+        return rank;
     }
 
     public static List<Result> initializeAccount(

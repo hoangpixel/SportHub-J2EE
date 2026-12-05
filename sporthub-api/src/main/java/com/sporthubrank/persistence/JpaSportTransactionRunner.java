@@ -198,6 +198,11 @@ public final class JpaSportTransactionRunner {
 
         public Optional<UserSportRank> lockRank(long userId) {
             lockUser(userId);
+            return lockRankOfLockedUser(userId);
+        }
+
+        Optional<UserSportRank> lockRankOfLockedUser(long userId) {
+            lockedUser(userId);
             var rank = ranks.findLockedByUserAndSport(userId, sport.getId());
             rank.ifPresent(value -> em.refresh(value, LockModeType.PESSIMISTIC_WRITE));
             return rank;

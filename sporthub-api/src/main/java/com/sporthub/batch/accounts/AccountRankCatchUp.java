@@ -39,10 +39,8 @@ public class AccountRankCatchUp {
                                 () ->
                                         new org.springframework.web.server.ResponseStatusException(
                                                 org.springframework.http.HttpStatus.NOT_FOUND));
-        if (user.getStatus() != com.sporthub.enums.UserStatus.ACTIVE
-                || user.getUserRoles().isEmpty()
-                || user.getUserRoles().stream()
-                        .anyMatch(r -> !"USER".equals(r.getRole().getName())))
+        if (!com.sporthub.service.AccountRankInitialization.eligibleForCatchUp(
+                user.getStatus(), user.getUserRoles().stream().map(r -> r.getRole().getName()).toList()))
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.CONFLICT, "ACTIVE_USER_ROLE_REQUIRED");
         scope.initialize(user);

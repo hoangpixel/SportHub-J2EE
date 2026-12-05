@@ -27,6 +27,11 @@ public class AccountRankInitialization {
 
     public AccountRankInitialization() {}
 
+    public static boolean eligibleForCatchUp(com.sporthub.enums.UserStatus status, List<String> roles) {
+        return status == com.sporthub.enums.UserStatus.ACTIVE
+                && !roles.isEmpty() && roles.stream().allMatch("USER"::equals);
+    }
+
     public AccountRankInitialization(EntityManager em) {
         this.em = Objects.requireNonNull(em);
     }

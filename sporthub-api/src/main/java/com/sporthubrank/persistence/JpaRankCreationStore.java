@@ -52,7 +52,11 @@ public final class JpaRankCreationStore implements RankCreationStore {
         return runner.execute(sportId, null, scope -> work.apply(new Context(scope)));
     }
 
-    private static Rank snapshot(UserSportRank rank) {
+    Context context(JpaSportTransactionRunner.Scope scope) {
+        return new Context(scope);
+    }
+
+    static Rank snapshot(UserSportRank rank) {
         return new Rank(
                 rank.getId(),
                 rank.getUser().getId(),
@@ -65,7 +69,7 @@ public final class JpaRankCreationStore implements RankCreationStore {
                 rank.getDraws());
     }
 
-    private final class Context implements LockedSport {
+    final class Context implements LockedSport {
         private final JpaSportTransactionRunner.Scope scope;
         private final Sport sport;
         private final List<Season> history;
@@ -93,6 +97,12 @@ public final class JpaRankCreationStore implements RankCreationStore {
             requireOpen();
             requireIdentity(userId, sport.getId());
             var rank = scope.lockRank(userId);
+            readRanks.put(userId, rank);
+            return rank.map(JpaRankCreationStore::snapshot);
+        }
+
+        Optional<Rank> findRankOfLockedUser(long userId) {
+            var rank = scope.lockRankOfLockedUser(userId);
             readRanks.put(userId, rank);
             return rank.map(JpaRankCreationStore::snapshot);
         }
