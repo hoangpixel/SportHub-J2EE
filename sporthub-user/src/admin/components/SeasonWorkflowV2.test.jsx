@@ -75,7 +75,7 @@ it('MOCK contract: unavailable approval never claims saved roster or repeats wri
   render(<RegistrationWorkflowV2 tournamentId="7" />);
   fireEvent.click(await screen.findByRole('button', { name: 'Xem và duyệt' }));
   await screen.findByText(/Nguyễn Văn An/);
-  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Duyệt đội' }));
   await screen.findByRole('alert');
   expect(api.reviewRegistration).toHaveBeenCalledTimes(1);
   expect(api.registrationInventory).toHaveBeenCalledTimes(1);
@@ -122,7 +122,7 @@ it('MOCK transport: APPROVE requires preview and only renders frozen players ret
   fireEvent.click(await screen.findByRole('button', { name: 'Xem và duyệt' }));
   await screen.findByText(/Nguyễn Văn An/);
   expect(screen.queryByText(/Roster đã đóng băng/)).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Duyệt đội' }));
   await screen.findByText('Đội hình đã chốt');
   expect(api.approvalPreview).toHaveBeenCalledWith('7', entry);
   expect(api.reviewRegistration).toHaveBeenCalledExactlyOnceWith(

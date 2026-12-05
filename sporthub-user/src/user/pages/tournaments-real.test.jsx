@@ -1,6 +1,7 @@
 import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Page from './tournaments';
 import api from '@/config/axiosClient';
@@ -8,7 +9,7 @@ import { hasPermission } from '@/services/authz';
 vi.mock('@/config/axiosClient', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('@/services/authz', () => ({
   hasPermission: vi.fn(),
-  getAuthClaims: () => ({ userId: 10 }),
+  getAuthClaims: () => ({ userId: 10, username: 'owner' }),
 }));
 vi.mock('@/services/parity-adapters', () => ({
   getPublicSports: async () => ({ data: [{ id: 6, name: 'Pickleball' }] }),
@@ -68,6 +69,7 @@ beforeEach(() => {
   const own = {
     id: 7,
     ownerUserId: 10,
+    ownerName: 'Nguyễn Minh Anh',
     sportId: 6,
     sportName: 'Pickleball',
     name: 'Pickleball 1',
@@ -242,7 +244,92 @@ it('only owned ACTIVE same-sport team is selectable, pending member never eligib
   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
   expect(screen.queryByRole('checkbox', { name: /Người 3/ })).toBeNull();
   expect(screen.getByText(/Lời mời đang chờ phản hồi/)).toBeTruthy();
-  expect(screen.queryByRole('checkbox', { name: /owner/ })).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: 'Nguyễn Minh Anh' })).toBeNull();
+  expect(screen.getByRole('img', { name: 'Ảnh đại diện của Nguyễn Minh Anh' })).toBeTruthy();
+  expect(screen.getByText('@owner')).toBeTruthy();
+  expect(screen.getByText('Đội trưởng')).toBeTruthy();
+  expect(screen.getByText('Chưa kích hoạt tư cách cầu thủ')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Kích hoạt tư cách cầu thủ' })).toBeTruthy();
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+async function openActivation() {
+  fireEvent.click(screen.getByRole('button', { name: 'Kích hoạt tư cách cầu thủ' }));
+  return within(await screen.findByRole('dialog', { name: 'Tham gia đội với tư cách cầu thủ' }));
+}
+
+const activationReceipt = (data, status, version) => ({
+  data: {
+    auditId: version,
+    membershipId: 20,
+    teamId: 7,
+    userId: 10,
+    actorUserId: 10,
+    commandId: data.commandId,
+    status,
+    version,
+    invitationGeneration: 1,
+  },
+});
+
+it.each(['Hủy', 'Close', 'Escape'])('dismisses activation by %s without sending a command', async (action) => {
+  mount();
+  await register();
+  const dialog = await openActivation();
+  expect(dialog.getByText('Pickleball 1')).toBeTruthy();
+  expect(api.post).not.toHaveBeenCalled();
+  if (action === 'Escape') await userEvent.keyboard('{Escape}');
+  else fireEvent.click(dialog.getByRole('button', { name: action }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+it('shows the owner checkbox only after activation and a fresh server preparation', async () => {
+    const owner = { ...member(10), displayName: 'Nguyễn Minh Anh', username: 'owner' };
+    mount();
+    await register();
+    const dialog = await openActivation();
+    expect(api.post).not.toHaveBeenCalled();
+    api.post
+      .mockImplementationOnce(async (_, data) => activationReceipt(data, 'INVITED', 1))
+      .mockImplementationOnce(async (_, data) => {
+        members.push(owner);
+        return activationReceipt(data, 'ACTIVE', 2);
+      });
+    const submit = dialog.getByRole('button', { name: 'Xác nhận tham gia' });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    const checkbox = await screen.findByRole('checkbox', { name: 'Nguyễn Minh Anh' });
+    expect(api.post.mock.calls.map(([url]) => url)).toEqual([
+      '/teams/7/memberships/10/invite',
+      '/teams/7/memberships/10/accept',
+    ]);
+    expect(api.post.mock.calls[0][1]).toMatchObject({ invitationGeneration: 0, expectedVersion: 0 });
+    expect(api.post.mock.calls[1][1]).toMatchObject({ invitationGeneration: 1, expectedVersion: 1 });
+    expect(checkbox.checked).toBe(false);
+    expect(screen.getByRole('checkbox', { name: 'Người 1' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Kích hoạt tư cách cầu thủ' })).toBeNull();
+    fireEvent.click(checkbox);
+    expect(screen.getByText('Đã chọn 1/2 cầu thủ')).toBeTruthy();
+});
+
+it.each([false, true])('blocks resending activation after an unknown result, invite confirmed=%s', async (invited) => {
+  if (invited) api.post.mockImplementationOnce(async (_, data) => activationReceipt(data, 'INVITED', 1));
+  api.post.mockRejectedValueOnce(new Error('timeout'));
+  const view = mount();
+  await register();
+  const dialog = await openActivation();
+  fireEvent.click(dialog.getByRole('button', { name: 'Xác nhận tham gia' }));
+  const alert = await dialog.findByRole('alert');
+  expect(alert.textContent).toMatch(invited ? /Lời mời đã được tạo/ : /Chưa xác định được kết quả/);
+  expect(dialog.getByRole('button', { name: 'Xác nhận tham gia' }).disabled).toBe(true);
+  expect(api.post).toHaveBeenCalledTimes(invited ? 2 : 1);
+  view.unmount();
+  mount();
+  await register();
+  expect(screen.queryByRole('button', { name: 'Kích hoạt tư cách cầu thủ' })).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: 'Nguyễn Minh Anh' })).toBeNull();
+  expect(api.post).toHaveBeenCalledTimes(invited ? 2 : 1);
 });
 it('shows the opening time for a ranked registration conflict and loads only prepared players on retry', async () => {
   t.ranked = true;
@@ -297,12 +384,12 @@ it('submits exact SUBMIT DTO with UUID and explicit nominees then GETs PENDING; 
     },
     { timeout: 15000 },
   );
-  expect(screen.getByText(/Đang chờ duyệt · Phiên bản 1/)).toBeTruthy();
+  expect(screen.getByText('Đăng ký đã được gửi')).toBeTruthy();
   expect(screen.queryByText(/Đã được duyệt ·/)).toBeNull();
   first.unmount();
   mount();
   await register();
-  await screen.findByText(/Đang chờ duyệt · Phiên bản 1/);
+  await screen.findByText('Đăng ký đã được gửi');
   expect(api.post).toHaveBeenCalledTimes(1);
 });
 it('APPROVED readback disables nomination editing and does not fabricate new registration', async () => {
@@ -317,8 +404,40 @@ it('APPROVED readback disables nomination editing and does not fabricate new reg
   };
   mount();
   await register();
-  await screen.findByText(/Đã được duyệt · Phiên bản 2/);
+  await screen.findByText('Đội đã được duyệt tham gia giải');
   expect(screen.getByRole('button', { name: 'Xác nhận đăng ký đội' }).disabled).toBe(true);
+  expect(api.post).not.toHaveBeenCalled();
+});
+it.each([
+  ['PENDING', 'Chờ duyệt'],
+  ['APPROVED', 'Đã duyệt'],
+  ['REJECTED', 'Bị từ chối'],
+])('renders %s from the saved nominees and keeps draft selection separate', async (status, badge) => {
+  members.push({ ...member(10), displayName: 'Nguyễn Minh Anh' });
+  registration = {
+    id: '90',
+    teamId: '7',
+    status,
+    version: status === 'PENDING' ? '1' : '2',
+    nominationVersion: '1',
+    nominatedUserIds: ['10', '99'],
+    frozenPlayers: [],
+  };
+  mount();
+  await register();
+  const card = within(screen.getByRole('region', { name: 'Trạng thái đăng ký' }));
+  if (status === 'PENDING') {
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Người 1' }));
+    expect(screen.getByText('Đã chọn 1/2 cầu thủ')).toBeTruthy();
+  }
+  expect(card.getByText(badge)).toBeTruthy();
+  expect(card.getByText('Pickleball 1')).toBeTruthy();
+  expect(card.getByText('2 cầu thủ đã đề cử')).toBeTruthy();
+  expect(card.getByText('Nguyễn Minh Anh')).toBeTruthy();
+  expect(card.getByText('Đội trưởng')).toBeTruthy();
+  expect(card.getByText('Chưa tải được tên cầu thủ')).toBeTruthy();
+  expect(card.queryByText('Người 1')).toBeNull();
+  expect(card.queryByText(/Phiên bản|Lần đề cử|99/)).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
 });
 it('PENDING supports explicit amend command and version, never another SUBMIT', async () => {
@@ -335,7 +454,7 @@ it('PENDING supports explicit amend command and version, never another SUBMIT', 
   await register();
   await choose();
   fireEvent.click(screen.getByRole('button', { name: 'Lưu đề cử mới' }));
-  await screen.findByText(/Phiên bản 2/);
+  await screen.findByText('Đăng ký đã được gửi');
   expect(api.post).toHaveBeenCalledExactlyOnceWith(
     '/workflows/v2/tournaments/2/registrations/90/amend',
     expect.objectContaining({ expectedVersion: '1', memberUserIds: ['1'] }),
@@ -463,7 +582,7 @@ it('closed registration still reads APPROVED state but never permits new submiss
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Xem đăng ký của đội' }));
   fireEvent.click(await screen.findByRole('radio'));
-  await screen.findByText(/Đã được duyệt · Phiên bản 2/);
+  await screen.findByText('Đội đã được duyệt tham gia giải');
   expect(screen.getByRole('button', { name: 'Xác nhận đăng ký đội' }).disabled).toBe(true);
   expect(api.post).not.toHaveBeenCalled();
 });
@@ -471,7 +590,7 @@ it('zero ACTIVE members cannot fabricate owner eligibility or satisfy minimum', 
   members = [member(3, 'INVITED')];
   mount();
   await register();
-  expect(screen.getByText(/Đội chỉ có 0 người/)).toBeTruthy();
+  expect(screen.getByText(/Đội chỉ có 0 cầu thủ/)).toBeTruthy();
   expect(screen.queryByRole('checkbox', { name: /Người/ })).toBeNull();
   expect(screen.getByRole('button', { name: 'Xác nhận đăng ký đội' }).disabled).toBe(true);
   expect(api.post).not.toHaveBeenCalled();
@@ -507,7 +626,7 @@ it('maximum roster locks additional selections, keeps explicit selected count an
   fireEvent.click(screen.getByRole('checkbox', { name: /Người 2/ }));
   expect(screen.getByRole('checkbox', { name: /Người 4/ }).disabled).toBe(true);
   expect(screen.getByText(/Tối đa 2 vận động viên/)).toBeTruthy();
-  expect(screen.getByText(/đã chọn 2/)).toBeTruthy();
+  expect(screen.getByText(/Đã chọn 2\/2 cầu thủ/)).toBeTruthy();
   fireEvent.click(screen.getByRole('checkbox', { name: /Người 1/ }));
   expect(screen.getByRole('checkbox', { name: /Người 4/ }).disabled).toBe(false);
   expect(api.post).not.toHaveBeenCalled();
@@ -541,10 +660,10 @@ it('historical accepted receipt plus a later valid PENDING revision confirms suc
   await screen.findByText('Đã gửi đăng ký thành công!');
   expect(
     screen.getByText(
-      'Đội Pickleball 1 đã gửi đăng ký tham gia giải. Hồ sơ đang chờ Ban tổ chức xét duyệt.',
+      'Đang chờ Ban tổ chức xét duyệt',
     ),
   ).toBeTruthy();
-  expect(screen.getByText(/Đang chờ duyệt · Phiên bản 2/)).toBeTruthy();
+  expect(screen.getByText('Đăng ký đã được gửi')).toBeTruthy();
   expect(sessionStorage.length).toBe(0);
   expect(api.post).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'Tải lại trạng thái và người chơi' }));
@@ -564,7 +683,7 @@ it('review advances request version but not nomination revision, and only server
   await choose();
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận đăng ký đội' }));
   await screen.findByText('Đội của bạn đã được duyệt tham gia giải!');
-  expect(screen.getByText(/Đã được duyệt · Phiên bản 2/)).toBeTruthy();
+  expect(screen.getByText('Đội đã được duyệt tham gia giải')).toBeTruthy();
   expect(screen.queryByText('Đã gửi đăng ký thành công!')).toBeNull();
   expect(sessionStorage.length).toBe(0);
   expect(api.post).toHaveBeenCalledTimes(1);
@@ -662,8 +781,8 @@ it('a delayed older team read cannot overwrite the newer confirmed registration 
       3,
     ),
   );
-  expect(screen.getByText(/Đã được duyệt · Phiên bản 2/)).toBeTruthy();
-  expect(screen.queryByText(/Đang chờ duyệt · Phiên bản 1/)).toBeNull();
+  expect(screen.getByText('Đội đã được duyệt tham gia giải')).toBeTruthy();
+  expect(screen.queryByText('Đăng ký đã được gửi')).toBeNull();
   expect(api.post).toHaveBeenCalledTimes(1);
 });
 const oldCommand = '66c895b4-ea30-4ef4-8019-27ac86c6f98d';
@@ -739,7 +858,7 @@ it('recovery only reports approval from server APPROVED, preserving the original
   await register();
   fireEvent.click(screen.getByRole('button', { name: 'Đối chiếu đăng ký' }));
   await screen.findByText('Đội của bạn đã được duyệt tham gia giải!');
-  expect(screen.getByText(/Đã được duyệt · Phiên bản 4/)).toBeTruthy();
+  expect(screen.getByText('Đội đã được duyệt tham gia giải')).toBeTruthy();
   expect(sessionStorage.length).toBe(0);
   expect(api.post).not.toHaveBeenCalled();
 });

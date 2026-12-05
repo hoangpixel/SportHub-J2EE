@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import com.sporthubrank.persistence.*;
 import com.sporthub.security.CustomUserDetails;
+import com.sporthub.service.RegistrationDisplayNames;
+import com.sporthub.domain.tournament.SeasonRegistrationPolicy.FrozenPlayer;
+import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.ObjectProvider;
@@ -17,8 +20,46 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class SeasonRegistrationV2ControllerTest {
     ObjectProvider<SeasonWorkflowV2> seasons;
     ObjectProvider<RegistrationWorkflowV2> registrations;
+    ObjectProvider<RegistrationDisplayNames> displayNames;
     MockMvc mvc;
     static final String ROOT = "/api/workflows/v2", ID = "20d08858-a0a9-4d8c-bd0c-8beecf88fa4a";
+
+    @Test
+    void approvalPreviewReturnsProfileAvatarsOnlyAfterAuthorizedRead() throws Exception {
+        String route = ROOT + "/tournaments/2/registrations/11/approval-preview";
+        var writer = mock(RegistrationWorkflowV2.class);
+        when(registrations.getIfAvailable()).thenReturn(writer);
+        mvc.perform(get(route)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(writer, displayNames);
+        doThrow(new SecurityException()).when(writer).preview(7, 2, 11);
+        mvc.perform(get(route).principal(principal(true))).andExpect(status().isForbidden());
+        verifyNoInteractions(displayNames);
+
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(
+                new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                        "jdbc:h2:mem:preview_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", ""));
+        jdbc.execute("CREATE TABLE user_profiles(user_id BIGINT PRIMARY KEY, avatar_url VARCHAR(200))");
+        jdbc.update("INSERT INTO user_profiles VALUES (?, ?)", 8L, "https://example.invalid/avatar.jpg");
+        when(displayNames.getObject()).thenReturn(new RegistrationDisplayNames(jdbc));
+        doReturn(new RegistrationWorkflowV2.ApprovalPreview(
+                        "11", "1", "2", false, Instant.parse("2026-11-30T00:00:00Z"),
+                        List.of(
+                                new FrozenPlayer(8, 18, 1, false, null, null, null, null),
+                                new FrozenPlayer(9, 19, 1, false, null, null, null, null)),
+                        false))
+                .when(writer).preview(7, 2, 11);
+        mvc.perform(get(route).principal(principal(true)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registrationId").value("11"))
+                .andExpect(jsonPath("$.expectedVersion").value("1"))
+                .andExpect(jsonPath("$.frozen").value(false))
+                .andExpect(jsonPath("$.proposedPlayers.length()").value(2))
+                .andExpect(jsonPath("$.proposedPlayers[0].userId").value("8"))
+                .andExpect(jsonPath("$.proposedPlayers[0].membershipId").value("18"))
+                .andExpect(jsonPath("$.proposedPlayers[0].avatarUrl").value("https://example.invalid/avatar.jpg"))
+                .andExpect(jsonPath("$.proposedPlayers[1].avatarUrl").doesNotExist());
+        verify(writer, never()).execute(anyLong(), anyLong(), any());
+    }
 
     @Test
     void preparationRequiresRuntimeAndUsesAuthenticatedActorNotClientAuthority() throws Exception {
@@ -108,9 +149,11 @@ class SeasonRegistrationV2ControllerTest {
     void setup() {
         seasons = mock(ObjectProvider.class);
         registrations = mock(ObjectProvider.class);
+        displayNames = mock(ObjectProvider.class);
+        var controller = new SeasonRegistrationV2Controller(seasons, registrations);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "displayNames", displayNames);
         mvc =
-                MockMvcBuilders.standaloneSetup(
-                                new SeasonRegistrationV2Controller(seasons, registrations))
+                MockMvcBuilders.standaloneSetup(controller)
                         .setControllerAdvice(new SeasonRegistrationV2Errors())
                         .build();
     }

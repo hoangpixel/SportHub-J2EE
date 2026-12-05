@@ -5,8 +5,60 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import * as api from '@/services/seasonRegistrationV2';
 import { getAuthClaims, hasPermission } from '@/services/authz';
+import { TriangleAlert } from 'lucide-react';
+import UserAvatar from '@/components/auth/UserAvatar';
+import TeamLogo from '@/components/teams/TeamLogo';
+import { rankTierLabel } from '@/services/rank-appearance';
+import { RankEmblem } from '@/components/shared/rank-emblem';
+import PrivateTextPreview from '@/components/shared/private-text-preview';
 
-export default function RegistrationWorkflowV2({ tournamentId, onInventory, onBusyChange }) {
+function PlayerProfile({ person, frozenPlayer, sportName }) {
+  const name = frozenPlayer?.fullName || person?.fullName || 'Chưa tải được tên cầu thủ';
+  const tier = frozenPlayer ? frozenPlayer.tier : person?.currentRankTier;
+  const elo = frozenPlayer ? frozenPlayer.rating : person?.currentElo;
+  return (
+    <PrivateTextPreview
+      label={name}
+      value="Hồ sơ cầu thủ"
+      displayValue={name}
+      triggerClassName="max-w-full truncate rounded-lg border bg-card px-2.5 py-1.5 text-xs font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+      content={
+        <div className="space-y-3 p-4">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+            <UserAvatar src={person?.avatarUrl} name={name} className="size-12" />
+            <dl className="min-w-0 space-y-1 text-xs">
+              {[['Tên người dùng', person?.username], ['Email', person?.email]].map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="truncate font-medium" title={value || undefined}>{value || 'Chưa có thông tin'}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className="rounded-lg border bg-muted/30 p-3">
+            <p className="break-words text-xs text-muted-foreground">
+              {frozenPlayer ? 'Xếp hạng lúc duyệt' : 'Xếp hạng hiện tại'}
+              {sportName && ` · ${sportName}`}
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              {tier ? (
+                <>
+                  <RankEmblem tier={tier} size="sm" decorative enablePreview={false} />
+                  <span className="font-semibold">{rankTierLabel(tier)}</span>
+                </>
+              ) : <span>Chưa có thông tin</span>}
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {Number.isInteger(elo) ? `${elo} Elo` : 'Elo: Chưa có thông tin'}
+              </span>
+            </div>
+          </div>
+        </div>
+      }
+    />
+  );
+}
+
+export default function RegistrationWorkflowV2({ tournamentId, sportName, onInventory, onBusyChange }) {
   const permitted = hasPermission('MANAGE_TOURNAMENTS');
   const pendingKey =
     'registration.review.' + String(getAuthClaims().userId || 'anonymous') + '.' + tournamentId;
@@ -310,10 +362,11 @@ export default function RegistrationWorkflowV2({ tournamentId, onInventory, onBu
                 <strong>Đề cử {entry.nominatedUserIds.length} vận động viên</strong>
                 <div className="tmd-registration-people">
                   {entry.nominatedUserIds.map((id) => (
-                    <span key={id}>
-                      {entry.nominatedPlayers?.find((p) => p.userId === id)?.fullName ||
-                        'Chưa tải được tên cầu thủ'}
-                    </span>
+                    <PlayerProfile
+                      key={id}
+                      person={entry.nominatedPlayers?.find((p) => p.userId === id)}
+                      sportName={sportName}
+                    />
                   ))}
                 </div>
               </div>
@@ -323,11 +376,12 @@ export default function RegistrationWorkflowV2({ tournamentId, onInventory, onBu
                   <strong>Đội hình đã chốt</strong>
                   <div className="tmd-registration-people">
                     {entry.frozenPlayers.map((p) => (
-                      <span key={p.userId}>
-                        {p.fullName ||
-                          entry.nominatedPlayers?.find((n) => n.userId === p.userId)?.fullName ||
-                          'Chưa tải được tên cầu thủ'}
-                      </span>
+                      <PlayerProfile
+                        key={p.userId}
+                        person={entry.nominatedPlayers?.find((n) => n.userId === p.userId)}
+                        frozenPlayer={p}
+                        sportName={sportName}
+                      />
                     ))}
                   </div>
                 </div>
@@ -393,17 +447,35 @@ export default function RegistrationWorkflowV2({ tournamentId, onInventory, onBu
                 ? 'Từ chối đăng ký'
                 : review?.operation === 'CLOSE'
                   ? 'Đóng đăng ký mới'
-                  : 'Xác nhận duyệt đội'}
+                  : 'Duyệt đội tham gia giải'}
             </DialogTitle>
             <DialogDescription>
               {review?.operation === 'CLOSE'
                 ? 'Xác nhận chỉ đóng nhận đăng ký và sửa đề cử mới. Máy chủ kiểm tra quyền và phiên bản đóng đăng ký.'
-                : 'Máy chủ kiểm tra quyền, phiên bản và bằng chứng hiện tại. Xem trước không ghi dữ liệu; chỉ xác nhận mới gửi thao tác.'}
+                : review?.operation === 'APPROVE'
+                  ? 'Kiểm tra đội hình trước khi chấp nhận đăng ký.'
+                  : 'Xác nhận lý do từ chối đăng ký của đội.'}
             </DialogDescription>
           </header>
           <form onSubmit={submit} className="flex min-h-0 flex-col">
             <div className="grid min-h-0 gap-3 overflow-y-auto p-5">
-              {review?.entry?.teamId && (
+              {review?.operation === 'APPROVE' && (
+                <section className="flex min-w-0 items-center gap-3 rounded-xl border bg-muted/30 p-3">
+                  <div className="shrink-0">
+                    <TeamLogo preview={false} team={{ name: review.entry.teamName || 'Đội thi đấu', logoUrl: review.entry.teamLogoUrl }} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold" title={review.entry.teamName}>{review.entry.teamName || 'Chưa tải được tên đội'}</p>
+                    {sportName && <p className="truncate text-xs text-muted-foreground" title={sportName}>{sportName}</p>}
+                    {preview && data && (
+                      <p className="mt-1 text-sm tabular-nums">
+                        Đã duyệt {data.approved}/{data.maximum} đội · Còn {String(BigInt(data.maximum) - BigInt(data.approved))} suất
+                      </p>
+                    )}
+                  </div>
+                </section>
+              )}
+              {review?.operation !== 'APPROVE' && review?.entry?.teamId && (
                 <p className="font-semibold">{review.entry.teamName || 'Chưa tải được tên đội'}</p>
               )}
               {review?.operation === 'CLOSE' && (
@@ -438,33 +510,39 @@ export default function RegistrationWorkflowV2({ tournamentId, onInventory, onBu
               )}
               {review?.operation === 'APPROVE' && preview && (
                 <>
-                  <p>
-                    Đã duyệt {data?.approved}/{data?.maximum}{" · Còn "}
-                    {data ? String(BigInt(data.maximum) - BigInt(data.approved)) : '—'} chỗ
-                  </p>
-                  <p className="rounded-lg border border-amber-300 bg-amber-50/30 p-3 text-sm">
-                    Xác nhận duyệt sẽ kiểm tra lại và đóng băng đội hình, đồng thời chiếm sức chứa.
-                    Bản xem trước chưa phải kết quả đã lưu.
-                  </p>
-                  <p>
-                    Mùa #{preview.seasonId} · {preview.ranked ? 'Xếp hạng' : 'Phong trào'}
-                  </p>
-                  {preview.proposedPlayers.map((p) => (
-                    <p key={p.userId}>
-                      {review.entry.nominatedPlayers?.find((n) => n.userId === p.userId)
-                        ?.fullName || 'Chưa tải được tên cầu thủ'}{" · "}{p.ranked ? p.rating + ' / ' + p.tier : 'Không có bản chụp xếp hạng'}
-                    </p>
-                  ))}
+                  <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                    <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                    <p>Đội hình sẽ được khóa và đội sẽ giữ một suất sau khi duyệt.</p>
+                  </div>
+                  <h3 className="font-semibold">Cầu thủ trong đội hình</h3>
+                  <ul aria-label="Cầu thủ trong đội hình" className="grid gap-2 sm:grid-cols-2">
+                    {preview.proposedPlayers.map((p) => {
+                      const person = review.entry.nominatedPlayers?.find((n) => n.userId === p.userId);
+                      const name = person?.fullName || 'Chưa tải được tên cầu thủ';
+                      const tier = p.ranked ? rankTierLabel(p.tier) : null;
+                      return (
+                        <li key={p.userId} className="flex min-w-0 items-center gap-3 rounded-lg border p-2.5">
+                          <UserAvatar src={p.avatarUrl} name={name} className="size-9 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-semibold" title={name}>{name}</p>
+                            {tier && <p className="truncate text-xs text-muted-foreground" title={tier}>{tier}</p>}
+                          </div>
+                          {p.ranked && <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs tabular-nums">{p.rating} Elo</span>}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </>
               )}
               {error && <p role="alert">{error}</p>}
             </div>
-            <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t p-4">
+            <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t bg-popover p-4">
               <Button type="button" variant="outline" disabled={busy} onClick={dismissReview}>
                 Hủy
               </Button>
               <Button
                 type="submit"
+                className={review?.operation === 'APPROVE' ? 'bg-primary text-primary-foreground hover:bg-primary/90' : undefined}
                 disabled={
                   busy ||
                   unknown ||
@@ -477,7 +555,7 @@ export default function RegistrationWorkflowV2({ tournamentId, onInventory, onBu
                       : false)
                 }
               >
-                Xác nhận
+                {review?.operation === 'APPROVE' ? 'Duyệt đội' : 'Xác nhận'}
               </Button>
             </footer>
           </form>

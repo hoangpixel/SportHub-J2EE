@@ -573,7 +573,7 @@ export default function TournamentsPage() {
         <DialogContent
           className={
             modal === 'view'
-              ? 'tmd-dialog flex h-[94dvh] max-h-[94dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:h-auto sm:max-h-[90dvh] sm:max-w-[1120px]'
+              ? 'tmd-dialog flex h-[94dvh] max-h-[94dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:h-auto sm:max-h-[90dvh] sm:max-w-[1120px] data-[nested-dialog-open]:opacity-0'
               : 'max-h-[90dvh] overflow-y-auto sm:max-w-3xl'
           }
           showCloseButton={modal === 'view' ? false : !busy && !imageBusy && !detailCommandBusy}

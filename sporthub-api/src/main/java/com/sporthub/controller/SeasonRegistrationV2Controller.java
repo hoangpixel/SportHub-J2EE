@@ -134,14 +134,15 @@ public class SeasonRegistrationV2Controller {
     }
 
     @GetMapping("/tournaments/{tournamentId}/registrations/{registrationId}/approval-preview")
-    public RegistrationWorkflowV2.ApprovalPreview preview(
+    public com.sporthub.service.RegistrationDisplayNames.ApprovalPreview preview(
             Authentication auth,
             @PathVariable long tournamentId,
             @PathVariable long registrationId) {
         long actor = actor(auth);
         positive(tournamentId);
         positive(registrationId);
-        return registrationWriter().preview(actor, tournamentId, registrationId);
+        var preview = registrationWriter().preview(actor, tournamentId, registrationId);
+        return displayNames.getObject().enrichPreview(preview);
     }
 
     @GetMapping("/tournaments/{tournamentId}/registration-commands/{commandId}")

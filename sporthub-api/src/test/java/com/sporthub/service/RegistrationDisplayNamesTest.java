@@ -24,12 +24,16 @@ class RegistrationDisplayNamesTest {
                                 "sa",
                                 ""));
         jdbc.execute("CREATE TABLE teams(id BIGINT PRIMARY KEY,name VARCHAR(100))");
-        jdbc.execute("CREATE TABLE users(id BIGINT PRIMARY KEY,username VARCHAR(100))");
-        jdbc.execute("CREATE TABLE user_profiles(user_id BIGINT,full_name VARCHAR(100))");
+        jdbc.execute("CREATE TABLE users(id BIGINT PRIMARY KEY,username VARCHAR(100),email VARCHAR(100))");
+        jdbc.execute("CREATE TABLE user_profiles(user_id BIGINT,full_name VARCHAR(100),avatar_url VARCHAR(200))");
+        jdbc.execute("CREATE TABLE tournaments(id BIGINT PRIMARY KEY,sport_id BIGINT)");
+        jdbc.execute("CREATE TABLE user_sport_ranks(user_id BIGINT,sport_id BIGINT,rank_tier VARCHAR(30),rating_points INT)");
         jdbc.update("INSERT INTO teams VALUES(15,'Đội Bình Minh'),(16,'Đội không thuộc trang')");
-        jdbc.update("INSERT INTO users VALUES(1,'minhan'),(2,'quocbao'),(99,'outside')");
-        jdbc.update("INSERT INTO user_profiles VALUES(1,'Nguyễn Minh An'),(2,'Trần Quốc Bảo')");
-        var frozen = new FrozenPlayer(1, 10, 2, false, null, null, null, null);
+        jdbc.update("INSERT INTO users VALUES(1,'minhan','an@example.invalid'),(2,'quocbao',NULL),(99,'outside','outside@example.invalid')");
+        jdbc.update("INSERT INTO user_profiles VALUES(1,'Nguyễn Minh An','https://example.invalid/avatar.png'),(2,'Trần Quốc Bảo',NULL)");
+        jdbc.update("INSERT INTO tournaments VALUES(6,3)");
+        jdbc.update("INSERT INTO user_sport_ranks VALUES(1,3,'GOLD',1200),(1,4,'SILVER',900),(2,4,'GOLD',1300)");
+        var frozen = new FrozenPlayer(1, 10, 2, true, 30L, 31L, 810, "SILVER");
         var entry =
                 new RegistrationWorkflowV2.Entry(
                         "100",
@@ -52,6 +56,13 @@ class RegistrationDisplayNamesTest {
         assertEquals("Đội Bình Minh", json.at("/content/0/teamName").asText());
         assertEquals("Nguyễn Minh An", json.at("/content/0/frozenPlayers/0/fullName").asText());
         assertEquals("Trần Quốc Bảo", json.at("/content/0/nominatedPlayers/1/fullName").asText());
+        assertEquals("minhan", json.at("/content/0/nominatedPlayers/0/username").asText());
+        assertEquals("an@example.invalid", json.at("/content/0/nominatedPlayers/0/email").asText());
+        assertEquals("https://example.invalid/avatar.png", json.at("/content/0/nominatedPlayers/0/avatarUrl").asText());
+        assertEquals("GOLD", json.at("/content/0/nominatedPlayers/0/currentRankTier").asText());
+        assertEquals(1200, json.at("/content/0/nominatedPlayers/0/currentElo").asInt());
+        assertTrue(json.at("/content/0/nominatedPlayers/1/currentElo").isNull());
+        assertEquals(810, json.at("/content/0/frozenPlayers/0/rating").asInt());
         assertEquals("1", json.at("/content/0/frozenPlayers/0/userId").asText());
         assertEquals("10", json.at("/content/0/frozenPlayers/0/membershipId").asText());
         assertEquals("2", json.at("/content/0/version").asText());

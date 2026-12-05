@@ -6,11 +6,13 @@ import { Link, useParams } from 'react-router-dom';
 import { Trophy, Calendar, MapPin, Users, ArrowLeft, ChevronRight, Clock } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { discoverTournaments, discoverTournament } from '@/services/tournamentDiscoveryService';
 import { getPublicSports } from '@/services/parity-adapters';
 import { getOwnTeams } from '@/services/teamService';
 import { getMembers } from '@/services/teamMembershipService';
+import { executeMembership, membershipError, membershipUnknown, newMembershipIntent } from '@/services/teamMembershipService';
 import { getAuthClaims, hasPermission } from '@/services/authz';
 import * as workflow from '@/services/seasonRegistrationV2';
 import {
@@ -21,6 +23,7 @@ import {
   recoverNominationReceipt,
 } from '@/services/userTournamentRegistration';
 import TeamLogo from '@/components/teams/TeamLogo';
+import UserAvatar from '@/components/auth/UserAvatar';
 import { tournamentFormatCopy } from '@/services/tournamentFormatCopy';
 
 const labels = {
@@ -30,9 +33,14 @@ const labels = {
   CANCELLED: 'Đã hủy',
 };
 const registrationLabels = {
-  PENDING: 'Đang chờ duyệt',
-  APPROVED: 'Đã được duyệt',
-  REJECTED: 'Đã bị từ chối',
+  PENDING: 'Chờ duyệt',
+  APPROVED: 'Đã duyệt',
+  REJECTED: 'Bị từ chối',
+};
+const registrationBadge = {
+  PENDING: 'bg-amber-500/10 text-amber-800 dark:text-amber-300',
+  APPROVED: 'bg-success/10 text-success-ink',
+  REJECTED: 'bg-destructive/10 text-destructive',
 };
 const fieldClass = 'h-10 w-full rounded-full border border-border bg-card px-4 text-sm';
 const displayDate = (value) =>
@@ -533,7 +541,10 @@ function RegistrationForm({ tournament: t, available, onChanged }) {
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('');
-  const owner = String(getAuthClaims().userId || ''),
+  const [activationOpen, setActivationOpen] = useState(false);
+  const [activationError, setActivationError] = useState('');
+  const claims = getAuthClaims();
+  const owner = String(claims.userId || ''),
     storageKey = 'tournament-registration:pending:' + owner + ':' + t.id;
   const [uncertain, setUncertain] = useState(() => {
     try {
@@ -545,6 +556,13 @@ function RegistrationForm({ tournament: t, available, onChanged }) {
   });
   const ticket = useRef(0),
     lock = useRef(false);
+  const activationKey = 'team-owner-activation:' + owner + ':' + teamId;
+  let activationBlocked = false;
+  try {
+    activationBlocked = !!teamId && sessionStorage.getItem(activationKey) !== null;
+  } catch {
+    activationBlocked = true;
+  }
   useEffect(() => {
     let alive = true;
     const result = [];
@@ -625,11 +643,57 @@ function RegistrationForm({ tournament: t, available, onChanged }) {
         )
       )
         throw Error('MEMBERSHIP_CHANGED');
-      setSelection({ registration, members: all, prep, blocked, actor });
+      setSelection({ registration, team: teams.find((item) => String(item.id) === String(value)), members: all, prep, blocked, actor });
     } catch (e) {
       if (current === ticket.current) {
         setSelection({ blocked: userTournamentError(e, t) });
       }
+    }
+  }
+  async function joinOwnerAsPlayer() {
+    if (!activationOpen || !teamId || !owner || busy || lock.current || activationBlocked) return;
+    lock.current = true;
+    setBusy(true);
+    setActivationError('');
+    let sentInvite = false;
+    let invited = false;
+    try {
+      const intent = newMembershipIntent(
+        'invite',
+        Number(teamId),
+        { userId: Number(owner), invitationGeneration: 0, expectedVersion: 0 },
+        'OWNER_SELF_JOIN',
+      );
+      sessionStorage.setItem(activationKey, intent.request.commandId);
+      sentInvite = true;
+      const invite = await executeMembership(
+        intent,
+      );
+      invited = true;
+      await executeMembership(
+        newMembershipIntent('accept', Number(teamId), {
+          userId: Number(owner),
+          invitationGeneration: invite.invitationGeneration,
+          expectedVersion: invite.version,
+        }, 'OWNER_SELF_JOIN'),
+      );
+      sessionStorage.removeItem(activationKey);
+      setActivationOpen(false);
+      await readTeam(teamId);
+    } catch (failure) {
+      if (!sentInvite) {
+        setActivationError('Không thể chuẩn bị yêu cầu. Vui lòng tải lại trang.');
+      } else if (invited) {
+        setActivationError('Lời mời đã được tạo nhưng chưa xác nhận được việc tham gia. Hãy kiểm tra lời mời trong Đội của tôi.');
+      } else if (membershipUnknown(failure)) {
+        setActivationError('Chưa xác định được kết quả. Hãy kiểm tra trạng thái đội trước khi tiếp tục.');
+      } else {
+        sessionStorage.removeItem(activationKey);
+        setActivationError(membershipError(failure));
+      }
+    } finally {
+      lock.current = false;
+      setBusy(false);
     }
   }
 
@@ -647,6 +711,26 @@ function RegistrationForm({ tournament: t, available, onChanged }) {
         p.generation === String(m.invitationGeneration),
     ),
   );
+  const selectedTeam = selection?.team;
+  const ownerMembership = selection?.members?.find((member) => String(member.userId) === owner);
+  const ownerEligible = eligible.some((member) => String(member.userId) === owner);
+  const playerCards = eligible.map((member) => ({
+    ...member,
+    isOwner: String(member.userId) === owner,
+    selectable: true,
+  }));
+  if (selectedTeam && String(selectedTeam.ownerUserId) === owner && !ownerEligible) {
+    playerCards.unshift({
+      userId: owner,
+      displayName:
+        ownerMembership?.displayName || selectedTeam.ownerName || claims.username || 'Đội trưởng',
+      username: ownerMembership?.username || claims.username,
+      avatarUrl: ownerMembership?.avatarUrl || selectedTeam.ownerAvatarUrl,
+      isOwner: true,
+      selectable: false,
+    });
+  }
+  const selectedCount = eligible.filter((member) => chosen.includes(String(member.userId))).length;
   const enough = prep && chosen.length >= prep.minimum && chosen.length <= prep.maximum;
   const editing = entry?.status === 'PENDING';
   const canSubmit =
@@ -774,11 +858,10 @@ function RegistrationForm({ tournament: t, available, onChanged }) {
     <div className="grid items-start gap-8 lg:grid-cols-12">
       <section className="space-y-5 lg:col-span-8">
         <Card className="rounded-2xl">
-          <CardContent className="space-y-5 p-6">
+          <CardContent className="space-y-5 p-4 sm:p-6">
             <h2 className="text-lg font-bold">Chọn đội của bạn</h2>
             <p className="text-xs text-muted-foreground">
-              Chỉ đội ACTIVE bạn sở hữu, cùng môn {t.sportName}. Chủ đội không tự động là người
-              chơi.
+              Chọn đội đang hoạt động của bạn để đăng ký môn {t.sportName}.
             </p>
             {teams === null ? (
               <p role="status">Đang tải đội sở hữu…</p>
@@ -793,7 +876,7 @@ function RegistrationForm({ tournament: t, available, onChanged }) {
               teams.map((team) => (
                 <label
                   key={team.id}
-                  className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-4 ${teamId === String(team.id) ? 'border-foreground bg-muted/60 shadow-xs' : 'border-border hover:bg-muted/40'}`}
+                  className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 transition-colors ${teamId === String(team.id) ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:bg-muted/40'}`}
                 >
                   <input
                     type="radio"
@@ -803,44 +886,75 @@ function RegistrationForm({ tournament: t, available, onChanged }) {
                     onChange={() => readTeam(String(team.id))}
                   />
                   <TeamLogo team={team} />
-                  <span className="text-sm font-bold">{team.name}</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold" title={team.name}>{team.name}</span><span className="block truncate text-xs text-muted-foreground">{team.sportName}</span></span>
+                  {teamId === String(team.id) && <span className="shrink-0 text-xs font-semibold text-primary">Đã chọn</span>}
                 </label>
               ))
             )}
             {teamId && !selection && <p role="status">Đang xác minh đội và người chơi…</p>}
             {selection?.blocked && <p role="alert">{selection.blocked}</p>}
             {entry && (
-              <div role="status" className="rounded-xl border bg-muted/40 p-4">
-                <p className="font-semibold">
-                  {registrationLabels[entry.status]} · Phiên bản {entry.version}{" · Lần đề cử "}
-                  {entry.nominationVersion}
-                </p>
-                <p className="text-sm">Người đã đề cử: {entry.nominatedUserIds.join(', ')}</p>
-                {entry.status === 'APPROVED' && (
-                  <p>
-                    Đội của bạn đã được duyệt tham gia giải! Đội hình đã được ban tổ chức duyệt.
-                    Không sửa đề cử.
+              <section
+                aria-label="Trạng thái đăng ký"
+                className="space-y-4 rounded-xl border bg-muted/25 p-4"
+              >
+                <div role="status" className="space-y-1">
+                  <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${registrationBadge[entry.status]}`}>
+                    {registrationLabels[entry.status]}
+                  </span>
+                  <h3 className="font-bold">
+                    {entry.status === 'PENDING'
+                      ? 'Đăng ký đã được gửi'
+                      : entry.status === 'APPROVED'
+                        ? 'Đội đã được duyệt tham gia giải'
+                        : 'Đăng ký đã bị từ chối'}
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    {entry.status === 'PENDING'
+                      ? 'Đang chờ Ban tổ chức xét duyệt'
+                      : entry.status === 'APPROVED'
+                        ? 'Đội hình đã được chốt.'
+                        : entry.reason || 'Đăng ký này không thể gửi lại.'}
                   </p>
-                )}
-                {entry.status === 'REJECTED' && (
-                  <p>
-                    Đăng ký đã bị từ chối. {entry.reason || ''} Chưa có thao tác gửi lại theo
-                    contract hiện tại.
+                </div>
+                <div className="border-t pt-3">
+                  <p className="truncate font-semibold">
+                    {selectedTeam?.name ||
+                      teams?.find((team) => String(team.id) === entry.teamId)?.name ||
+                      'Chưa tải được tên đội'}
                   </p>
-                )}
-              </div>
+                  <p className="text-xs text-muted-foreground">{entry.nominatedUserIds.length} cầu thủ đã đề cử</p>
+                </div>
+                <ul aria-label="Cầu thủ đã đề cử" className="grid gap-2 sm:grid-cols-2">
+                  {entry.nominatedUserIds.map((userId) => {
+                    const member = selection.members?.find((person) => String(person.userId) === String(userId));
+                    const name = member?.displayName || 'Chưa tải được tên cầu thủ';
+                    return (
+                      <li key={userId} className="flex min-w-0 items-center gap-3 rounded-lg border bg-card p-2.5">
+                        <UserAvatar src={member?.avatarUrl} name={name} className="size-9 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold" title={name}>{name}</p>
+                          {member && <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{String(userId) === owner ? 'Đội trưởng' : 'Thành viên'}</span>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
             )}
             {prep && (
               <div className="border-t pt-4 space-y-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider">
-                  Chọn người chơi thực tế
+                  Chọn cầu thủ tham gia
                 </h3>
                 <p>
-                  Yêu cầu {prep.minimum}–{prep.maximum} người; đã chọn {chosen.length}.
+                  Đã chọn {selectedCount}/{prep.maximum} cầu thủ
                 </p>
+                <p className="text-xs text-muted-foreground">Yêu cầu từ {prep.minimum} đến {prep.maximum} cầu thủ.</p>
+                {selectedCount < prep.minimum && <p className="text-sm text-amber-700" role="status">Chọn thêm {prep.minimum - selectedCount} cầu thủ để đủ số lượng tối thiểu.</p>}
                 {eligible.length < prep.minimum && (
                   <p role="status">
-                    Đội chỉ có {eligible.length}{" người đủ bằng chứng Membership; cần ít nhất "}
+                    Đội chỉ có {eligible.length}{" cầu thủ đủ điều kiện; cần ít nhất "}
                     {prep.minimum}. Cần ít nhất {prep.minimum} vận động viên. Mời người chơi và chờ
                     họ tự chấp nhận.
                   </p>
@@ -850,33 +964,77 @@ function RegistrationForm({ tournament: t, available, onChanged }) {
                   chọn người khác.
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  {eligible.map((m) => (
-                    <label
-                      key={m.membershipId}
-                      className="flex items-center gap-3 rounded-xl border bg-muted/60 p-3 text-sm"
-                    >
-                      <input
-                        type="checkbox"
-                        disabled={
-                          busy ||
-                          !!uncertain ||
-                          (entry && entry.status !== 'PENDING') ||
-                          (!chosen.includes(String(m.userId)) && chosen.length >= prep.maximum)
-                        }
-                        checked={chosen.includes(String(m.userId))}
-                        onChange={(e) =>
-                          setChosen((ids) =>
-                            e.target.checked
-                              ? [...ids, String(m.userId)]
-                              : ids.filter((id) => id !== String(m.userId)),
-                          )
-                        }
-                      />
-                      <span>
-                        {m.displayName} (@{m.username}) · ACTIVE
-                      </span>
-                    </label>
-                  ))}
+                  {playerCards.map((m) => {
+                    const PlayerCard = m.selectable ? 'label' : 'div';
+                    const checked = m.selectable && chosen.includes(String(m.userId));
+                    return (
+                      <PlayerCard
+                        key={m.userId}
+                        className={`flex min-w-0 items-start gap-3 rounded-xl border p-3 text-sm transition-colors ${m.selectable ? 'cursor-pointer hover:bg-muted/40' : ''} ${checked ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'bg-card'}`}
+                      >
+                        {m.selectable && (
+                          <input
+                            type="checkbox"
+                            className="mt-3 shrink-0"
+                            aria-label={m.displayName}
+                            disabled={
+                              busy ||
+                              !!uncertain ||
+                              (entry && entry.status !== 'PENDING') ||
+                              (!chosen.includes(String(m.userId)) && chosen.length >= prep.maximum)
+                            }
+                            checked={checked}
+                            onChange={(e) =>
+                              setChosen((ids) =>
+                                e.target.checked
+                                  ? [...ids, String(m.userId)]
+                                  : ids.filter((id) => id !== String(m.userId)),
+                              )
+                            }
+                          />
+                        )}
+                        <UserAvatar src={m.avatarUrl} name={m.displayName} className="size-10 shrink-0" />
+                        <span className="min-w-0 flex-1 space-y-1">
+                          <span className="block truncate font-semibold" title={m.displayName}>{m.displayName}</span>
+                          {m.username && <span className="block truncate text-xs text-muted-foreground" title={m.username}>@{m.username}</span>}
+                          <span className="inline-block rounded-full bg-muted px-2 py-0.5 text-xs font-medium">{m.isOwner ? 'Đội trưởng' : 'Thành viên'}</span>
+                          {!m.selectable && (
+                            <span className="block pt-1">
+                              <span className="mb-2 block text-xs text-muted-foreground">
+                                {ownerMembership?.status === 'ACTIVE'
+                                  ? 'Chưa đủ điều kiện thi đấu'
+                                  : 'Chưa kích hoạt tư cách cầu thủ'}
+                              </span>
+                              {!ownerMembership && (
+                                activationBlocked ? (
+                                  <Link to="/my-teams" className="text-xs text-primary underline">
+                                    Kiểm tra trạng thái trong Đội của tôi
+                                  </Link>
+                                ) : (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-auto whitespace-normal text-left"
+                                    disabled={busy || !!uncertain}
+                                    onClick={() => {
+                                      setActivationError('');
+                                      setActivationOpen(true);
+                                    }}
+                                  >
+                                    Kích hoạt tư cách cầu thủ
+                                  </Button>
+                                )
+                              )}
+                              {ownerMembership?.status === 'INVITED' && (
+                                <Link to="/my-teams" className="text-xs text-primary underline">Xem lời mời tham gia đội</Link>
+                              )}
+                            </span>
+                          )}
+                        </span>
+                      </PlayerCard>
+                    );
+                  })}
                 </div>
                 {(selection.members || []).some((m) => m.status === 'INVITED') && (
                   <p className="text-xs text-muted-foreground">
@@ -889,7 +1047,7 @@ function RegistrationForm({ tournament: t, available, onChanged }) {
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground">
-                  {"Máy chủ đã kiểm tra consent, generation và audit tại thời điểm đọc và sẽ kiểm tra lại khi gửi/duyệt. "}
+                  {"Điều kiện của cầu thủ sẽ được kiểm tra khi gửi và duyệt đăng ký. "}
                   {t.ranked
                     ? 'Giải xếp hạng cần Rank/enrollment hiện có khi duyệt.'
                     : 'Giải phong trào không tự tạo Rank/enrollment.'}
@@ -903,12 +1061,6 @@ function RegistrationForm({ tournament: t, available, onChanged }) {
                 className="space-y-1 rounded-xl border border-primary/30 bg-primary/5 p-4"
               >
                 <p className="font-semibold">{notice}</p>
-                {entry?.status === 'PENDING' && (
-                  <p>
-                    Đội {teams?.find((team) => String(team.id) === teamId)?.name || '#' + teamId} đã
-                    gửi đăng ký tham gia giải. Hồ sơ đang chờ Ban tổ chức xét duyệt.
-                  </p>
-                )}
               </div>
             )}
             {uncertain && (
@@ -961,6 +1113,32 @@ function RegistrationForm({ tournament: t, available, onChanged }) {
           </CardContent>
         </Card>
       </aside>
+      <Dialog open={activationOpen} onOpenChange={(open) => {
+        if (!open && !lock.current) setActivationOpen(false);
+      }}>
+        <DialogContent showCloseButton={!busy} className="sm:max-w-md">
+          <DialogTitle>Tham gia đội với tư cách cầu thủ</DialogTitle>
+          <DialogDescription>
+            Sau khi xác nhận, bạn sẽ trở thành thành viên của đội và có thể được chọn tham gia
+            thi đấu nếu đáp ứng điều kiện của giải.
+          </DialogDescription>
+          {selectedTeam && (
+            <div className="flex min-w-0 items-center gap-3 rounded-xl border bg-muted/30 p-3">
+              <div className="shrink-0"><TeamLogo team={selectedTeam} preview={false} /></div>
+              <p className="truncate font-semibold" title={selectedTeam.name}>{selectedTeam.name}</p>
+            </div>
+          )}
+          {activationError && <p role="alert" className="text-sm text-destructive">{activationError}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setActivationOpen(false)}>
+              {activationBlocked ? 'Đóng' : 'Hủy'}
+            </Button>
+            <Button type="button" className="bg-primary text-primary-foreground hover:bg-primary/90" disabled={busy || activationBlocked} onClick={joinOwnerAsPlayer}>
+              {busy ? 'Đang xác nhận…' : 'Xác nhận tham gia'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

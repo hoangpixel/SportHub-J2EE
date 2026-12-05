@@ -262,6 +262,7 @@ export default function TournamentManagementDetail({ row: initialRow, statusName
         >
           <RegistrationWorkflowV2
             tournamentId={row.id}
+            sportName={row.sportName}
             onInventory={receive}
             onBusyChange={onBusyChange}
           />
