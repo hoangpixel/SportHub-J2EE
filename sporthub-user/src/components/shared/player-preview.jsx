@@ -1,4 +1,4 @@
-import ImagePreview from './image-preview';
+import ImagePreview, { ImagePreviewText } from './image-preview';
 import UserAvatar from '@/components/auth/UserAvatar';
 import { Badge } from '@/components/ui/badge';
 import { UserRound } from 'lucide-react';
@@ -14,7 +14,7 @@ export default function PlayerPreview({ player, current }) {
   const name = player.fullName || player.username || 'Chưa có tên';
   return (
     <ImagePreview
-      pixels={230}
+      compact
       label={`Xem người chơi ${name}`}
       title={name}
       className="flex w-full max-w-full min-w-0 items-center justify-center gap-2.5 text-left"
@@ -22,7 +22,9 @@ export default function PlayerPreview({ player, current }) {
       details={
         <>
           {player.username && (
-            <p className="max-w-72 break-all text-sm text-muted-foreground">@{player.username}</p>
+            <ImagePreviewText className="text-sm text-muted-foreground">
+              @{player.username}
+            </ImagePreviewText>
           )}
           {current && <CurrentPlayerBadge />}
         </>
