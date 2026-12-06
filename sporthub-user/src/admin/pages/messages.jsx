@@ -649,9 +649,9 @@ export default function MessagesPage() {
         </div>
       </PageHeader>
 
-      <div className="mt-6 grid min-h-[650px] overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:grid-cols-[320px_minmax(0,1fr)_260px]">
-        <aside className="border-b border-border lg:border-b-0 lg:border-r">
-          <div className="space-y-3 border-b border-border p-4">
+      <div className="mt-6 grid overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:h-[650px] lg:grid-cols-[320px_minmax(0,1fr)_260px] lg:grid-rows-[minmax(0,1fr)]">
+        <aside className="flex min-h-0 flex-col border-b border-border lg:border-b-0 lg:border-r">
+          <div className="shrink-0 space-y-3 border-b border-border p-4">
             <label htmlFor="staff-support-search" className="block text-xs font-semibold">
               Tìm hội thoại
             </label>
@@ -694,7 +694,7 @@ export default function MessagesPage() {
             </NativeSearchableSelect>
           </div>
 
-          <div className="flex max-h-[570px] flex-col overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto max-lg:max-h-[570px]">
             {loading ? (
               <div className="p-5 text-center text-xs text-muted-foreground">
                 Đang tải hội thoại...
@@ -716,7 +716,7 @@ export default function MessagesPage() {
                   <button
                     key={conversation.id}
                     onClick={() => setSelectedConversation(conversation)}
-                    className={`flex min-w-0 items-start gap-3 border-b border-border p-4 text-left transition hover:bg-muted/60 ${active ? 'bg-primary/8' : ''}`}
+                    className={`flex w-full min-w-0 items-start gap-3 border-b border-border p-4 text-left transition hover:bg-muted/60 ${active ? 'bg-primary/8' : ''}`}
                   >
                     <UserAvatar src={conversation.customer?.avatarUrl} name={name} className="size-10" />
                     <span className="min-w-0 flex-1">
@@ -745,21 +745,21 @@ export default function MessagesPage() {
               type="button"
               disabled={loading}
               onClick={() => loadConversations(listPage + 1)}
-              className="w-full p-3 text-sm font-semibold disabled:opacity-50"
+              className="w-full shrink-0 p-3 text-sm font-semibold disabled:opacity-50"
             >
               Tải thêm hội thoại
             </button>
           )}
         </aside>
 
-        <section className="flex h-[min(75vh,800px)] min-h-[500px] min-w-0 flex-col lg:h-[650px]">
+        <section className="flex h-full min-h-0 min-w-0 flex-col max-lg:h-[max(500px,min(75vh,800px))]">
           {!selectedConversation ? (
             <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
               Chọn một hội thoại để bắt đầu xử lý.
             </div>
           ) : (
             <>
-              <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
+              <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
                 <div className="flex min-w-0 max-w-full items-center gap-3">
                   <UserAvatar key={customer?.id} src={customer?.avatarUrl} name={customer?.fullName || customer?.username || 'Khách hàng'} className="size-10" />
                   <div className="min-w-0">
@@ -813,73 +813,77 @@ export default function MessagesPage() {
                   const p = e.currentTarget;
                   stickToBottomRef.current = p.scrollHeight - p.scrollTop - p.clientHeight < 80;
                 }}
-                className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-muted/20 p-5"
+                className="flex-1 min-h-0 overflow-y-auto bg-muted/20"
               >
-                {messageMore && (
-                  <button
-                    onClick={() => loadMessages(selectedConversation.id, messagePage + 1)}
-                    className="text-xs text-primary"
-                  >
-                    Tin nhắn cũ hơn
-                  </button>
-                )}
-                {eventMore && (
-                  <button onClick={loadOlderEvents} className="ml-3 text-xs text-primary">
-                    Lịch sử xử lý cũ hơn
-                  </button>
-                )}
-                {messagesLoading ? (
-                  <div className="text-center text-xs text-muted-foreground">
-                    Đang tải tin nhắn...
-                  </div>
-                ) : timeline.length === 0 ? (
-                  <div className="text-center text-xs text-muted-foreground">Chưa có tin nhắn.</div>
-                ) : (
-                  timeline.map((message) => {
-                    if (message.kind === 'event')
-                      return (
-                        <div
-                          key={'event-' + message.id}
-                          className="text-center text-xs text-muted-foreground"
-                        >
-                          <p>{message.note}</p>
-                          <span>
-                            {message.actor?.fullName || message.actor?.username}{" "}{"· "}
-                            {formatDateTime(message.createdAt)}
-                          </span>
-                        </div>
-                      );
-                    const isCustomerMessage = message.sender?.id === customer?.id;
-                    const senderName =
-                      message.sender?.fullName || message.sender?.username || 'Người dùng';
-                    const senderRole = message.sender?.roles?.join(', ') || '';
-                    return (
-                      <div
-                        key={'message-' + message.id}
-                        className={`flex flex-col ${isCustomerMessage ? 'items-start' : 'items-end'}`}
+                <div className="flex min-h-full flex-col justify-end p-5">
+                  <div className="shrink-0 space-y-4">
+                    {messageMore && (
+                      <button
+                        onClick={() => loadMessages(selectedConversation.id, messagePage + 1)}
+                        className="text-xs text-primary"
                       >
-                        <div
-                          className={`min-w-0 max-w-[78%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl px-4 py-3 text-sm ${isCustomerMessage ? 'rounded-bl-md bg-card shadow-sm' : 'rounded-br-md bg-primary text-primary-foreground'}`}
-                        >
-                          <p>{message.content}</p>
-                          <div
-                            className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${isCustomerMessage ? 'text-muted-foreground' : 'text-primary-foreground/70'}`}
-                          >
-                            <span>{formatTime(message.sentAt)}</span>
-                            {!isCustomerMessage && <CheckCheck className="size-3" />}
-                          </div>
-                        </div>
-                        <span className="mt-1 px-1 text-[10px] text-muted-foreground">
-                          {senderName}
-                          {senderRole ? ` · ${senderRole}` : ''}
-                        </span>
+                        Tin nhắn cũ hơn
+                      </button>
+                    )}
+                    {eventMore && (
+                      <button onClick={loadOlderEvents} className="ml-3 text-xs text-primary">
+                        Lịch sử xử lý cũ hơn
+                      </button>
+                    )}
+                    {messagesLoading ? (
+                      <div className="text-center text-xs text-muted-foreground">
+                        Đang tải tin nhắn...
                       </div>
-                    );
-                  })
-                )}
+                    ) : timeline.length === 0 ? (
+                      <div className="text-center text-xs text-muted-foreground">Chưa có tin nhắn.</div>
+                    ) : (
+                      timeline.map((message) => {
+                        if (message.kind === 'event')
+                          return (
+                            <div
+                              key={'event-' + message.id}
+                              className="text-center text-xs text-muted-foreground"
+                            >
+                              <p>{message.note}</p>
+                              <span>
+                                {message.actor?.fullName || message.actor?.username}{" "}{"· "}
+                                {formatDateTime(message.createdAt)}
+                              </span>
+                            </div>
+                          );
+                        const isCustomerMessage = message.sender?.id === customer?.id;
+                        const senderName =
+                          message.sender?.fullName || message.sender?.username || 'Người dùng';
+                        const senderRole = message.sender?.roles?.join(', ') || '';
+                        return (
+                          <div
+                            key={'message-' + message.id}
+                            className={`flex flex-col ${isCustomerMessage ? 'items-start' : 'items-end'}`}
+                          >
+                            <div
+                              className={`min-w-0 max-w-[78%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl px-4 py-3 text-sm ${isCustomerMessage ? 'rounded-bl-md bg-card shadow-sm' : 'rounded-br-md bg-primary text-primary-foreground'}`}
+                            >
+                              <p>{message.content}</p>
+                              <div
+                                className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${isCustomerMessage ? 'text-muted-foreground' : 'text-primary-foreground/70'}`}
+                              >
+                                <span>{formatTime(message.sentAt)}</span>
+                                {!isCustomerMessage && <CheckCheck className="size-3" />}
+                              </div>
+                            </div>
+                            <span className="mt-1 px-1 text-[10px] text-muted-foreground">
+                              {senderName}
+                              {senderRole ? ` · ${senderRole}` : ''}
+                            </span>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
               </div>
 
-              <div className="border-t border-border bg-card p-4">
+              <div className="shrink-0 border-t border-border bg-card p-4">
                 {selectedConversation.status === 'CLOSED' ? (
                   <div className="rounded-xl bg-muted px-4 py-3 text-center text-xs text-muted-foreground">
                     Hội thoại đã đóng. Chỉ người quản lý có thể mở lại kèm lý do.
@@ -952,7 +956,7 @@ export default function MessagesPage() {
           )}
         </section>
 
-        <aside className="hidden min-w-0 border-l border-border bg-muted/20 p-5 lg:block">
+        <aside className="hidden min-h-0 min-w-0 overflow-y-auto border-l border-border bg-muted/20 p-5 lg:block">
           {!selectedConversation ? (
             <div className="text-center text-xs text-muted-foreground">Chưa chọn khách hàng.</div>
           ) : (

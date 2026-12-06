@@ -76,6 +76,39 @@ beforeEach(() => {
   socket.connect = null;
   socket.notify = null;
 });
+
+it('keeps a short timeline above the composer in a three-column layout with a full inbox', async () => {
+  const conversations = [
+    conversation,
+    ...Array.from({ length: 24 }, (_, index) => ({
+      ...conversation,
+      id: index + 2,
+      subject: `Yêu cầu hỗ trợ ${index + 2}`,
+    })),
+  ];
+  api.getStaffSupportConversations.mockResolvedValue({
+    data: { content: conversations, last: false },
+  });
+  const { container } = render(<MessagesPage />);
+
+  const message = await screen.findByText(first.content);
+  const timeline = message.closest('.min-h-full');
+  const viewport = timeline?.parentElement;
+  const chat = viewport?.closest('section');
+  const composer = screen.getByLabelText('Phản hồi công khai');
+  const sidebars = container.querySelectorAll('aside');
+
+  expect([...timeline.classList]).toEqual(expect.arrayContaining(['flex', 'flex-col', 'justify-end']));
+  expect([...viewport.classList]).toEqual(expect.arrayContaining(['flex-1', 'min-h-0', 'overflow-y-auto']));
+  expect([...chat.classList]).toEqual(expect.arrayContaining(['flex', 'flex-col', 'min-h-0', 'h-full']));
+  expect(viewport.nextElementSibling.classList.contains('shrink-0')).toBe(true);
+  expect(viewport.nextElementSibling.contains(composer)).toBe(true);
+  expect([...chat.parentElement.children]).toEqual([sidebars[0], chat, sidebars[1]]);
+  expect(within(sidebars[0]).getByText('Yêu cầu hỗ trợ 25')).toBeTruthy();
+  expect(within(sidebars[0]).getByRole('button', { name: 'Tải thêm hội thoại' })).toBeTruthy();
+  expect(within(sidebars[1]).getByText('Mã khách hàng')).toBeTruthy();
+});
+
 describe('Admin realtime conversation', () => {
   it('keeps message DOM and the list visible during a delayed realtime refresh', async () => {
     render(<MessagesPage />);
