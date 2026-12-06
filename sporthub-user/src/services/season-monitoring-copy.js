@@ -151,6 +151,28 @@ export const unknownCopy = [
 ];
 
 const lookup = (map, code, fallback) => (Object.hasOwn(map, code) ? map[code] : fallback);
+
+const evidenceCopy = {
+  NOT_VERIFIED: 'Chưa xác minh',
+  VERIFIED: 'Đã xác minh',
+  BLOCKED: 'Cần xử lý trước khi xác minh',
+  UNKNOWN: 'Chưa xác định',
+  MISSING: 'Thiếu minh chứng',
+  NOT_AUTHORIZED: 'Không có quyền kiểm tra',
+  NOT_ELIGIBLE: 'Không đủ điều kiện',
+};
+
+const matchStatusCopy = {
+  CREATED: 'Chờ xếp lịch',
+  SCHEDULED: 'Chờ thi đấu',
+  IN_PROGRESS: 'Đang thi đấu',
+  COMPLETED: 'Đã kết thúc',
+  CANCELLED: 'Đã hủy',
+};
+
+export const evidenceText = (code) => lookup(evidenceCopy, code, 'Chưa xác định');
+export const matchStatusText = (code) =>
+  lookup(matchStatusCopy, code, 'Chưa xác định trạng thái trận');
 export const diagnosticText = (code) => lookup(diagnosticCopy, code, unknownCopy);
 export const readinessText = (code) => lookup(readinessCopy, code, unknownCopy);
 export const outcomeText = (code) => lookup(outcomeCopy, code, unknownCopy);

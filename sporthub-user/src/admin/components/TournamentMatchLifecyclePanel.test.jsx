@@ -90,7 +90,7 @@ it('SCHEDULED exposes separate START with no client start time', async () => {
 it('unavailable writer never posts', async () => {
   api.capabilities.mockResolvedValue({ available: false });
   show();
-  await screen.findByText(/Máy chủ chưa bật workflow/);
+  await screen.findByText('Máy chủ hiện chưa hỗ trợ xếp lịch hoặc bắt đầu trận.');
   expect(screen.getByLabelText('Sân thi đấu').disabled).toBe(true);
   expect(screen.getByRole('button', { name: 'Xác nhận xếp lịch' }).disabled).toBe(true);
   expect(api.submit).not.toHaveBeenCalled();
@@ -121,11 +121,11 @@ it('timeout/remount stays locked; only exact GET evidence unlocks without POST r
   const rendered = show();
   await fill();
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xếp lịch' }));
-  await screen.findByText(/Previous action needs a status check/);
+  await screen.findByText('Cần kiểm tra trạng thái của thao tác trước.');
   expect(sessionStorage.getItem(key)).not.toBeNull();
   rendered.unmount();
   const remount = show({ ...base, status: 'SCHEDULED', version: '2', lastCommandId: B });
-  await screen.findByText(/Previous action needs a status check/);
+  await screen.findByText('Cần kiểm tra trạng thái của thao tác trước.');
   expect(screen.getByRole('button', { name: 'Bắt đầu trận đấu' }).disabled).toBe(true);
   remount.rerender(
     <Panel
@@ -149,7 +149,7 @@ it('legacy unknown intent unlocks only after authenticated NOT_APPLIED GET; neve
   await waitFor(() => expect(screen.getByRole('button', { name: 'Ki\u1ec3m tra tr\u1ea1ng th\u00e1i' }).disabled).toBe(false));
   api.inspectCommand.mockResolvedValue({ outcome: 'NOT_APPLIED' });
   fireEvent.click(screen.getByRole('button', { name: 'Ki\u1ec3m tra tr\u1ea1ng th\u00e1i' }));
-  await screen.findByText(/Máy chủ xác nhận chưa có lệnh/);
+  await screen.findByText(/Máy chủ xác nhận thao tác trước chưa được lưu/);
   expect(sessionStorage.getItem(legacyKey)).toBeNull();
   expect(sessionStorage.getItem(legacyKey + '.resolved.' + A)).not.toBeNull();
   expect(api.submit).not.toHaveBeenCalled();

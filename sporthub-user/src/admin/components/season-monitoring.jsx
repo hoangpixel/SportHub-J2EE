@@ -1,6 +1,6 @@
 import { sortSportOptions } from '@/services/sport-options';
 import { AdminReadState } from '@/admin/components/admin-read-state';
-import { finalizeNotice, technicalView, runtimeModeText } from '@/services/season-admin-copy';
+import { finalizeNotice, technicalView, runtimeModeText, statusText } from '@/services/season-admin-copy';
 import './season-admin.css';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -28,12 +28,15 @@ import SearchableSelect from '@/components/shared/searchable-select';
 import { seasonService as api } from '@/services/seasonService';
 import { getPublicSports } from '@/services/parity-adapters';
 import { seasonLabels } from '@/services/season-contract';
+import { rankTierLabel } from '@/services/rank-appearance';
 
 import {
   actionText,
   diagnosticText,
+  evidenceText,
   installationText,
   lifecycleText,
+  matchStatusText,
   needsReview,
   outcomeText,
   readinessText,
@@ -113,7 +116,7 @@ export function RuntimeNotice({ mode }) {
       {finalNotice}
       {typeof mode === 'string' && mode.length > 0 && (
         <span className="mt-2 block">
-          Chế độ từ máy chủ: {runtimeModeText(mode)} ({mode}).
+          Chế độ từ máy chủ: {runtimeModeText(mode)}.
         </span>
       )}
       <span className="mt-2 block">
@@ -279,13 +282,13 @@ function SportResult({ sport, sports }) {
 
 function SeasonReadiness({ data }) {
   const fields = [
-    ['Trạng thái mùa', seasonLabels[data.status] || 'Chưa xác định'],
-    ['Bước xử lý', seasonLabels[data.lifecycle] || lifecycleText(data.lifecycle)],
+    ['Trạng thái mùa', statusText(data.status)],
+    ['Bước xử lý', Object.hasOwn(seasonLabels, data.lifecycle) ? statusText(data.lifecycle) : lifecycleText(data.lifecycle)],
     ['Bằng chứng kích hoạt mùa', localDate(data.activationProof)],
     ['Dữ liệu xác minh', data.evidenceConsistent === true ? 'Nhất quán' : 'Chưa được xác nhận'],
     ['Điều kiện dữ liệu', data.candidateGateEligible === true ? 'Đã đạt' : 'Chưa đạt'],
-    ['Minh chứng chốt', data.finalizationEvidence ?? 'Chưa xác minh'],
-    ['Minh chứng hủy', data.voidEvidence ?? 'Chưa xác minh'],
+    ['Minh chứng chốt', evidenceText(data.finalizationEvidence)],
+    ['Minh chứng hủy', evidenceText(data.voidEvidence)],
     ['Người chơi có dữ liệu đầu mùa', data.enrollmentCount ?? '—'],
     ['Trận đã gắn mùa', data.boundMatchCount ?? '—'],
     ['Trận đã hoàn tất', data.completedMatchCount ?? '—'],
@@ -325,8 +328,8 @@ function SeasonReadiness({ data }) {
                 {row.userId ? ` · Người chơi #${row.userId}` : ''}
               </summary>
               <div className="mt-3 space-y-3">
-                {row.currentRating != null && <p>{row.rankTier} · {row.currentRating} Elo · phiên bản kích hoạt {row.activationVersion}</p>}
-                {row.tournamentId && <p>Giải #{row.tournamentId} · {row.status}</p>}
+                {row.currentRating != null && <p>{rankTierLabel(row.rankTier)} · {row.currentRating} Elo · phiên bản kích hoạt {row.activationVersion}</p>}
+                {row.tournamentId && <p>Giải #{row.tournamentId} · {matchStatusText(row.status)}</p>}
                 <Findings findings={row.findings} />
                 <Technical value={row} />
               </div>
@@ -341,6 +344,9 @@ function SeasonReadiness({ data }) {
           activity: data.activity,
           dataReadiness: data.dataReadiness,
           readConsistency: data.readConsistency,
+          finalizationEvidence: data.finalizationEvidence,
+          voidEvidence: data.voidEvidence,
+          runtimeMode: data.runtimeMode,
         }}
       />
     </>
@@ -549,7 +555,7 @@ export function SchedulerView({ data, unavailable = false }) {
         </CardContent>
       </Card>
       {data.reason === 'V27_AUTOMATION_UNAVAILABLE' && (
-        <p className="rounded-lg border p-4 text-sm">Runtime V27 chưa hỗ trợ ghi tự động theo Workflow V2. Lịch ghi legacy bị chặn trên profile này.</p>
+        <p className="rounded-lg border p-4 text-sm">V27 chưa hỗ trợ tự động chuyển trạng thái mùa. Quản trị viên vẫn có thể thực hiện các thao tác được cấp quyền.</p>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric
@@ -723,6 +729,8 @@ export function SchedulerView({ data, unavailable = false }) {
               instanceId: data.instanceId,
               lastTickInstanceId: tick?.instanceId,
               enabled: data.enabled,
+              runtimeMode: data.runtimeMode,
+              reason: data.reason,
             }}
           />
         </CardContent>

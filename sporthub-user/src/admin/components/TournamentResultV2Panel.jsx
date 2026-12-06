@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { getAuthClaims, hasPermission } from '@/services/authz';
 import * as api from '@/services/tournamentResultV2Service';
+import { matchGroupLabel, matchRoundLabel, matchStatusLabel } from '@/services/match-management-copy';
 import TournamentMatchLifecyclePanel from './TournamentMatchLifecyclePanel';
 
 const inputClass = 'w-full rounded-lg border bg-background p-2 text-sm';
@@ -127,8 +128,8 @@ export default function TournamentResultV2Panel({
         setPending(false);
         setNotice(
           old.kind === 'attest'
-            ? 'Đã xác minh xác nhận tinh thần thể thao đã lưu. Kết quả là thao tác riêng.'
-            : 'Đã xác minh trận đã hoàn tất. Lượt đọc này không trả tỷ số hoặc bảng điểm.',
+            ? 'Đã lưu xác nhận tinh thần thể thao. Bạn có thể tiếp tục nhập tỷ số.'
+            : 'Đã xác minh trận đã hoàn tất. Tỷ số sẽ hiển thị khi tải được kết quả đã lưu.',
         );
       } else setPending(!!old);
       if (data.status === 'IN_PROGRESS' && data.homeEntryId && data.awayEntryId) {
@@ -451,13 +452,7 @@ export default function TournamentResultV2Panel({
             <p className="font-semibold">
               {metadata?.tournamentName || 'Giải đấu'}{" · "}
               {view.stage === 'GROUP' ? 'Vòng bảng' : 'Loại trực tiếp'}{" · "}
-              {{
-                CREATED: 'Đã tạo',
-                SCHEDULED: 'Đã lên lịch',
-                IN_PROGRESS: 'Đang thi đấu',
-                COMPLETED: 'Hoàn tất',
-                CANCELLED: 'Đã hủy',
-              }[view.status] || 'Chưa xác định'}
+              {matchStatusLabel(view.status)}
             </p>
             <div className="match-summary-versus" aria-label="Hai đội đối đầu">
               <div className="match-summary-team match-summary-home">
@@ -474,7 +469,7 @@ export default function TournamentResultV2Panel({
             </div>
             {metadata?.roundName && (
               <span className="match-summary-round">
-                {metadata.roundName.replace(/^Round\s+(\d+)/i, 'Vòng $1')}
+                {matchRoundLabel(metadata.roundName)}
               </span>
             )}
             {view.attestationCommandId && <p>Đã xác nhận tinh thần thể thao cho trận đấu.</p>}
@@ -684,7 +679,7 @@ export default function TournamentResultV2Panel({
         .filter((m) => m.matchId === matchId)
         .map((m) => (
           <p key={m.matchId} role="status">
-            {teamName(0)} – {teamName(1)}: {m.matchStatus} · {m.homeScore ?? '—'}{" – "}
+            {teamName(0)} – {teamName(1)}: {matchStatusLabel(m.matchStatus)} · {m.homeScore ?? '—'}{" – "}
             {m.awayScore ?? '—'}
             {m.winnerEntryId
               ? ' · Đội thắng: ' +
@@ -712,7 +707,7 @@ export default function TournamentResultV2Panel({
         {full?.groups.map((g) => (
           <div key={g.number} className="overflow-hidden rounded-xl border bg-card shadow-sm">
             <div className="border-b bg-muted/40 px-4 py-3">
-              <h4 className="font-semibold">{g.name}</h4>
+              <h4 className="font-semibold">{matchGroupLabel(g.name)}</h4>
             </div>
             <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">

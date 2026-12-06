@@ -6,6 +6,7 @@ import { getTournamentVenues, getTournamentCourts } from '@/services/tournamentL
 import { vietnamTimeToUtc, vietnamDate } from '@/services/season-admin-v2';
 import * as lifecycle from '@/services/tournamentMatchLifecycleService';
 import { errorMessage } from '@/services/tournamentResultV2Service';
+import { matchReadError } from '@/services/match-management-copy';
 const input = 'w-full rounded-lg border bg-background p-2 text-sm';
 export default function TournamentMatchLifecyclePanel({
   view,
@@ -69,7 +70,7 @@ export default function TournamentMatchLifecyclePanel({
       setStored(null);
       setPending(true);
       setError(
-        'Không đọc được dấu lệnh đã lưu. Không gửi lại; cần kiểm tra lệnh gốc trước khi tiếp tục.',
+        'Không đọc được thông tin thao tác trước. Hãy kiểm tra trạng thái trước khi thao tác tiếp.',
       );
     }
   }, [key, view]);
@@ -83,7 +84,7 @@ export default function TournamentMatchLifecyclePanel({
         if (active) setCap(c);
       })
       .catch((e) => {
-        if (active) setError(errorMessage(e));
+        if (active) setError(matchReadError(e, 'Không tải được thông tin xếp lịch và bắt đầu trận.'));
       });
     if (canSchedule && view.status === 'CREATED')
       Promise.all([getTournament(view.tournamentId), getTournamentVenues()])
@@ -94,7 +95,7 @@ export default function TournamentMatchLifecyclePanel({
           setVenue(t.location?.venueId ? String(t.location.venueId) : '');
         })
         .catch((e) => {
-          if (active) setError(errorMessage(e));
+          if (active) setError(matchReadError(e, 'Không tải được thông tin giải hoặc cơ sở thi đấu.'));
         });
     return () => {
       active = false;
@@ -110,7 +111,8 @@ export default function TournamentMatchLifecyclePanel({
         if (alive.current && n === courtTicket.current) setCourts(rows);
       })
       .catch((e) => {
-        if (alive.current && n === courtTicket.current) setError(errorMessage(e));
+        if (alive.current && n === courtTicket.current)
+          setError(matchReadError(e, 'Không tải được danh sách sân thi đấu.'));
       });
   }, [venue, tournament]);
   const duration = tournament?.matchDurationMinutes;
@@ -137,7 +139,7 @@ export default function TournamentMatchLifecyclePanel({
       if (!alive.current) return;
       if (result.outcome === 'UNRESOLVED') {
         setError(
-          'Chưa thể xác định lệnh gốc: phiên bản hoặc trạng thái trận đã thay đổi. Giữ nguyên dấu lệnh, không gửi lại POST; cần kiểm tra lịch sử lệnh trên máy chủ.',
+          'Chưa thể xác định lệnh gốc vì thông tin trận đã thay đổi. Hãy kiểm tra lịch sử thao tác trước khi thử lại.',
         );
         return;
       }
@@ -150,15 +152,16 @@ export default function TournamentMatchLifecyclePanel({
       const message =
         result.outcome === 'APPLIED'
           ? 'Đã xác minh lệnh gốc đã được lưu. Không gửi lại; dữ liệu trận sẽ được tải lại.'
-          : 'Máy chủ xác nhận chưa có lệnh này trong ledger của môi trường hiện tại tại thời điểm đối chiếu. Hãy kiểm tra dữ liệu trận được tải lại, sửa sân/giờ rồi chủ động thử lại; hệ thống không tự gửi POST.';
+          : 'Máy chủ xác nhận thao tác trước chưa được lưu tại thời điểm kiểm tra. Hãy xem lại thông tin trận trước khi thử lại.';
       setNotice(message);
       await onChanged();
       onNotice?.(message);
     } catch (e) {
       if (alive.current)
         setError(
-          lifecycle.failureMessage(e) ||
-            'Chưa đối chiếu được lệnh gốc. Hãy kiểm tra kết nối/quyền và thử lại nút đối chiếu; không gửi lại POST.',
+          matchReadError(e,
+            'Chưa đối chiếu được lệnh gốc. Hãy kiểm tra kết nối và quyền truy cập rồi chọn Kiểm tra trạng thái.',
+          ),
         );
     } finally {
       lock.current = false;
@@ -264,12 +267,11 @@ export default function TournamentMatchLifecyclePanel({
       {pending && (
         <>
           <p role="status">
-            Previous action needs a status check.
+            Cần kiểm tra trạng thái của thao tác trước.
           </p>
           {stored?.storageKey === legacyKey && (
             <p>
-              Dấu lệnh cũ chưa gắn nguồn dữ liệu; không suy ra kết quả từ Match có cùng ID ở
-              database khác.
+              Chưa xác định được nguồn dữ liệu của thao tác trước. Hãy kiểm tra trạng thái để xác nhận.
             </p>
           )}
           <Button variant="outline" disabled={busy || !stored || !cap?.context} onClick={reconcile}>
@@ -278,7 +280,7 @@ export default function TournamentMatchLifecyclePanel({
         </>
       )}
       {cap?.available === false && (
-        <p role="status">Máy chủ chưa bật workflow lịch/bắt đầu trận. Không thể ghi dữ liệu.</p>
+        <p role="status">Máy chủ hiện chưa hỗ trợ xếp lịch hoặc bắt đầu trận.</p>
       )}
       {view.status === 'CREATED' && !canSchedule && (
         <p role="status">

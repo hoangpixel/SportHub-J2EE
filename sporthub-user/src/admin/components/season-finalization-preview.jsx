@@ -356,7 +356,7 @@ export function PreviewProjection({ data: p, sportName, onPage, refresh, loading
       </p>
       {typeof p.runtimeMode === 'string' && (
         <p className="text-sm text-muted-foreground">
-          Chế độ từ máy chủ: {runtimeModeText(p.runtimeMode)} ({p.runtimeMode}).
+          Chế độ từ máy chủ: {runtimeModeText(p.runtimeMode)}.
         </p>
       )}
       <p className="text-sm text-muted-foreground">
@@ -460,6 +460,12 @@ export function PreviewProjection({ data: p, sportName, onPage, refresh, loading
           <dd className="font-mono">{p.evidenceFingerprint}</dd>
           <dt>Chính sách</dt>
           <dd>{p.policyId}</dd>
+          {typeof p.runtimeMode === 'string' && (
+            <>
+              <dt>Mã chế độ vận hành</dt>
+              <dd className="font-mono">{p.runtimeMode}</dd>
+            </>
+          )}
         </dl>
       </details>
     </div>

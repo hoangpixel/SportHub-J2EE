@@ -132,13 +132,15 @@ it('committed score and winner are rendered only after an authoritative competit
   await chooseDropdownOption(screen.getByRole('combobox', { name: 'Trận đấu đã lưu' }), '9');
   await screen.findByText('Trận đấu đã kết thúc');
   api.readCompetition.mockResolvedValue({
-    groups: [],
+    groups: [{ number: 1, name: 'Group A', rows: [] }],
     matches: [
       { matchId: '9', matchStatus: 'COMPLETED', homeScore: 11, awayScore: 7, winnerEntryId: '901' },
     ],
   });
   fireEvent.click(screen.getByRole('button', { name: 'Tải lại bảng xếp hạng' }));
-  await screen.findByText(/11 – 7/);
+  await screen.findByText(/Đã kết thúc · 11 – 7/);
+  expect(screen.getByRole('heading', { name: 'Bảng A' })).toBeTruthy();
+  expect(screen.queryByText(/COMPLETED/)).toBeNull();
   expect(api.readCompetition).toHaveBeenCalledWith('4', '9');
   expect(api.record).not.toHaveBeenCalled();
 });
@@ -160,6 +162,17 @@ function score(home = '2', away = '1') {
   fireEvent.change(screen.getByLabelText('Điểm đội 1'), { target: { value: home } });
   fireEvent.change(screen.getByLabelText('Điểm đội 2'), { target: { value: away } });
 }
+it('explains a rejected sportsmanship confirmation in Vietnamese', async () => {
+  const code = 'EXPLICIT_FINAL_TOTALS_REQUIRED';
+  api.attest.mockRejectedValue({ response: { status: 400, data: { message: code } } });
+  await open();
+  fair();
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận tinh thần thể thao' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('Điểm phải là số nguyên từ 0 trở xuống.');
+  expect(alert.textContent).not.toContain(code);
+  expect(api.record).not.toHaveBeenCalled();
+});
 it('attestation first then separate actual-player RESULT, version/IDs and fresh persisted completion', async () => {
   await open();
   score();
@@ -168,7 +181,7 @@ it('attestation first then separate actual-player RESULT, version/IDs and fresh 
   api.attest.mockResolvedValue({ commandId: A });
   api.readMatch.mockResolvedValue(attested());
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận tinh thần thể thao' }));
-  await screen.findByText(/Đã xác minh xác nhận/);
+  await screen.findByText(/Đã lưu xác nhận tinh thần thể thao/);
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Lưu kết quả trận đấu' }).disabled).toBe(false),
   );
@@ -263,19 +276,41 @@ it('fresh GET with original attestation ref reconciles unknown without replay', 
   await screen.findByRole('alert');
   api.readMatch.mockResolvedValue(attested());
   fireEvent.click(screen.getByRole('button', { name: 'Tải lại trận đấu' }));
-  await screen.findByText(/Đã xác minh xác nhận/);
+  await screen.findByText(/Đã lưu xác nhận tinh thần thể thao/);
   expect(sessionStorage.getItem(key)).toBeNull();
   expect(api.record).not.toHaveBeenCalled();
   expect(api.attest).toHaveBeenCalledTimes(1);
 });
+it.each([
+  [400, 'EXPLICIT_SCORES_REQUIRED', 'Nhập tỷ số cho cả hai đội, kể cả khi tỷ số là 0.'],
+  [409, 'MATCH_NOT_RECORDABLE', 'Trận không ở trạng thái cho phép ghi kết quả. Hãy tải lại trận để kiểm tra.'],
+  [403, 'PERSISTED_MATCH_PERMISSION_REQUIRED', 'Bạn không có quyền ghi kết quả cho trận này.'],
+  [409, 'UNKNOWN_RESULT_CONFLICT', 'Máy chủ từ chối lưu tỷ số. Hãy tải lại trận để kiểm tra.'],
+])('shows a Vietnamese score rejection for HTTP %i %s', async (status, code, copy) => {
+  api.readMatch.mockResolvedValue(attested());
+  api.record.mockRejectedValue({ response: { status, data: { message: code } } });
+  await open();
+  score();
+  crypto.randomUUID.mockReset().mockReturnValue(R);
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu kết quả trận đấu' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain(copy);
+  expect(alert.textContent).not.toContain(code);
+  expect(screen.queryByRole('region', { name: 'Kết quả đã lưu' })).toBeNull();
+  expect(sessionStorage.getItem(key)).toBeNull();
+  expect(api.record).toHaveBeenCalledTimes(1);
+});
+
 it('unknown result keeps locked until original completed command GET, never replays', async () => {
   api.readMatch.mockResolvedValue(attested());
   await open();
   score();
   crypto.randomUUID.mockReset().mockReturnValue(R);
-  api.record.mockRejectedValue({ response: { status: 500 } });
+  api.record.mockRejectedValue({ response: { status: 500, data: { message: 'Unexpected storage failure' } } });
   fireEvent.click(screen.getByRole('button', { name: 'Lưu kết quả trận đấu' }));
-  await screen.findByRole('alert');
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('Chưa xác định được tỷ số đã được lưu hay chưa.');
+  expect(alert.textContent).not.toContain('Unexpected storage failure');
   api.readMatch.mockResolvedValue(attested());
   fireEvent.click(screen.getByRole('button', { name: 'Tải lại trận đấu' }));
   await screen.findByLabelText('Nguyễn Minh An');

@@ -144,6 +144,21 @@ it('initializes the server tournament filter from the tournament page link', asy
   await waitFor(() => expect(getStaffMatches).toHaveBeenLastCalledWith(0, '7', {}));
   expect(await screen.findByRole('heading', { name: 'Giải giao lưu' })).toBeTruthy();
 });
+it('keeps unknown API errors and match statuses out of the match list display', async () => {
+  getStaffMatches
+    .mockRejectedValueOnce({ response: { status: 500, data: { message: 'Unexpected server error' } } })
+    .mockResolvedValueOnce({ data: {
+      content: [{ ...match, status: 'UNRECOGNIZED_STATUS', roundName: 'Round 2' }],
+      last: true,
+    } });
+  mount('/admin/matches?tournamentId=7');
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toBe('Không thể tải trận đấu. Hãy thử lại.');
+  fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+  expect(await screen.findByText('Chưa xác định trạng thái trận')).toBeTruthy();
+  expect(screen.getByText('Vòng 2')).toBeTruthy();
+  expect(screen.queryByText(/Unexpected server error|UNRECOGNIZED_STATUS/)).toBeNull();
+});
 it('opens the existing completed match results in the selected tournament', async () => {
   getStaffMatches.mockResolvedValue({
     data: { content: [{ ...match, status: 'COMPLETED', team1Score: 2, team2Score: 1 }], last: true },

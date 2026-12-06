@@ -5,7 +5,8 @@ export const versionText = (value) =>
   Number.isInteger(value) && value > 0 ? `Bản số ${value}` : 'Chưa xác định';
 export const sourceText = (value) =>
   ({ MANUAL: 'Thủ công', SCHEDULER: 'Hệ thống' })[value] || 'Chưa xác định nguồn thao tác';
-export const statusText = (value) => seasonLabels[value] || 'Chưa xác định';
+export const statusText = (value) =>
+  Object.hasOwn(seasonLabels, value) ? seasonLabels[value] : 'Chưa xác định';
 export const finalizeNotice =
   'Việc kết thúc mùa được thực hiện tại trang chi tiết từng mùa giải sau khi hệ thống xác minh dữ liệu, quyền quản trị và cấu hình vận hành.';
 const runtimeModes = {
@@ -13,9 +14,11 @@ const runtimeModes = {
   ControlledE2E: 'E2E có kiểm soát',
   ControlledManualSandbox: 'Sandbox thủ công có kiểm soát',
   LocalDevelopment: 'Phát triển cục bộ',
+  V27_WORKFLOW_V2: 'Vận hành V27',
+  LOCAL_LEGACY: 'Quy trình cũ trên môi trường cục bộ',
 };
 export const runtimeModeText = (value) =>
-  Object.hasOwn(runtimeModes, value) ? runtimeModes[value] : value;
+  Object.hasOwn(runtimeModes, value) ? runtimeModes[value] : 'Chưa xác định chế độ vận hành';
 export const navStyle =
   'season-action-link inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-semibold shadow-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none';
 export const technicalLabels = {
@@ -28,6 +31,10 @@ export const technicalLabels = {
   activity: 'Hoạt động',
   dataReadiness: 'Tình trạng dữ liệu',
   readConsistency: 'Chế độ đọc',
+  finalizationEvidence: 'Minh chứng chốt',
+  voidEvidence: 'Minh chứng hủy',
+  runtimeMode: 'Chế độ vận hành',
+  reason: 'Lý do',
   installationProfile: 'Loại dữ liệu ban đầu',
   instanceId: 'Mã máy chủ',
   lastTickInstanceId: 'Máy chủ của lần chạy gần nhất',

@@ -13,6 +13,7 @@ import { PageHeader, StatusBadge } from '@/components/shared';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { matchReadError, matchRoundLabel, matchStatusLabel, tournamentStatusLabel } from '@/services/match-management-copy';
 import {
   Trophy,
   ArrowLeft,
@@ -25,22 +26,20 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import './matches.css';
-const statuses = {
-  CREATED: ['Chờ xếp lịch', 'warning'],
-  SCHEDULED: ['Chờ thi đấu', 'info'],
-  IN_PROGRESS: ['Đang thi đấu', 'success'],
-  COMPLETED: ['Đã kết thúc', 'neutral'],
-  CANCELLED: ['Đã hủy', 'destructive'],
-  PENDING: ['Chờ xếp lịch', 'warning'],
-  BYE: ['Miễn đấu', 'neutral'],
+const statusTones = {
+  CREATED: 'warning',
+  SCHEDULED: 'info',
+  IN_PROGRESS: 'success',
+  CANCELLED: 'destructive',
+  PENDING: 'warning',
 };
 const matchTime = (value) =>
   value
     ? value.slice(0, 10).split('-').reverse().join('/') + ' · ' + value.slice(11, 16)
     : 'Chưa có lịch thi đấu';
 function MatchStatus({ status }) {
-  const [label, tone] = statuses[status] || [status || 'Chưa xác định', 'neutral'];
-  return <StatusBadge tone={tone}>{label}</StatusBadge>;
+  const tone = Object.hasOwn(statusTones, status) ? statusTones[status] : 'neutral';
+  return <StatusBadge tone={tone}>{matchStatusLabel(status)}</StatusBadge>;
 }
 
 import { useEffect, useRef, useState, useCallback } from 'react';
@@ -85,7 +84,7 @@ export function StaffMatchControl({ match, onOperate, canManage = true }) {
     >
       <span className="match-tile-heading">
         <span>{match.tournamentName || 'Giải đấu'}</span>
-        <small>{match.roundName || 'Chưa cập nhật vòng đấu'}</small>
+        <small>{matchRoundLabel(match.roundName) || 'Chưa cập nhật vòng đấu'}</small>
       </span>
       <span className="match-tile-main">
         <span className="match-tile-teams">
@@ -152,9 +151,12 @@ export default function MatchesPage() {
       .then(({ data }) => {
         if (!request.signal.aborted) setCatalog({ items: data, loading: false, error: '' });
       })
-      .catch(() => {
+      .catch((error) => {
         if (!request.signal.aborted)
-          setCatalog({ items: [], loading: false, error: 'Không tải được danh sách giải đấu.' });
+          setCatalog({
+            items: [], loading: false,
+            error: matchReadError(error, 'Không tải được danh sách giải đấu. Hãy thử lại.'),
+          });
       });
     return () => request.abort();
   }, [canRead, catalogRevision]);
@@ -253,7 +255,7 @@ export default function MatchesPage() {
                       {(item.sportName || item.status) && (
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           {item.sportName && <span>{item.sportName}</span>}
-                          {item.status && <StatusBadge tone="neutral">{tournamentStatuses[item.status] || item.status}</StatusBadge>}
+                          {item.status && <StatusBadge tone="neutral">{tournamentStatusLabel(item.status)}</StatusBadge>}
                         </div>
                       )}
                     </div>
@@ -289,14 +291,6 @@ export default function MatchesPage() {
   );
 }
 
-const tournamentStatuses = {
-  UPCOMING: 'Sắp diễn ra',
-  REGISTRATION_OPEN: 'Đang mở đăng ký',
-  ONGOING: 'Đang diễn ra',
-  COMPLETED: 'Đã kết thúc',
-  CANCELLED: 'Đã hủy',
-};
-
 function TournamentMatches({ tournamentId, tournament, backLink, canManage }) {
   const [items, setItems] = useState([]),
     [page, setPage] = useState(0),
@@ -329,7 +323,7 @@ function TournamentMatches({ tournamentId, tournament, backLink, canManage }) {
     } catch (e) {
       if (request === requests.current) {
         setItems([]);
-        setError(e.response?.data?.message || 'Không thể tải trận đấu.');
+        setError(matchReadError(e, 'Không thể tải trận đấu. Hãy thử lại.'));
       }
     } finally {
       if (request === requests.current) setLoading(false);
@@ -412,7 +406,7 @@ function TournamentMatches({ tournamentId, tournament, backLink, canManage }) {
               <option value="">Tất cả trạng thái</option>
               {['CREATED', 'SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].map((status) => (
                 <option key={status} value={status}>
-                  {statuses[status][0]}
+                  {matchStatusLabel(status)}
                 </option>
               ))}
             </NativeSearchableSelect>
@@ -531,7 +525,7 @@ function TournamentMatches({ tournamentId, tournament, backLink, canManage }) {
               ) : (
                 <section className="grid gap-3 p-4" aria-label="Thông tin trận đấu">
                   <MatchStatus status={selected.status} />
-                  <p>{selected.roundName || 'Chưa cập nhật vòng đấu'}</p>
+                  <p>{matchRoundLabel(selected.roundName) || 'Chưa cập nhật vòng đấu'}</p>
                   <p>{matchTime(selected.scheduledStartAt)}</p>
                   <p className="text-2xl font-bold">
                     {selected.team1Score ?? '—'} : {selected.team2Score ?? '—'}

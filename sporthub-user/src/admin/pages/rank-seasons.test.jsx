@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import RankSeasonsPage, { CreateSeasonDialog, SeasonDetail, SeasonFilters } from './rank-seasons';
-import { RankReadinessPage, RankSchedulerPage } from '@/admin/components/season-monitoring';
+import { RankReadinessPage, RankSchedulerPage, ReadinessView } from '@/admin/components/season-monitoring';
 import client from '@/config/axiosClient';
 import { hasPermission } from '@/services/authz';
 
@@ -41,6 +41,39 @@ const mount = (element = <RankSeasonsPage />, url = '/admin/rank-seasons') =>
     <MemoryRouter initialEntries={[url]}>{element}</MemoryRouter>,
   );
 const mountDetail = () => mount(<SeasonDetail id="9" />, '/admin/rank-seasons/9?sportId=6');
+
+it.each([
+  ['NOT_VERIFIED', 'VERIFIED', 'Chưa xác minh', 'Đã xác minh'],
+  ['BLOCKED', 'MISSING', 'Cần xử lý trước khi xác minh', 'Thiếu minh chứng'],
+  ['NOT_AUTHORIZED', 'NOT_ELIGIBLE', 'Không có quyền kiểm tra', 'Không đủ điều kiện'],
+  ['UNKNOWN', 'UNRECOGNIZED', 'Chưa xác định', 'Chưa xác định'],
+  [null, undefined, 'Chưa xác định', 'Chưa xác định'],
+])('formats season evidence (%s / %s) for administrators', (finalizationEvidence, voidEvidence, finalLabel, voidLabel) => {
+  mount(<ReadinessView data={{ seasonId: '9', finalizationEvidence, voidEvidence }} />);
+  const valueFor = (label) => screen.getByText(label, { selector: 'dt' }).nextElementSibling.textContent;
+  expect(valueFor('Minh chứng chốt')).toBe(finalLabel);
+  expect(valueFor('Minh chứng hủy')).toBe(voidLabel);
+  const technical = screen.getByText('Thông tin kỹ thuật').closest('details');
+  expect(technical.open).toBe(false);
+  const debug = JSON.parse(technical.querySelector('pre').textContent);
+  expect(debug['Minh chứng chốt']).toBe(finalizationEvidence);
+  expect(debug['Minh chứng hủy']).toBe(voidEvidence);
+});
+
+it('localizes match statuses and rank tiers in season readiness rows', () => {
+  mount(<ReadinessView data={{
+    seasonId: '9',
+    ranks: { items: [{ id: '1', rankTier: 'IRON', currentRating: 0, activationVersion: 2 }] },
+    matches: { items: [
+      { id: '2', tournamentId: '5', status: 'SCHEDULED' },
+      { id: '3', tournamentId: '5', status: 'UNRECOGNIZED' },
+    ] },
+  }} />);
+  expect(screen.getByText(/Sắt · 0 Elo/)).toBeTruthy();
+  expect(screen.getByText('Giải #5 · Chờ thi đấu')).toBeTruthy();
+  expect(screen.getByText('Giải #5 · Chưa xác định trạng thái trận')).toBeTruthy();
+});
+
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
@@ -531,4 +564,8 @@ it('reads the overview and keeps unknown evidence and scheduler capability visib
   mount(<RankSchedulerPage />);
   await waitFor(() => expect(client.get).toHaveBeenCalledWith('/rank-seasons/scheduler', { timeout: 15000 }));
   expect(await screen.findByText(/V27 chưa hỗ trợ/)).toBeTruthy();
+  expect(screen.getByText('Chế độ từ máy chủ: Vận hành V27.')).toBeTruthy();
+  const technical = screen.getByText('Thông tin kỹ thuật').closest('details');
+  expect(technical.open).toBe(false);
+  expect(JSON.parse(technical.querySelector('pre').textContent)['Chế độ vận hành']).toBe('V27_WORKFLOW_V2');
 });

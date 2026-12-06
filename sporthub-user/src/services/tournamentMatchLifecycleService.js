@@ -1,5 +1,6 @@
 import api from '@/config/axiosClient';
 import { serverId } from './tournamentResultV2Service';
+import { knownMatchError } from './match-management-copy';
 const root = (t, m) => `/admin/tournaments/${serverId(t)}/matches/${serverId(m)}`;
 const uuid = (s) =>
   typeof s === 'string' &&
@@ -123,31 +124,10 @@ export function reconciled(marker, view) {
   );
 }
 export function failureMessage(e) {
-  const reason = e?.response?.data?.message;
-  if (e?.response?.status === 409) {
-    const messages = {
-      COURT_DAY_UNAVAILABLE:
-        'Sân chưa có đúng một lịch hoạt động đang bật cho ngày thi đấu (giờ Việt Nam). Hãy lưu lịch đúng thứ, bật hoạt động/khả dụng rồi thử lại.',
-      COURT_HOURS_CONFLICT:
-        'Giờ thi đấu và khoảng nghỉ vượt giờ hoạt động sân. Hãy chọn giờ phù hợp.',
-      VENUE_HOURS_CONFLICT: 'Giờ thi đấu và khoảng nghỉ vượt giờ mở cửa cơ sở.',
-      COURT_BOOKING_CONFLICT:
-        'Sân đã có lượt đặt trong khoảng thời gian này. Hãy chọn giờ hoặc sân khác.',
-      COURT_MATCH_OR_BREAK_CONFLICT: 'Sân trùng lịch trận khác hoặc khoảng nghỉ giữa các trận.',
-      SEASON_SCHEDULE_CONFLICT:
-        'Lịch thi đấu phải nằm trong khoảng thời gian của Season đang hoạt động.',
-      STALE_MATCH_VERSION: 'Trận đã thay đổi. Hãy tải lại trước khi thực hiện thao tác mới.',
-      LIFECYCLE_CONTEXT_CHANGED:
-        'Nguồn dữ liệu đã thay đổi. Hãy tải lại trận và đối chiếu trong đúng môi trường.',
-    };
-    if (messages[reason]) return messages[reason];
-  }
-  if (
-    e?.response?.status === 409 &&
-    typeof reason === 'string' &&
-    /^[A-Z][A-Z0-9_]{1,100}$/.test(reason)
-  )
-    return `Máy chủ từ chối lịch/bắt đầu trận: ${reason}. Kiểm tra sân, giờ và dữ liệu mới nhất.`;
-  if (e?.response?.status === 503) return 'Workflow lịch/bắt đầu trận chưa sẵn sàng trên máy chủ.';
-  return null;
+  return knownMatchError(e) ?? (
+    {
+      409: 'Máy chủ từ chối xếp lịch hoặc bắt đầu trận. Hãy tải lại thông tin trận để kiểm tra.',
+      503: 'Máy chủ hiện chưa hỗ trợ xếp lịch hoặc bắt đầu trận.',
+    }[e?.response?.status] ?? null
+  );
 }

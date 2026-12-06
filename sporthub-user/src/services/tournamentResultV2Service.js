@@ -1,5 +1,6 @@
 import api from '@/config/axiosClient';
 import { validateResults } from './tournamentResultsService';
+import { knownMatchError, matchReadError } from './match-management-copy';
 const MAX = 9223372036854775807n;
 export function serverId(value) {
   const s = typeof value === 'string' ? value : Number.isSafeInteger(value) ? String(value) : '';
@@ -203,6 +204,7 @@ export function unknownOutcome(e) {
 }
 export function errorMessage(e) {
   return (
+    knownMatchError(e) ??
     {
       400: 'Dữ liệu chưa hợp lệ. Kiểm tra hai đội và người chơi đã chọn.',
       401: 'Vui lòng đăng nhập lại.',
@@ -210,7 +212,7 @@ export function errorMessage(e) {
       404: 'Không tìm thấy trận đấu đã lưu.',
       409: 'Phiên bản, đội hình hoặc bằng chứng đã thay đổi. Hãy tải lại dữ liệu.',
       503: 'Chức năng kết quả trận đấu hiện chưa khả dụng. Không thể ghi dữ liệu.',
-    }[e?.response?.status] || 'Kết quả chưa rõ. Không gửi lại; tải lại để đối chiếu lệnh gốc.'
+    }[e?.response?.status] ?? 'Kết quả chưa rõ. Không gửi lại; tải lại để đối chiếu lệnh gốc.'
   );
 }
 
@@ -222,19 +224,32 @@ export function operatorError(e, phase = 'read') {
       return 'Không tải được đội hình hoặc họ tên cầu thủ do máy chủ từ chối yêu cầu. Bạn chưa nhập sai tỷ số. Hãy tải lại trận đấu; nếu vẫn lỗi, kiểm tra phiên bản backend.';
     if (['OVERLAPPING_FROZEN_ROSTERS', 'ROSTER_NAMES_CHANGED'].includes(e?.message))
       return 'Đội hình hai đội chưa khớp dữ liệu đã chốt. Không thể ghi kết quả; hãy kiểm tra đội hình trong giải đấu.';
-    return 'Không tải được đội hình đã chốt. ' + errorMessage(e);
+    return matchReadError(e, 'Không tải được đội hình đã chốt. Hãy tải lại trận để kiểm tra.');
   }
   if (phase === 'read') {
+    const known = knownMatchError(e);
+    if (known) return known;
     if (status === 400)
       return 'Không tải được thông tin trận đấu: máy chủ từ chối yêu cầu đọc. Hãy đóng và mở lại đúng trận; đây chưa phải lỗi nhập tỷ số.';
     if (status === 409)
       return 'Trạng thái hoặc bằng chứng trận vừa thay đổi. Bấm Tải lại trận đấu để lấy dữ liệu mới; chưa gửi thao tác ghi nào.';
-    if (!e?.response) return 'Chưa tải được trận đấu. Kiểm tra kết nối rồi bấm Tải lại trận đấu.';
+    if (status === 503) return 'Thông tin trận đấu hiện chưa khả dụng. Hãy thử tải lại sau.';
+    return matchReadError(e, 'Chưa tải được dữ liệu trận đấu. Hãy thử tải lại.');
   }
-  if (phase === 'standings') return 'Chưa tải được bảng xếp hạng. ' + errorMessage(e);
+  if (phase === 'standings')
+    return matchReadError(e, 'Chưa tải được bảng xếp hạng. Hãy thử tải lại.');
+  if (unknownOutcome(e))
+    return phase === 'attest'
+      ? 'Chưa xác định được xác nhận tinh thần thể thao đã được lưu hay chưa. Hãy tải lại trận để kiểm tra trước khi thao tác tiếp.'
+      : 'Chưa xác định được tỷ số đã được lưu hay chưa. Hãy tải lại trận để kiểm tra trước khi thao tác tiếp.';
+  const known = knownMatchError(e);
+  if (known) return known;
   if (status === 400)
     return phase === 'attest'
       ? 'Chưa lưu được xác nhận tinh thần thể thao. Nhập số nguyên từ 0 trở xuống cho cả hai đội và đánh dấu xác nhận.'
       : 'Chưa lưu được tỷ số. Kiểm tra số nguyên không âm, cầu thủ thực tế của cả hai đội và kết quả thắng/thua nếu là loại trực tiếp.';
-  return errorMessage(e);
+  if ([401, 403, 404].includes(status)) return errorMessage(e);
+  return phase === 'attest'
+    ? 'Máy chủ từ chối xác nhận tinh thần thể thao. Hãy tải lại trận để kiểm tra.'
+    : 'Máy chủ từ chối lưu tỷ số. Hãy tải lại trận để kiểm tra.';
 }
