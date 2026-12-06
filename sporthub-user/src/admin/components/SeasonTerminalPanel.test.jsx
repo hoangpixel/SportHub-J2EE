@@ -73,6 +73,9 @@ it('requires an authoritative preview and explicit confirmation, sends one versi
   render(<SeasonTerminalPanel season={season} onSaved={saved} />);
   fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra điều kiện chốt mùa' }));
   await screen.findByRole('dialog');
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.className).toContain('season-finalization-dialog');
+  expect(dialog.className).toContain('max-h-[90dvh]');
   const submit = screen.getByRole('button', { name: 'Chốt mùa và reset điểm' });
   expect(submit.disabled).toBe(true);
   fireEvent.click(screen.getByRole('checkbox'));

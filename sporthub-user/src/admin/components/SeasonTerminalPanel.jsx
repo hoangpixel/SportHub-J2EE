@@ -246,18 +246,26 @@ export default function SeasonTerminalPanel({ season, onSaved }) {
           }}
         >
           <DialogContent
-            className="season-admin-dialog"
+            className="season-admin-dialog season-finalization-dialog max-h-[90dvh] overflow-hidden p-0 sm:max-w-[min(1050px,calc(100%-2rem))]"
             finalFocus={opener}
             showCloseButton={!busy}
           >
-            <DialogTitle>{isVoid ? 'Xác nhận hủy mùa' : 'Xác nhận chốt mùa'}</DialogTitle>
-            <DialogDescription>
+            <header className="border-b bg-card p-5 pr-14 sm:p-6 sm:pr-14">
+            <DialogTitle className="text-xl font-bold sm:text-2xl">{isVoid ? 'Xác nhận hủy mùa' : 'Xác nhận chốt mùa'}</DialogTitle>
+            <DialogDescription className="mt-3 leading-relaxed">
               {season.name} · {versionText(season.version)}{". "}
               {isVoid
                 ? 'Máy chủ đã xác nhận điều kiện hủy mùa rỗng. Điểm Elo được giữ nguyên.'
                 : 'Máy chủ đã xác nhận điều kiện chốt mùa. Thành tích cuối mùa được lưu trước khi áp dụng Elo mới theo chính sách giảm 50% và làm tròn xuống.'}
             </DialogDescription>
-            <form onSubmit={submit} className="space-y-4">
+            {!isVoid && review?.data.projection && (
+              <div className="mt-4 flex flex-wrap gap-3 text-sm">
+                <span className="rounded-lg border bg-muted/40 px-3 py-2 font-semibold">Người chơi bị ảnh hưởng: {review.data.projection.total}</span>
+                <span className="rounded-lg border bg-primary/10 px-3 py-2 font-semibold text-primary">Elo sau reset: 50%</span>
+              </div>
+            )}
+            </header>
+            <form id="season-finalization-form" onSubmit={submit} className="max-h-[calc(90dvh-220px)] overflow-y-auto p-5 sm:p-6">
               {isVoid ? (
                 <div className="space-y-2">
                   <Label htmlFor="season-void-reason">Lý do hủy mùa (1–500 ký tự)</Label>
@@ -283,16 +291,16 @@ export default function SeasonTerminalPanel({ season, onSaved }) {
                 </label>
               )}
               {!isVoid && review?.data.projection && (
-            <div className="space-y-2 text-sm">
+            <div className="mt-5 space-y-2 text-sm">
               <p className="font-semibold">Người chơi bị ảnh hưởng: {review.data.projection.total}</p>
-              <div className="max-h-52 overflow-auto">
-                <table className="w-full text-left">
-                  <thead><tr><th>Hạng</th><th>Người chơi</th><th>Elo cuối mùa</th><th>Elo sau reset</th></tr></thead>
+              <div className="overflow-x-auto rounded-xl border">
+                <table className="w-full min-w-[680px] text-left">
+                  <thead className="bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground"><tr className="border-b"><th className="w-16 px-4 py-3">STT</th><th className="min-w-56 px-4 py-3">Người chơi</th><th className="min-w-48 px-4 py-3">Elo cuối mùa</th><th className="min-w-48 px-4 py-3">Elo sau reset</th></tr></thead>
                   <tbody>{review.data.projection.items.map((row) => (
                     <tr key={row.userId} className="border-t">
-                      <td>{row.position}</td><td>#{row.userId}</td>
-                      <td className="p-1"><RankBadge tier={row.finalTier} size="sm" elo={row.finalRating} /></td>
-                      <td className="p-1"><RankBadge tier={row.nextTier} size="sm" elo={row.nextRating} /></td>
+                      <td className="px-4 py-3 tabular-nums">{row.position}</td><td className="px-4 py-3 font-medium">#{row.userId}</td>
+                      <td className="px-4 py-3"><RankBadge tier={row.finalTier} size="sm" elo={row.finalRating} /></td>
+                      <td className="px-4 py-3"><RankBadge tier={row.nextTier} size="sm" elo={row.nextRating} /></td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -301,7 +309,7 @@ export default function SeasonTerminalPanel({ season, onSaved }) {
                 size={review.data.projection.size} onPage={projectionPage} disabled={busy} label="Phân trang bản xem trước" />
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="shrink-0">
                 <Button
                   type="button"
                   variant="outline"
@@ -312,6 +320,7 @@ export default function SeasonTerminalPanel({ season, onSaved }) {
                 </Button>
                 <Button
                   type="submit"
+                  form="season-finalization-form"
                   variant={isVoid ? 'destructive' : 'default'}
                   disabled={busy || !!pending || (isVoid ? !reason.trim() : !ack)}
                 >
