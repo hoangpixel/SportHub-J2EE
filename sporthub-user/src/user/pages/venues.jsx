@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useNearby, distanceKm, distanceLabel } from '@/services/nearby';
 import { fetchVenueMapPages } from '@/services/venue-map-api.mjs';
@@ -230,7 +231,7 @@ export default function UserVenuesPage() {
                   onChange={(event) => changeFilter(setSportId)(event.target.value)}
                 >
                   <option value="">Tất cả môn</option>
-                  {sports.map((sport) => (
+                  {sortSportOptions(sports).map((sport) => (
                     <option key={sport.id} value={sport.id}>
                       {sport.name}
                     </option>

@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import AvatarPreview from '@/components/shared/avatar-preview';
 import SearchableSelect from '@/components/shared/searchable-select';
 import TeamLogo from '@/components/teams/TeamLogo';
@@ -145,7 +146,6 @@ export default function UserMyTeamsPage() {
       name: team.name,
       description: team.description ?? '',
       logoUrl: team.logoUrl ?? '',
-      sportId: String(team.sportId),
     });
     setFormError('');
     setView('edit');
@@ -369,11 +369,10 @@ export default function UserMyTeamsPage() {
                         onChange={setSportFilter}
                         options={[
                           { value: '', label: 'Tất cả môn thể thao' },
-                          ...[
-                            ...new Map(
-                              listing.data.content.map((item) => [item.sportId, item]),
-                            ).values(),
-                          ].map((item) => ({ value: item.sportId, label: item.sportName })),
+                          ...sortSportOptions(
+                            new Map(listing.data.content.map((item) => [item.sportId, item])).values(),
+                            (item) => item.sportId,
+                          ).map((item) => ({ value: item.sportId, label: item.sportName })),
                         ]}
                       />
                     </div>
@@ -589,20 +588,18 @@ export default function UserMyTeamsPage() {
                         {field('name', 'Tên đội')}
                         {view === 'create' && (
                           <div className="space-y-2">
-                            <div className="block text-sm font-medium">
-                              <SearchableSelect
-                                label="Môn thể thao của đội"
-                                value={form.sportId}
-                                onChange={(value) =>
-                                  setForm((previous) => ({ ...previous, sportId: value }))
-                                }
-                                disabled={busy || uncertain}
-                                loading={!sportList}
-                                options={(sportList?.data?.content || [])
-                                  .filter((s) => s.status === 'ACTIVE')
-                                  .map((s) => ({ value: s.id, label: s.name }))}
-                              />
-                            </div>
+                            <SearchableSelect
+                              label="Môn thể thao của đội"
+                              value={form.sportId}
+                              onChange={(value) =>
+                                setForm((previous) => ({ ...previous, sportId: value }))
+                              }
+                              disabled={busy || uncertain}
+                              loading={!sportList}
+                              options={sortSportOptions(
+                                (sportList?.data?.content || []).filter((sport) => sport.status === 'ACTIVE'),
+                              ).map((sport) => ({ value: sport.id, label: sport.name }))}
+                            />
                             {!sportList && <p role="status">Đang tải môn thể thao…</p>}
                             {sportList?.error && (
                               <p role="alert">{teamApiError(sportList.error)}</p>
@@ -636,12 +633,6 @@ export default function UserMyTeamsPage() {
                           </div>
                         )}
                         {uploading && <p role="status">Đang tải logo lên…</p>}
-                        {view === 'edit' && (
-                          <label className="block space-y-2 text-sm font-medium">
-                            Môn thể thao
-                            <Input value={team?.sportName || ''} readOnly />
-                          </label>
-                        )}
                         {field('description', 'Mô tả', true)}
                         <div className="flex justify-end gap-3 border-t pt-5">
                           <Button

@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import CrudFormDialog from '@/components/shared/crud-form-dialog';
@@ -59,6 +60,9 @@ export default function TournamentEditor({ tournament, onSave, onCancel }) {
     return () => controller.abort();
   }, []);
 
+  const sports = catalog?.sports ?? [];
+  const formSports = tournament ? sports : sports.filter((sport) => sport.status === 'ACTIVE');
+
   const change = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const option = (key, value) =>
     setForm((current) => ({ ...current, options: { ...current.options, [key]: value } }));
@@ -118,7 +122,7 @@ export default function TournamentEditor({ tournament, onSave, onCancel }) {
             onChange={(event) => change('sportId', event.target.value)}
           >
             <option value="">Chọn môn</option>
-            {catalog?.sports.map((sport) => (
+            {sortSportOptions(formSports).map((sport) => (
               <option key={sport.id} value={sport.id}>
                 {sport.name}
               </option>

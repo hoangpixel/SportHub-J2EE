@@ -92,6 +92,8 @@ it('shared history filters stay aligned and searchable with all sports selected'
     'sm:grid-cols-2',
   );
   await userEvent.click(sport);
+  expect((await screen.findAllByRole('option')).map((option) => option.dataset.optionValue))
+    .toEqual(['', '2', '1']);
   await userEvent.type(await screen.findByLabelText('Tìm môn thể thao'), 'Tennis');
   await userEvent.click(await screen.findByRole('option', { name: 'Tennis' }));
   expect(screen.getByRole('combobox', { name: /Chọn mùa giải/ }).disabled).toBe(false);

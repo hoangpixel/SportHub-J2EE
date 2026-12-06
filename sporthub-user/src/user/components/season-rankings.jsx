@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { rankTierLabel } from '@/services/rank-appearance';
 import SweetNotice from '@/components/shared/sweet-notice';
@@ -138,7 +139,7 @@ export default function SeasonRankings() {
             }}
           >
             {!sport && <option value="">Chưa chọn môn</option>}
-            {sports?.map((item) => (
+            {sortSportOptions(sports).map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
               </option>

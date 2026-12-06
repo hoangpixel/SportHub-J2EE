@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -397,7 +398,7 @@ export default function OpenPlayManagementPage() {
             <span>Môn thể thao</span>
             <NativeSearchableSelect value={filters.sportId} onChange={(e) => change('sportId', e.target.value)}>
               <option value="">Tất cả môn</option>
-              {sports.map((s) => (
+              {sortSportOptions(sports).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>

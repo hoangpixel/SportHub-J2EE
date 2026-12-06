@@ -1,9 +1,9 @@
-import { changeFormField, chooseDropdownOption } from '@/test/choose-dropdown-option';
+import { changeFormField, chooseDropdownOption, openDropdown } from '@/test/choose-dropdown-option';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import RankSeasonsPage, { SeasonDetail } from './rank-seasons';
+import RankSeasonsPage, { CreateSeasonDialog, SeasonDetail, SeasonFilters } from './rank-seasons';
 import { RankReadinessPage, RankSchedulerPage } from '@/admin/components/season-monitoring';
 import client from '@/config/axiosClient';
 import { hasPermission } from '@/services/authz';
@@ -14,7 +14,7 @@ vi.mock('@/services/authz', () => ({
   getAuthClaims: () => ({ userId: 42 }),
 }));
 vi.mock('@/services/parity-adapters', () => ({
-  getPublicSports: async () => ({ data: [{ id: 6, name: 'Pickleball' }] }),
+  getPublicSports: async () => ({ data: [{ id: 6, name: 'Pickleball', status: 'ACTIVE' }] }),
 }));
 vi.mock('@/services/toast', () => ({ showToast: vi.fn() }));
 let rows, available;
@@ -126,6 +126,33 @@ async function createForm() {
   );
   return dialog;
 }
+it('sorts season sport options numerically and only filters the creation list', async () => {
+  const sports = [
+    { id: 6, name: 'Pickleball', status: 'ACTIVE' },
+    { id: 21, name: 'Retired sport', status: 'INACTIVE' },
+    { id: '12', name: 'Tennis', status: 'ACTIVE' },
+    { id: 30, name: 'Unknown status' },
+  ];
+  const onSport = vi.fn();
+  const view = mount(<SeasonFilters sports={sports} sportId="6" onSport={onSport} />);
+  const filter = screen.getByRole('combobox', { name: 'Môn thể thao' });
+  expect(filter.textContent).toContain('Pickleball');
+  await openDropdown(filter);
+  expect((await screen.findAllByRole('option')).map((option) => option.dataset.optionValue))
+    .toEqual(['', '30', '21', '12', '6']);
+  await chooseDropdownOption(filter, 21);
+  expect(onSport).toHaveBeenCalledWith('21');
+  view.unmount();
+
+  mount(<CreateSeasonDialog open available sports={sports} />);
+  const dialog = screen.getByRole('dialog');
+  await openDropdown(within(dialog).getByLabelText('Môn thể thao'));
+  expect((await screen.findAllByRole('option')).map((option) => option.dataset.optionValue))
+    .toEqual(['', '12', '6']);
+  expect([...dialog.querySelector('select').options].map((option) => option.value))
+    .toEqual(['', '12', '6']);
+});
+
 it('reuses the original create modal, sends only the V2 DTO with Vietnam-to-UTC times and reads persisted rows', async () => {
   mount();
   const dialog = await createForm();

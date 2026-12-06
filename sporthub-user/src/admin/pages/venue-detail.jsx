@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import BatchImportExportButton from '@/components/batch/BatchImportExportButton';
 import { getSports } from '@/services/sportService';
 import SearchableSelect from '@/components/shared/searchable-select';
@@ -456,7 +457,7 @@ export default function VenueDetailPage() {
                     onChange={(value) => updateCourtFilter('sportId', value)}
                     options={[
                       { value: '', label: 'Tất cả môn thể thao' },
-                      ...filterSports.map((sport) => ({ value: sport.id, label: sport.name })),
+                      ...sortSportOptions(filterSports).map((sport) => ({ value: sport.id, label: sport.name })),
                     ]}
                   />
                 </div>

@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import BatchImportExportButton from '@/components/batch/BatchImportExportButton';
 import SweetNotice from '@/components/shared/sweet-notice';
@@ -195,7 +196,7 @@ export default function VenuesPage() {
           }}
         >
           <option value="all">Tất cả môn</option>
-          {sports.map((sport) => (
+          {sortSportOptions(sports).map((sport) => (
             <option key={sport.id} value={sport.id}>
               {sport.name}
             </option>

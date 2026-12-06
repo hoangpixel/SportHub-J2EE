@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import { PageHeader } from '@/components/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -143,7 +144,10 @@ export default function AdminRanksPage() {
             <div className="lg:w-52">
               <SearchableSelect
                 label="Môn thể thao"
-                options={[{ value: '', label: 'Tất cả môn' }, ...sports.items.map((s) => ({ value: s.id, label: s.name }))]}
+                options={[
+                  { value: '', label: 'Tất cả môn' },
+                  ...sortSportOptions(sports.items).map((s) => ({ value: s.id, label: s.name })),
+                ]}
                 value={draft.sportId}
                 onChange={(sportId) => setDraft({ ...draft, sportId })}
                 loading={sports.loading}

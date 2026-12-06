@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import { SeasonHistoryTable } from './season-history-table';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useEffect, useRef, useState } from 'react';
@@ -124,7 +125,7 @@ export function SportProfileHistory({ sportId, sports, onSportChange, sportTrigg
       >
         <SportPicker
           showHint={false}
-          sports={sports}
+          sports={sortSportOptions(sports)}
           value={sports.find((s) => String(s.id) === String(sportId))}
           onChange={(s) => onSportChange(String(s.id))}
           triggerRef={sportTriggerRef}
@@ -240,7 +241,7 @@ function AggregateSeasonHistory({ sports }) {
         <SportPicker
           includeAll
           showHint={false}
-          sports={sports}
+          sports={sortSportOptions(sports)}
           value={sports.find((s) => String(s.id) === sport)}
           onChange={(s) => {
             setSport(s ? String(s.id) : '');

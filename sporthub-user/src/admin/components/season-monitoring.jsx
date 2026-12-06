@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import { AdminReadState } from '@/admin/components/admin-read-state';
 import { finalizeNotice, technicalView, runtimeModeText } from '@/services/season-admin-copy';
 import './season-admin.css';
@@ -456,7 +457,10 @@ export function ReadinessPanel({ id, revision, onData, onForbidden }) {
       {!id && (
         <div className="max-w-xs">
           <SearchableSelect label="Môn thể thao" value={sportId} onChange={(next) => { setSportId(next); setPage(1); }}
-            options={[{ value: '', label: 'Tất cả môn' }, ...(sports.data || []).map((s) => ({ value: s.id, label: s.name }))]} />
+            options={[
+              { value: '', label: 'Tất cả môn' },
+              ...sortSportOptions(sports.data).map((s) => ({ value: s.id, label: s.name })),
+            ]} />
         </div>
       )}
       <AdminReadState {...state} />

@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import CrudFormDialog from '@/components/shared/crud-form-dialog';
@@ -97,7 +98,7 @@ function TournamentDirectory({ base, admin }) {
               onChange={(event) => setSport(event.target.value)}
             >
               <option value="">Tất cả môn</option>
-              {[...sports].map(([id, name]) => (
+              {sortSportOptions(sports, ([id]) => id).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>

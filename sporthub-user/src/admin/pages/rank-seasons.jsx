@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { AdminReadState } from '@/admin/components/admin-read-state';
 import {
@@ -188,7 +189,7 @@ export function SeasonFilters({ sports, sportId, onSport }) {
         onChange={(e) => onSport(e.target.value)}
       >
         <option value="">Tất cả môn</option>
-        {sports.map((s) => (
+        {sortSportOptions(sports).map((s) => (
           <option key={s.id} value={s.id}>
             {s.name}
           </option>
@@ -220,7 +221,7 @@ export function CreateSeasonDialog({
       setError('');
     }
   }, [open]);
-  const choices = validCreationSports(sports);
+  const choices = sortSportOptions(validCreationSports(sports));
   const fields = validateSeasonCreation(form, sports, vietnamTimeToUtc);
   const zone = 'Việt Nam (UTC+07:00)';
   const invalid = Object.keys(fields).length > 0;

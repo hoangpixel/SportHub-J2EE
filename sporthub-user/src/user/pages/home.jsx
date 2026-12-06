@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import { CommunityReviews } from '../components/community-reviews';
 import { Link, useNavigate } from 'react-router-dom';
 import { VenueAreaMapResource } from '@/user/components/venue-area-map-resource';
@@ -293,7 +294,7 @@ export default function UserHomePage() {
                     </SelectTrigger>
                     <SelectContent className="rounded-xl border-border">
                       <SelectItem value="all">Tất cả môn</SelectItem>
-                      {sports.map((sport) => (
+                      {sortSportOptions(sports).map((sport) => (
                         <SelectItem key={sport.id} value={sport.code}>
                           {sport.icon} {sport.name}
                         </SelectItem>

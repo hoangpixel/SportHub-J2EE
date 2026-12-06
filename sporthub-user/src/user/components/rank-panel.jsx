@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import { rankTierLabel } from '@/services/rank-appearance';
 import { EloValue } from '@/components/shared/rank-tier';
 import { ProfileRankView } from './profile-rank-view';
@@ -508,7 +509,7 @@ export default function RankPanel({ variant = 'compact' }) {
             <SportPicker
               label="Môn thể thao"
               showHint={false}
-              sports={sports}
+              sports={sortSportOptions(sports)}
               value={sports.find((s) => String(s.id) === sportId)}
               loading={sportsLoading}
               onChange={(sport) => {
@@ -540,7 +541,7 @@ export default function RankPanel({ variant = 'compact' }) {
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent className="max-h-[min(16rem,var(--available-height))] w-(--anchor-width) overflow-x-hidden overscroll-contain scroll-smooth motion-reduce:scroll-auto">
-                  {sports.map((s) => (
+                  {sortSportOptions(sports).map((s) => (
                     <SelectItem
                       key={s.id}
                       value={String(s.id)}

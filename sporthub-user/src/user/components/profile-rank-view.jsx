@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CircleHelp } from 'lucide-react';
@@ -41,7 +42,7 @@ export function ProfileRankView({
           {!loading && !error && (
             <div className="w-full max-w-52 shrink-0">
               <SportPicker
-                sports={sports}
+                sports={sortSportOptions(sports)}
                 value={selected}
                 onChange={(s) => {
                   setChosen(String(s.id));
@@ -153,7 +154,7 @@ export function ProfileRankView({
         <>
           <div className="mt-3">
             <SportPicker
-              sports={sports}
+              sports={sortSportOptions(sports)}
               value={selected}
               onChange={(s) => {
                 setChosen(String(s.id));

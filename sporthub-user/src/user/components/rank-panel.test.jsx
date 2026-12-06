@@ -136,8 +136,9 @@ it('supports keyboard sport selection and a labeled disabled loading trigger', a
   await screen.findByRole('region', { name: 'Thành tích của bạn' });
   screen.getByRole('combobox', { name: 'Môn thể thao' }).focus();
   await user.keyboard('{ArrowDown}');
-  await screen.findByRole('option', { name: 'SHFIXRH1 Badminton' });
-  await user.keyboard('{End}{Enter}');
+  const newest = await screen.findByRole('option', { name: 'SHFIXRH1 Badminton' });
+  expect(screen.getAllByRole('option')[0]).toBe(newest);
+  await user.keyboard('{Home}{Enter}');
   await waitFor(() => expect(getMyRank).toHaveBeenLastCalledWith('2'));
 });
 it('allows sport switching while rank skeletons load without invented points', async () => {

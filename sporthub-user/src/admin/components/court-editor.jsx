@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
 import SweetNotice from '@/components/shared/sweet-notice';
@@ -289,7 +290,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
                   <option value="" disabled>
                     {loadingSports ? 'Đang tải...' : 'Chọn môn thể thao...'}
                   </option>
-                  {sports.map((sport) => (
+                  {sortSportOptions(sports).map((sport) => (
                     <option key={sport.id} value={sport.id}>
                       {sport.name}
                     </option>

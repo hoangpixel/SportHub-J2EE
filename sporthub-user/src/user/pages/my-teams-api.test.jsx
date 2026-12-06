@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import MyTeams from './my-teams';
 import * as api from '@/services/teamService';
@@ -80,6 +80,11 @@ it('reads paginated server teams, selects only their IDs and shows no mock membe
 });
 
 it('creates only after real sport selection and uses the server ID then refreshes list/detail', async () => {
+  api.getTeamSports.mockResolvedValue(paged([
+    { id: 3, name: 'Tennis', status: 'ACTIVE' },
+    { id: 22, name: 'Môn đã ngừng', status: 'INACTIVE' },
+    { id: 12, name: 'Cầu lông', status: 'ACTIVE' },
+  ]));
   let resolve;
   api.createTeam.mockImplementationOnce(
     () =>
@@ -90,7 +95,14 @@ it('creates only after real sport selection and uses the server ID then refreshe
   const { container } = mount();
   await screen.findByRole('button', { name: 'Xem đội Đội từ server' });
   fireEvent.click(screen.getByRole('button', { name: 'Tạo đội mới' }));
-  await pickOption('Môn thể thao của đội', 'Tennis');
+  const sport = await screen.findByRole('combobox', { name: 'Môn thể thao của đội' });
+  await waitFor(() => expect(sport.disabled).toBe(false));
+  fireEvent.click(sport);
+  expect((await screen.findAllByRole('option')).map((option) => option.dataset.optionValue))
+    .toEqual(['12', '3']);
+  fireEvent.change(screen.getByLabelText('Tìm môn thể thao của đội'), { target: { value: 'ten' } });
+  fireEvent.click(await screen.findByRole('option', { name: 'Tennis' }));
+  expect(sport.textContent).toContain('Tennis');
 
   fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'New Team' } });
   fireEvent.submit(document.querySelector('form'));
@@ -128,14 +140,30 @@ it('updates metadata only and presents a sanitized persisted 403 without fake su
   expect(screen.queryByText(/Máy chủ đã xác nhận/)).toBeNull();
 });
 
-it('successful update waits for response and reloads authoritative reads', async () => {
-  api.updateTeam.mockResolvedValueOnce({ ...team, name: 'Saved server name' });
+it('shows the assigned sport in team details and keeps it out of the edit form and request', async () => {
+  const existing = { ...team, sportId: 22, sportName: 'Môn đã ngừng' };
+  api.getOwnTeams.mockResolvedValue(paged([existing]));
+  api.getTeam.mockResolvedValue(existing);
+  api.getTeamSports.mockResolvedValue(paged([
+    { id: 22, name: existing.sportName, status: 'INACTIVE' },
+  ]));
+  api.updateTeam.mockResolvedValueOnce({ ...existing, name: 'Saved server name' });
   const { container } = mount();
   await detail();
+  expect(within(screen.getByRole('dialog')).getByText(/Môn đã ngừng/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Sửa thông tin đội' }));
+  const dialog = screen.getByRole('dialog');
+  expect(within(dialog).queryByText(/Môn thể thao/)).toBeNull();
+  expect(within(dialog).queryByText(existing.sportName)).toBeNull();
+  expect(api.getTeamSports).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'Changed' } });
   fireEvent.submit(document.querySelector('form'));
   await screen.findByText(/Máy chủ đã xác nhận lưu/);
+  expect(api.updateTeam).toHaveBeenCalledExactlyOnceWith(existing.id, {
+    name: 'Changed',
+    description: '',
+    logoUrl: '',
+  });
   await waitFor(() => expect(api.getTeam).toHaveBeenCalledTimes(2));
   expect(api.getOwnTeams).toHaveBeenCalledTimes(2);
 });

@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { hasPermission } from '@/services/authz';
 import TournamentImageField from '@/admin/components/TournamentImageField';
@@ -209,6 +210,7 @@ export default function TournamentsPage() {
       alive = false;
     };
   }, [filters, refresh]);
+  const formSports = modal === 'create' ? sports.filter((sport) => sport.status === 'ACTIVE') : sports;
   const selectedSport = sports.find((s) => s.id === Number(form.sportId));
   function change(key, value) {
     setForm((f) => ({
@@ -492,7 +494,7 @@ export default function TournamentsPage() {
             }
           >
             <option value="">Tất cả môn</option>
-            {sports.map((s) => (
+            {sortSportOptions(sports).map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>
@@ -657,7 +659,7 @@ export default function TournamentsPage() {
                       onChange={(e) => change('sportId', e.target.value)}
                     >
                       <option value="">Chọn môn</option>
-                      {sports.map((s) => (
+                      {sortSportOptions(formSports).map((s) => (
                         <option key={s.id} value={s.id} disabled={s.status !== 'ACTIVE'}>
                           {s.name}
                         </option>

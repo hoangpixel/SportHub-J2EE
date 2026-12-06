@@ -1,4 +1,4 @@
-import { findDropdownOption, chooseDropdownOption, changeFormField } from '@/test/choose-dropdown-option';
+import { findDropdownOption, chooseDropdownOption, changeFormField, openDropdown } from '@/test/choose-dropdown-option';
 vi.mock('@/services/authz', () => ({
   hasPermission: vi.fn(() => true),
   getAuthClaims: () => ({ userId: '1', isAuthenticated: true }),
@@ -138,6 +138,25 @@ async function open(label) {
   }
   return dialog;
 }
+it('offers only ACTIVE sports in numeric ID order when creating a tournament', async () => {
+  getSports.mockResolvedValue({
+    data: {
+      content: [
+        { id: 2, name: 'Tennis', status: 'ACTIVE' },
+        { id: 31, name: 'Retired sport', status: 'INACTIVE' },
+        { id: 12, name: 'Football', status: 'ACTIVE' },
+        { id: 44, name: 'Unknown status' },
+      ],
+      totalPages: 1,
+    },
+  });
+  render(<TournamentsPage />);
+  const dialog = await open('Tạo giải đấu');
+  await openDropdown(within(dialog).getByLabelText('Môn thể thao'));
+  expect((await screen.findAllByRole('option')).map((option) => option.dataset.optionValue))
+    .toEqual(['', '12', '2']);
+});
+
 it.each([1, 5])('hides entire pagination for actual total %i', async (total) => {
   api.listTournaments.mockResolvedValue(listing(total));
   render(<TournamentsPage />);

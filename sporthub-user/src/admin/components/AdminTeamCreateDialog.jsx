@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import AvatarPreview from '@/components/shared/avatar-preview';
 import SearchableSelect from '@/components/shared/searchable-select';
 import { useState, useRef } from 'react';
@@ -186,9 +187,9 @@ export default function AdminTeamCreateDialog({ open, onClose, sports, onSaved, 
                 value={sport}
                 onChange={setSport}
                 disabled={busy || unknown}
-                options={sports
-                  .filter((s) => !s.status || s.status === 'ACTIVE')
-                  .map((s) => ({ value: s.id, label: s.name }))}
+                options={sortSportOptions(
+                  sports.filter((s) => !s.status || s.status === 'ACTIVE'),
+                ).map((s) => ({ value: s.id, label: s.name }))}
               />
             </div>
             <label className="block space-y-2">

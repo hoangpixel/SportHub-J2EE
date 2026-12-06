@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useNearby, sortNearby, distanceKm, distanceLabel } from '@/services/nearby';
 import { useOpenPlayClock } from '@/user/components/use-open-play-clock';
@@ -197,7 +198,7 @@ export default function UserOpenPlayPage() {
               <span>Môn thể thao</span>
               <NativeSearchableSelect value={sport} onChange={(e) => setSport(e.target.value)}>
                 <option value="">Tất cả môn</option>
-                {[...catalog].map(([id, name]) => (
+                {sortSportOptions(catalog, ([id]) => id).map(([id, name]) => (
                   <option key={id} value={id}>
                     {name}
                   </option>

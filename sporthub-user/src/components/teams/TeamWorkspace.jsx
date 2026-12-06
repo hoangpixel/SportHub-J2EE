@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import TeamUnavailableDetail from './TeamUnavailableDetail';
 import { useEffect, useState } from 'react';
@@ -287,13 +288,11 @@ export default function TeamWorkspace({ admin = false }) {
                       {...field('sportId')}
                     >
                       <option value="">Chọn môn thể thao</option>
-                      {sports
-                        .filter((s) => s.status === 'ACTIVE')
-                        .map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
+                      {sortSportOptions(sports.filter((s) => s.status === 'ACTIVE')).map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
                     </NativeSearchableSelect>
                   </div>
                 )}
@@ -508,7 +507,7 @@ export default function TeamWorkspace({ admin = false }) {
               }}
             >
               <option value="">Tất cả môn thể thao</option>
-              {sports.map((s) => (
+              {sortSportOptions(sports).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>

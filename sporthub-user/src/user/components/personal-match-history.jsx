@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import { MatchHistorySummary } from './match-history-summary';
 import { seasonService } from '@/services/seasonService';
 import { MatchHistoryTable } from './match-history-table';
@@ -81,7 +82,7 @@ export default function PersonalMatchHistory() {
           <SportPicker
             showHint={false}
             includeAll
-            sports={sports.data || []}
+            sports={sortSportOptions(sports.data)}
             value={sports.data?.find((s) => String(s.id) === sport)}
             onChange={(s) => {
               setSport(s ? String(s.id) : '');

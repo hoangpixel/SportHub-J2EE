@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import { PageHeader } from '@/components/shared';
 import AvatarPreview from '@/components/shared/avatar-preview';
 import SearchableSelect from '@/components/shared/searchable-select';
@@ -254,7 +255,7 @@ export default function TeamsPage() {
           }}
           options={[
             { value: '', label: 'Tất cả môn thể thao' },
-            ...sports.map((s) => ({ value: s.id, label: s.name })),
+            ...sortSportOptions(sports).map((s) => ({ value: s.id, label: s.name })),
           ]}
         />
         <SearchableSelect

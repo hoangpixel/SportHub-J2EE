@@ -1,3 +1,4 @@
+import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import './tournaments.css';
 import TournamentResultsView from '@/components/tournaments/TournamentResultsView';
@@ -216,7 +217,7 @@ function TournamentList() {
           onChange={(e) => setDraft((d) => ({ ...d, sportId: e.target.value }))}
         >
           <option value="">Tất cả môn</option>
-          {sports.map((s) => (
+          {sortSportOptions(sports).map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
             </option>
