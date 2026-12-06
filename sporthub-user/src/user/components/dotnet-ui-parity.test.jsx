@@ -82,10 +82,51 @@ it('shows the original confirmation safeguards but cannot confirm with missing a
   expect(within(dialog).getByRole('button', { name: 'Xác nhận chốt mùa' }).disabled).toBe(true);
   expect(client.post).not.toHaveBeenCalled();
 });
-it('unavailable Season writers and global Team transports remain blocked despite new read integration', async () => {
+it.each([
+  {
+    path: '/rank-seasons',
+    options: { params: { sportId: 3, page: 0, size: 20 }, timeout: 15000 },
+    read: (params) => seasonService.list(params),
+    data: { items: [], page: 0, size: 20, total: 0 },
+  },
+  {
+    path: '/rank-seasons/9',
+    options: { params: { sportId: 3, auditPage: 0, auditSize: 20 }, timeout: 15000 },
+    read: (params) => seasonService.detail(9, params),
+    data: {
+      season: { id: '9', sportId: '3', status: 'ACTIVE' },
+      audits: { items: [], page: 0, size: 20, total: 0 },
+      finalization: null,
+      voidAudit: null,
+    },
+  },
+  {
+    path: '/rank-seasons/readiness',
+    options: { params: { page: 0, size: 10 }, timeout: 15000 },
+    read: (params) => seasonService.readiness(null, params),
+    data: { items: [], page: 0, size: 10, total: 0 },
+  },
+  {
+    path: '/rank-seasons/9/readiness',
+    options: { params: { sportId: 3, page: 0, size: 10 }, timeout: 15000 },
+    read: (params) => seasonService.readiness(9, params),
+    data: { seasonId: '9', status: 'ACTIVE', findings: [] },
+  },
+  {
+    path: '/rank-seasons/scheduler',
+    options: { timeout: 15000 },
+    read: () => seasonService.scheduler(),
+    data: { enabled: false, runtimeMode: 'V27_WORKFLOW_V2', reason: 'V27_AUTOMATION_UNAVAILABLE' },
+  },
+])('reads $path through the admin GET contract', async ({ path, options, read, data }) => {
+  client.get.mockResolvedValueOnce({ data });
+  await expect(read(options.params)).resolves.toEqual(data);
+  expect(client.get).toHaveBeenCalledExactlyOnceWith(path, options);
+  expect(client.post).not.toHaveBeenCalled();
+  expect(client.put).not.toHaveBeenCalled();
+});
+it('unavailable legacy Season commands and global Team transports remain blocked', async () => {
   for (const name of [
-    'list',
-    'detail',
     'preview',
     'completionPreview',
     'complete',
@@ -93,18 +134,20 @@ it('unavailable Season writers and global Team transports remain blocked despite
     'create',
     'transition',
     'void',
-    'readiness',
-    'scheduler',
     'mine',
     'matches',
   ])
-    await expect(seasonService[name](999, {})).rejects.toMatchObject({ response: { status: 503 } });
+    await expect(seasonService[name](999, {})).rejects.toMatchObject({
+      code: 'SEASON_WRITE_UNAVAILABLE',
+      response: { status: 503 },
+    });
   await expect(teamWorkspaceApi.list()).rejects.toMatchObject({ response: { status: 503 } });
   await expect(teamWorkspaceApi.invite(999, {})).rejects.toMatchObject({
     response: { status: 503 },
   });
   expect(client.get).not.toHaveBeenCalled();
   expect(client.post).not.toHaveBeenCalled();
+  expect(client.put).not.toHaveBeenCalled();
 });
 it('admin team page uses global inventory, displays server owner and never treats own teams as global', async () => {
   client.get.mockResolvedValueOnce({

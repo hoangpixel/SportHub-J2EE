@@ -93,12 +93,22 @@ test('venue table reads loaded prices and refreshes them after saving without re
   assert.doesNotMatch(source, /venueMoney\(court\.(pricePerHour|peakPricePerHour)\)/);
   assert.match(
     source,
-    /<CourtPriceSummary prices=\{pricesByCourt\[court.id\]\} court=\{court\} kind="normal"/,
+    /<CourtPriceSummary\s+prices=\{pricesByCourt\[court\.id\]\}\s+court=\{court\}\s+kind="normal"\s*\/>/,
   );
   assert.match(
     source,
-    /<CourtPriceSummary prices=\{pricesByCourt\[court.id\]\} court=\{court\} kind="peak"/,
+    /<CourtPriceSummary\s+prices=\{pricesByCourt\[court\.id\]\}\s+court=\{court\}\s+kind="peak"\s*\/>/,
   );
-  assert.match(source, /\[id, page, revision, courtRevision\]/);
-  assert.match(source, /onSaved=\{\(\) => setCourtRevision/);
+  assert.match(source, /await getCourtPrices\(court\.id, controller\.signal\)/);
+  const courtLoad = source.match(/useEffect\(\(\) => \{(?:(?!useEffect\()[\s\S])*?await getCourtPrices\(court\.id, controller\.signal\)[\s\S]*?return \(\) => controller\.abort\(\);\s*\},\s*\[([^\]]+)\]\);/);
+  assert.ok(courtLoad, 'The price read is scoped to the court loading effect');
+  for (const dependency of ['id', 'page', 'revision', 'courtRevision']) {
+    assert.ok(courtLoad[1].split(',').map((item) => item.trim()).includes(dependency), dependency);
+  }
+  assert.match(
+    source,
+    /<CourtConfigurationDialog\s+court=\{configuration\}[\s\S]*?onSaved=\{\(\) => setCourtRevision\(\(value\) => value \+ 1\)\}\s*\/>/,
+  );
+  const configuration = source.match(/<CourtConfigurationDialog\b[\s\S]*?\/>/)[0];
+  assert.doesNotMatch(configuration, /\bkey=/);
 });

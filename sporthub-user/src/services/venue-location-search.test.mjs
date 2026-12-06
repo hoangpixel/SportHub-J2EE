@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import {
   applyVenueAddressResult,
   composeVenueAddress,
@@ -184,10 +185,30 @@ test('map panel confirmation only changes venue form state; cancel never resets 
     'utf8',
   );
   assert.doesNotMatch(source, /\b(?:createVenue|updateVenue)\b/);
-  assert.match(
-    source,
-    /onChange\(venueCoordinatePayload\(draft\)\);\s*touched.current = true;\s*setOpen\(false\)/,
-  );
-  assert.match(source, /type="button" variant="outline" onClick=\{\(\) => setOpen\(false\)\}>Hủy/);
-  assert.match(source, /!touched.current && !open/);
+  const confirm = source.match(/const confirm = (\(\) => \{[\s\S]*?\n  \});/);
+  const cancel = source.match(/<Button type="button" variant="outline" onClick=\{([^}]+)\}>\s*Hủy\s*<\/Button>/);
+  assert.ok(confirm && cancel, 'The map must have separate confirm and cancel handlers');
+  assert.match(source, /<Button type="button" disabled=\{disabled \|\| !position\} onClick=\{confirm\}>/);
+  assert.match(source, /!touched\.current && !open/);
+
+  const draft = { latitude: 10.1234567, longitude: 106.1234567 };
+  const saved = [];
+  const open = [];
+  const touched = { current: false };
+  const context = {
+    draft, touched, venueCoordinatePayload,
+    onChange: (value) => saved.push(value),
+    setOpen: (value) => open.push(value),
+  };
+  vm.runInNewContext('(' + cancel[1] + ')()', context);
+  assert.deepEqual(saved, []);
+  assert.deepEqual(open, [false]);
+  assert.equal(touched.current, false);
+  assert.equal(context.draft, draft);
+  assert.deepEqual(draft, { latitude: 10.1234567, longitude: 106.1234567 });
+
+  vm.runInNewContext('(' + confirm[1] + ')()', context);
+  assert.deepEqual(saved, [{ latitude: 10.1234567, longitude: 106.1234567 }]);
+  assert.deepEqual(open, [false, false]);
+  assert.equal(touched.current, true);
 });

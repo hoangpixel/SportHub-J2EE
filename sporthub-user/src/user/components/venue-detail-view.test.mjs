@@ -56,14 +56,17 @@ test('public venue description and facilities use the existing API metadata sepa
 test('detail page keeps real APIs, pagination, retries, court links and NET layout without mock or write APIs', () => {
   const source = readFileSync(new URL('../pages/venue-detail.jsx', import.meta.url), 'utf8');
   assert.match(source, /getVenue\(id, controller.signal\)/);
-  assert.match(source, /getCourts\(\{ venueId: id, status: 'AVAILABLE', page, size: 12/);
+  assert.match(source, /getCourts\(\s*\{\s*venueId: id,\s*status: 'AVAILABLE',\s*page,\s*size: 12,\s*sortBy: 'name',\s*direction: 'asc'\s*\},\s*controller\.signal,?\s*\)/);
   assert.match(source, /getCourtPrices\(court.id, controller.signal\)/);
   assert.match(source, /cleanVenueDescription\(venue.description\)/);
   assert.match(source, /facilityNamesFromDescription\(venue.description\)/);
   assert.doesNotMatch(source, /\{venue.description\}|mock-data|reserveCourt|createBooking/);
   assert.match(source, /user-venue-gallery/);
   assert.match(source, /user-venue-sidebar/);
-  assert.match(source, /result.totalPages > 1/);
-  assert.match(source, /'\/court-booking\/' \+ court.id/);
-  assert.match(source, /role="alert"/);
+  assert.match(source, /\}, \[id, page, revision\]\)/);
+  assert.match(source, /result\.totalPages > 1/);
+  assert.match(source, /disabled=\{page === 0\}\s+onClick=\{\(\) => setPage\(page - 1\)\}/);
+  assert.match(source, /disabled=\{page \+ 1 >= result\.totalPages\}\s+onClick=\{\(\) => setPage\(page \+ 1\)\}/);
+  assert.match(source, /to=\{'\/court-booking\/' \+ court\.id\}>\s*Xem lịch trống/);
+  assert.match(source, /if \(error \|\| !venue\)[\s\S]*?<SweetNotice>[\s\S]*?onClick=\{\(\) => setRevision\(\(value\) => value \+ 1\)\}>\s*Thử lại[\s\S]*?<\/SweetNotice>/);
 });

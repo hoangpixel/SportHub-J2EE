@@ -81,11 +81,39 @@ test('fixed claims enable owner-only controls, not edits of somebody else venues
 });
 
 test('venue list and detail retain explicit permission and ownership checks', () => {
-  for (const file of ['../admin/pages/venues.jsx', '../admin/pages/venue-detail.jsx']) {
-    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
-    assert.match(source, /const canEdit = canManageVenue\(venue, 'UPDATE_OWN_VENUE'\)/);
-    assert.match(source, /canEdit &&/);
+  const list = readFileSync(new URL('../admin/pages/venues.jsx', import.meta.url), 'utf8');
+  const detail = readFileSync(new URL('../admin/pages/venue-detail.jsx', import.meta.url), 'utf8');
+  const listGate = list.match(/const canEdit = ([^;]+);/);
+  const ownership = detail.match(/const ownsVenue = [^;]+;/);
+  const detailGate = detail.match(/const canEdit = ([^;]+);/);
+  assert.ok(listGate && ownership && detailGate);
+  assert.match(list, /\{canEdit && \(\s*<button\b[^>]*onClick=\{onEdit\}/);
+  assert.match(detail, /\{canEdit && \(\s*<Button onClick=\{\(\) => setEditing\(true\)\}>/);
+  assert.match(detail, /\{editing && canEdit && \(\s*<VenueEditor/);
+
+  const grant = 'UPDATE_OWN_VENUE';
+  const venue = { ownerUsername: 'owner01' };
+  for (const [allowed, username, permissions, expected] of [
+    [true, 'owner01', [grant], true],
+    [false, 'owner01', [grant], false],
+    [true, 'other-owner', [grant], false],
+    [true, 'owner01', [], false],
+  ]) {
+    const { canManageVenue } = auth({ sub: username, userId: 17, roles: ['OWNER'], permissions });
+    assert.equal(vm.runInNewContext(listGate[1], { allowed, venue, canManageVenue }), expected);
+    assert.equal(
+      vm.runInNewContext(ownership[0] + detailGate[1], {
+        allowed, username, venue, permissions, isOwner: true, isAdmin: false,
+      }),
+      expected,
+    );
   }
+  assert.equal(
+    vm.runInNewContext(ownership[0] + detailGate[1], {
+      allowed: true, username: 'staff01', venue, permissions: [grant], isOwner: false, isAdmin: false,
+    }),
+    false,
+  );
 });
 
 test('admin with the required permission can manage other owners venues; other roles cannot', () => {
