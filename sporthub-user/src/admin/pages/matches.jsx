@@ -10,12 +10,14 @@ import {
 } from '@/components/ui/dialog';
 import TournamentResultV2Panel from '@/admin/components/TournamentResultV2Panel';
 import { PageHeader, StatusBadge } from '@/components/shared';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Trophy,
   ArrowLeft,
-  ChevronRight,
+  ArrowRight,
+  CircleAlert,
   Swords,
   CalendarDays,
   ShieldCheck,
@@ -168,14 +170,20 @@ export default function MatchesPage() {
   const selectedTournament = catalog.items.find((item) => String(item.id) === tournamentId);
   const searchName = (value) => value.trim().toLocaleLowerCase('vi-VN')
     .normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
-  const visibleTournaments = catalog.items.filter((item) => searchName(item.name).includes(searchName(query)));
+  const normalizedQuery = searchName(query);
+  const visibleTournaments = catalog.items
+    .filter((item) => searchName(item.name).includes(normalizedQuery))
+    .sort((a, b) => Number(b.id) - Number(a.id));
+  const tournamentAction = canManage ? 'Điều hành trận đấu' : 'Xem trận đấu';
 
   return (
     <main className="venue-module matches-page">
       <PageHeader
         headingAs="h1"
         title="Điều hành trận đấu"
-        description={tournamentId ? 'Theo dõi các cặp đấu và kết quả của giải.' : 'Chọn một giải để xem và điều hành các trận đấu.'}
+        description={tournamentId
+          ? 'Theo dõi các cặp đấu và kết quả của giải.'
+          : 'Chọn giải đấu để mở danh sách trận và lịch thi đấu.'}
       />
       {tournamentId ? (
         <TournamentMatches
@@ -186,47 +194,93 @@ export default function MatchesPage() {
           canManage={canManage}
         />
       ) : (
-        <section className="matches-list-section" aria-label="Danh sách giải đấu" aria-busy={catalog.loading}>
-          <div className="matches-list-heading">
-            <div><Trophy size={18} aria-hidden="true" /><h2>Danh sách giải đấu</h2></div>
-            <label className="w-full sm:max-w-64">
+        <section className="grid min-w-0 gap-4" aria-labelledby="match-tournament-heading">
+          <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <h2 id="match-tournament-heading" className="flex items-center gap-3 text-base font-semibold">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-success/10 text-success-ink">
+                <Trophy size={18} aria-hidden="true" />
+              </span>
+              Danh sách giải đấu
+            </h2>
+            <label className="match-tournament-search relative block w-full sm:max-w-xs">
               <span className="sr-only">Tìm giải theo tên</span>
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm giải theo tên…" />
+              <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="h-10 w-full"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Tìm giải theo tên…"
+              />
             </label>
           </div>
           {routeTournament !== null && <p className="match-error" role="alert">Mã giải trên đường dẫn không hợp lệ.</p>}
           {catalog.loading ? (
-            <div className="matches-empty" role="status">
-              <span className="matches-loading-dot" />
-              Đang tải danh sách giải đấu…
+            <div role="status">
+              <span className="sr-only">Đang tải danh sách giải đấu…</span>
+              <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {['block', 'hidden sm:block', 'hidden lg:block'].map((visibility) => (
+                  <div
+                    key={visibility}
+                    className={`rounded-2xl border border-border bg-card p-4 shadow-sm ${visibility}`}
+                  >
+                    <div className="mb-5 flex items-center gap-3">
+                      <Skeleton className="size-11 shrink-0 rounded-xl motion-reduce:animate-none" />
+                      <Skeleton className="h-4 w-2/3 motion-reduce:animate-none" />
+                    </div>
+                    <Skeleton className="h-9 w-full rounded-lg motion-reduce:animate-none" />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : catalog.error ? (
-            <div className="matches-empty">
-              <p className="match-error" role="alert">{catalog.error}</p>
+            <div className="grid justify-items-center gap-3 rounded-2xl border border-border bg-card p-6 text-center shadow-sm">
+              <span className="grid size-11 place-items-center rounded-xl bg-destructive/10 text-destructive">
+                <CircleAlert size={21} aria-hidden="true" />
+              </span>
+              <p className="font-semibold" role="alert">{catalog.error}</p>
               <Button variant="outline" onClick={() => setCatalogRevision((n) => n + 1)}>Thử lại</Button>
             </div>
           ) : visibleTournaments.length ? (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {visibleTournaments.map((item) => (
-                <Link key={item.id} to={tournamentLink(item.id)}
-                  className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-primary hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-ring">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <Trophy size={19} aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <strong className="block truncate text-sm" title={item.name}>{item.name}</strong>
-                    {item.sportName && <span className="block truncate text-xs text-muted-foreground">{item.sportName}</span>}
-                    {item.status && <span className="mt-1 block text-xs text-muted-foreground">{tournamentStatuses[item.status] || item.status}</span>}
-                  </span>
-                  <ChevronRight size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                </Link>
+                <li key={item.id} className="relative flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-sm transition-[border-color,box-shadow] hover:border-success/45 hover:shadow-md focus-within:border-success/45 motion-reduce:transition-none">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-success/15 bg-success/10 text-success-ink">
+                      <Trophy size={20} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 self-center">
+                      <h3 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">{item.name}</h3>
+                      {(item.sportName || item.status) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          {item.sportName && <span>{item.sportName}</span>}
+                          {item.status && <StatusBadge tone="neutral">{tournamentStatuses[item.status] || item.status}</StatusBadge>}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <Link
+                    to={tournamentLink(item.id)}
+                    aria-label={`${tournamentAction} — ${item.name}`}
+                    className={buttonVariants({
+                      size: 'lg',
+                      className: 'mt-auto w-full justify-between px-3 after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-ring',
+                    })}
+                  >
+                    {tournamentAction}
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
-            <div className="matches-empty">
-              <Trophy size={28} aria-hidden="true" />
-              <h3>{catalog.items.length ? 'Không tìm thấy giải phù hợp' : 'Chưa có giải đấu'}</h3>
-              {catalog.items.length > 0 && <p>Thử tìm bằng tên khác.</p>}
+            <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed border-border bg-card p-6 text-center">
+              <span className="grid size-11 place-items-center rounded-xl bg-muted text-muted-foreground">
+                {catalog.items.length ? <Search size={21} aria-hidden="true" /> : <Trophy size={21} aria-hidden="true" />}
+              </span>
+              <h3 className="font-semibold">{catalog.items.length ? 'Không tìm thấy giải phù hợp' : 'Chưa có giải đấu'}</h3>
+              {catalog.items.length > 0 && (
+                <Button variant="outline" onClick={() => setQuery('')}>Xóa tìm kiếm</Button>
+              )}
             </div>
           )}
         </section>

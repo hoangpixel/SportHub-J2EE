@@ -4,7 +4,7 @@ vi.mock('@/services/authz', () => ({
   getAuthClaims: () => ({ userId: '1', isAuthenticated: true }),
 }));
 import { beforeEach, it, expect, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { hasPermission } from '@/services/authz';
 import MatchesPage, { StaffMatchControl } from './matches';
@@ -66,14 +66,29 @@ beforeEach(() => {
     data: [{ id: 7, name: 'Giải giao lưu' }, { id: 8, name: 'Giải cầu lông' }],
   });
 });
-it('lists and searches tournaments without loading matches at the top level', async () => {
+it('sorts tournament cards by numeric ID and lets users search and clear the results', async () => {
+  getMatchTournaments.mockResolvedValue({
+    data: [{ id: 7, name: 'Giải giao lưu' }, { id: 12, name: 'Giải cầu lông' }],
+  });
   mount();
-  expect(await screen.findByRole('link', { name: 'Giải giao lưu' })).toBeTruthy();
+  const region = screen.getByRole('region', { name: 'Danh sách giải đấu' });
+  const links = await within(region).findAllByRole('link');
+  expect(links.map((link) => link.getAttribute('href'))).toEqual([
+    '/admin/matches?tournamentId=12',
+    '/admin/matches?tournamentId=7',
+  ]);
+  expect(links[0].textContent).toBe('Điều hành trận đấu');
+  expect(within(region).queryByRole('combobox')).toBeNull();
+  expect(region.querySelector('time')).toBeNull();
   fireEvent.change(screen.getByLabelText('Tìm giải theo tên'), {
     target: { value: 'cau long' },
   });
-  expect(screen.queryByRole('link', { name: 'Giải giao lưu' })).toBeNull();
-  expect(screen.getByRole('link', { name: 'Giải cầu lông' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /Giải giao lưu/ })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Điều hành trận đấu — Giải cầu lông' })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Tìm giải theo tên'), { target: { value: 'không có' } });
+  expect(screen.getByText('Không tìm thấy giải phù hợp')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Xóa tìm kiếm' }));
+  expect(within(region).getAllByRole('link')).toHaveLength(2);
   expect(screen.queryByRole('region', { name: 'Danh sách trận đấu' })).toBeNull();
   expect(getStaffMatches).not.toHaveBeenCalled();
 });
@@ -83,21 +98,21 @@ it('uses URL history for opening a tournament, returning to the list, and going 
     data: { content: [match, { ...match, id: 11, tournamentId: 8, team1Name: 'Đội ngoài phạm vi' }], last: true },
   });
   mount();
-  fireEvent.click(await screen.findByRole('link', { name: 'Giải giao lưu' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Điều hành trận đấu — Giải giao lưu' }));
   expect(screen.getByLabelText('URL hiện tại').textContent).toBe('/admin/matches?tournamentId=7');
   await screen.findByRole('button', { name: 'Điều hành trận đấu' });
   expect(screen.getAllByRole('button', { name: 'Điều hành trận đấu' })).toHaveLength(1);
   expect(screen.queryByText('Đội ngoài phạm vi')).toBeNull();
   expect(getStaffMatches).toHaveBeenCalledExactlyOnceWith(0, '7', {});
   fireEvent.click(screen.getByRole('link', { name: 'Quay lại danh sách giải' }));
-  await screen.findByRole('link', { name: 'Giải cầu lông' });
+  await screen.findByRole('link', { name: 'Điều hành trận đấu — Giải cầu lông' });
   expect(screen.getByLabelText('URL hiện tại').textContent).toBe('/admin/matches');
   expect(getStaffMatches).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'Browser Back' }));
   await screen.findByRole('button', { name: 'Điều hành trận đấu' });
   expect(screen.getByLabelText('URL hiện tại').textContent).toBe('/admin/matches?tournamentId=7');
   fireEvent.click(screen.getByRole('button', { name: 'Browser Forward' }));
-  await screen.findByRole('link', { name: 'Giải cầu lông' });
+  await screen.findByRole('link', { name: 'Điều hành trận đấu — Giải cầu lông' });
   expect(screen.getByLabelText('URL hiện tại').textContent).toBe('/admin/matches');
   expect(getStaffMatches).toHaveBeenCalledTimes(2);
 });
@@ -105,6 +120,7 @@ it('uses URL history for opening a tournament, returning to the list, and going 
 it('shows a catalogue API error, retries, and shows an empty result', async () => {
   getMatchTournaments.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ data: [] });
   mount();
+  expect(screen.getByText('Đang tải danh sách giải đấu…')).toBeTruthy();
   expect(await screen.findByRole('alert')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
   expect(await screen.findByText('Chưa có giải đấu')).toBeTruthy();
@@ -190,7 +206,8 @@ it('marks only scheduled matches whose start time has passed as late', () => {
 
 it('view-only operators see match information without mounting mutation controls', async () => {
   hasPermission.mockImplementation((permissions) => permissions.includes('VIEW_MATCHES'));
-  mount('/admin/matches?tournamentId=7');
+  mount();
+  fireEvent.click(await screen.findByRole('link', { name: 'Xem trận đấu — Giải giao lưu' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Xem trận đấu' }));
   expect(screen.getByRole('region', { name: 'Thông tin trận đấu' })).toBeTruthy();
   expect(screen.queryByText('V2 giải 7 trận 10 · A')).toBeNull();

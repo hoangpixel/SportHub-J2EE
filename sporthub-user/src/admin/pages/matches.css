@@ -3,6 +3,9 @@
   gap: 22px;
   min-width: 0;
 }
+.venue-module .match-tournament-search input {
+  padding-inline-start: 2.25rem;
+}
 .matches-overview {
   display: flex;
   align-items: center;
