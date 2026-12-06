@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { versionText } from '@/services/season-admin-copy';
 import { SeasonPager } from '@/components/shared/season-ui';
 import { RankBadge } from '@/components/shared/rank-emblem';
+import UserAvatar from '@/components/auth/UserAvatar';
 import { seasonUiError } from '@/services/season-admin-v2';
 import './season-admin.css';
 
@@ -298,7 +299,28 @@ export default function SeasonTerminalPanel({ season, onSaved }) {
                   <thead className="bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground"><tr className="border-b"><th className="w-16 px-4 py-3">STT</th><th className="min-w-56 px-4 py-3">Người chơi</th><th className="min-w-48 px-4 py-3">Elo cuối mùa</th><th className="min-w-48 px-4 py-3">Elo sau reset</th></tr></thead>
                   <tbody>{review.data.projection.items.map((row) => (
                     <tr key={row.userId} className="border-t">
-                      <td className="px-4 py-3 tabular-nums">{row.position}</td><td className="px-4 py-3 font-medium">#{row.userId}</td>
+                            <td className="px-4 py-3 tabular-nums">{row.position}</td>
+                            <td className="px-4 py-3">
+                              <div className="flex min-w-0 items-center gap-3">
+                                <UserAvatar
+                                  src={row.avatarUrl}
+                                  name={row.fullName || row.username || 'Người chơi #' + row.userId}
+                                  className="size-10 shrink-0"
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate font-medium" title={row.fullName || undefined}>
+                                    {row.fullName || 'Người chơi #' + row.userId}
+                                  </p>
+                                  {row.username ? (
+                                    <p className="truncate text-xs text-muted-foreground" title={'@' + row.username}>
+                                      @{row.username}
+                                    </p>
+                                  ) : (
+                                    <p className="truncate text-xs text-muted-foreground">ID #{row.userId}</p>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
                       <td className="px-4 py-3"><RankBadge tier={row.finalTier} size="sm" elo={row.finalRating} /></td>
                       <td className="px-4 py-3"><RankBadge tier={row.nextTier} size="sm" elo={row.nextRating} /></td>
                     </tr>

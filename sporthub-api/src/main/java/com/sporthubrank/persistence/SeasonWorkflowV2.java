@@ -84,7 +84,7 @@ public final class SeasonWorkflowV2 {
     }
 
     public record ProjectionRow(String userId, int position, int finalRating, String finalTier,
-            int nextRating, String nextTier) {}
+            int nextRating, String nextTier, String fullName, String username, String avatarUrl) {}
 
     public record Projection(List<ProjectionRow> items, int page, int size, int total) {}
 
@@ -96,9 +96,34 @@ public final class SeasonWorkflowV2 {
         if (page < 0 || size < 1 || size > 100) throw new IllegalArgumentException("INVALID_PAGE");
         var result = terminal.inspectFinalization(sport, season, actor, page, size);
         var proof = result.evidence();
-        var rows = result.standings().stream()
-                .map(s -> new ProjectionRow(Long.toString(s.lifetime().userId()), s.position(),
-                        s.lifetime().ratingPoints(), s.lifetime().rankTier(), s.nextRating(), s.nextTier()))
+        var standings = result.standings();
+        var ids = standings.stream().map(s -> s.lifetime().userId()).toList();
+        var identities = new HashMap<Long, Object[]>();
+        if (!ids.isEmpty()) {
+            @SuppressWarnings("unchecked")
+            var identityRows = em.createNativeQuery(
+                            "SELECT u.id,u.username,p.full_name,p.avatar_url " +
+                            "FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id " +
+                            "WHERE u.id IN (:ids)")
+                    .setParameter("ids", ids)
+                    .getResultList();
+            for (Object value : identityRows) {
+                Object[] row = (Object[]) value;
+                identities.put(((Number) row[0]).longValue(), row);
+            }
+        }
+        var rows = standings.stream()
+                .map(s -> {
+                    long userId = s.lifetime().userId();
+                    Object[] identity = identities.get(userId);
+                    return new ProjectionRow(
+                            Long.toString(userId), s.position(),
+                            s.lifetime().ratingPoints(), s.lifetime().rankTier(),
+                            s.nextRating(), s.nextTier(),
+                            identity == null ? null : (String) identity[2],
+                            identity == null ? null : (String) identity[1],
+                            identity == null ? null : (String) identity[3]);
+                })
                 .toList();
         return new TerminalInspection(proof.scope(), proof.fingerprint(), proof.classification(),
                 new Projection(rows, page, size, result.total()));

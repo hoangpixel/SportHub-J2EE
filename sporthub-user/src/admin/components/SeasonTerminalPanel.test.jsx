@@ -56,6 +56,15 @@ it('requires an authoritative preview and explicit confirmation, sends one versi
     data: {
       scope: { status: 'VERIFIED', sportId: 2, seasonId: 2, version: 3 },
       fingerprint: 'A'.repeat(64),
+      projection: {
+        total: 2,
+        page: 0,
+        size: 20,
+        items: [
+          { userId: '5', position: 1, fullName: 'Nguyễn Minh Anh', username: 'minhanh', avatarUrl: 'https://example.invalid/a.png', finalTier: 'IRON', finalRating: 1200, nextTier: 'IRON', nextRating: 600 },
+          { userId: '6', position: 2, finalTier: 'BRONZE', finalRating: 900, nextTier: 'IRON', nextRating: 450 },
+        ],
+      },
     },
   });
   client.post.mockImplementation(async (path, command) => ({
@@ -77,6 +86,10 @@ it('requires an authoritative preview and explicit confirmation, sends one versi
   expect(dialog.className).toContain('season-finalization-dialog');
   expect(dialog.className).toContain('max-h-[90dvh]');
   const submit = screen.getByRole('button', { name: 'Chốt mùa và reset điểm' });
+  expect(screen.getByText('Nguyễn Minh Anh')).toBeTruthy();
+  expect(screen.getByText('@minhanh')).toBeTruthy();
+  expect(screen.getByText('Người chơi #6')).toBeTruthy();
+  expect(screen.getByLabelText('Ảnh đại diện của Nguyễn Minh Anh')).toBeTruthy();
   expect(submit.disabled).toBe(true);
   fireEvent.click(screen.getByRole('checkbox'));
   fireEvent.click(submit);
