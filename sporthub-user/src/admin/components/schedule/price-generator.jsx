@@ -89,8 +89,6 @@ export function PriceGenerator({
         showCancelButton: true,
         confirmButtonText: 'Áp dụng bảng giá',
         cancelButtonText: 'Hủy',
-        confirmButtonColor: 'var(--primary)',
-        cancelButtonColor: '#6b7280',
         focusCancel: true,
         reverseButtons: true,
         heightAuto: false,

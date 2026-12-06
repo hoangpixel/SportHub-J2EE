@@ -29,7 +29,7 @@ export default function CourtDeleteButton({
         showCancelButton: true,
         confirmButtonText: 'Xóa sân',
         cancelButtonText: 'Hủy',
-        confirmButtonColor: 'var(--destructive)',
+        customClass: { confirmButton: 'swal2-danger-confirm' },
         focusCancel: true,
       });
       if (!result.isConfirmed) return;

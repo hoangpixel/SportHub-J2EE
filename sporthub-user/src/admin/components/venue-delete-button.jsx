@@ -23,7 +23,7 @@ export default function VenueDeleteButton({ venue, onDeleted, className, iconOnl
         showCancelButton: true,
         confirmButtonText: 'Xóa cơ sở',
         cancelButtonText: 'Hủy',
-        confirmButtonColor: 'var(--destructive)',
+        customClass: { confirmButton: 'swal2-danger-confirm' },
         focusCancel: true,
       });
       if (!result.isConfirmed) return;

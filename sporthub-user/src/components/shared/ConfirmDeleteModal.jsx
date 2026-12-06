@@ -23,7 +23,7 @@ export const ConfirmDeleteModal = ({
       showCancelButton: true,
       confirmButtonText: 'Xóa dữ liệu',
       cancelButtonText: 'Hủy bỏ',
-      confirmButtonColor: 'var(--destructive)',
+      customClass: { confirmButton: 'swal2-danger-confirm' },
       heightAuto: false,
     }).then((result) => {
       if (cancelled) return;

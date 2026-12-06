@@ -531,7 +531,7 @@ export default function UsersPage() {
 
       cancelButtonText: 'Hủy',
 
-      confirmButtonColor: 'var(--destructive)',
+      customClass: { confirmButton: 'swal2-danger-confirm' },
 
       reverseButtons: true,
     });

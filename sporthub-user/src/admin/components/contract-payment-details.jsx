@@ -262,8 +262,6 @@ function SalaryReceiptActions({ payment, currency, onSaved }) {
         html: content,
         confirmButtonText: 'Xác nhận đã nhận đủ tiền',
         cancelButtonText: 'Hủy',
-        confirmButtonColor: '#059669',
-        cancelButtonColor: '#64748b',
         reverseButtons: true,
         focusCancel: true,
         showLoaderOnConfirm: true,
@@ -271,8 +269,6 @@ function SalaryReceiptActions({ payment, currency, onSaved }) {
         allowEscapeKey: () => !Swal.isLoading(),
         customClass: {
           popup: 'font-sans rounded-2xl',
-          confirmButton: 'rounded-lg',
-          cancelButton: 'rounded-lg',
         },
         preConfirm: async () => {
           try {

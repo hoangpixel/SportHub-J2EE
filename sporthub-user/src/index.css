@@ -9,13 +9,46 @@ html .swal2-popup {
   --swal2-color: var(--popover-foreground);
   --swal2-confirm-button-background-color: var(--brand-lime);
   --swal2-confirm-button-color: var(--brand-forest);
+  --swal2-deny-button-background-color: var(--destructive);
+  --swal2-deny-button-color: var(--destructive-foreground);
   --swal2-cancel-button-background-color: var(--secondary);
   --swal2-cancel-button-color: var(--secondary-foreground);
+  --swal2-action-button-focus-box-shadow: none;
   --swal2-input-border: 1px solid var(--input);
   --swal2-input-background: var(--background);
   --swal2-input-focus-border: 1px solid var(--ring);
   --swal2-validation-message-background: var(--muted);
   --swal2-validation-message-color: var(--foreground);
+}
+
+html .swal2-popup .swal2-confirm.swal2-danger-confirm {
+  --swal2-confirm-button-background-color: var(--destructive);
+  --swal2-confirm-button-color: var(--destructive-foreground);
+}
+
+html .swal2-popup .swal2-actions > button.swal2-styled {
+  border-radius: var(--radius);
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+html .swal2-popup .swal2-confirm:not(.swal2-danger-confirm, :disabled):hover {
+  background-color: var(--brand-lime-hover);
+}
+
+html .swal2-popup .swal2-confirm:not(.swal2-danger-confirm, :disabled):active {
+  background-color: color-mix(in srgb, var(--brand-lime-hover) 94%, var(--brand-forest));
+}
+
+html .swal2-popup .swal2-actions > button.swal2-styled:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+html .swal2-popup .swal2-actions > button.swal2-styled:disabled {
+  cursor: not-allowed;
 }
 
 .dark .mapboxgl-ctrl-group,

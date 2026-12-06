@@ -6,10 +6,10 @@ import vm from 'node:vm';
 function harness(fire) {
   const source = readFileSync(new URL('./price-generator.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /window\.confirm/);
-  const handler = source.slice(
-    source.indexOf('  const submit = async'),
-    source.indexOf('  return <Card'),
-  );
+  const submitStart = source.indexOf('  const submit = async');
+  const renderStart = source.indexOf('\n  return (', submitStart);
+  assert.ok(submitStart >= 0 && renderStart > submitStart);
+  const handler = source.slice(submitStart, renderStart);
   const calls = { api: [], busy: [], saving: [], errors: [], generated: 0 };
   const target = {};
   const context = {
@@ -56,6 +56,8 @@ test('SweetAlert confirmation keeps the warning and applies the existing numeric
   assert.match(options.text, /form/);
   assert.equal(options.confirmButtonText, 'Áp dụng bảng giá');
   assert.equal(options.cancelButtonText, 'Hủy');
+  assert.equal(options.confirmButtonColor, undefined);
+  assert.equal(options.cancelButtonColor, undefined);
   assert.equal(setup.calls.api.length, 1);
   const [courtId, payload] = setup.calls.api[0];
   assert.equal(courtId, 9);

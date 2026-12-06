@@ -664,7 +664,7 @@ export default function ContractsPage() {
                             title: 'Kết thúc hợp đồng?',
                             html: details,
                             confirmButtonText: 'Kết thúc hợp đồng',
-                            confirmButtonColor: 'var(--destructive)',
+                            customClass: { confirmButton: 'swal2-danger-confirm' },
                             focusCancel: true,
                           });
                           if (confirmed)

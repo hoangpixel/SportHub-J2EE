@@ -14,7 +14,6 @@ export const showConfirmAlert = async (text, target = document.body, options = {
     showCancelButton: true,
     confirmButtonText: 'Xác nhận',
     cancelButtonText: 'Hủy',
-    confirmButtonColor: 'var(--primary)',
     heightAuto: false,
     ...options,
   });
@@ -50,15 +49,12 @@ export const confirmDeleteAlert = async (title = 'mục này', itemName = '') =>
       : 'Hành động này không thể hoàn tác!',
     icon: 'warning',
     showCancelButton: true,
-    confirmButtonColor: 'var(--destructive)',
-    cancelButtonColor: '#6b7280',
     confirmButtonText: 'Đồng ý xóa',
     cancelButtonText: 'Hủy bỏ',
     reverseButtons: true,
     customClass: {
       popup: 'font-sans rounded-xl',
-      confirmButton: 'px-4 py-2 text-sm font-semibold rounded-lg',
-      cancelButton: 'px-4 py-2 text-sm font-semibold rounded-lg',
+      confirmButton: 'swal2-danger-confirm',
     },
   });
   return result.isConfirmed;
@@ -70,7 +66,6 @@ export const showSuccessAlert = (title, text = '') => {
     title: title,
     text: text,
     icon: 'success',
-    confirmButtonColor: 'var(--primary)',
     confirmButtonText: 'Đóng',
     customClass: {
       popup: 'font-sans rounded-xl',
@@ -84,7 +79,6 @@ export const showErrorAlert = (title, text = '') => {
     title: title,
     text: text,
     icon: 'error',
-    confirmButtonColor: 'var(--destructive)',
     confirmButtonText: 'Hiểu rồi',
     customClass: {
       popup: 'font-sans rounded-xl',
