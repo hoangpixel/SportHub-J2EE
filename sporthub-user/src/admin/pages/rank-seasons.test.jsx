@@ -1,6 +1,6 @@
 import { changeFormField, chooseDropdownOption, openDropdown } from '@/test/choose-dropdown-option';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import RankSeasonsPage, { CreateSeasonDialog, SeasonDetail, SeasonFilters } from './rank-seasons';
@@ -14,7 +14,12 @@ vi.mock('@/services/authz', () => ({
   getAuthClaims: () => ({ userId: 42 }),
 }));
 vi.mock('@/services/parity-adapters', () => ({
-  getPublicSports: async () => ({ data: [{ id: 6, name: 'Pickleball', status: 'ACTIVE' }] }),
+  getPublicSports: async () => ({
+    data: [
+      { id: 6, name: 'Pickleball', status: 'ACTIVE' },
+      { id: 12, name: 'Tennis', status: 'ACTIVE' },
+    ],
+  }),
 }));
 vi.mock('@/services/toast', () => ({ showToast: vi.fn() }));
 let rows, available;
@@ -31,10 +36,11 @@ const fixture = (extra = {}) => ({
   enrolledUsers: '0',
   ...extra,
 });
-const mount = (element = <RankSeasonsPage />) =>
+const mount = (element = <RankSeasonsPage />, url = '/admin/rank-seasons') =>
   render(
-    <MemoryRouter initialEntries={['/admin/rank-seasons/9?sportId=6']}>{element}</MemoryRouter>,
+    <MemoryRouter initialEntries={[url]}>{element}</MemoryRouter>,
   );
+const mountDetail = () => mount(<SeasonDetail id="9" />, '/admin/rank-seasons/9?sportId=6');
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
@@ -53,10 +59,11 @@ beforeEach(() => {
       } };
     }
     if (url === '/rank-seasons') {
-      const filtered = rows.filter(r => (!params.status || r.status === params.status)
+      const filtered = rows.filter(r => (!params.sportId || r.sportId === params.sportId)
+        && (!params.status || r.status === params.status)
         && (!params.search || r.name.includes(params.search) || String(r.number) === params.search));
       return { data: { items: filtered.slice(params.page * 20, (params.page + 1) * 20)
-        .map(r => ({ ...r, sportName:'Pickleball', seasonNumber:r.number, enrollmentCount:r.enrolledUsers })),
+        .map(r => ({ ...r, sportName: r.sportName ?? 'Pickleball', seasonNumber:r.number, enrollmentCount:r.enrolledUsers })),
         total: filtered.length, page: params.page, size: 20 } };
     }
     if (url === '/workflows/v2/sports/6/seasons') {
@@ -180,7 +187,7 @@ it('reuses the original create modal, sends only the V2 DTO with Vietnam-to-UTC 
 });
 it('detail and activation use server status/version and read back ACTIVE without legacy endpoints', async () => {
   rows = [fixture({ version: 7 })];
-  mount(<SeasonDetail id="9" />);
+  mountDetail();
   fireEvent.click(await screen.findByRole('button', { name: 'Kích hoạt mùa' }));
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
   await screen.findByText('Đang diễn ra');
@@ -280,29 +287,79 @@ it('a committed receipt followed by a failed read stays blocked and never claims
   expect(sessionStorage.length).toBe(1);
   expect(screen.queryByRole('link', { name: 'Xem chi tiết mùa 1: Mùa kiểm thử' })).toBeNull();
 });
-it('server name/status filters and zero-based pagination preserve scope and total', async () => {
+it('defaults to all sports, paginates across sports, and resets the page when filtering', async () => {
   rows = Array.from({ length: 21 }, (_, i) =>
-    fixture({ id: String(i + 1), number: i + 1, name: 'Mùa ' + (i + 1) }),
+    fixture({
+      id: String(i + 1),
+      number: i + 1,
+      name: 'Mùa ' + (i + 1),
+      ...(i % 2 === 0 ? { sportId: '12', sportName: 'Tennis' } : {}),
+    }),
   );
   mount();
   await screen.findByRole('link', { name: 'Xem chi tiết mùa 1: Mùa 1' });
+  const filter = screen.getByRole('combobox', { name: 'Môn thể thao' });
+  expect(filter.textContent).toBe('Tất cả môn thể thao');
+  const table = screen.getByRole('table', { name: 'Danh sách mùa giải xếp hạng' });
+  expect(within(table).getAllByText('Tennis').length).toBeGreaterThan(0);
+  expect(within(table).getAllByText('Pickleball').length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole('button', { name: 'Sau' }));
   await screen.findByRole('link', { name: 'Xem chi tiết mùa 21: Mùa 21' });
   expect(client.get).toHaveBeenLastCalledWith(
     '/rank-seasons',
-    expect.objectContaining({ params: expect.objectContaining({ page: 1 }) }),
+    expect.objectContaining({ params: expect.objectContaining({ page: 1, sportId: undefined }) }),
   );
+  await chooseDropdownOption(filter, 6);
+  await screen.findByRole('link', { name: 'Xem chi tiết mùa 2: Mùa 2' });
+  expect(screen.queryByRole('link', { name: 'Xem chi tiết mùa 1: Mùa 1' })).toBeNull();
   await chooseDropdownOption(screen.getByLabelText('Trạng thái mùa'), 'ACTIVE');
   await waitFor(() =>
     expect(client.get).toHaveBeenLastCalledWith(
       '/rank-seasons',
-      expect.objectContaining({ params: expect.objectContaining({ page: 0, status: 'ACTIVE' }) }),
+      expect.objectContaining({
+        params: expect.objectContaining({ page: 0, sportId: '6', status: 'ACTIVE' }),
+      }),
     ),
   );
+  await screen.findByText('Chưa có dữ liệu mùa.');
+});
+
+it('honors a sport in the list URL until the operator clears it', async () => {
+  rows = [
+    fixture({ name: 'Mùa Pickleball' }),
+    fixture({ id: '10', sportId: '12', sportName: 'Tennis', name: 'Mùa Tennis' }),
+  ];
+  mount(<RankSeasonsPage />, '/admin/rank-seasons?sportId=12');
+  await screen.findByRole('link', { name: 'Xem chi tiết mùa 1: Mùa Tennis' });
+  expect(screen.queryByRole('link', { name: 'Xem chi tiết mùa 1: Mùa Pickleball' })).toBeNull();
+  const filter = screen.getByRole('combobox', { name: 'Môn thể thao' });
+  expect(filter.textContent).toBe('Tennis');
+  const requests = client.get.mock.calls.filter(([url]) => url === '/rank-seasons');
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests.every(([, options]) => options.params.sportId === '12')).toBe(true);
+  await chooseDropdownOption(filter, '');
+  await screen.findByRole('link', { name: 'Xem chi tiết mùa 1: Mùa Pickleball' });
+  expect(filter.textContent).toBe('Tất cả môn thể thao');
+});
+
+it('shows loading before the all-sports empty state', async () => {
+  const get = client.get.getMockImplementation();
+  let finish;
+  client.get.mockImplementation((url, options) =>
+    url === '/rank-seasons' ? new Promise((resolve) => { finish = resolve; }) : get(url, options),
+  );
+  mount();
+  await waitFor(() => expect(finish).toBeTypeOf('function'));
+  expect(screen.getByRole('combobox', { name: 'Môn thể thao' }).textContent).toBe('Tất cả môn thể thao');
+  expect(screen.getByText('Đang tải dữ liệu mùa…')).toBeTruthy();
+  expect(screen.queryByText('Chưa có dữ liệu mùa.')).toBeNull();
+  await act(async () => finish({ data: { items: [], total: 0, page: 0, size: 20 } }));
+  expect(await screen.findByText('Chưa có dữ liệu mùa.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Sau' }).disabled).toBe(true);
 });
 it('closing an ended ACTIVE season only invokes close and reads CLOSING, never finalize/reset', async () => {
   rows = [fixture({ status: 'ACTIVE', version: 4, endAt: '2021-01-01T00:00:00Z' })];
-  mount(<SeasonDetail id="9" />);
+  mountDetail();
   fireEvent.click(await screen.findByRole('button', { name: 'Ngừng nhận trận xếp hạng mới' }));
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
   await screen.findByText('Đang đối soát');
@@ -322,7 +379,7 @@ it('activation conflict displays 409 and refreshes the authoritative version wit
     rows = [fixture({ version: 8 })];
     throw { response: { status: 409 } };
   });
-  mount(<SeasonDetail id="9" />);
+  mountDetail();
   fireEvent.click(await screen.findByRole('button', { name: 'Kích hoạt mùa' }));
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
   expect((await screen.findByRole('alert')).textContent).toContain('Dữ liệu đã thay đổi');
@@ -444,10 +501,10 @@ it('reloads persisted lifecycle and terminal audit for a closed season', async (
       ? { data: { ...result.data, audits: { items: [event], total: 1 }, finalization: event } }
       : result;
   });
-  const first = mount(<SeasonDetail id="9" />);
+  const first = mountDetail();
   await screen.findByText('Snapshot: 20', { exact: true });
   first.unmount();
-  mount(<SeasonDetail id="9" />);
+  mountDetail();
   await screen.findByText('Snapshot: 20', { exact: true });
   expect(client.get.mock.calls.filter(([url]) => url === '/rank-seasons/9')).toHaveLength(2);
 });

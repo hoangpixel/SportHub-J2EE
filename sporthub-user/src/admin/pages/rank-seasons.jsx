@@ -179,6 +179,9 @@ export function SeasonAdminTable({ items, sports = [] }) {
   );
 }
 export function SeasonFilters({ sports, sportId, onSport }) {
+  const options = sportId && !sports.some((sport) => String(sport.id) === sportId)
+    ? [...sports, { id: sportId, name: `Môn #${sportId}` }]
+    : sports;
   return (
     <label className="space-y-1 text-sm font-medium">
       Môn thể thao
@@ -188,8 +191,8 @@ export function SeasonFilters({ sports, sportId, onSport }) {
         value={sportId}
         onChange={(e) => onSport(e.target.value)}
       >
-        <option value="">Tất cả môn</option>
-        {sortSportOptions(sports).map((s) => (
+        <option value="">Tất cả môn thể thao</option>
+        {sortSportOptions(options).map((s) => (
           <option key={s.id} value={s.id}>
             {s.name}
           </option>
@@ -471,20 +474,22 @@ function WorkflowNotice({ capability, commands, permitted, onReconciled }) {
 }
 export default function RankSeasonsPage() {
   const createOpener = useRef(null);
-  const [sportId, setSport] = useState(''),
-    [status, setStatus] = useState(''),
+  const [params, setParams] = useSearchParams();
+  const requestedSport = params.get('sportId') ?? '';
+  const parsedSport = /^\d{1,19}$/.test(requestedSport) ? BigInt(requestedSport) : 0n;
+  const sportId = parsedSport > 0n && parsedSport <= 9223372036854775807n ? String(parsedSport) : '';
+  const [status, setStatus] = useState(''),
     [category, setCategory] = useState(''),
     [search, setSearch] = useState(''),
-    [page, setPage] = useState(1),
+    [pagination, setPagination] = useState({ sportId, page: 1 }),
     [create, setCreate] = useState(false);
+  const page = pagination.sportId === sportId ? pagination.page : 1;
+  const setPage = (page) => setPagination({ sportId, page });
   const sports = useSeasonRead(sportsRead);
   const capability = useSeasonRead(api.capabilities);
   const permitted = hasPermission('MANAGE_RANK_SEASONS');
   const enabled = capability.data?.available === true && permitted;
   const commands = useSeasonCommands(enabled, permitted);
-  useEffect(() => {
-    if (sports.data?.length) setSport((current) => current || String(sports.data[0].id));
-  }, [sports.data]);
   const list = useSeasonRead(
     () => enabled ? seasonService.list({
       sportId: sportId || undefined, status: status || undefined, category: category || undefined,
@@ -497,8 +502,16 @@ export default function RankSeasonsPage() {
     setter(value);
     setPage(1);
   };
-  function created(row, sport) {
-    setSport(String(sport));
+  function changeSport(value) {
+    setPagination({ sportId: value, page: 1 });
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set('sportId', value);
+      else next.delete('sportId');
+      return next;
+    });
+  }
+  function created() {
     setPage(1);
     setStatus('');
     setCategory('');
@@ -534,8 +547,8 @@ export default function RankSeasonsPage() {
         capability={capability}
         commands={commands}
         permitted={permitted}
-        onReconciled={(row) => {
-          created(row, row.sportId);
+        onReconciled={() => {
+          created();
           setCreate(false);
         }}
       />
@@ -565,7 +578,7 @@ export default function RankSeasonsPage() {
                 <SeasonFilters
                   sports={sports.data || []}
                   sportId={sportId}
-                  onSport={change(setSport)}
+                  onSport={changeSport}
                 />
                 <label className="space-y-1 text-sm">
                   Nhóm
