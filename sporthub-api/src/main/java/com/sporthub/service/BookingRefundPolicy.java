@@ -10,7 +10,7 @@ import java.time.Duration;
 
 @Component
 public class BookingRefundPolicy {
-    public static final String VERSION = "A-20261110";
+    public static final String VERSION = "A-20261207";
 
     public int freeWindowMinutes(LocalDateTime paidAt, LocalDateTime startsAt) {
         if (paidAt == null || startsAt == null || !paidAt.isBefore(startsAt)) {
@@ -23,29 +23,27 @@ public class BookingRefundPolicy {
     }
 
     public int refundPercentage(LocalDateTime now, LocalDateTime startsAt, LocalDateTime paidAt) {
+        return refundPercentage(now, startsAt, paidAt, true);
+    }
+
+    public int refundPercentage(
+            LocalDateTime now, LocalDateTime startsAt, LocalDateTime paidAt, boolean freeWindowAvailable) {
         int free = freeWindowMinutes(paidAt, startsAt);
         if (now == null || now.isBefore(paidAt) || !now.isBefore(startsAt)) {
             throw new ConflictException("Invalid cancellation time or play has started");
         }
         Duration age = Duration.between(paidAt, now);
-        if (age.compareTo(Duration.ofMinutes(free)) <= 0) return 100;
+        if (freeWindowAvailable && age.compareTo(Duration.ofMinutes(free)) <= 0) return 100;
         Duration lead = Duration.between(paidAt, startsAt);
         Duration remaining = Duration.between(now, startsAt);
-        int base;
         if (lead.compareTo(Duration.ofMinutes(180)) > 0) {
-            base = remainingPercentage(now, startsAt);
-        } else if (lead.compareTo(Duration.ofMinutes(120)) > 0) {
-            base = Math.max(remainingPercentage(now, startsAt), 60);
-        } else {
-            base =
-                    remaining.compareTo(Duration.ofMinutes(10)) < 0
-                            ? 60
-                            : age.compareTo(Duration.ofMinutes(60)) <= 0 ? 80 : 70;
+            return remainingPercentage(now, startsAt);
         }
-        Duration excess = age.minusMinutes(free);
-        if (excess.compareTo(Duration.ofMinutes(5)) <= 0) return Math.max(base, 90);
-        if (excess.compareTo(Duration.ofMinutes(10)) <= 0) return Math.max(base, 80);
-        return base;
+        if (lead.compareTo(Duration.ofMinutes(120)) > 0) {
+            return Math.max(remainingPercentage(now, startsAt), 60);
+        }
+        if (remaining.compareTo(Duration.ofMinutes(10)) < 0) return 60;
+        return age.compareTo(Duration.ofMinutes(60)) <= 0 ? 80 : 70;
     }
 
     private int remainingPercentage(LocalDateTime now, LocalDateTime startsAt) {

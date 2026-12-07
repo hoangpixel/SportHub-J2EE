@@ -35,12 +35,12 @@ public final class TournamentImageMigration {
 
     public static void verify(JdbcTemplate jdbc) {
         var history = DevelopmentAutoMigration.history(jdbc);
-        if (history.size() < 22 || history.size() > RecurringBookingRequestMigration.VERSION)
+        if (history.size() < 22 || history.size() > BookingRefundRequestMigration.VERSION)
             throw new IllegalStateException("V22_REQUIRED");
         last(history.get(21));
         if (history.size() >= 23) VenueBatchMigration.last(history.get(22));
         if (history.size() >= 24)
-            RecurringBookingRequestMigration.history(
+            BookingRefundRequestMigration.history(
                     RuntimeMigrationSelection.sources(),
                     RuntimeMigrationSelection.repositorySources()
                             .get(TournamentUnrankedSchemaVerifier.SCRIPT),

@@ -256,7 +256,7 @@ public final class TournamentUnrankedSchemaVerifier {
             require(seasonTime);
             if (batch) {
                 if (facts.size() >= 24)
-                    RecurringBookingRequestMigration.history(eleven, bytes, facts);
+                    BookingRefundRequestMigration.history(eleven, bytes, facts);
                 else VenueBatchMigration.history(eleven, bytes, facts);
             } else VenueMigration.history(eleven, bytes, facts);
         } else if (batch) BatchSchemaVerifier.history(eleven, bytes, facts);
@@ -267,8 +267,10 @@ public final class TournamentUnrankedSchemaVerifier {
         if (venue && batch && facts.size() >= 25) BookingAttendanceMigration.extend(expected);
         if (venue && batch && facts.size() >= RecurringBookingMigration.VERSION)
             RecurringBookingMigration.extend(expected);
-        if (venue && batch && facts.size() == RecurringBookingRequestMigration.VERSION)
+        if (venue && batch && facts.size() >= RecurringBookingRequestMigration.VERSION)
             RecurringBookingRequestMigration.extend(expected);
+        if (venue && batch && facts.size() == BookingRefundRequestMigration.VERSION)
+            BookingRefundRequestMigration.extend(expected);
         TournamentResultSchemaVerifier.verifyObjects(query, expected, target.schema());
         var names = new HashSet<>(expected.allTriggers);
         names.add("tr_unranked_mode_guard");
@@ -305,8 +307,10 @@ public final class TournamentUnrankedSchemaVerifier {
         if (venue && batch && facts.size() >= 25) tables.add(BookingAttendanceMigration.TABLE);
         if (venue && batch && facts.size() >= RecurringBookingMigration.VERSION)
             tables.add(RecurringBookingMigration.TABLE);
-        if (venue && batch && facts.size() == RecurringBookingRequestMigration.VERSION)
+        if (venue && batch && facts.size() >= RecurringBookingRequestMigration.VERSION)
             tables.add(RecurringBookingRequestMigration.TABLE);
+        if (venue && batch && facts.size() == BookingRefundRequestMigration.VERSION)
+            tables.add(BookingRefundRequestMigration.TABLE);
         if (venue && facts.size() >= 18) tables.add(TournamentOperationsMigration.TABLE);
         if (venue && facts.size() >= 19) tables.add(OpenPlayDirectGuestsMigration.TABLE);
         if (venue && facts.size() >= 20) tables.add("contract_receiving_accounts");

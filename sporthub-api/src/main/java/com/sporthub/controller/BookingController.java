@@ -89,6 +89,8 @@ public class BookingController {
     public BookingResponse cancel(
             @PathVariable Long id,
             @Valid @RequestBody(required = false) CustomerCancelBookingRequest request) {
+        if (request != null && request.policyVersion() != null)
+            return bookingService.cancelBookingWithRefund(id, request);
         return bookingService.cancelBooking(
                 id, request == null ? null : request.expectedRefundAmount());
     }

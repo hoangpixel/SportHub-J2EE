@@ -57,7 +57,7 @@ class BookingCancellationServiceTest {
                 .thenReturn(Optional.of(payment));
         assertEquals(100, service.quote(1L).refundPercentage());
         payment.setPaidAt(start.minusMinutes(14));
-        assertEquals(90, service.quote(1L).refundPercentage());
+        assertEquals(60, service.quote(1L).refundPercentage());
     }
 
     @Test

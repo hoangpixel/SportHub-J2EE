@@ -140,7 +140,9 @@ public class BookingAvailabilityService {
                                 bookingTime.holdCutoff(now),
                                 now,
                                 now.toLocalDate(),
-                                bookingTime.queryTime(now));
+                                bookingTime.queryTime(now),
+                                now.minusMinutes(BookingTime.PRIVATE_PAYMENT_GRACE_MINUTES).toLocalDate(),
+                                bookingTime.queryTime(now.minusMinutes(BookingTime.PRIVATE_PAYMENT_GRACE_MINUTES)));
         return new AvailableSlotResponse(
                 slot.getId(), slot.getStartTime(), slot.getEndTime(), price, available);
     }

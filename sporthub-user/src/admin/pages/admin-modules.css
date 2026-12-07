@@ -1,0 +1,33 @@
+/* Shared compact rhythm for Booking/Payment/Voucher/Review admin pages. */
+.admin-module { min-width: 0; }
+.admin-module h1 { font-size: 1.5rem; line-height: 2rem; }
+.admin-module [data-slot="card"] { border-radius: .75rem; }
+.admin-module [data-slot="card-header"] { padding-inline: 1rem; }
+.admin-module [data-slot="table-head"],
+.admin-module [data-slot="table-cell"] { padding: .75rem; }
+.admin-module [data-slot="table-container"] { max-width: 100%; overflow-x: auto; }
+.voucher-inventory > .voucher-inventory-row { padding-block: 0; gap: 0; border-radius: 0; box-shadow: none; --tw-ring-shadow: 0 0 #0000; }
+.voucher-inventory-row + .voucher-inventory-row { border-top: 1px solid var(--border); }
+.voucher-row-content { display: grid; min-width: 0; gap: .75rem 1rem; padding: 1rem; }
+.voucher-row-content > :nth-child(2) { color: var(--muted-foreground); font-size: .75rem; }
+.voucher-row-content > :nth-child(3) { font-size: 1.125rem; line-height: 1.5rem; }
+.admin-voucher-editor input[type="datetime-local"] { min-width: 0; max-width: 100%; }
+@media (min-width: 640px) {
+  .voucher-row-content { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .voucher-row-content > :nth-child(2) { grid-column: 1; }
+  .voucher-row-content > :nth-child(3) { grid-column: 1; }
+  .voucher-row-content > :nth-child(4) { grid-column: 2; grid-row: 1 / span 3; border-block: 0; padding-block: 0; }
+  .voucher-row-content > :last-child { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: .75rem; }
+}
+@media (min-width: 1280px) {
+  .voucher-row-content { grid-template-columns: minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr) 11rem; }
+  .voucher-row-content > :first-child { grid-column: 1; grid-row: 1; }
+  .voucher-row-content > :nth-child(2) { grid-column: 1; grid-row: 2; }
+  .voucher-row-content > :nth-child(3) { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .voucher-row-content > :nth-child(4) { grid-column: 3; grid-row: 1 / span 2; }
+  .voucher-row-content > :last-child { grid-column: 4; grid-row: 1 / span 2; align-content: start; justify-content: end; border-top: 0; padding-top: 0; }
+}
+.admin-venue-bookings.abk-page { gap: 1rem; }
+.admin-venue-bookings .abk-filter { padding: 1rem; }
+.admin-venue-bookings .abk-filter, .admin-venue-bookings .abk-results { border-radius: .75rem; }
+.admin-module .subpage-heading h2 { font-size: 1.5rem; line-height: 2rem; }

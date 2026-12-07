@@ -28,9 +28,9 @@ export const bookingApi = {
   paymentStatus: () => axiosClient.get('/payments/payos/status').then(({ data }) => data),
   cancellationQuote: (id) =>
     axiosClient.get('/bookings/' + id + '/cancellation-quote').then(({ data }) => data),
-  cancel: (id, expectedRefundAmount) =>
+  cancel: (id, expectedRefundAmount, details) =>
     axiosClient
-      .put('/bookings/' + id + '/cancel', { expectedRefundAmount }, { timeout: 20000 })
+      .put('/bookings/' + id + '/cancel', { expectedRefundAmount, ...details }, { timeout: 20000 })
       .then(({ data }) => data),
 };
 

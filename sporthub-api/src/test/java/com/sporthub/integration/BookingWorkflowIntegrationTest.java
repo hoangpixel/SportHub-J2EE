@@ -50,6 +50,7 @@ import static org.mockito.Mockito.*;
     DashboardService.class,
     BookingCancellationService.class,
     BookingRefundPolicy.class,
+    BookingRefundService.class,
     ReviewManagementService.class
 })
 class BookingWorkflowIntegrationTest {
@@ -368,15 +369,17 @@ class BookingWorkflowIntegrationTest {
                         null,
                         bookingTime.holdCutoff(bookingTime.now()),
                         bookingTime.now().toLocalDate(),
-                        bookingTime.queryTime(bookingTime.now())));
+                        bookingTime.queryTime(bookingTime.now()),
+                        bookingTime.now().minusMinutes(5).toLocalDate(),
+                        bookingTime.now().minusMinutes(5).toLocalTime()));
     }
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
-        "15:59,16:20,90",
+        "15:59,16:20,60",
         "16:00,16:20,100",
         "17:45,17:52,100",
-        "17:46,17:52,90",
+        "17:46,17:52,60",
         "16:00,17:00,80",
         "16:00,17:00:01,70",
         "16:00,17:50,70",
@@ -393,7 +396,7 @@ class BookingWorkflowIntegrationTest {
         var quote = cancellationService.quote(bookingId);
         assertEquals(expected, quote.refundPercentage());
         assertEquals(paidAt, quote.paidAt());
-        assertEquals("A-20261110", quote.policyVersion());
+        assertEquals(BookingRefundPolicy.VERSION, quote.policyVersion());
         bookingService.cancelBooking(bookingId, quote.refundAmount());
         entityManager.flush();
         entityManager.clear();
@@ -417,7 +420,9 @@ class BookingWorkflowIntegrationTest {
                         bookingTime.holdCutoff(bookingTime.now()),
                         bookingTime.now(),
                         date,
-                        bookingTime.queryTime(bookingTime.now())));
+                        bookingTime.queryTime(bookingTime.now()),
+                        bookingTime.now().minusMinutes(5).toLocalDate(),
+                        bookingTime.now().minusMinutes(5).toLocalTime()));
     }
 
     @Test
@@ -442,12 +447,12 @@ class BookingWorkflowIntegrationTest {
                 com.sporthub.enums.PaymentStatus.COMPLETED,
                 paymentService.getMyPayments(0, 10).getContent().getFirst().status());
         var newQuote = cancellationService.quote(bookingId);
-        assertEquals(90, newQuote.refundPercentage());
+        assertEquals(80, newQuote.refundPercentage());
         bookingService.cancelBooking(bookingId, newQuote.refundAmount());
         entityManager.flush();
         entityManager.clear();
         assertEquals(
-                new BigDecimal("90000.00"),
+                new BigDecimal("80000.00"),
                 paymentService.getMyPayments(0, 10).getContent().getFirst().refundedAmount());
         assertEquals(paidAt, paymentService.getMyPayments(0, 10).getContent().getFirst().paidAt());
     }
@@ -480,7 +485,7 @@ class BookingWorkflowIntegrationTest {
                         null,
                         quoteTime.minusMinutes(15),
                         date,
-                        quoteTime.toLocalTime()));
+                        quoteTime.toLocalTime(), quoteTime.minusMinutes(5).toLocalDate(), quoteTime.minusMinutes(5).toLocalTime()));
         assertEquals(
                 new BigDecimal("90000.00"),
                 paymentService.getMyPayments(0, 10).getContent().getFirst().amount());
@@ -496,7 +501,7 @@ class BookingWorkflowIntegrationTest {
                         null,
                         quoteTime.minusMinutes(15),
                         date,
-                        quoteTime.toLocalTime()));
+                        quoteTime.toLocalTime(), quoteTime.minusMinutes(5).toLocalDate(), quoteTime.minusMinutes(5).toLocalTime()));
         var refunded = paymentService.getMyPayments(0, 10).getContent().getFirst();
         assertEquals(new BigDecimal("72000.00"), refunded.refundedAmount());
         assertEquals(new BigDecimal("18000.00"), refunded.netAmount());
@@ -557,7 +562,7 @@ class BookingWorkflowIntegrationTest {
                 NOW.minusMinutes(15),
                 NOW,
                 NOW.toLocalDate(),
-                NOW.toLocalTime());
+                NOW.toLocalTime(), NOW.minusMinutes(5).toLocalDate(), NOW.minusMinutes(5).toLocalTime());
     }
 
     @Test
@@ -657,7 +662,7 @@ class BookingWorkflowIntegrationTest {
                         null,
                         NOW.minusMinutes(15),
                         NOW.toLocalDate(),
-                        NOW.toLocalTime()));
+                        NOW.toLocalTime(), NOW.minusMinutes(5).toLocalDate(), NOW.minusMinutes(5).toLocalTime()));
         pay(bookingId);
         when(authHelper.getCurrentUserId()).thenReturn(owner.getId());
         assertEquals(new BigDecimal("90000.00"), dashboardService.ownerDashboard().revenue());
@@ -678,7 +683,7 @@ class BookingWorkflowIntegrationTest {
                         null,
                         NOW.minusMinutes(15),
                         NOW.toLocalDate(),
-                        NOW.toLocalTime()));
+                        NOW.toLocalTime(), NOW.minusMinutes(5).toLocalDate(), NOW.minusMinutes(5).toLocalTime()));
     }
 
     @Test
@@ -753,11 +758,11 @@ class BookingWorkflowIntegrationTest {
                         null,
                         later.minusMinutes(15),
                         later.toLocalDate(),
-                        later.toLocalTime()));
+                        later.toLocalTime(), later.minusMinutes(5).toLocalDate(), later.minusMinutes(5).toLocalTime()));
     }
 
     @Test
-    void pendingVoucherReservationEndsAtPlayStartEvenBeforeFifteenMinutes() {
+    void privateHoldAndVoucherSurviveTheStartButExpireAtTheGraceBoundary() {
         Long voucherId = createVoucher(1);
         date = NOW.toLocalDate();
         CourtSchedule todaySchedule = new CourtSchedule();
@@ -769,11 +774,22 @@ class BookingWorkflowIntegrationTest {
         doReturn(date.atTime(17, 55)).when(bookingTime).now();
         Long bookingId = createBooking("SAVE10");
         LocalDateTime start = date.atTime(18, 0);
+        doReturn(start).when(bookingTime).now();
+        assertEquals(start.plusMinutes(5), bookingService.getBooking(bookingId).expiresAt());
+        assertThrows(ConflictException.class, () -> cancellationService.quote(bookingId));
+        assertThrows(ConflictException.class, this::createBooking);
+        assertEquals(
+                1,
+                voucherUsageRepository.countReserved(
+                        voucherId, null, start.minusMinutes(15), date, start.toLocalTime(),
+                        date, start.minusMinutes(5).toLocalTime()));
+        var end = start.plusMinutes(5);
         assertEquals(
                 0,
                 voucherUsageRepository.countReserved(
-                        voucherId, null, start.minusMinutes(15), date, start.toLocalTime()));
-        doReturn(start).when(bookingTime).now();
+                        voucherId, null, end.minusMinutes(15), date, end.toLocalTime(),
+                        date, start.toLocalTime()));
+        doReturn(end).when(bookingTime).now();
         assertThrows(ConflictException.class, () -> pay(bookingId));
     }
 }

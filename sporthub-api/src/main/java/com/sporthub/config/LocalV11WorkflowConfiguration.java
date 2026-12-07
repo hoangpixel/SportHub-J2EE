@@ -90,7 +90,7 @@ public class LocalV11WorkflowConfiguration {
         if (DevelopmentV13Bootstrap.venue(env)) {
             if (BatchSchemaVerifier.enabled(env)) {
                 if (facts.size() >= 24)
-                    RecurringBookingRequestMigration.history(eleven, twelve, facts);
+                    BookingRefundRequestMigration.history(eleven, twelve, facts);
                 else VenueBatchMigration.history(eleven, twelve, facts);
             } else VenueMigration.history(eleven, twelve, facts);
         } else if (BatchSchemaVerifier.enabled(env)) {

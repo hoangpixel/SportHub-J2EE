@@ -46,17 +46,24 @@ public interface VoucherUsageRepository extends JpaRepository<VoucherUsage, Long
                  or booking.status in (com.sporthub.enums.BookingStatus.CONFIRMED,
                                    com.sporthub.enums.BookingStatus.COMPLETED)
                  or (booking.status = com.sporthub.enums.BookingStatus.PENDING
-                     and booking.createdAt > :holdCutoff and booking.bookingDate >= :today
+                     and booking.createdAt > :holdCutoff and booking.bookingDate >= :graceDate
                      and not exists (select detail.id from BookingDetail detail
-                         where detail.booking = booking and detail.bookingDate = :today
-                         and detail.timeSlot.startTime <= :currentTime)))
+                         where detail.booking = booking and
+                         ((booking.bookingType = com.sporthub.enums.BookingType.PRIVATE and booking.bookingGroup is null
+                           and (detail.bookingDate < :graceDate or
+                               (detail.bookingDate = :graceDate and detail.timeSlot.startTime <= :graceTime)))
+                          or ((booking.bookingType <> com.sporthub.enums.BookingType.PRIVATE or booking.bookingGroup is not null)
+                              and (detail.bookingDate < :today or
+                                  (detail.bookingDate = :today and detail.timeSlot.startTime <= :currentTime)))))))
             """)
     long countReserved(
             @Param("voucherId") Long voucherId,
             @Param("userId") Long userId,
             @Param("holdCutoff") LocalDateTime holdCutoff,
             @Param("today") LocalDate today,
-            @Param("currentTime") LocalTime currentTime);
+            @Param("currentTime") LocalTime currentTime,
+            @Param("graceDate") LocalDate graceDate,
+            @Param("graceTime") LocalTime graceTime);
 
     @Query(
             """
@@ -69,10 +76,15 @@ public interface VoucherUsageRepository extends JpaRepository<VoucherUsage, Long
                  or booking.status in (com.sporthub.enums.BookingStatus.CONFIRMED,
                                    com.sporthub.enums.BookingStatus.COMPLETED)
                  or (booking.status = com.sporthub.enums.BookingStatus.PENDING
-                     and booking.createdAt > :holdCutoff and booking.bookingDate >= :today
+                     and booking.createdAt > :holdCutoff and booking.bookingDate >= :graceDate
                      and not exists (select detail.id from BookingDetail detail
-                         where detail.booking = booking and detail.bookingDate = :today
-                         and detail.timeSlot.startTime <= :currentTime)))
+                         where detail.booking = booking and
+                         ((booking.bookingType = com.sporthub.enums.BookingType.PRIVATE and booking.bookingGroup is null
+                           and (detail.bookingDate < :graceDate or
+                               (detail.bookingDate = :graceDate and detail.timeSlot.startTime <= :graceTime)))
+                          or ((booking.bookingType <> com.sporthub.enums.BookingType.PRIVATE or booking.bookingGroup is not null)
+                              and (detail.bookingDate < :today or
+                                  (detail.bookingDate = :today and detail.timeSlot.startTime <= :currentTime)))))))
             group by usage.user.id having count(usage) > :limit
             """)
     java.util.List<Long> findUsersOverReservedLimit(
@@ -80,6 +92,8 @@ public interface VoucherUsageRepository extends JpaRepository<VoucherUsage, Long
             @Param("holdCutoff") LocalDateTime holdCutoff,
             @Param("today") LocalDate today,
             @Param("currentTime") LocalTime currentTime,
+            @Param("graceDate") LocalDate graceDate,
+            @Param("graceTime") LocalTime graceTime,
             @Param("limit") long limit,
             Pageable pageable);
 }

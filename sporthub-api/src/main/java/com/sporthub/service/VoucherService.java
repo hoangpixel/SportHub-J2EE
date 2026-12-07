@@ -113,6 +113,8 @@ public class VoucherService {
                                 bookingTime.holdCutoff(now),
                                 now.toLocalDate(),
                                 bookingTime.queryTime(now),
+                                now.minusMinutes(BookingTime.PRIVATE_PAYMENT_GRACE_MINUTES).toLocalDate(),
+                                bookingTime.queryTime(now.minusMinutes(BookingTime.PRIVATE_PAYMENT_GRACE_MINUTES)),
                                 request.getPerUserLimit(),
                                 org.springframework.data.domain.PageRequest.of(0, 1))
                         .isEmpty())
@@ -204,21 +206,8 @@ public class VoucherService {
                                     || booking.getStatus() == BookingStatus.COMPLETED)
                                 state = "INCONSISTENT";
                             else if (booking.getStatus() == BookingStatus.PENDING
-                                    && booking.getCreatedAt().isAfter(bookingTime.holdCutoff(now))
-                                    && !booking.getBookingDate().isBefore(now.toLocalDate())
-                                    && booking.getDetails().stream()
-                                            .noneMatch(
-                                                    detail ->
-                                                            detail.getBookingDate()
-                                                                            .equals(
-                                                                                    now
-                                                                                            .toLocalDate())
-                                                                    && !detail.getTimeSlot()
-                                                                            .getStartTime()
-                                                                            .isAfter(
-                                                                                    bookingTime
-                                                                                            .queryTime(
-                                                                                                    now))))
+                                    && !booking.getDetails().isEmpty()
+                                    && now.isBefore(bookingTime.expiresAt(booking)))
                                 state = "RESERVED";
                             else state = "RELEASED";
                             return new VoucherUsageReportResponse.Entry(
@@ -347,7 +336,9 @@ public class VoucherService {
                 userId,
                 bookingTime.holdCutoff(now),
                 now.toLocalDate(),
-                bookingTime.queryTime(now));
+                bookingTime.queryTime(now),
+                now.minusMinutes(BookingTime.PRIVATE_PAYMENT_GRACE_MINUTES).toLocalDate(),
+                bookingTime.queryTime(now.minusMinutes(BookingTime.PRIVATE_PAYMENT_GRACE_MINUTES)));
     }
 
     private BigDecimal discount(Voucher voucher, BigDecimal subtotal) {

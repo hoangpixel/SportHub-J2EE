@@ -1,6 +1,7 @@
 package com.sporthub.service;
 
 import com.sporthub.entity.Booking;
+import com.sporthub.enums.BookingType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -11,6 +12,7 @@ import java.time.temporal.ChronoUnit;
 
 @Component
 public class BookingTime {
+    static final long PRIVATE_PAYMENT_GRACE_MINUTES = 5;
     private final long holdMinutes;
 
     public BookingTime(@Value("${sporthub.booking.hold-minutes:15}") long holdMinutes) {
@@ -50,7 +52,11 @@ public class BookingTime {
 
     public LocalDateTime expiresAt(Booking booking) {
         if (booking.getBookingGroup() != null) return booking.getBookingGroup().getExpiresAt();
-        return expiresAt(booking.getCreatedAt(), startsAt(booking));
+        LocalDateTime start = startsAt(booking);
+        LocalDateTime cutoff = booking.getBookingType() == BookingType.PRIVATE
+                        && booking.getCreatedAt().isBefore(start)
+                ? start.plusMinutes(PRIVATE_PAYMENT_GRACE_MINUTES) : start;
+        return expiresAt(booking.getCreatedAt(), cutoff);
     }
 
     LocalDateTime expiresAt(LocalDateTime createdAt, LocalDateTime start) {

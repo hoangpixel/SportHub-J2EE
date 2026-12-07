@@ -36,7 +36,7 @@ const quote = {
   startsAt: '2026-11-11T18:00:00',
   paidAt: '2026-11-11T16:00:00',
   freeCancellationUntil: '2026-11-11T16:20:00',
-  policyVersion: 'A-20261110',
+  policyVersion: 'A-20261207',
   timeZone: 'Asia/Ho_Chi_Minh',
   paidAmount: 90000,
   refundPercentage: 100,
@@ -46,7 +46,8 @@ const quote = {
 };
 const paged = (rows) => ({ content: rows, last: true, number: 0, totalElements: rows.length });
 const preview = (page) => page.getByRole('button', { name: 'Xem mức hoàn và hủy', exact: true });
-const confirm = (page) => page.getByRole('button', { name: 'Xác nhận hủy booking', exact: true });
+const confirm = (page) => page.getByRole('button', { name: 'Xác nhận hủy', exact: true });
+const cancelledStatus = (page) => page.locator('.mb-status-CANCELLED');
 
 test('Refund Policy A browser fixtures', async (t) => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -74,6 +75,7 @@ test('Refund Policy A browser fixtures', async (t) => {
         if (path === '/users/me')
           return json({ id: 12, username: 'refund-user', roles: [], permissions: [] });
         if (path === '/reviews/my') return json(paged([]));
+        if (path === '/open-play/my-bookings') return json([]);
         if (path === '/bookings/my')
           return json(
             paged([
@@ -81,9 +83,11 @@ test('Refund Policy A browser fixtures', async (t) => {
                 ...booking,
                 ...options.booking,
                 status: saved ? 'CANCELLED' : options.booking?.status || 'CONFIRMED',
+                ...(saved && options.refund ? { refundStatus: options.refund.status } : {}),
               },
             ]),
           );
+        if (path === '/bookings/81/refund' && options.refund) return json(options.refund);
         if (path.endsWith('/cancellation-quote')) {
           quotes++;
           if (options.quoteError) return json({ message: 'Quote unavailable' }, options.quoteError);
@@ -115,38 +119,46 @@ test('Refund Policy A browser fixtures', async (t) => {
   }
   try {
     await scenario(
-      'paid quote renders server timestamps, free deadline, rate and policy on mobile',
+      'paid quote shows amounts and a readable cancellation deadline on mobile',
       { mobile: true },
       async ({ page }) => {
         await preview(page).click();
+        const dialog = page.getByRole('dialog', { name: 'Hủy lượt đặt sân #81' });
+        await expect(dialog).toBeVisible();
         await expect(confirm(page)).toBeEnabled();
-        await expect(page.getByText(/Thanh toán thành công:/)).toContainText('2026-11-11 16:20:00');
-        await expect(page.getByText(/Báo giá lúc/)).toContainText('Asia/Ho_Chi_Minh');
-        await expect(page.getByText(/Chính sách A-20261110/)).toBeVisible();
+        await expect(dialog.getByText('Dự kiến được hoàn')).toBeVisible();
+        await expect(dialog.getByText('Phí hủy')).toBeVisible();
+        await expect(dialog.getByText('Hủy miễn phí đến 16:20 ngày 11/11/2026.')).toBeVisible();
+        await expect(dialog.getByText('Giờ chơi bắt đầu lúc 18:00 ngày 11/11/2026.')).toBeVisible();
+        await expect(dialog).not.toContainText('Asia/Ho_Chi_Minh');
+        await expect(dialog).not.toContainText('A-20261207');
         assert.equal(
           await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
           false,
         );
-        const output = resolve('../sporthub-api/target/prompt12');
+        const output = resolve(process.env.REFUND_BROWSER_ARTIFACTS || '../sporthub-api/target/prompt12');
         await mkdir(output, { recursive: true });
         await page.screenshot({ path: resolve(output, 'refund-quote-mobile.png'), fullPage: true });
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toBeHidden();
+        await expect(preview(page)).toBeFocused();
       },
     );
     await scenario(
       'latest quote changes amount: first confirm sends no PUT, second confirms new amount',
-      { nextQuote: { refundPercentage: 90, refundAmount: 81000, retainedAmount: 9000 } },
+      { nextQuote: { refundPercentage: 80, refundAmount: 72000, retainedAmount: 18000 } },
       async ({ page, calls }) => {
         await preview(page).click();
         await confirm(page).click();
         await expect(page.getByRole('alert')).toContainText('Mức hoàn đã thay đổi');
         assert.equal(calls.filter((c) => c.method === 'PUT').length, 0);
         await confirm(page).click();
-        await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
+        await expect(cancelledStatus(page)).toBeVisible();
         assert.deepEqual(calls.find((c) => c.method === 'PUT').body, {
-          expectedRefundAmount: 81000,
+          expectedRefundAmount: 72000,
         });
         await page.reload();
-        await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
+        await expect(cancelledStatus(page)).toBeVisible();
       },
     );
     await scenario(
@@ -159,7 +171,7 @@ test('Refund Policy A browser fixtures', async (t) => {
           button.click();
           button.click();
         });
-        await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
+        await expect(cancelledStatus(page)).toBeVisible();
         assert.equal(calls.filter((c) => c.method === 'PUT').length, 1);
         assert.deepEqual(calls.find((c) => c.method === 'PUT').body, {
           expectedRefundAmount: 90000,
@@ -173,8 +185,59 @@ test('Refund Policy A browser fixtures', async (t) => {
         await preview(page).click();
         await confirm(page).click();
         await expect(page.getByRole('alert')).toContainText('mức hoàn đã thay đổi');
-        await expect(confirm(page)).toHaveCount(0);
+        await expect(confirm(page)).toBeEnabled();
         assert.equal(calls.filter((c) => c.method === 'PUT').length, 1);
+        assert.equal(calls.filter((c) => c.path.endsWith('/cancellation-quote')).length, 3);
+      },
+    );
+    await scenario(
+      'the payOS dialog requires a reason and preserves account leading zeros',
+      {
+        mobile: true,
+        quote: { bankDetailsRequired: true },
+        refund: {
+          bookingId: 81,
+          status: 'PENDING',
+          amount: 90000,
+          bankName: 'Test Bank',
+          accountLastFour: '3456',
+          requestedAt: '2026-11-11T16:20:00',
+          dueAt: '2026-11-16T16:20:00',
+        },
+      },
+      async ({ page, calls }) => {
+        await preview(page).click();
+        await expect(confirm(page)).toBeInViewport();
+        await confirm(page).click();
+        assert.equal(calls.filter((c) => c.method === 'PUT').length, 0);
+        await page.getByLabel('Ngân hàng').fill('Test Bank');
+        await page.getByLabel('Số tài khoản').fill('00123456');
+        await page.getByLabel('Tên chủ tài khoản').fill('Test Customer');
+        await confirm(page).click();
+        assert.equal(calls.filter((c) => c.method === 'PUT').length, 0);
+        const reason = page.getByLabel('Lý do hủy (bắt buộc)');
+        await expect(reason).toHaveAttribute('required', '');
+        await reason.fill('   ');
+        await confirm(page).click();
+        await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Vui lòng nhập lý do hủy');
+        assert.equal(calls.filter((c) => c.method === 'PUT').length, 0);
+        await reason.fill('  Thay đổi lịch chơi  ');
+        await confirm(page).click();
+        await expect(page.getByRole('dialog')).toBeHidden();
+        await expect(page.getByText('Hủy đặt sân thành công · Chờ hoàn tiền')).toBeVisible();
+        assert.deepEqual(calls.find((c) => c.method === 'PUT').body, {
+          expectedRefundAmount: 90000,
+          policyVersion: 'A-20261207',
+          bankDetails: { bankName: 'Test Bank', accountNumber: '00123456', accountHolder: 'Test Customer' },
+          reason: 'Thay đổi lịch chơi',
+        });
+        const trackRefund = page.getByRole('button', { name: 'Chờ hoàn tiền', exact: true });
+        await trackRefund.click();
+        const refundDialog = page.getByRole('dialog', { name: 'Hoàn tiền lượt đặt #81' });
+        await expect(refundDialog.getByText('Test Bank · tài khoản •••• 3456')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(refundDialog).toBeHidden();
+        await expect(trackRefund).toBeFocused();
       },
     );
     for (const status of [403, 404, 500])
@@ -196,10 +259,10 @@ test('Refund Policy A browser fixtures', async (t) => {
       async ({ page, calls }) => {
         await preview(page).click();
         await confirm(page).click();
-        await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
+        await expect(cancelledStatus(page)).toBeVisible();
         await expect(page.getByRole('alert')).toContainText('Chưa xác định kết quả');
         await page.reload();
-        await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
+        await expect(cancelledStatus(page)).toBeVisible();
         assert.equal(calls.filter((c) => c.method === 'PUT').length, 1);
       },
     );
@@ -228,9 +291,9 @@ test('Refund Policy A browser fixtures', async (t) => {
       },
       async ({ page, calls }) => {
         await preview(page).click();
-        await expect(page.getByText(/Thanh toán thành công:/)).toHaveCount(0);
+        await expect(page.getByText('Bạn chưa thanh toán nên không có khoản hoàn tiền.')).toBeVisible();
         await confirm(page).click();
-        await expect(page.getByText('Đã hủy', { exact: true })).toBeVisible();
+        await expect(cancelledStatus(page)).toBeVisible();
         assert.deepEqual(calls.find((c) => c.method === 'PUT').body, { expectedRefundAmount: 0 });
       },
     );

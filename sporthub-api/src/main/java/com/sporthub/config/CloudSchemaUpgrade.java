@@ -15,14 +15,16 @@ public final class CloudSchemaUpgrade {
             List.of(
                     BookingAttendanceMigration.SCRIPT,
                     RecurringBookingMigration.SCRIPT,
-                    RecurringBookingRequestMigration.SCRIPT);
+                    RecurringBookingRequestMigration.SCRIPT,
+                    BookingRefundRequestMigration.SCRIPT);
 
     private CloudSchemaUpgrade() {}
 
     static int baseline(String command) {
         return switch (command) {
-            case "V24_TO_V27" -> 24;
-            case "V25_TO_V27" -> 25;
+            case "V24_TO_V28" -> 24;
+            case "V25_TO_V28" -> 25;
+            case "V27_TO_V28" -> 27;
             default -> throw new IllegalStateException("CLOUD_RUNTIME:UPGRADE_CONSENT_REQUIRED");
         };
     }
@@ -101,7 +103,7 @@ public final class CloudSchemaUpgrade {
             CloudRuntime.verifyHistory(LocalDevelopmentV11Upgrade.history(jdbc));
             requireShape(jdbc, CloudRuntime.VERSION);
             flyway.validate();
-            System.out.println("CLOUD_V27_UPGRADE_PASS");
+            System.out.println("CLOUD_V28_UPGRADE_PASS");
         } catch (Exception failure) {
             String state = "UNKNOWN";
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
@@ -112,7 +114,7 @@ public final class CloudSchemaUpgrade {
                 }
             }
             System.err.println(
-                    "CLOUD_V27_UPGRADE_STOP stage="
+                    "CLOUD_V28_UPGRADE_STOP stage="
                             + stage
                             + " type="
                             + failure.getClass().getSimpleName()
@@ -130,7 +132,9 @@ public final class CloudSchemaUpgrade {
                                 RecurringBookingMigration.TABLE,
                                 26,
                                 RecurringBookingRequestMigration.TABLE,
-                                27)
+                                27,
+                                BookingRefundRequestMigration.TABLE,
+                                28)
                         .entrySet()) {
             int expected = version >= entry.getValue() ? 1 : 0;
             CloudRuntime.require(

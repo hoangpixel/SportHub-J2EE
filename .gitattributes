@@ -27,6 +27,7 @@
 /sporthub-api/src/main/resources/db/booking/V25__booking_attendance.sql text eol=lf
 /sporthub-api/src/main/resources/db/booking/V26__recurring_booking.sql text eol=lf
 /sporthub-api/src/main/resources/db/booking/V27__recurring_booking_requests.sql text eol=lf
+/sporthub-api/src/main/resources/db/booking/V28__booking_refund_requests.sql text eol=lf
 /sporthub-api/src/main/resources/db/rank-terminal/V13__rank_season_terminal_workflow.sql text eol=lf
 /docs/database/drafts/rank-terminal/V13__rank_season_terminal_workflow.READY-FOR-REVIEW.sql text eol=lf
 /sporthub-api/src/main/resources/db/venue-operations/V15__venue_operations.sql text eol=lf

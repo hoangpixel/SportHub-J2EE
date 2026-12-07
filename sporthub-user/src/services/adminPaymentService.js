@@ -15,12 +15,17 @@ export const adminPaymentApi = {
       .get('/' + scope + '/payments', { ...session(token), params: { page, size: 10 } })
       .then(({ data }) => data);
   },
+  refundQueue: (page, token) => client
+    .get('/admin/payments/refund-queue', { ...session(token), params: { page, size: 10 } })
+    .then(({ data }) => data),
 };
 
 export function paymentAccess(profile) {
   const roles = profile.roles || [];
   const permitted = (profile.permissions || []).includes('VIEW_PAYMENTS');
-  if (roles.includes('ADMIN')) return permitted ? { scope: 'admin' } : { denied: true };
+  if (roles.includes('ADMIN')) return permitted
+    ? { scope: 'admin', ...((profile.permissions || []).includes('REFUND_PAYMENT') && { canRefund: true }) }
+    : { denied: true };
   if (roles.includes('OWNER')) return permitted ? { scope: 'owner' } : { denied: true };
   return roles.includes('STAFF') ? { unsupported: true } : { denied: true };
 }

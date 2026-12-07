@@ -20,7 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Configuration(proxyBeanMethods = false)
 @Profile("runtime")
 public class CloudRuntime {
-    static final int VERSION = RecurringBookingRequestMigration.VERSION;
+    static final int VERSION = BookingRefundRequestMigration.VERSION;
     static final String TRIGGER_VIEW = "sporthub_runtime_trigger_metadata";
     static final String TRIGGER_FUNCTION = "sporthub_runtime_trigger_rows";
     static final String TRIGGER_COLUMNS =
@@ -360,7 +360,8 @@ public class CloudRuntime {
             Set.of(
                     BookingAttendanceMigration.TABLE,
                     RecurringBookingMigration.TABLE,
-                    RecurringBookingRequestMigration.TABLE);
+                    RecurringBookingRequestMigration.TABLE,
+                    BookingRefundRequestMigration.TABLE);
 
     static void requireGrants(List<Map<String, Object>> rows, String schema) {
         boolean read = false;
@@ -411,6 +412,8 @@ public class CloudRuntime {
         }
         require(read, "SCHEMA_READ_GRANTS_REQUIRED");
         require(routineRead, "SCHEMA_ROUTINE_DEFINITION_GRANT_REQUIRED");
+        require(writes.getOrDefault(BookingRefundRequestMigration.TABLE, Set.of()).containsAll(Set.of("INSERT", "UPDATE")),
+                "REQUIRED_TABLE_WRITE_GRANT_MISSING:" + BookingRefundRequestMigration.TABLE);
         Map.of(
                         "sports",
                         Set.of("UPDATE"),

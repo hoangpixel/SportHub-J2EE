@@ -47,6 +47,7 @@ class BookingServiceTest {
     @Mock private BookingCancellationService cancellationService;
     @Mock private AuthHelper authHelper;
     @Spy private BookingTime bookingTime = new BookingTime(15);
+    @Mock private BookingRefundRequestRepository refundRequests;
     @InjectMocks private BookingService bookingService;
 
     @BeforeEach

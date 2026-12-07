@@ -1,6 +1,7 @@
 package com.sporthub.service;
 
 import com.sporthub.dto.request.CreateBookingRequest;
+import com.sporthub.dto.request.CustomerCancelBookingRequest;
 import com.sporthub.dto.response.AvailableSlotResponse;
 import com.sporthub.dto.response.BookingDetailResponse;
 import com.sporthub.dto.response.BookingResponse;
@@ -44,6 +45,7 @@ public class BookingService {
     private final VoucherService voucherService;
     private final BookingCancellationService cancellationService;
     private final BookingQuoteService quoteService;
+    private final BookingRefundRequestRepository refundRequests;
 
     public record Creation(BookingResponse booking, boolean created) {}
 
@@ -306,6 +308,12 @@ public class BookingService {
     }
 
     @Transactional
+    public BookingResponse cancelBookingWithRefund(
+            Long id, CustomerCancelBookingRequest request) {
+        return toResponse(cancellationService.cancelByBookerWithRefund(id, request));
+    }
+
+    @Transactional
     public BookingResponse cancelByCourt(Long id, String reason) {
         return toResponse(cancellationService.cancelByCourt(id, reason));
     }
@@ -398,12 +406,13 @@ public class BookingService {
     }
 
     BookingResponse toResponse(Booking booking) {
+        LocalDateTime now = bookingTime.now();
         LocalDateTime expiry =
                 booking.getStatus() == BookingStatus.PENDING
                         ? bookingTime.expiresAt(booking)
                         : null;
         BookingStatus visibleStatus =
-                booking.getStatus() == BookingStatus.PENDING && !bookingTime.now().isBefore(expiry)
+                booking.getStatus() == BookingStatus.PENDING && !now.isBefore(expiry)
                         ? BookingStatus.EXPIRED
                         : booking.getStatus();
         List<BookingDetailResponse> details =
@@ -441,6 +450,16 @@ public class BookingService {
                 booking.getCancellationSource(),
                 booking.getCancellationReason(),
                 booking.getCreatedBy(),
-                booking.getBookingGroup() == null ? null : booking.getBookingGroup().getId());
+                booking.getBookingGroup() == null ? null : booking.getBookingGroup().getId(),
+                booking.getStatus() == BookingStatus.CANCELLED
+                                && booking.getCancellationSource() == com.sporthub.enums.CancellationSource.CUSTOMER
+                        ? refundRequests.findStatus(booking.getId()).orElse(null) : null,
+                visibleStatus == BookingStatus.PENDING && booking.getBookingType() == BookingType.PRIVATE
+                        && booking.getBookingGroup() == null
+                        && refundRequests.usedFreeWindowForOverlap(booking.getId(), booking.getUser().getId()),
+                booking.getBookingGroup() == null && !details.isEmpty()
+                        && (visibleStatus == BookingStatus.PENDING || (visibleStatus == BookingStatus.CONFIRMED
+                                && booking.getBookingType() == BookingType.PRIVATE))
+                        && now.isBefore(bookingTime.startsAt(booking)));
     }
 }

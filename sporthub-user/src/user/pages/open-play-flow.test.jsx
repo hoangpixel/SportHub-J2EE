@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import OpenPlayCard from '@/user/components/open-play-card';
@@ -11,7 +11,7 @@ import { bookingApi } from '@/services/bookingService';
 vi.mock('@/services/authz', () => ({ isAuthenticated: vi.fn(() => true) }));
 vi.mock('@/services/bookingService', async (original) => ({
   ...(await original()),
-  bookingApi: { mine: vi.fn() },
+  bookingApi: { mine: vi.fn(), cancellationQuote: vi.fn(), cancel: vi.fn() },
 }));
 vi.mock('@/services/reviewService', () => ({
   reviewApi: { profile: async () => ({ id: 1 }) },
@@ -95,6 +95,57 @@ beforeEach(() => {
   bookingApi.mine.mockResolvedValue(bookingPage([booking()]));
 });
 afterEach(cleanup);
+it('opens the refund form in a dialog and requires a nonblank reason before submitting', async () => {
+  openPlayApi.myBookings.mockResolvedValue([]);
+  bookingApi.cancellationQuote.mockResolvedValue({
+    bookingId: 10,
+    cancellationEnabled: true,
+    bankDetailsRequired: true,
+    paidAmount: 100000,
+    refundPercentage: 80,
+    refundAmount: 80000,
+    retainedAmount: 20000,
+    paidAt: '2099-12-02T15:00:00',
+    evaluatedAt: '2099-12-02T16:00:00',
+    startsAt: '2099-12-02T18:00:00',
+    freeCancellationUntil: '2099-12-02T15:20:00',
+    policyVersion: 'A-20261207',
+  });
+  bookingApi.cancel.mockResolvedValue({});
+  wrapper(<UserMyBookingsPage />);
+  const trigger = await screen.findByRole('button', { name: 'Xem mức hoàn và hủy' });
+  fireEvent.click(trigger);
+  let dialog = await screen.findByRole('dialog', { name: 'Hủy lượt đặt sân #10' });
+  fireEvent.change(within(dialog).getByLabelText(/Lý do hủy/), { target: { value: 'Bản nháp' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Giữ đặt sân' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(bookingApi.cancel).not.toHaveBeenCalled();
+
+  fireEvent.click(trigger);
+  dialog = await screen.findByRole('dialog', { name: 'Hủy lượt đặt sân #10' });
+  const form = within(dialog);
+  const reason = form.getByLabelText(/Lý do hủy/);
+  expect(reason.required).toBe(true);
+  expect(reason.value).toBe('');
+  fireEvent.change(form.getByLabelText('Ngân hàng'), { target: { value: 'Test Bank' } });
+  fireEvent.change(form.getByLabelText('Số tài khoản'), { target: { value: '00123456' } });
+  fireEvent.change(form.getByLabelText('Tên chủ tài khoản'), { target: { value: 'Test Customer' } });
+  const confirm = form.getByRole('button', { name: 'Xác nhận hủy' });
+  fireEvent.change(reason, { target: { value: '   ' } });
+  fireEvent.click(confirm);
+  expect((await form.findByRole('alert')).textContent).toContain('Vui lòng nhập lý do hủy');
+  expect(bookingApi.cancel).not.toHaveBeenCalled();
+
+  fireEvent.change(reason, { target: { value: '  Thay đổi lịch chơi  ' } });
+  fireEvent.click(confirm);
+  await screen.findByText('Hủy đặt sân thành công · Chờ hoàn tiền');
+  expect(bookingApi.cancel).toHaveBeenCalledExactlyOnceWith(10, 80000, {
+    policyVersion: 'A-20261207',
+    bankDetails: { bankName: 'Test Bank', accountNumber: '00123456', accountHolder: 'Test Customer' },
+    reason: 'Thay đổi lịch chơi',
+  });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
 it('uses backend remaining slots through full and reopened states', async () => {
   function Stateful() {
     const [s, set] = useState(session());

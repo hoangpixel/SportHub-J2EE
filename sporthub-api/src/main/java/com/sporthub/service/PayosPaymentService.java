@@ -356,18 +356,12 @@ public class PayosPaymentService {
                             else if (!validReference(reference)
                                     || amount.signum() <= 0
                                     || amount.precision() > 12) reason = "INVALID_RECEIPT";
-                            LocalDateTime paidAt =
-                                    target.group() == null
-                                            ? null
-                                            : providerPaidAt(
-                                                    data.path("transactionDateTime").textValue());
-                            if (target.group() != null
-                                    && reason == null
-                                    && (paidAt == null
-                                            || paidAt.isBefore(
-                                                    payment.getCreatedAt()
-                                                            .truncatedTo(ChronoUnit.SECONDS))
-                                            || paidAt.isAfter(time.now().plusSeconds(5))))
+                            LocalDateTime paidAt = providerPaidAt(
+                                    data.path("transactionDateTime").textValue());
+                            if (paidAt != null && (paidAt.isBefore(
+                                    payment.getCreatedAt().truncatedTo(ChronoUnit.SECONDS))
+                                    || paidAt.isAfter(time.now().plusSeconds(5)))) paidAt = null;
+                            if (target.group() != null && reason == null && paidAt == null)
                                 reason = "INVALID_RECEIPT";
                             applyReceipt(
                                     target, payment, eventId, reference, amount, reason, paidAt);
@@ -427,7 +421,7 @@ public class PayosPaymentService {
         LocalDateTime now = time.now();
         if (!now.isBefore(time.expiresAt(booking))) return "LATE_OR_CANCELLED";
 
-        complete(payment, now);
+        complete(payment, providerPaidAt != null && !providerPaidAt.isAfter(now) ? providerPaidAt : now);
         booking.setStatus(BookingStatus.CONFIRMED);
         booking.setUpdatedAt(now);
         bookingRepository.save(booking);

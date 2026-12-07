@@ -10,7 +10,7 @@ const { chromium } = require(modulePath);
 const { expect } = require(modulePath + '/test');
 const base = process.env.PAYMENT_FRONTEND_URL || 'http://127.0.0.1:5173';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
-const output = resolve('../sporthub-api/target/f01-a01-payment');
+const output = resolve(process.env.PAYMENT_BROWSER_ARTIFACTS || '../sporthub-api/target/f01-a01-payment');
 const profile = (role = 'OWNER', permissions = ['VIEW_PAYMENTS']) => ({
   id: 12,
   username: 'payment-' + role,
@@ -64,7 +64,7 @@ test('Admin Payment browser fixtures', async (t) => {
     await t.test(name, async () => {
       const current = options.profile || profile(options.role);
       const context = await browser.newContext({
-        viewport: { width: 1440, height: 1000 },
+        viewport: options.mobile ? { width: 390, height: 844 } : { width: 1440, height: 960 },
         timezoneId: 'America/Los_Angeles',
       });
       if (!options.guest)
@@ -74,7 +74,8 @@ test('Admin Payment browser fixtures', async (t) => {
         );
       const page = await context.newPage();
       const calls = [],
-        errors = [];
+        errors = [],
+        unexpected = [];
       let rows = options.rows || [{ ...fixture, ...options.payment }];
       page.on('pageerror', (error) => errors.push(error.message));
       await page.route('**/api/**', async (route) => {
@@ -107,12 +108,16 @@ test('Admin Payment browser fixtures', async (t) => {
         )
           return;
         if (path === '/users/me') return json(current);
+        if (path === '/owner/entitlement') return json({ allowed: true, validUntil: '2099-01-01T00:00:00Z' });
+        if (path === '/staff/support/conversations') return json(paged([]));
         if (['/owner/payments', '/admin/payments'].includes(path)) return json(paged(rows));
-        throw new Error('Unexpected Payment request ' + request.method() + ' ' + path);
+        unexpected.push(request.method() + ' ' + path);
+        return json({ message: 'Unexpected request' }, 501);
       });
       try {
         await run({ page, calls });
         assert.deepEqual(errors, []);
+        assert.deepEqual(unexpected, []);
         assert.ok(
           calls.every((call) => call.method === 'GET'),
           'Payment UI must be read-only',
@@ -132,7 +137,8 @@ test('Admin Payment browser fixtures', async (t) => {
           await open(page);
           await expect(sheet(page).getByText('MOCK-TEST-PAYMENT', { exact: true })).toBeVisible();
           await expect(sheet(page).getByText('2026-11-10 10:15:00', { exact: true })).toBeVisible();
-          await expect(sheet(page).getByText(/API chưa cung cấp User ID/)).toBeVisible();
+          await expect(sheet(page).getByText('Lượt đặt sân #91')).toBeVisible();
+          await expect(sheet(page).getByText('Mô phỏng', { exact: true })).toBeVisible();
           assert.ok(
             calls
               .filter((call) => call.path.endsWith('/payments'))
@@ -156,6 +162,50 @@ test('Admin Payment browser fixtures', async (t) => {
             });
         },
       );
+    for (const mobile of [false, true]) await scenario(
+      'refund details and transfer form are separate on ' + (mobile ? 'mobile' : 'desktop'),
+      {
+        mobile,
+        profile: profile('ADMIN', ['VIEW_PAYMENTS', 'REFUND_PAYMENT']),
+        route: async ({ path, json }) => {
+          if (path === '/admin/payments' || path === '/admin/payments/refund-queue') {
+            await json(paged([{ ...fixture, mock: false, refundRequestedAmount: 180000 }]));
+            return true;
+          }
+          if (path === '/admin/bookings/91/refund') {
+            await json({
+              bookingId: 91, status: 'PROCESSING', handledByMe: true, amount: 180000,
+              requestedAt: '2026-12-07T16:46:00', dueAt: '2026-12-10T16:46:00',
+              bankName: 'Ngân hàng thử nghiệm', accountHolder: 'Khách thử nghiệm',
+              accountNumber: '00012345', customerNote: 'Thay đổi lịch chơi',
+            });
+            return true;
+          }
+        },
+      },
+      async ({ page, calls }) => {
+        await page.goto(base + '/admin/payments');
+        await page.getByRole('tab', { name: 'Hàng chờ hoàn tiền' }).click();
+        await expect(page.getByText('Yêu cầu hoàn tiền', { exact: true })).toBeVisible();
+        await open(page);
+        const detail = sheet(page);
+        await expect(detail.getByRole('tab', { name: 'Hoàn tiền' })).toHaveAttribute('aria-selected', 'true');
+        await expect(detail.getByText('00012345')).toBeVisible();
+        await expect(detail.getByLabel('Mã giao dịch', { exact: true })).toHaveCount(0);
+        await detail.getByRole('button', { name: 'Ghi nhận chuyển khoản' }).click();
+        await expect(detail.getByLabel('Mã giao dịch', { exact: true })).toBeVisible();
+        await expect(detail.getByLabel(/Chứng từ hoàn tiền/)).toHaveAttribute('required', '');
+        await expect(detail.getByLabel('Thông tin ngân hàng cần sửa')).toHaveCount(0);
+        await expect(page.getByRole('dialog')).toHaveCount(1);
+        assert.equal(await detail.evaluate((element) => element.scrollWidth > element.clientWidth), false);
+        await page.screenshot({ path: resolve(output, `refund-${mobile ? 'mobile' : 'desktop'}.png`) });
+        await detail.getByRole('button', { name: 'Quay lại yêu cầu' }).click();
+        await detail.getByRole('button', { name: 'Yêu cầu sửa thông tin' }).click();
+        await expect(detail.getByLabel('Thông tin ngân hàng cần sửa')).toBeVisible();
+        await expect(detail.getByLabel('Mã giao dịch', { exact: true })).toHaveCount(0);
+        assert.ok(calls.some(({ path }) => path === '/admin/payments/refund-queue'));
+      },
+    );
     await scenario(
       'completed/full/partial refund show exact gross/refund/net without double counting',
       {
@@ -174,6 +224,7 @@ test('Admin Payment browser fixtures', async (t) => {
             ...fixture,
             id: 83,
             status: 'PARTIALLY_REFUNDED',
+            paidAt: null,
             refundedAmount: 140000,
             netAmount: 60000,
             refundTransactionCode: 'MOCK-REFUND-PART',
@@ -185,13 +236,17 @@ test('Admin Payment browser fixtures', async (t) => {
         await page.goto(base + '/admin/payments');
         for (const value of ['600.000đ', '340.000đ', '260.000đ'])
           await expect(summary(page).getByText(value, { exact: true })).toBeVisible();
+        const partialRow = page.getByRole('row').filter({
+          has: page.getByRole('button', { name: 'Xem thanh toán 83', exact: true }),
+        });
+        await expect(partialRow.getByText('60.000đ', { exact: true })).toBeVisible();
         await open(page, 83);
-        await expect(sheet(page).getByText('Đã hoàn một phần · PARTIALLY_REFUNDED')).toBeVisible();
+        await expect(sheet(page).getByText('Đã hoàn một phần', { exact: true })).toBeVisible();
         await expect(sheet(page).getByText('60.000đ', { exact: true })).toBeVisible();
         await expect(sheet(page).getByText('MOCK-REFUND-PART', { exact: true })).toBeVisible();
         await sheet(page).getByRole('button', { name: 'Close', exact: true }).click();
         await open(page, 82);
-        await expect(sheet(page).getByText('Đã hoàn toàn phần · REFUNDED')).toBeVisible();
+        await expect(sheet(page).getByText('Đã hoàn toàn phần', { exact: true })).toBeVisible();
         await expect(sheet(page).getByText('0đ', { exact: true })).toBeVisible();
       },
     );
@@ -205,7 +260,7 @@ test('Admin Payment browser fixtures', async (t) => {
       },
       async ({ page }) => {
         await page.goto(base + '/admin/payments');
-        await expect(page.getByText('Thất bại · FAILED', { exact: true })).toBeVisible();
+        await expect(page.getByRole('cell').getByText('Thất bại', { exact: true })).toBeVisible();
         await expect(summary(page).getByText('200.000đ', { exact: true })).toHaveCount(2);
         await expect(summary(page).getByText('1', { exact: true })).toBeVisible();
       },
@@ -227,14 +282,15 @@ test('Admin Payment browser fixtures', async (t) => {
       },
       async ({ page }) => {
         await page.goto(base + '/admin/payments');
-        await page.getByLabel('Lọc trạng thái thanh toán').selectOption('REFUNDED');
+        await page.getByLabel('Lọc trạng thái thanh toán').click();
+        await page.getByRole('option', { name: 'Đã hoàn toàn phần' }).click();
         await expect(page.getByRole('button', { name: /^Xem thanh toán/ })).toHaveCount(1);
         await page.getByLabel('Tìm giao dịch').fill('FIND-REFUND');
         await expect(page.getByRole('button', { name: 'Xem thanh toán 82' })).toBeVisible();
         await page.getByLabel('Tìm giao dịch').fill('missing');
         await expect(page.getByText('Không có giao dịch phù hợp trong trang này.')).toBeVisible();
         await expect(
-          page.getByText(/Tìm kiếm, bộ lọc, tổng tiền và tỷ trọng chỉ áp dụng/),
+          page.getByText('Tìm kiếm, bộ lọc và số liệu theo trang hiện tại.'),
         ).toBeVisible();
       },
     );
@@ -284,7 +340,7 @@ test('Admin Payment browser fixtures', async (t) => {
       async ({ page }) => {
         await page.goto(base + '/admin/payments');
         await expect(page.getByRole('status')).toContainText('Đang tải thanh toán');
-        await expect(page.getByText('Chưa có thanh toán trong trang/phạm vi này.')).toBeVisible();
+        await expect(page.getByText('Chưa có giao dịch trong phạm vi này.')).toBeVisible();
       },
     );
     for (const status of [400, 401, 403, 404, 409, 500, 503])
@@ -389,10 +445,10 @@ test('Admin Payment browser fixtures', async (t) => {
       async ({ page }) => {
         await page.goto(base + '/admin/payments');
         await open(page);
-        await expect(sheet(page).getByText('Đã thanh toán · COMPLETED')).toBeVisible();
+        await expect(sheet(page).getByText('Đã thanh toán', { exact: true })).toBeVisible();
         await page.reload();
         await open(page);
-        await expect(sheet(page).getByText('Đã hoàn toàn phần · REFUNDED')).toBeVisible();
+        await expect(sheet(page).getByText('Đã hoàn toàn phần', { exact: true })).toBeVisible();
       },
     );
     for (const role of ['OWNER', 'ADMIN'])
@@ -411,7 +467,11 @@ test('Admin Payment browser fixtures', async (t) => {
         { profile: profile('STAFF'), ...(stale ? { claims: profile('ADMIN') } : {}) },
         async ({ page, calls }) => {
           await page.goto(base + '/admin/payments');
-          await expect(page.getByRole('status')).toContainText('Staff chưa được hỗ trợ');
+          if (stale) {
+            await expect(page.getByRole('status').filter({ hasText: 'Staff chưa được hỗ trợ' })).toBeVisible();
+          } else {
+            await expect(page).toHaveURL(base + '/');
+          }
           assert.equal(calls.filter((call) => call.path.endsWith('/payments')).length, 0);
         },
       );

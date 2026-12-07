@@ -97,7 +97,7 @@ class BookingAvailabilityServiceTest {
                         NOW.minusMinutes(15),
                         NOW,
                         NOW.toLocalDate(),
-                        NOW.toLocalTime()))
+                        NOW.toLocalTime(), NOW.minusMinutes(5).toLocalDate(), bookingTime.queryTime(NOW.minusMinutes(5))))
                 .thenReturn(true);
         assertFalse(availabilityService.getAvailableSlots(1L, date).getFirst().isAvailable());
     }

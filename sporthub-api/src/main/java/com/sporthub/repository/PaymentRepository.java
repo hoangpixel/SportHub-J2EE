@@ -1,6 +1,7 @@
 package com.sporthub.repository;
 
 import com.sporthub.entity.Payment;
+import com.sporthub.entity.BookingRefundRequest;
 import com.sporthub.dto.response.MonthlyRevenueResponse;
 import com.sporthub.enums.PaymentStatus;
 import org.springframework.data.domain.Page;
@@ -30,6 +31,16 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findByBookingIdAndStatus(Long bookingId, PaymentStatus status);
 
     Page<Payment> findByUserId(Long userId, Pageable pageable);
+
+    @Query(value = """
+            select p from Payment p, BookingRefundRequest r
+            where p.id = r.paymentId and r.status <> :completed
+            order by r.dueAt, p.id
+            """, countQuery = """
+            select count(r) from BookingRefundRequest r where r.status <> :completed
+            """)
+    Page<Payment> findRefundQueue(
+            @Param("completed") BookingRefundRequest.Status completed, Pageable pageable);
 
     @Query(
             """

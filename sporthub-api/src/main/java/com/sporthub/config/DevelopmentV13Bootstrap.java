@@ -52,7 +52,7 @@ public final class DevelopmentV13Bootstrap {
 
     static int targetVersion(Environment env) {
         return venue(env)
-                ? (BatchSchemaVerifier.enabled(env) ? RecurringBookingRequestMigration.VERSION : 22)
+                ? (BatchSchemaVerifier.enabled(env) ? BookingRefundRequestMigration.VERSION : 22)
                 : (BatchSchemaVerifier.enabled(env) ? 15 : 14);
     }
 
@@ -159,12 +159,23 @@ public final class DevelopmentV13Bootstrap {
             all.put(
                     RecurringBookingRequestMigration.SCRIPT,
                     RecurringBookingRequestMigration.source());
+            all.put(BookingRefundRequestMigration.SCRIPT, BookingRefundRequestMigration.source());
         }
         return Collections.unmodifiableMap(all);
     }
 
     static void history(
             Map<String, byte[]> sources, List<SeasonRegistrationCandidate.Applied> rows) {
+        if (sources.containsKey(BookingRefundRequestMigration.SCRIPT)) {
+            require(rows.isEmpty() || rows.size() >= 14 && rows.size() <= BookingRefundRequestMigration.VERSION,
+                    "PARTIAL_HISTORY_STOP_WITHOUT_RETRY");
+            var prefix = new LinkedHashMap<>(sources);
+            require(Arrays.equals(prefix.remove(BookingRefundRequestMigration.SCRIPT),
+                    BookingRefundRequestMigration.source()), "BOOKING_V28_SOURCE_CHANGED");
+            history(prefix, rows.subList(0, Math.min(27, rows.size())));
+            if (rows.size() == BookingRefundRequestMigration.VERSION) BookingRefundRequestMigration.last(rows.getLast());
+            return;
+        }
         if (sources.containsKey(RecurringBookingRequestMigration.SCRIPT)) {
             require(
                     rows.isEmpty()
@@ -618,7 +629,7 @@ public final class DevelopmentV13Bootstrap {
                 installed == target - 1
                         || installed == target
                         || target >= 16
-                                && target <= RecurringBookingRequestMigration.VERSION
+                                && target <= BookingRefundRequestMigration.VERSION
                                 && installed >= 14
                                 && installed < target,
                 "COMPLETE_INSTALLED_HISTORY_REQUIRED");
@@ -783,7 +794,7 @@ public final class DevelopmentV13Bootstrap {
                 OpenPlayDirectGuestsMigration.verify(query);
                 ContractPaymentsMigration.verify(query);
             }
-            if (next >= 24 && next <= RecurringBookingRequestMigration.VERSION) {
+            if (next >= 24 && next <= BookingRefundRequestMigration.VERSION) {
                 TournamentUnrankedSchemaVerifier.verifyForward(
                         query::queryForList,
                         RuntimeMigrationSelection.sources(),

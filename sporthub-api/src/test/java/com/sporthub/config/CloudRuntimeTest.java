@@ -114,8 +114,12 @@ class CloudRuntimeTest {
         var ds = new DriverManagerDataSource("jdbc:h2:mem:cloud-validator", "sa", "");
         var configuration = RuntimeMigrationSelection.cloudValidator(ds).getConfiguration();
         var files = configuration.getResourceProvider().getResources("V", new String[] {".sql"});
-        assertEquals(27, files.size());
-        assertEquals("27", configuration.getTarget().getVersion());
+        assertEquals(28, files.size());
+        assertEquals("28", configuration.getTarget().getVersion());
+        assertTrue(com.sporthub.config.WorkflowSchemaModel.extension(
+                new java.util.TreeMap<>(),
+                new String(BookingRefundRequestMigration.source(), StandardCharsets.UTF_8))
+                .tables.containsKey(BookingRefundRequestMigration.TABLE));
         assertTrue(
                 files.stream()
                         .anyMatch(
@@ -174,18 +178,18 @@ class CloudRuntimeTest {
                                 runtime(), prefix, twelve, facts.subList(0, 24)));
         var good = facts.getLast();
         facts.set(
-                26,
+                27,
                 new SeasonRegistrationCandidate.Applied(
-                        27, "27", good.script(), good.checksum() + 1, true, "SQL"));
+                        28, "28", good.script(), good.checksum() + 1, true, "SQL"));
         assertThrows(
                 IllegalStateException.class,
                 () ->
                         LocalV11WorkflowConfiguration.verifyAccountHistory(
                                 runtime(), prefix, twelve, facts));
         facts.set(
-                26,
+                27,
                 new SeasonRegistrationCandidate.Applied(
-                        27, "27", good.script(), good.checksum(), false, "SQL"));
+                        28, "28", good.script(), good.checksum(), false, "SQL"));
         assertThrows(
                 IllegalStateException.class,
                 () ->
@@ -204,10 +208,12 @@ class CloudRuntimeTest {
                         uuid,
                         "SPORTHUB_RUNTIME_MYSQL_VERSION",
                         "8.0.46");
-        var target = CloudSchemaUpgrade.target(new String[] {"V24_TO_V27", SCHEMA, uuid}, env);
+        var target = CloudSchemaUpgrade.target(new String[] {"V24_TO_V28", SCHEMA, uuid}, env);
         assertEquals("sporthub_migrator", target.user());
         assertEquals(
-                target, CloudSchemaUpgrade.target(new String[] {"V25_TO_V27", SCHEMA, uuid}, env));
+                target, CloudSchemaUpgrade.target(new String[] {"V25_TO_V28", SCHEMA, uuid}, env));
+        assertEquals(
+                target, CloudSchemaUpgrade.target(new String[] {"V27_TO_V28", SCHEMA, uuid}, env));
         assertThrows(
                 IllegalStateException.class,
                 () -> CloudSchemaUpgrade.target(new String[] {"V26_TO_V27", SCHEMA, uuid}, env));
@@ -216,12 +222,12 @@ class CloudRuntimeTest {
                 IllegalStateException.class,
                 () ->
                         CloudSchemaUpgrade.target(
-                                new String[] {"V24_TO_V27", "sporthub_other", uuid}, env));
+                                new String[] {"V24_TO_V28", "sporthub_other", uuid}, env));
         assertThrows(
                 IllegalStateException.class,
                 () ->
                         CloudSchemaUpgrade.target(
-                                new String[] {"V24_TO_V27", SCHEMA, "wrong-uuid"}, env));
+                                new String[] {"V24_TO_V28", SCHEMA, "wrong-uuid"}, env));
     }
 
     @Test
@@ -271,7 +277,8 @@ class CloudRuntimeTest {
                         "INSERT, UPDATE ON `sporthub_production`.`payments`",
                         "INSERT, UPDATE ON `sporthub_production`.`booking_groups`",
                         "INSERT, UPDATE ON `sporthub_production`.`recurring_booking_requests`",
-                        "INSERT, UPDATE ON `sporthub_production`.`booking_attendance`")) {
+                        "INSERT, UPDATE ON `sporthub_production`.`booking_attendance`",
+                        "INSERT, UPDATE ON `sporthub_production`.`booking_refund_requests`")) {
             grants.add(Map.of("grant", "GRANT " + scope + " TO `sporthub_app`@`%`"));
         }
         assertDoesNotThrow(() -> CloudRuntime.requireGrants(grants, SCHEMA));

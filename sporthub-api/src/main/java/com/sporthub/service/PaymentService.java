@@ -100,15 +100,25 @@ public class PaymentService {
 
     @Transactional(readOnly = true)
     public Page<PaymentResponse> getAdminPayments(int page, int size) {
+        requireAdmin();
+        return paymentRepository.findAll(BookingService.pageRequest(page, size)).map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PaymentResponse> getRefundQueue(int page, int size) {
+        requireAdmin();
+        var paging = BookingService.pageRequest(page, size).withSort(org.springframework.data.domain.Sort.unsorted());
+        return paymentRepository.findRefundQueue(
+                com.sporthub.entity.BookingRefundRequest.Status.REFUNDED, paging).map(this::toResponse);
+    }
+
+    private void requireAdmin() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null
                 || authentication.getAuthorities().stream()
                         .noneMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
             throw new ForbiddenException("Administrator access required");
         }
-        return paymentRepository
-                .findAll(BookingService.pageRequest(page, size))
-                .map(this::toResponse);
     }
 
     private PaymentResponse toResponse(Payment payment) {

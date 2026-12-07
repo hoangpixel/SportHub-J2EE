@@ -37,10 +37,12 @@ class PayosHttpIntegrationTest extends J2eeBookingHttpIntegrationTest {
     @SpyBean PayosGateway gateway;
     @SpyBean com.sporthub.service.ContractScope contracts;
     @Autowired PayosReconciliation reconciliation;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final ObjectMapper json = new ObjectMapper();
 
     @BeforeEach
     void provider() {
+        jdbc.execute("CREATE TABLE IF NOT EXISTS booking_attendance (booking_detail_id BIGINT PRIMARY KEY, checked_in_at TIMESTAMP)");
         doAnswer(
                         call ->
                                 json.valueToTree(
@@ -963,6 +965,22 @@ class PayosHttpIntegrationTest extends J2eeBookingHttpIntegrationTest {
                         fixture.bookerToken(),
                         null);
         assertTrue(cancelQuote.getBody().path("cancellationEnabled").asBoolean());
+        assertTrue(cancelQuote.getBody().path("bankDetailsRequired").asBoolean());
+        var refundAmount = cancelQuote.getBody().path("refundAmount").decimalValue();
+        var policy = cancelQuote.getBody().path("policyVersion").asText();
+        var bank = Map.of("bankName", "Test Bank", "accountNumber", "00123456789", "accountHolder", "Test Customer");
+        assertEquals(400, request(HttpMethod.PUT, "/bookings/" + id + "/cancel", fixture.bookerToken(),
+                Map.of("expectedRefundAmount", refundAmount, "policyVersion", policy)).getStatusCode().value());
+        var withoutReason = Map.of(
+                "expectedRefundAmount", refundAmount, "policyVersion", policy, "bankDetails", bank);
+        assertEquals(400, request(HttpMethod.PUT, "/bookings/" + id + "/cancel",
+                fixture.bookerToken(), withoutReason).getStatusCode().value());
+        var withBlankReason = new HashMap<>(withoutReason);
+        withBlankReason.put("reason", " \t ");
+        assertEquals(400, request(HttpMethod.PUT, "/bookings/" + id + "/cancel",
+                fixture.bookerToken(), withBlankReason).getStatusCode().value());
+        assertEquals("CONFIRMED", request(HttpMethod.GET, "/bookings/" + id, fixture.bookerToken(), null)
+                .getBody().path("status").asText());
         assertEquals(
                 200,
                 request(
@@ -971,7 +989,8 @@ class PayosHttpIntegrationTest extends J2eeBookingHttpIntegrationTest {
                                 fixture.bookerToken(),
                                 Map.of(
                                         "expectedRefundAmount",
-                                        cancelQuote.getBody().path("refundAmount").decimalValue()))
+                                        refundAmount, "policyVersion", policy, "bankDetails", bank,
+                                        "reason", "  Change of plans  "))
                         .getStatusCode()
                         .value());
         new TransactionTemplate(transactions)
@@ -987,6 +1006,106 @@ class PayosHttpIntegrationTest extends J2eeBookingHttpIntegrationTest {
                             assertNull(p.getRefundTransactionCode());
                             assertEquals("REFUND_REQUIRED", p.getReconciliationReason());
                         });
+        var customerPath = "/bookings/" + id + "/refund";
+        var adminPath = "/admin/bookings/" + id + "/refund";
+        var customer = request(HttpMethod.GET, customerPath, fixture.bookerToken(), null).getBody();
+        assertEquals("PENDING", customer.path("status").asText());
+        assertEquals("Change of plans", customer.path("customerNote").asText());
+        assertEquals("6789", customer.path("accountLastFour").asText());
+        assertTrue(customer.path("accountNumber").isNull());
+        assertEquals(404, request(HttpMethod.GET, customerPath, fixture.strangerToken(), null).getStatusCode().value());
+        assertEquals(403, request(HttpMethod.PUT, adminPath + "/claim", fixture.ownerToken(), null).getStatusCode().value());
+        String queuePath = "/admin/payments/refund-queue";
+        assertEquals(403, request(HttpMethod.GET, queuePath, fixture.ownerToken(), null).getStatusCode().value());
+        assertTrue(request(HttpMethod.GET, queuePath, fixture.adminToken(), null).getBody()
+                .path("content").findValuesAsText("bookingId").contains(Long.toString(id)));
+        assertEquals("PROCESSING", request(HttpMethod.PUT, adminPath + "/claim", fixture.adminToken(), null)
+                .getBody().path("status").asText());
+        assertEquals("NEEDS_DETAILS", request(HttpMethod.PUT, adminPath + "/correction", fixture.adminToken(),
+                Map.of("reason", "Confirm account")).getBody().path("status").asText());
+        assertEquals("PENDING", request(HttpMethod.PUT, customerPath + "/bank", fixture.bookerToken(),
+                bank).getBody().path("status").asText());
+        assertEquals("PROCESSING", request(HttpMethod.PUT, adminPath + "/claim", fixture.adminToken(), null)
+                .getBody().path("status").asText());
+
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.setBearerAuth(fixture.adminToken());
+        headers.setContentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA);
+        var form = new org.springframework.util.LinkedMultiValueMap<String, Object>();
+        form.add("amount", refundAmount.toPlainString());
+        form.add("transferredAt", NOW.toString());
+        byte[] bill = "%PDF-1.7\n%%EOF".getBytes(StandardCharsets.US_ASCII);
+        form.add("bill", new org.springframework.core.io.ByteArrayResource(bill) {
+            @Override public String getFilename() { return "bill.pdf"; }
+        });
+        var httpForm = new org.springframework.http.HttpEntity<>(form, headers);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var confirmation = http.exchange("/api" + adminPath + "/confirm", HttpMethod.POST, httpForm, JsonNode.class);
+            assertEquals(200, confirmation.getStatusCode().value(), confirmation.toString());
+            assertEquals("REFUNDED", confirmation.getBody().path("status").asText());
+            assertEquals("SH-RF-" + confirmation.getBody().path("paymentId").asLong(),
+                    confirmation.getBody().path("transactionCode").asText());
+        }
+        headers.setBearerAuth(fixture.bookerToken());
+        headers.remove(org.springframework.http.HttpHeaders.CONTENT_TYPE);
+        var download = http.exchange("/api" + customerPath + "/bill", HttpMethod.GET,
+                new org.springframework.http.HttpEntity<>(headers), byte[].class);
+        assertEquals(200, download.getStatusCode().value());
+        assertArrayEquals(bill, download.getBody());
+        assertFalse(request(HttpMethod.GET, queuePath, fixture.adminToken(), null).getBody()
+                .path("content").findValuesAsText("bookingId").contains(Long.toString(id)));
+        assertEquals(0, refundAmount.compareTo(request(HttpMethod.GET, "/payments/my",
+                fixture.bookerToken(), null).getBody().path("content").get(0).path("refundedAmount").decimalValue()));
+    }
+
+    @Test
+    void privateHoldCanStartPayosAtSlotStartButCannotBeCreatedOrCancelledThen() throws Exception {
+        var start = fixture.date().atTime(18, 0);
+        doReturn(start.minusMinutes(5)).when(time).now();
+        long id = create();
+        doReturn(start).when(time).now();
+        assertEquals(409, request(HttpMethod.POST, "/bookings", fixture.bookerToken(),
+                booking(fixture.courtId(), "")).getStatusCode().value());
+        var receipt = start(id);
+        assertEquals(start.plusMinutes(5).toString(), receipt.path("expiresAt").asText().substring(0, 16));
+        doReturn(start.plusMinutes(1)).when(time).now();
+        var payment = webhook(receipt, 100000, "grace-" + id);
+        ((ObjectNode) payment.path("data")).put("transactionDateTime", start.plusMinutes(1).toString());
+        send(resign(payment));
+        assertEquals("CONFIRMED", request(HttpMethod.GET, "/bookings/" + id, fixture.bookerToken(), null)
+                .getBody().path("status").asText());
+        assertEquals(409, request(HttpMethod.GET, "/bookings/" + id + "/cancellation-quote",
+                fixture.bookerToken(), null).getStatusCode().value());
+    }
+
+    @Test
+    void aSecondBookingForTheSameSlotDoesNotGetAnotherFreeCancellationWindow() throws Exception {
+        var paidAt = fixture.date().atTime(16, 30);
+        doReturn(paidAt).when(time).now();
+        long firstId = create();
+        send(webhook(start(firstId), 100000, "free-" + firstId));
+        var firstQuote = request(HttpMethod.GET, "/bookings/" + firstId + "/cancellation-quote",
+                fixture.bookerToken(), null).getBody();
+        assertEquals(100, firstQuote.path("refundPercentage").asInt());
+        var cancellation = request(HttpMethod.PUT, "/bookings/" + firstId + "/cancel",
+                fixture.bookerToken(), Map.of(
+                        "expectedRefundAmount", firstQuote.path("refundAmount").decimalValue(),
+                        "policyVersion", firstQuote.path("policyVersion").asText(),
+                        "reason", "Change of plans",
+                        "bankDetails", Map.of("bankName", "Test Bank", "accountNumber", "00001234",
+                                "accountHolder", "Test Customer")));
+        assertEquals(200, cancellation.getStatusCode().value(), cancellation.toString());
+
+        var replacement = request(HttpMethod.POST, "/bookings", fixture.bookerToken(),
+                booking(fixture.courtId(), ""));
+        assertEquals(201, replacement.getStatusCode().value(), replacement.toString());
+        assertTrue(replacement.getBody().path("freeCancellationUsed").asBoolean());
+        long nextId = replacement.getBody().path("id").asLong();
+        send(webhook(start(nextId), 100000, "free-" + nextId));
+        var nextQuote = request(HttpMethod.GET, "/bookings/" + nextId + "/cancellation-quote",
+                fixture.bookerToken(), null).getBody();
+        assertEquals(80, nextQuote.path("refundPercentage").asInt());
+        assertTrue(nextQuote.path("freeCancellationUntil").isNull());
     }
 
     @Test

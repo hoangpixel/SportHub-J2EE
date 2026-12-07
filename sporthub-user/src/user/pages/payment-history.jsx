@@ -75,7 +75,7 @@ function PaymentHistory({ token }) {
             <p className="text-sm">Thanh toán lúc {paymentTimestamp(p.paidAt)} (giờ Việt Nam)</p>
             {p.refundedAt && (
               <p className="break-all text-sm">
-                Hoàn lúc {paymentTimestamp(p.refundedAt)} · {p.refundTransactionCode}
+                Hoàn lúc {paymentTimestamp(p.refundedAt)} · Mã đối soát {p.refundTransactionCode}
               </p>
             )}
             <Link

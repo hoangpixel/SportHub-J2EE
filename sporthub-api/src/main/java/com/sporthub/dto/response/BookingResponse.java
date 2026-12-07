@@ -32,4 +32,7 @@ public record BookingResponse(
         CancellationSource cancellationSource,
         String cancellationReason,
         Long createdBy,
-        Long bookingGroupId) {}
+        Long bookingGroupId,
+        com.sporthub.entity.BookingRefundRequest.Status refundStatus,
+        boolean freeCancellationUsed,
+        boolean customerCancellationAvailable) {}

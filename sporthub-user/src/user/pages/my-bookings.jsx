@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
@@ -13,8 +13,18 @@ import {
   Users,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { BookingCard, BookingError } from '@/user/components/booking-ui';
 import { bookingApi, money, apiError } from '@/services/bookingService';
+import { bookingRefundApi, refundLabels } from '@/services/bookingRefundService';
+import { CustomerRefund, emptyBank, RefundBankFields } from '@/user/components/booking-refund-form';
 import { reviewApi, reviewsByBooking, reviewError } from '@/services/reviewService';
 import { displayOpenPlayTime, openPlayApi } from '@/services/open-play';
 import OpenPlayPublishDialog from '@/user/components/open-play-publish-dialog';
@@ -34,8 +44,8 @@ const statuses = {
 };
 const statusKey = (status) => (status === 'CANCELED' ? 'CANCELLED' : status);
 
-const serverTime = (value) =>
-  value ? value.replace('T', ' ').slice(0, 19) + ' (Asia/Ho_Chi_Minh)' : '—';
+const bookingTime = (value) =>
+  value ? value.slice(11, 16) + ' ngày ' + value.slice(0, 10).split('-').reverse().join('/') : '—';
 
 export default function UserMyBookingsPage() {
   const navigate = useNavigate();
@@ -52,8 +62,15 @@ export default function UserMyBookingsPage() {
   const [cancelError, setCancelError] = useState('');
   const [loading, setLoading] = useState(true);
   const [quote, setQuote] = useState(null);
+  const [bank, setBank] = useState(emptyBank);
+  const [reason, setReason] = useState('');
+  const [refund, setRefund] = useState(null);
+  const [cancelNotice, setCancelNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const requestInFlight = useRef(false);
+  const cancelTrigger = useRef(null);
+  const refundTrigger = useRef(null);
+  const cancelFormId = useId();
   const [reviewState, setReviewState] = useState({ loading: true });
   const [reviewRevision, setReviewRevision] = useState(0);
   const [openPlayBookings, setOpenPlayBookings] = useState(new Map());
@@ -115,6 +132,9 @@ export default function UserMyBookingsPage() {
     requestInFlight.current = true;
     setBusy(true);
     setQuote(null);
+    setBank(emptyBank);
+    setReason('');
+    setCancelNotice('');
     setCancelError('');
     try {
       setQuote(await bookingApi.cancellationQuote(id));
@@ -125,8 +145,28 @@ export default function UserMyBookingsPage() {
       setBusy(false);
     }
   };
+  const showRefund = async (id) => {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
+    setBusy(true);
+    setRefund(null);
+    setCancelError('');
+    try {
+      setRefund(await bookingRefundApi.get(id));
+    } catch (failure) {
+      setCancelError(apiError(failure));
+    } finally {
+      requestInFlight.current = false;
+      setBusy(false);
+    }
+  };
   const cancel = async () => {
     if (requestInFlight.current || !quote?.cancellationEnabled) return;
+    const cancellationReason = reason.trim();
+    if (quote.bankDetailsRequired && !cancellationReason) {
+      setCancelError('Vui lòng nhập lý do hủy.');
+      return;
+    }
     requestInFlight.current = true;
     setBusy(true);
     setCancelError('');
@@ -135,33 +175,62 @@ export default function UserMyBookingsPage() {
       setQuote(latest);
       if (
         String(latest.refundAmount) !== String(quote.refundAmount) ||
+        latest.bankDetailsRequired !== quote.bankDetailsRequired ||
+        latest.policyVersion !== quote.policyVersion ||
         !latest.cancellationEnabled
       ) {
         setCancelError('Mức hoàn đã thay đổi. Vui lòng đọc báo giá mới và xác nhận lại.');
         return;
       }
-      await bookingApi.cancel(quote.bookingId, latest.refundAmount);
+      if (latest.bankDetailsRequired) {
+        await bookingApi.cancel(quote.bookingId, latest.refundAmount, {
+          policyVersion: latest.policyVersion, bankDetails: bank, reason: cancellationReason,
+        });
+      } else {
+        await bookingApi.cancel(quote.bookingId, latest.refundAmount);
+      }
+      setCancelNotice(latest.bankDetailsRequired
+        ? 'Hủy đặt sân thành công · Chờ hoàn tiền'
+        : 'Hủy đặt sân thành công');
       setQuote(null);
+      setBank(emptyBank);
+      setReason('');
       setRevision((value) => value + 1);
     } catch (failure) {
-      setQuote(null);
       if (failure.response?.status === 409) {
         setCancelError(
           'Điều kiện hoặc mức hoàn đã thay đổi. Hãy tải lại và xem báo giá mới trước khi xác nhận.',
         );
+        try {
+          setQuote(await bookingApi.cancellationQuote(quote.bookingId));
+        } catch {
+          setQuote(null);
+          setRevision((value) => value + 1);
+        }
+      } else if (failure.response?.status === 400) {
+        setCancelError(apiError(failure));
       } else {
         setCancelError(
           apiError(failure) +
             ' Chưa xác định kết quả hủy; hãy tải lại trạng thái trước khi thử tiếp.',
         );
+        setQuote(null);
+        setRevision((value) => value + 1);
       }
-
-      setRevision((value) => value + 1);
     } finally {
       requestInFlight.current = false;
       setBusy(false);
     }
   };
+  const dismissCancellation = () => {
+    if (requestInFlight.current) return;
+    setQuote(null);
+    setBank(emptyBank);
+    setReason('');
+    setCancelError('');
+  };
+  const withinFreeWindow = Boolean(quote?.freeCancellationUntil &&
+    quote.evaluatedAt <= quote.freeCancellationUntil);
   const bookings = (result?.content ?? []).filter((booking) => !booking.bookingGroupId);
   const query = search.trim().toLocaleLowerCase('vi');
   const visible = bookings.filter((booking) => {
@@ -295,7 +364,8 @@ export default function UserMyBookingsPage() {
             </span>
           </div>
           <BookingError message={error} />
-          <BookingError message={cancelError} />
+          {!quote && <BookingError message={cancelError} />}
+          {cancelNotice && <p role="status" className="text-sm font-medium">{cancelNotice}</p>}
           <BookingError message={openPlayError} />
           {reviewState.loading && (
             <p role="status" className="mb-3 text-xs text-muted-foreground">
@@ -429,11 +499,23 @@ export default function UserMyBookingsPage() {
                         )
                       )}
                       {status === 'CONFIRMED' && <BookingCheckInQr bookingId={booking.id} />}
-                      {['PENDING', 'CONFIRMED'].includes(status) && (
+                      {booking.refundStatus && (
+                        <Button variant="outline" disabled={busy} onClick={(event) => {
+                          refundTrigger.current = event.currentTarget;
+                          showRefund(booking.id);
+                        }}>
+                          {refundLabels[refund?.bookingId === booking.id ? refund.status : booking.refundStatus]}
+                        </Button>
+                      )}
+                      {booking.customerCancellationAvailable !== false &&
+                        (status === 'PENDING' || (status === 'CONFIRMED' && booking.bookingType !== 'OPEN_PLAY')) && (
                         <Button
                           variant="outline"
                           disabled={busy}
-                          onClick={() => previewCancel(booking.id)}
+                          onClick={(event) => {
+                            cancelTrigger.current = event.currentTarget;
+                            previewCancel(booking.id);
+                          }}
                         >
                           Xem mức hoàn và hủy
                         </Button>
@@ -492,42 +574,125 @@ export default function UserMyBookingsPage() {
               }}
             />
           )}
-          {quote && (
-            <div className="mt-4">
-              <BookingCard>
-                <h2 className="font-bold">Hủy toàn bộ booking #{quote.bookingId}</h2>
-                <p>
-                  Đã trả: {money(quote.paidAmount)} · Tỷ lệ hoàn: {quote.refundPercentage}%
-                </p>
-                <p>
-                  Hoàn dự kiến: {money(quote.refundAmount)} · Giữ lại: {money(quote.retainedAmount)}
-                </p>
-                <p className="text-sm">
-                  Báo giá lúc {serverTime(quote.evaluatedAt)}{" · Bắt đầu slot đầu: "}
-                  {serverTime(quote.startsAt)}
-                </p>
-                {quote.paidAt && (
-                  <p className="text-sm">
-                    Thanh toán thành công: {serverTime(quote.paidAt)}{". Miễn phí hủy đến hết "}
-                    {serverTime(quote.freeCancellationUntil)}, chỉ khi còn trước giờ chơi.
-                  </p>
-                )}
-                <p className="text-sm">
-                  Chính sách {quote.policyVersion}: tỷ lệ và số tiền do server tính. Nếu mức hoàn
-                  thay đổi, bạn phải xác nhận lại. Với payOS, đây là yêu cầu hoàn tiền chờ đối soát;
-                  chỉ ghi nhận đã hoàn khi có bằng chứng chuyển tiền.
-                </p>
-                <div className="flex gap-3">
-                  <Button disabled={busy || !quote.cancellationEnabled} onClick={cancel}>
-                    Xác nhận hủy booking
+          <Dialog open={Boolean(refund)} onOpenChange={(open) => {
+            if (!open) setRefund(null);
+          }}>
+            {refund && (
+              <DialogContent className="sm:max-w-lg" finalFocus={refundTrigger}>
+                <DialogHeader className="pr-6">
+                  <DialogTitle>Hoàn tiền lượt đặt #{refund.bookingId}</DialogTitle>
+                </DialogHeader>
+                <CustomerRefund refund={refund} onUpdate={(updated) => {
+                  setRefund((current) => current?.bookingId === updated.bookingId ? updated : current);
+                  setResult((current) => current && ({
+                    ...current,
+                    content: current.content.map((booking) =>
+                      booking.id === updated.bookingId ? { ...booking, refundStatus: updated.status } : booking),
+                  }));
+                }} />
+              </DialogContent>
+            )}
+          </Dialog>
+          <Dialog
+            open={Boolean(quote)}
+            onOpenChange={(open) => {
+              if (!open) dismissCancellation();
+            }}
+          >
+            {quote && (
+              <DialogContent
+                className="sm:max-w-lg"
+                showCloseButton={!busy}
+                finalFocus={cancelTrigger}
+                aria-busy={busy}
+              >
+                <DialogHeader className="pr-6">
+                  <DialogTitle>Hủy lượt đặt sân #{quote.bookingId}</DialogTitle>
+                  <DialogDescription>
+                    Thao tác này sẽ hủy toàn bộ lượt đặt.
+                  </DialogDescription>
+                </DialogHeader>
+                <form
+                  id={cancelFormId}
+                  className="space-y-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    cancel();
+                  }}
+                >
+                  <BookingError message={cancelError} />
+                  {quote.paidAt ? (
+                    <>
+                      <dl className="space-y-2 rounded-lg border p-3">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                          <dt className="font-medium">Dự kiến được hoàn</dt>
+                          <dd className="text-lg font-semibold tabular-nums">
+                            {money(quote.refundAmount)} <span className="text-sm">({quote.refundPercentage}%)</span>
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <dt>Đã thanh toán</dt>
+                          <dd className="tabular-nums">{money(quote.paidAmount)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <dt>Phí hủy</dt>
+                          <dd className="tabular-nums">{money(quote.retainedAmount)}</dd>
+                        </div>
+                      </dl>
+                      {withinFreeWindow && (
+                        <p className="text-sm">
+                          {quote.freeCancellationUntil < quote.startsAt
+                            ? `Hủy miễn phí đến ${bookingTime(quote.freeCancellationUntil)}.`
+                            : 'Hủy miễn phí trước giờ chơi.'}
+                        </p>
+                      )}
+                      {!quote.freeCancellationUntil && (
+                        <p className="text-sm">Bạn đã dùng lượt hủy miễn phí cho khung giờ này.</p>
+                      )}
+                    </>
+                  ) : (
+                    <p>Bạn chưa thanh toán nên không có khoản hoàn tiền.</p>
+                  )}
+                  <p className="text-sm">Giờ chơi bắt đầu lúc {bookingTime(quote.startsAt)}.</p>
+                  {quote.bankDetailsRequired && (
+                    <>
+                      <p className="text-sm">Tiền hoàn sẽ được chuyển vào tài khoản bạn điền bên dưới.</p>
+                      <RefundBankFields bank={bank} onChange={setBank} disabled={busy} />
+                      <label className="block text-sm">
+                        Lý do hủy (bắt buộc)
+                        <textarea
+                          className="mt-1 w-full rounded-md border bg-background p-2 text-base sm:text-sm"
+                          maxLength={500}
+                          required
+                          disabled={busy}
+                          value={reason}
+                          onChange={(event) => setReason(event.target.value)}
+                        />
+                      </label>
+                    </>
+                  )}
+                </form>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={dismissCancellation}
+                  >
+                    Giữ đặt sân
                   </Button>
-                  <Button variant="outline" disabled={busy} onClick={() => setQuote(null)}>
-                    Giữ booking
+                  <Button
+                    form={cancelFormId}
+                    type="submit"
+                    variant="destructive"
+                    disabled={busy || !quote.cancellationEnabled}
+                  >
+                    {busy ? 'Đang xử lý…' : 'Xác nhận hủy'}
                   </Button>
-                </div>
-              </BookingCard>
-            </div>
-          )}
+                </DialogFooter>
+              </DialogContent>
+            )}
+          </Dialog>
           <div className="mt-4">
             <BookingHistoryPagination
               page={page}

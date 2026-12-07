@@ -38,8 +38,12 @@ public interface BookingDetailRepository extends JpaRepository<BookingDetail, Lo
                      and (g.expiresAt > :now or (g.id is null and d.booking.createdAt > :holdCutoff
                      and not exists (select started.id from BookingDetail started
                          where started.booking = d.booking
-                         and (started.bookingDate < :today
-                             or (started.bookingDate = :today and started.timeSlot.startTime <= :currentTime)))))))
+                         and ((d.booking.bookingType = com.sporthub.enums.BookingType.PRIVATE
+                               and (started.bookingDate < :graceDate
+                                   or (started.bookingDate = :graceDate and started.timeSlot.startTime <= :graceTime)))
+                              or (d.booking.bookingType <> com.sporthub.enums.BookingType.PRIVATE
+                                  and (started.bookingDate < :today
+                                      or (started.bookingDate = :today and started.timeSlot.startTime <= :currentTime)))))))))
             """)
     boolean overlaps(
             @Param("courtId") Long courtId,
@@ -49,7 +53,9 @@ public interface BookingDetailRepository extends JpaRepository<BookingDetail, Lo
             @Param("holdCutoff") LocalDateTime holdCutoff,
             @Param("now") LocalDateTime now,
             @Param("today") LocalDate today,
-            @Param("currentTime") LocalTime currentTime);
+            @Param("currentTime") LocalTime currentTime,
+            @Param("graceDate") LocalDate graceDate,
+            @Param("graceTime") LocalTime graceTime);
 
     List<BookingDetail> findByBookingId(Long bookingId);
 

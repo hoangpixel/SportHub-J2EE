@@ -42,7 +42,7 @@ public final class TournamentOperationsMigration {
 
     public static void verify(JdbcTemplate jdbc, boolean cloudRuntime) {
         var history = DevelopmentAutoMigration.history(jdbc);
-        if (history.size() < 18 || history.size() > RecurringBookingRequestMigration.VERSION)
+        if (history.size() < 18 || history.size() > BookingRefundRequestMigration.VERSION)
             throw new IllegalStateException("V18_REQUIRED");
         last(history.get(17));
         if (history.size() >= 19) OpenPlayDirectGuestsMigration.last(history.get(18));
@@ -51,7 +51,7 @@ public final class TournamentOperationsMigration {
         if (history.size() >= 22) TournamentImageMigration.last(history.get(21));
         if (history.size() >= 23) VenueBatchMigration.last(history.get(22));
         if (history.size() >= 24)
-            RecurringBookingRequestMigration.history(
+            BookingRefundRequestMigration.history(
                     RuntimeMigrationSelection.sources(),
                     RuntimeMigrationSelection.repositorySources()
                             .get(TournamentUnrankedSchemaVerifier.SCRIPT),

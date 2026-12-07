@@ -32,4 +32,13 @@ public class PaymentManagementController {
             @RequestParam(defaultValue = "10") int size) {
         return paymentService.getAdminPayments(page, size);
     }
+
+    @GetMapping("/admin/payments/refund-queue")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority(T(com.sporthub.constant.Permissions).VIEW_PAYMENTS)"
+            + " and hasAuthority(T(com.sporthub.constant.Permissions).REFUND_PAYMENT)")
+    public Page<PaymentResponse> refundQueue(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return paymentService.getRefundQueue(page, size);
+    }
 }

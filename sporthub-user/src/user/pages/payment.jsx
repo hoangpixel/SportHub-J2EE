@@ -1,3 +1,4 @@
+import './booking-checkout.css';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
@@ -51,7 +52,7 @@ function BookingSchedule({ booking }) {
     <BookingCard>
       <h2 className="flex items-center gap-2 text-lg font-bold">
         <CalendarDays size={18} className="text-primary" aria-hidden="true" />
-        Lịch đã đặt
+        Thông tin đặt sân
       </h2>
       <dl className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
@@ -121,12 +122,10 @@ function BookingBill({ booking, payment, pending }) {
           <dt className="text-muted-foreground">Tiền sân</dt>
           <dd className="tabular-nums">{money(booking.subtotal)}</dd>
         </div>
-        {booking.voucherCode && (
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Mã giảm giá</dt>
-            <dd className="break-all text-right">{booking.voucherCode}</dd>
-          </div>
-        )}
+        <div className="flex justify-between gap-3">
+          <dt className="text-muted-foreground">Voucher đã áp dụng</dt>
+          <dd className="break-all text-right">{booking.voucherCode || 'Không áp dụng'}</dd>
+        </div>
         {Number(booking.discountAmount) > 0 && (
           <div className="flex justify-between gap-3">
             <dt className="text-muted-foreground">Giảm giá</dt>
@@ -286,8 +285,15 @@ export default function UserPaymentPage() {
     ? Math.max(0, Math.ceil((deadline - now) / 1000))
     : null;
   const pending = booking?.status === 'PENDING' && remaining !== 0;
+  const firstSlotTime = booking?.details?.reduce(
+    (first, slot) => (!first || slot.startTime < first ? slot.startTime : first), null,
+  );
+  const firstSlot = booking?.bookingDate && firstSlotTime
+    ? Date.parse(booking.bookingDate + 'T' + firstSlotTime + '+07:00') : null;
+  const playStarted = Number.isFinite(firstSlot) && now >= firstSlot;
   const canCancel =
     pending &&
+    !playStarted &&
     !cancelNeedsRefresh &&
     !payment?.reconciliationReason &&
     (!payment || payment.status === 'PENDING');
@@ -433,7 +439,7 @@ export default function UserPaymentPage() {
       ? 'Thanh toán đặt sân'
       : 'Chi tiết đặt sân';
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
+    <div className="booking-checkout payment-checkout mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to={bookingsUrl}
@@ -442,16 +448,7 @@ export default function UserPaymentPage() {
           <ArrowLeft size={16} aria-hidden="true" /> Lịch đặt của tôi
         </Link>
         <div className="flex flex-wrap items-center gap-2">
-          {canCancel && (
-            <Button
-              variant="outline"
-              className="h-9"
-              disabled={busy || loading}
-              onClick={() => setCancelOpen(true)}
-            >
-              Hủy thanh toán
-            </Button>
-          )}
+
           {bookingId && (
             <Button variant="outline" className="h-9" disabled={busy || loading} onClick={refresh}>
               <RefreshCw size={15} aria-hidden="true" /> Cập nhật trạng thái
@@ -534,6 +531,7 @@ export default function UserPaymentPage() {
             }
           >
             {isGroup ? <GroupSchedule booking={booking} /> : <BookingSchedule booking={booking} />}
+            {pending && <BookingBill booking={booking} payment={payment} pending={pending} />}
             {!confirmed && !pending && (
               <BookingCard>
                 <p className="text-sm text-muted-foreground">
@@ -575,6 +573,15 @@ export default function UserPaymentPage() {
                     {money(booking.totalAmount)}
                   </strong>
                 </p>
+                {playStarted && !isGroup && (
+                  <p className="text-sm">
+                    Khung giờ đã bắt đầu. Bạn vẫn có thể thanh toán trong thời gian giữ chỗ còn lại.
+                    Giá và giờ kết thúc giữ nguyên. Đơn này không hỗ trợ tự hủy sau khi thanh toán.
+                  </p>
+                )}
+                {!playStarted && booking.freeCancellationUsed && (
+                  <p className="text-sm">Bạn đã hủy miễn phí khung giờ trùng trước đó. Đơn này áp dụng tỷ lệ hoàn sau hạn miễn phí nếu hủy.</p>
+                )}
                 {!enabled && (
                   <p role="status" className="text-sm text-muted-foreground">
                     payOS hiện chưa khả dụng. Vui lòng thử lại sau.
@@ -587,7 +594,7 @@ export default function UserPaymentPage() {
                 ) : canShowQr ? (
                   <>
                     {qrImage && (
-                      <div className="mx-auto w-fit max-w-full rounded-2xl border bg-white p-2">
+                      <div className="mx-auto w-fit max-w-full rounded-2xl border bg-white p-3">
                         <img
                           src={qrImage}
                           alt="VietQR thanh toán payOS"
@@ -618,9 +625,15 @@ export default function UserPaymentPage() {
                     {busy ? 'Đang chuẩn bị thanh toán…' : 'Tạo QR payOS'}
                   </Button>
                 )}
+                {canCancel && (
+                  <div className="border-t pt-3">
+                    <Button variant="outline" className="h-10 w-full" disabled={busy || loading}
+                      onClick={() => setCancelOpen(true)}>Hủy thanh toán</Button>
+                  </div>
+                )}
               </BookingCard>
             )}
-            <BookingBill booking={booking} payment={payment} pending={pending} />
+            {!pending && <BookingBill booking={booking} payment={payment} pending={pending} />}
           </div>
         </div>
       )}

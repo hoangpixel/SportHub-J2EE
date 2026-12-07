@@ -1,9 +1,11 @@
 package com.sporthub.service;
 
 import com.sporthub.dto.response.BookingCancellationQuoteResponse;
+import com.sporthub.dto.request.CustomerCancelBookingRequest;
 import com.sporthub.entity.Booking;
 import com.sporthub.entity.Payment;
 import com.sporthub.enums.BookingStatus;
+import com.sporthub.enums.BookingType;
 import com.sporthub.enums.PaymentStatus;
 import com.sporthub.enums.CancellationSource;
 import com.sporthub.exception.ConflictException;
@@ -20,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -31,6 +34,7 @@ public class BookingCancellationService {
     private final AuthHelper authHelper;
     private final BookingTime bookingTime;
     private final BookingRefundPolicy refundPolicy;
+    private final BookingRefundService manualRefunds;
 
     @Value("${sporthub.payment.mock-enabled:false}")
     private boolean mockEnabled;
@@ -79,8 +83,11 @@ public class BookingCancellationService {
                         .orElseThrow(
                                 () -> new ConflictException("Booking has no completed payment"));
         BigDecimal paidAmount = payment.getAmount();
-        int percentage = refundPolicy.refundPercentage(now, startsAt, payment.getPaidAt());
-        BigDecimal refundAmount = refundPolicy.refundAmount(paidAmount, percentage);
+        boolean manual = payment.getOrderCode() != null;
+        if (manual) requirePrivateUnused(booking);
+        boolean freeWindow = !manual || !manualRefunds.usedFreeWindow(booking);
+        int percentage = refundPolicy.refundPercentage(now, startsAt, payment.getPaidAt(), freeWindow);
+        BigDecimal refundAmount = amount(payment, percentage);
         return new BookingCancellationQuoteResponse(
                 bookingId,
                 now,
@@ -91,10 +98,11 @@ public class BookingCancellationService {
                 paidAmount.subtract(refundAmount),
                 isMockRefundEnabled(payment) || payment.getOrderCode() != null,
                 payment.getPaidAt(),
-                payment.getPaidAt()
-                        .plusMinutes(refundPolicy.freeWindowMinutes(payment.getPaidAt(), startsAt)),
+                freeWindow ? payment.getPaidAt()
+                        .plusMinutes(refundPolicy.freeWindowMinutes(payment.getPaidAt(), startsAt)) : null,
                 BookingRefundPolicy.VERSION,
-                "Asia/Ho_Chi_Minh");
+                "Asia/Ho_Chi_Minh",
+                manual && refundAmount.signum() > 0);
     }
 
     @Transactional
@@ -104,6 +112,12 @@ public class BookingCancellationService {
 
     @Transactional
     public Booking cancelByBooker(Long bookingId, BigDecimal expectedRefundAmount) {
+        return cancelByBookerWithRefund(
+                bookingId, new CustomerCancelBookingRequest(expectedRefundAmount, null, null, null));
+    }
+
+    @Transactional
+    public Booking cancelByBookerWithRefund(Long bookingId, CustomerCancelBookingRequest request) {
         Booking booking = lockedBooking(bookingId);
         Long actorId = authHelper.getCurrentUserId();
         if (!booking.getUser().getId().equals(actorId)) {
@@ -122,10 +136,10 @@ public class BookingCancellationService {
                 booking,
                 actorId,
                 CancellationSource.CUSTOMER,
-                "Cancelled by booker",
+                request.reason() == null || request.reason().isBlank() ? "Cancelled by booker" : request.reason().strip(),
                 0,
                 now,
-                expectedRefundAmount);
+                request);
         return bookingRepository.save(booking);
     }
 
@@ -183,7 +197,7 @@ public class BookingCancellationService {
             String reason,
             int percentage,
             LocalDateTime now,
-            BigDecimal expectedRefundAmount) {
+            CustomerCancelBookingRequest request) {
         if (booking.getStatus() == BookingStatus.PENDING) {
             if (!now.isBefore(bookingTime.expiresAt(booking))
                     || hasReceivedMoney(booking.getId())) {
@@ -205,21 +219,33 @@ public class BookingCancellationService {
                     || payment.getRefundedAmount().signum() != 0) {
                 throw new ConflictException("Payment already has a refund");
             }
-            if (source == CancellationSource.CUSTOMER) {
+            boolean freeWindowUsed = false;
+            boolean customer = source == CancellationSource.CUSTOMER;
+            boolean manual = payment.getOrderCode() != null;
+            if (customer) {
+                if (manual) requirePrivateUnused(booking);
+                boolean freeWindow = !manual || !manualRefunds.usedFreeWindow(booking);
+                var startsAt = bookingTime.startsAt(booking);
                 percentage =
                         refundPolicy.refundPercentage(
-                                now, bookingTime.startsAt(booking), payment.getPaidAt());
+                                now, startsAt, payment.getPaidAt(), freeWindow);
+                freeWindowUsed = freeWindow && !now.isAfter(payment.getPaidAt()
+                        .plusMinutes(refundPolicy.freeWindowMinutes(payment.getPaidAt(), startsAt)));
             }
-            BigDecimal refund = refundPolicy.refundAmount(payment.getAmount(), percentage);
-            if (source == CancellationSource.CUSTOMER
-                    && (expectedRefundAmount == null
-                            || refund.compareTo(expectedRefundAmount) != 0)) {
+            BigDecimal refund = amount(payment, percentage);
+            if (customer && (request.expectedRefundAmount() == null
+                    || refund.compareTo(request.expectedRefundAmount()) != 0
+                    || (manual && !BookingRefundPolicy.VERSION.equals(request.policyVersion())))) {
                 throw new ConflictException(
                         "Refund quote changed or is missing. Request a new quote and confirm again");
             }
-            if (payment.getOrderCode() != null) {
+            if (manual) {
                 payment.setRefundRequestedAmount(refund);
-                if (refund.signum() > 0) payment.setReconciliationReason("REFUND_REQUIRED");
+                if (refund.signum() > 0) {
+                    if (customer) manualRefunds.create(booking, payment, refund, percentage, freeWindowUsed,
+                            request.bankDetails(), request.reason(), now);
+                    if (payment.getReconciliationReason() == null) payment.setReconciliationReason("REFUND_REQUIRED");
+                }
             } else {
                 payment.setRefundedAmount(refund);
                 payment.setRefundedAt(now);
@@ -240,6 +266,18 @@ public class BookingCancellationService {
         booking.setCancellationSource(source);
         booking.setCancellationReason(reason);
         booking.setUpdatedAt(now);
+    }
+
+    private void requirePrivateUnused(Booking booking) {
+        if (booking.getBookingType() != BookingType.PRIVATE)
+            throw new ConflictException("Chỉ hỗ trợ tự hủy lượt đặt sân lẻ");
+        manualRefunds.requireUnused(booking.getId());
+    }
+
+    private BigDecimal amount(Payment payment, int percentage) {
+        if (payment.getOrderCode() == null) return refundPolicy.refundAmount(payment.getAmount(), percentage);
+        return payment.getAmount().multiply(BigDecimal.valueOf(percentage))
+                .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
     }
 
     private boolean isMockRefundEnabled(Payment payment) {

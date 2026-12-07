@@ -128,7 +128,7 @@ class VoucherServiceTest {
         preparePreview();
         voucher.setUsageLimit(1);
         when(usageRepository.countReserved(
-                        1L, null, NOW.minusMinutes(15), NOW.toLocalDate(), NOW.toLocalTime()))
+                        1L, null, NOW.minusMinutes(15), NOW.toLocalDate(), NOW.toLocalTime(), NOW.minusMinutes(5).toLocalDate(), bookingTime.queryTime(NOW.minusMinutes(5))))
                 .thenReturn(1L);
         assertThrows(
                 ConflictException.class,
@@ -139,7 +139,7 @@ class VoucherServiceTest {
     void perUserQuotaIsEnforced() {
         preparePreview();
         when(usageRepository.countReserved(
-                        1L, 1L, NOW.minusMinutes(15), NOW.toLocalDate(), NOW.toLocalTime()))
+                        1L, 1L, NOW.minusMinutes(15), NOW.toLocalDate(), NOW.toLocalTime(), NOW.minusMinutes(5).toLocalDate(), bookingTime.queryTime(NOW.minusMinutes(5))))
                 .thenReturn(1L);
         assertThrows(
                 ConflictException.class,
