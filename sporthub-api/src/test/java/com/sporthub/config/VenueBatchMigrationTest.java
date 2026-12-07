@@ -21,10 +21,10 @@ class VenueBatchMigrationTest {
         var e = env();
         var ds = mock(javax.sql.DataSource.class);
         var config = FreshLineageInstallationGateTest.config(e, ds);
-        assertEquals("27", config.getTarget().getVersion());
+        assertEquals("28", config.getTarget().getVersion());
         RuntimeMigrationSelection.requireSelection(e, config);
         var sources = DevelopmentV13Bootstrap.sources(e);
-        assertEquals(27, sources.size());
+        assertEquals(28, sources.size());
         assertTrue(sources.containsKey(VenueMigration.SCRIPT));
         assertFalse(sources.containsKey(BatchSchemaVerifier.SCRIPT));
         assertArrayEquals(BatchSchemaVerifier.source(), sources.get(VenueBatchMigration.SCRIPT));
@@ -53,7 +53,7 @@ class VenueBatchMigrationTest {
                             true,
                             "SQL"));
         }
-        for (int n : List.of(0, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27))
+        for (int n : List.of(0, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28))
             assertDoesNotThrow(() -> DevelopmentV13Bootstrap.history(sources, facts.subList(0, n)));
         VenueBatchMigration.history(
                 RuntimeMigrationSelection.sources(),

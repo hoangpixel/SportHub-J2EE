@@ -102,7 +102,7 @@ public class SharedBookingMysqlTest {
         new SafeFlywayConfiguration().membershipMigrationTarget(env).customize(config);
         var flyway = config.load();
         DevelopmentV13Bootstrap.execute(env, ds, flyway, new AtomicBoolean());
-        assertEquals(27, flyway.info().applied().length);
+        assertEquals(28, flyway.info().applied().length);
         assertEquals(0, flyway.info().pending().length);
         BatchSchemaVerifier.verifyInstalled(env, ds);
         DevelopmentV13Bootstrap.execute(env, ds, flyway, new AtomicBoolean());
@@ -220,7 +220,7 @@ public class SharedBookingMysqlTest {
         new ObjectMapper()
                 .writeValue(
                         dir.resolve("fresh.json").toFile(),
-                        Map.of("schema", schema, "serverUuid", uuid, "sharedVersion", 27));
+                        Map.of("schema", schema, "serverUuid", uuid, "sharedVersion", 28));
         System.out.println("SHARED_FRESH_RESTART_VERIFIED schema=" + schema);
     }
 

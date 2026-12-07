@@ -16,10 +16,11 @@ class SharedBookingMigrationTest {
     @Test
     void exactSharedHistoryRetainsTeamScriptsAndRejectsWrongLineagesAndChecksums() {
         var sources = DevelopmentV13Bootstrap.sources(environment());
-        assertEquals(27, sources.size());
+        assertEquals(28, sources.size());
         assertFalse(sources.containsKey(BatchSchemaVerifier.SCRIPT));
         assertArrayEquals(VenueMigration.source(), sources.get(VenueMigration.SCRIPT));
         assertArrayEquals(BatchSchemaVerifier.source(), sources.get(VenueBatchMigration.SCRIPT));
+        assertArrayEquals(BookingRefundRequestMigration.source(), sources.get(BookingRefundRequestMigration.SCRIPT));
         var rows = new ArrayList<SeasonRegistrationCandidate.Applied>();
         sources.forEach(
                 (script, bytes) -> {
@@ -34,9 +35,17 @@ class SharedBookingMigrationTest {
                                     true,
                                     "SQL"));
                 });
-        for (int size : List.of(0, 14, 15, 22, 23, 24, 25, 26, 27))
+        for (int size : List.of(0, 14, 15, 22, 23, 24, 25, 26, 27, 28))
             assertDoesNotThrow(
                     () -> DevelopmentV13Bootstrap.history(sources, rows.subList(0, size)));
+        var refund = rows.get(27);
+        rows.set(
+                27,
+                new SeasonRegistrationCandidate.Applied(
+                        28, "28", refund.script(), refund.checksum() + 1, true, "SQL"));
+        assertThrows(
+                IllegalStateException.class, () -> DevelopmentV13Bootstrap.history(sources, rows));
+        rows.set(27, refund);
         var attendance = rows.get(24);
         rows.set(
                 24,
