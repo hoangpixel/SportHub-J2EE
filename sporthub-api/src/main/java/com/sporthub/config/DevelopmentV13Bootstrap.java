@@ -52,7 +52,7 @@ public final class DevelopmentV13Bootstrap {
 
     static int targetVersion(Environment env) {
         return venue(env)
-                ? (BatchSchemaVerifier.enabled(env) ? BookingRefundRequestMigration.CURRENT_VERSION : 22)
+                ? (BatchSchemaVerifier.enabled(env) ? SupportVisibilityMigration.VERSION : 22)
                 : (BatchSchemaVerifier.enabled(env) ? 15 : 14);
     }
 
@@ -168,12 +168,20 @@ public final class DevelopmentV13Bootstrap {
                     RecurringBookingRequestMigration.source());
             all.put(BookingRefundRequestMigration.SCRIPT, BookingRefundRequestMigration.source());
             all.put(BookingRefundRequestMigration.TRANSFER_SCRIPT, BookingRefundRequestMigration.transferSource());
+            all.put(SupportVisibilityMigration.SCRIPT, SupportVisibilityMigration.source());
         }
         return Collections.unmodifiableMap(all);
     }
 
     static void history(
             Map<String, byte[]> sources, List<SeasonRegistrationCandidate.Applied> rows) {
+        if (sources.containsKey(SupportVisibilityMigration.SCRIPT)) {
+            var prefix = new LinkedHashMap<>(sources);
+            require(Arrays.equals(prefix.remove(SupportVisibilityMigration.SCRIPT),
+                    SupportVisibilityMigration.source()), "SUPPORT_VISIBILITY_SOURCE_CHANGED");
+            history(prefix, SupportVisibilityMigration.verifyTail(rows));
+            return;
+        }
         if (sources.containsKey(BookingRefundRequestMigration.TRANSFER_SCRIPT)) {
             require(rows.size() <= BookingRefundRequestMigration.CURRENT_VERSION, "UNEXPECTED_REFUND_HISTORY");
             var prefix = new LinkedHashMap<>(sources);
@@ -530,26 +538,29 @@ public final class DevelopmentV13Bootstrap {
         if (venue(env)) verifyVenueExtensions(query, rows.size());
     }
 
-    // The two pinned refund scripts contain only CREATE TABLE and ALTER TABLE.
+    // The pinned refund and support tail contains only CREATE TABLE and ALTER TABLE.
     // Session reads history/metadata and rechecks the migration connection before each script.
     static boolean verifiedRefundTail(Environment env, Map<String, byte[]> sources, int installed) {
         return env.matchesProfiles("dev & !runtime & !prod & !production & !migrate")
                 && venue(env) && BatchSchemaVerifier.enabled(env)
-                && targetVersion(env) == BookingRefundRequestMigration.CURRENT_VERSION
+                && targetVersion(env) == SupportVisibilityMigration.VERSION
                 && installed >= RecurringBookingRequestMigration.VERSION
-                && installed <= BookingRefundRequestMigration.CURRENT_VERSION
-                && sources.size() == BookingRefundRequestMigration.CURRENT_VERSION
+                && installed <= SupportVisibilityMigration.VERSION
+                && sources.size() == SupportVisibilityMigration.VERSION
                 && Arrays.equals(sources.get(BookingRefundRequestMigration.SCRIPT),
                         BookingRefundRequestMigration.source())
                 && Arrays.equals(sources.get(BookingRefundRequestMigration.TRANSFER_SCRIPT),
-                        BookingRefundRequestMigration.transferSource());
+                        BookingRefundRequestMigration.transferSource())
+                && Arrays.equals(sources.get(SupportVisibilityMigration.SCRIPT),
+                        SupportVisibilityMigration.source());
     }
 
     static void requireRefundPending(MigrationInfo[] pending, int installed, Map<String, byte[]> sources) {
-        var suffix = List.of(BookingRefundRequestMigration.SCRIPT, BookingRefundRequestMigration.TRANSFER_SCRIPT);
-        require(installed == RecurringBookingRequestMigration.VERSION || installed == BookingRefundRequestMigration.VERSION,
+        var suffix = List.of(BookingRefundRequestMigration.SCRIPT, BookingRefundRequestMigration.TRANSFER_SCRIPT,
+                SupportVisibilityMigration.SCRIPT);
+        require(installed >= RecurringBookingRequestMigration.VERSION && installed < SupportVisibilityMigration.VERSION,
                 "REFUND_BASELINE_REQUIRED");
-        require(pending.length == BookingRefundRequestMigration.CURRENT_VERSION - installed,
+        require(pending.length == SupportVisibilityMigration.VERSION - installed,
                 "REFUND_PENDING_COUNT_CHANGED");
         for (int index = 0; index < pending.length; index++) {
             int version = installed + index + 1;
@@ -692,7 +703,7 @@ public final class DevelopmentV13Bootstrap {
                 installed == target - 1
                         || installed == target
                         || target >= 16
-                                && target <= BookingRefundRequestMigration.CURRENT_VERSION
+                                && target <= SupportVisibilityMigration.VERSION
                                 && installed >= 14
                                 && installed < target,
                 "COMPLETE_INSTALLED_HISTORY_REQUIRED");
@@ -857,7 +868,7 @@ public final class DevelopmentV13Bootstrap {
                 OpenPlayDirectGuestsMigration.verify(query);
                 ContractPaymentsMigration.verify(query);
             }
-            if (next >= 24 && next <= BookingRefundRequestMigration.CURRENT_VERSION) {
+            if (next >= 24 && next <= SupportVisibilityMigration.VERSION) {
                 TournamentUnrankedSchemaVerifier.verifyForward(
                         query::queryForList,
                         RuntimeMigrationSelection.sources(),

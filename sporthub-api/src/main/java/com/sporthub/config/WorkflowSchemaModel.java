@@ -20,6 +20,7 @@ final class WorkflowSchemaModel {
 
     static final class Table {
         final boolean exact;
+        String tableCollation = "utf8mb4_0900_ai_ci";
         final Map<String, Column> columns = new LinkedHashMap<>();
         final Map<String, Key> keys = new LinkedHashMap<>();
         final Map<String, ForeignKey> fks = new LinkedHashMap<>();

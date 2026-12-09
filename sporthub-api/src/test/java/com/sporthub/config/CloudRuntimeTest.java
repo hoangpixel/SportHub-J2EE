@@ -110,12 +110,22 @@ class CloudRuntimeTest {
     }
 
     @Test
+    void supportVisibilityShapeKeepsBothForeignKeysAndTheInboxIndex() {
+        var table = SupportVisibilityMigration.shape();
+        assertEquals("utf8mb4_unicode_ci", table.tableCollation);
+        assertEquals(java.util.List.of("conversation_id", "user_id"), table.keys.get("PRIMARY").columns());
+        assertEquals(java.util.List.of("user_id", "hidden", "conversation_id"),
+                table.keys.get("idx_support_visibility_inbox").columns());
+        assertEquals(SupportVisibilityMigration.DEFAULT_FOREIGN_KEYS, table.fks.keySet());
+    }
+
+    @Test
     void validatorHasOnlyThePinnedCloudSourcesAndNoMigrationCallbacks() {
         var ds = new DriverManagerDataSource("jdbc:h2:mem:cloud-validator", "sa", "");
         var configuration = RuntimeMigrationSelection.cloudValidator(ds).getConfiguration();
         var files = configuration.getResourceProvider().getResources("V", new String[] {".sql"});
-        assertEquals(29, files.size());
-        assertEquals("29", configuration.getTarget().getVersion());
+        assertEquals(30, files.size());
+        assertEquals("30", configuration.getTarget().getVersion());
         var staged = RuntimeMigrationSelection.cloudFlyway(ds, 28).load().getConfiguration();
         assertEquals("28", staged.getTarget().getVersion());
         assertEquals(28, staged.getResourceProvider().getResources("V", new String[] {".sql"}).size());
@@ -225,6 +235,8 @@ class CloudRuntimeTest {
                 target, CloudSchemaUpgrade.target(new String[] {"V27_TO_V28", SCHEMA, uuid}, env));
         assertEquals(
                 target, CloudSchemaUpgrade.target(new String[] {"V28_TO_V29", SCHEMA, uuid}, env));
+        assertEquals(
+                target, CloudSchemaUpgrade.target(new String[] {"V29_TO_V30", SCHEMA, uuid}, env));
         assertThrows(
                 IllegalStateException.class,
                 () -> CloudSchemaUpgrade.target(new String[] {"V26_TO_V27", SCHEMA, uuid}, env));
@@ -289,7 +301,8 @@ class CloudRuntimeTest {
                         "INSERT, UPDATE ON `sporthub_production`.`booking_groups`",
                         "INSERT, UPDATE ON `sporthub_production`.`recurring_booking_requests`",
                         "INSERT, UPDATE ON `sporthub_production`.`booking_attendance`",
-                        "INSERT, UPDATE ON `sporthub_production`.`booking_refund_requests`")) {
+                        "INSERT, UPDATE ON `sporthub_production`.`booking_refund_requests`",
+                        "INSERT, UPDATE ON `sporthub_production`.`support_conversation_visibility`")) {
             grants.add(Map.of("grant", "GRANT " + scope + " TO `sporthub_app`@`%`"));
         }
         assertDoesNotThrow(() -> CloudRuntime.requireGrants(grants, SCHEMA));
@@ -305,7 +318,8 @@ class CloudRuntimeTest {
                         "DELETE ON `sporthub_production`.`team_membership_audits`",
                         "DELETE ON `sporthub_production`.`booking_groups`",
                         "DELETE ON `sporthub_production`.`recurring_booking_requests`",
-                        "DELETE ON `sporthub_production`.`booking_attendance`")) {
+                        "DELETE ON `sporthub_production`.`booking_attendance`",
+                        "DELETE ON `sporthub_production`.`support_conversation_visibility`")) {
             var unsafe = new ArrayList<>(grants);
             unsafe.add(Map.of("grant", "GRANT " + scope + " TO `sporthub_app`@`%`"));
             assertThrows(

@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @DataJpaTest(
         properties = {
             "spring.jpa.hibernate.ddl-auto=create-drop",
+            "sporthub.test.support-visibility=true",
             "spring.jpa.show-sql=false",
             "logging.level.root=WARN",
             "logging.level.org.hibernate.SQL=OFF",
@@ -36,6 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({
     SupportService.class,
     SupportAccessPolicy.class,
+    SupportVisibilityRepository.class,
     SupportServiceIntegrationTest.Config.class
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -90,6 +92,14 @@ class SupportServiceIntegrationTest {
 
     @BeforeEach
     void setup() {
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS support_conversation_visibility (
+                  conversation_id BIGINT NOT NULL REFERENCES support_conversations(id),
+                  user_id BIGINT NOT NULL REFERENCES users(id),
+                  hidden BOOLEAN NOT NULL,
+                  PRIMARY KEY (conversation_id, user_id)
+                )
+                """);
         when(contracts.entitled(anyLong())).thenReturn(true);
         when(contracts.customerAtVenue(anyLong(), anyLong())).thenReturn(true);
         when(contracts.activeStaffContract(anyLong(), anyLong())).thenReturn(100L);
@@ -133,6 +143,44 @@ class SupportServiceIntegrationTest {
                             userRoles.save(ur);
                             return u;
                         });
+    }
+
+    @Test
+    void hiddenConversationIsPersonalAndOnlyIncomingMessagesRestoreIt() {
+        var c = create();
+        long id = c.getId();
+        var admin2 = create("ADMIN");
+        assertThrows(ForbiddenException.class, () -> service.hideConversation(other.getUsername(), id, false));
+        assertThrows(ForbiddenException.class, () -> service.hideConversation(customer.getUsername(), id, true));
+        service.hideConversation(customer.getUsername(), id, false);
+        service.hideConversation(customer.getUsername(), id, false);
+        assertTrue(service.getMyConversations(customer.getUsername(), 0, 100).isEmpty());
+        assertTrue(hasStaffConversation(admin, id, false));
+        assertEquals(1, service.getMessages(admin.getUsername(), id, 0, 30).getTotalElements());
+
+        var reply = new SendSupportMessageRequest();
+        reply.setContent("Trả lời kiểm thử");
+        service.sendMessage(admin.getUsername(), id, reply);
+        assertEquals(id, service.getMyConversations(customer.getUsername(), 0, 100).getContent().getFirst().getId());
+        service.hideConversation(admin.getUsername(), id, true);
+        assertFalse(hasStaffConversation(admin, id, false));
+        assertTrue(hasStaffConversation(admin, id, true));
+        assertTrue(hasStaffConversation(admin2, id, false));
+        assertEquals(SupportStatus.OPEN, service.getConversation(customer.getUsername(), id).getStatus());
+        assertEquals(2, service.getMessages(customer.getUsername(), id, 0, 30).getTotalElements());
+
+        var close = new UpdateSupportConversationStatusRequest();
+        close.setStatus(SupportStatus.CLOSED);
+        close.setReason("Kiểm thử đóng");
+        service.updateStatus(admin2.getUsername(), id, close);
+        assertThrows(ConflictException.class, () -> service.sendMessage(customer.getUsername(), id, reply));
+        assertFalse(hasStaffConversation(admin, id, false));
+        assertFalse(hasStaffConversation(admin, id, true));
+    }
+
+    private boolean hasStaffConversation(User operator, long id, boolean operationalQueue) {
+        return service.getStaffConversations(operator.getUsername(), null, 0, 100, operationalQueue)
+                .stream().anyMatch(item -> item.getId() == id);
     }
 
     void grant(User op) {

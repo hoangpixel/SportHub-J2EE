@@ -339,9 +339,9 @@ class DevelopmentV13BootstrapTest {
                 .withProperty("sporthub.batch.enabled", "true");
         e.setActiveProfiles("dev");
         var sources = DevelopmentV13Bootstrap.sources(e);
-        for (int installed : List.of(27, 28, 29))
+        for (int installed : List.of(27, 28, 29, 30))
             assertTrue(DevelopmentV13Bootstrap.verifiedRefundTail(e, sources, installed));
-        for (int installed : List.of(0, 14, 26, 30))
+        for (int installed : List.of(0, 14, 26, 31))
             assertFalse(DevelopmentV13Bootstrap.verifiedRefundTail(e, sources, installed));
         var changed = new LinkedHashMap<>(sources);
         changed.put(BookingRefundRequestMigration.TRANSFER_SCRIPT, new byte[] {1});
@@ -355,22 +355,25 @@ class DevelopmentV13BootstrapTest {
         var sources = DevelopmentV13Bootstrap.integratedSources(true);
         var first = refundMigration(sources, 28, BookingRefundRequestMigration.SCRIPT);
         var second = refundMigration(sources, 29, BookingRefundRequestMigration.TRANSFER_SCRIPT);
+        var third = refundMigration(sources, 30, SupportVisibilityMigration.SCRIPT);
         assertDoesNotThrow(() -> DevelopmentV13Bootstrap.requireRefundPending(
-                new org.flywaydb.core.api.MigrationInfo[] {first, second}, 27, sources));
+                new org.flywaydb.core.api.MigrationInfo[] {first, second, third}, 27, sources));
         assertDoesNotThrow(() -> DevelopmentV13Bootstrap.requireRefundPending(
-                new org.flywaydb.core.api.MigrationInfo[] {second}, 28, sources));
+                new org.flywaydb.core.api.MigrationInfo[] {second, third}, 28, sources));
+        assertDoesNotThrow(() -> DevelopmentV13Bootstrap.requireRefundPending(
+                new org.flywaydb.core.api.MigrationInfo[] {third}, 29, sources));
         assertThrows(IllegalStateException.class, () -> DevelopmentV13Bootstrap.requireRefundPending(
                 new org.flywaydb.core.api.MigrationInfo[] {second}, 27, sources));
         assertThrows(IllegalStateException.class, () -> DevelopmentV13Bootstrap.requireRefundPending(
-                new org.flywaydb.core.api.MigrationInfo[] {second, first}, 27, sources));
+                new org.flywaydb.core.api.MigrationInfo[] {second, first, third}, 27, sources));
         int originalChecksum = second.getChecksum();
         when(second.getChecksum()).thenReturn(originalChecksum + 1);
         assertThrows(IllegalStateException.class, () -> DevelopmentV13Bootstrap.requireRefundPending(
-                new org.flywaydb.core.api.MigrationInfo[] {first, second}, 27, sources));
+                new org.flywaydb.core.api.MigrationInfo[] {first, second, third}, 27, sources));
         when(second.getChecksum()).thenReturn(originalChecksum);
         when(first.getState()).thenReturn(org.flywaydb.core.api.MigrationState.FAILED);
         assertThrows(IllegalStateException.class, () -> DevelopmentV13Bootstrap.requireRefundPending(
-                new org.flywaydb.core.api.MigrationInfo[] {first, second}, 27, sources));
+                new org.flywaydb.core.api.MigrationInfo[] {first, second, third}, 27, sources));
     }
 
     private static org.flywaydb.core.api.MigrationInfo refundMigration(

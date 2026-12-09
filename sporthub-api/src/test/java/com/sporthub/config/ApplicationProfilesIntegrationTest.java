@@ -44,9 +44,9 @@ class ApplicationProfilesIntegrationTest {
                                     "UTC",
                                     env.getProperty(
                                             "spring.jpa.properties.hibernate.jdbc.time_zone"));
-                            assertEquals(29, DevelopmentV13Bootstrap.targetVersion(env));
+                            assertEquals(30, DevelopmentV13Bootstrap.targetVersion(env));
                             var sources = DevelopmentV13Bootstrap.sources(env);
-                            assertEquals(29, sources.size());
+                            assertEquals(30, sources.size());
                             assertEquals(
                                     "V23__shared_spring_batch.sql",
                                     sources.keySet().stream().skip(22).findFirst().orElseThrow());

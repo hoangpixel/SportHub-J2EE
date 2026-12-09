@@ -44,6 +44,12 @@ public class SupportController {
         return supportService.getConversation(auth.getName(), conversationId);
     }
 
+    @DeleteMapping("/{conversationId}")
+    public ResponseEntity<Void> hide(Authentication auth, @PathVariable Long conversationId) {
+        supportService.hideConversation(auth.getName(), conversationId, false);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/{conversationId}/events")
     public Page<com.sporthub.dto.response.SupportEventResponse> events(
             Authentication auth,

@@ -205,6 +205,10 @@ public final class TournamentResultSchemaVerifier {
                                         r -> {
                                             if (!expected.defaultForeignKeys.contains(
                                                             text(r, "CONSTRAINT_NAME"))
+                                                    && !(SupportVisibilityMigration.TABLE.equals(text(r, "TABLE_NAME"))
+                                                            && expected.model.tables.containsKey(SupportVisibilityMigration.TABLE)
+                                                            && SupportVisibilityMigration.DEFAULT_FOREIGN_KEYS.contains(
+                                                                    text(r, "CONSTRAINT_NAME")))
                                                     && !(expected.model.tables.containsKey(
                                                                     "payments")
                                                             && BookingSchemaMigration

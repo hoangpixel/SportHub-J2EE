@@ -12,10 +12,12 @@ export const sendSupportMessage = (conversationId, content) =>
   axiosClient.post(`/support/conversations/${conversationId}/messages`, {
     content,
   });
-export const getStaffSupportConversations = (status, page = 0, size = 20) =>
+export const getStaffSupportConversations = (status, page = 0, size = 20, operationalQueue = false) =>
   axiosClient.get('/staff/support/conversations', {
-    params: { status: status || undefined, page, size },
+    params: { status: status || undefined, page, size, operationalQueue: operationalQueue || undefined },
   });
+export const deleteSupportConversation = (id, operator = false) =>
+  axiosClient.delete(`${operator ? '/staff' : ''}/support/conversations/${id}`);
 export const assignSupportConversation = (conversationId, staffId, reason) =>
   axiosClient.put(`/staff/support/conversations/${conversationId}/assign`, {
     staffId,

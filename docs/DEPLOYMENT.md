@@ -157,6 +157,18 @@ GRANT INSERT, UPDATE ON sporthub_qa_refund.booking_refund_requests TO 'sporthub_
 
 Các refund request chưa hoàn tất được tạo dưới V28 thiếu dấu vết bắt đầu chuyển khoản. V29 hiển thị các yêu cầu này ở trạng thái chờ đối soát, giữ nguyên dòng dữ liệu cũ và chỉ cho xác nhận khi có chứng từ giao dịch thực tế. Trường hợp xác minh chưa có chuyển khoản cần phương án xử lý được duyệt trước khi tiếp tục.
 
+### Nâng cấp V29 lên V30
+
+Sao lưu schema V29 và xác minh backup. Dùng cùng lệnh nâng cấp có kiểm tra schema và UUID ở trên với đối số `V29_TO_V30`. Migrator cần quyền `CREATE, REFERENCES` giới hạn ở schema đích và các quyền hiện có để xác minh schema và ghi `flyway_schema_history`. V30 chỉ tạo bảng `support_conversation_visibility`. Flyway phải báo 30 migration thành công trước khi khởi động runtime V30.
+
+App dùng quyền đọc schema hiện có và cần thêm quyền `INSERT, UPDATE` trên bảng mới. Ví dụ cho schema QA cloud đã chọn ở trên:
+
+```sql
+GRANT INSERT, UPDATE ON sporthub_qa_refund.support_conversation_visibility TO 'sporthub_app'@'%';
+```
+
+Runtime từ chối quyền `DELETE` trên bảng này.
+
 Khi rollback về V27, dùng image V27 cùng bản sao schema V27 đã xác minh. Sau lỗi DDL, giữ nguyên volume QA và lịch sử Flyway để điều tra.
 
 ## 5. Bảo mật tài khoản và cấu hình Backend

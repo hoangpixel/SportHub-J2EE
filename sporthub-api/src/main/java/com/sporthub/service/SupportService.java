@@ -30,6 +30,7 @@ public class SupportService {
     private final VenueRepository venues;
     private final ContractScope contracts;
     private final TournamentRepository tournaments;
+    private final SupportVisibilityRepository visibility;
 
     private Pageable page(int p, int s) {
         if (p < 0 || s < 1 || s > 100)
@@ -176,9 +177,26 @@ public class SupportService {
 
     @Transactional(readOnly = true)
     public Page<SupportConversationResponse> getMyConversations(String name, int p, int s) {
+        long actorId = user(name).getId();
+        Specification<SupportConversation> owner =
+                (root, query, cb) -> cb.equal(root.get("customerUser").get("id"), actorId);
         return conversationRepository
-                .findByCustomerUser_IdOrderByLastMessageAtDesc(user(name).getId(), page(p, s))
+                .findAll(owner.and(visibility.visibleInInbox(actorId)), inboxPage(p, s))
                 .map(this::toConversationResponse);
+    }
+
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public void hideConversation(String name, Long id, boolean operatorInbox) {
+        var actor = user(name);
+        var c = conversation(id, true);
+        access.requireView(actor, c);
+        if (operatorInbox) access.requireOperator(actor);
+        else if (!actor.getId().equals(c.getCustomerUser().getId()))
+            throw new ForbiddenException("Bạn không có quyền xóa hội thoại này");
+        if (!visibility.available())
+            throw new ConflictException("Cơ sở dữ liệu chưa hỗ trợ xóa hội thoại cá nhân");
+        visibility.hide(id, actor.getId());
+        eventPublisher.publishEvent(new SupportChangedEvent(id, List.of(actor.getUsername())));
     }
 
     @Transactional(readOnly = true)
@@ -251,6 +269,7 @@ public class SupportService {
             }
         }
         var result = saveMessage(sender, c, r.getContent());
+        visibility.showToRecipients(id, sender.getId());
         changed(c);
         if (!sender.getId().equals(c.getCustomerUser().getId()))
             eventPublisher.publishEvent(
@@ -295,19 +314,25 @@ public class SupportService {
     @Transactional(readOnly = true)
     public Page<SupportConversationResponse> getStaffConversations(
             String name, SupportStatus status, int p, int s) {
+        return getStaffConversations(name, status, p, s, false);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<SupportConversationResponse> getStaffConversations(
+            String name, SupportStatus status, int p, int s, boolean operationalQueue) {
         User actor = user(name);
         access.requireOperator(actor);
         Specification<SupportConversation> spec = access.visibleTo(actor);
-        if (status != null) spec = spec.and((root, q, cb) -> cb.equal(root.get("status"), status));
+        SupportStatus filter = operationalQueue ? SupportStatus.OPEN : status;
+        if (filter != null) spec = spec.and((root, q, cb) -> cb.equal(root.get("status"), filter));
+        if (!operationalQueue) spec = spec.and(visibility.visibleInInbox(actor.getId()));
+        return conversationRepository.findAll(spec, inboxPage(p, s)).map(this::toConversationResponse);
+    }
+
+    private Pageable inboxPage(int p, int s) {
         Pageable pg = page(p, s);
-        return conversationRepository
-                .findAll(
-                        spec,
-                        PageRequest.of(
-                                pg.getPageNumber(),
-                                pg.getPageSize(),
-                                Sort.by(Sort.Direction.DESC, "lastMessageAt", "id")))
-                .map(this::toConversationResponse);
+        return PageRequest.of(pg.getPageNumber(), pg.getPageSize(),
+                Sort.by(Sort.Direction.DESC, "lastMessageAt", "id"));
     }
 
     @Transactional(readOnly = true)

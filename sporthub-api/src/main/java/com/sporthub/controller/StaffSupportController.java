@@ -64,10 +64,17 @@ public class StaffSupportController {
     public ResponseEntity<Page<SupportConversationResponse>> getConversations(
             Authentication authentication,
             @RequestParam(required = false) SupportStatus status,
+            @RequestParam(defaultValue = "false") boolean operationalQueue,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
         return ResponseEntity.ok(
-                supportService.getStaffConversations(authentication.getName(), status, page, size));
+                supportService.getStaffConversations(authentication.getName(), status, page, size, operationalQueue));
+    }
+
+    @DeleteMapping("/{conversationId}")
+    public ResponseEntity<Void> hide(Authentication auth, @PathVariable Long conversationId) {
+        supportService.hideConversation(auth.getName(), conversationId, true);
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/{conversationId}/assign")

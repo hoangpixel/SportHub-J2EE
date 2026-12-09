@@ -160,7 +160,7 @@ public final class WorkflowSchemaVerifier {
             require(
                     "BASE TABLE".equals(text(storage, "TABLE_TYPE"))
                             && "InnoDB".equals(text(storage, "ENGINE"))
-                            && "utf8mb4_0900_ai_ci".equals(text(storage, "TABLE_COLLATION")));
+                            && shape.tableCollation.equals(text(storage, "TABLE_COLLATION")));
             if (shape.exact) require(selected(columns, table).size() == shape.columns.size());
             int ordinal = 0;
             for (var expected : shape.columns.entrySet()) {

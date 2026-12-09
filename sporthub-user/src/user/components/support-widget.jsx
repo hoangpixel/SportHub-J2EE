@@ -1,6 +1,7 @@
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import SupportHistorySelect from './support-history-select';
+import SupportConversationActions from '@/components/shared/support-conversation-actions';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X, Send } from 'lucide-react';
 import {
@@ -10,6 +11,7 @@ import {
   sendSupportMessage,
   getSupportConversation,
   getSupportEvents,
+  deleteSupportConversation,
 } from '@/services/supportService';
 import { createSupportSocket, subscribeSupportInbox } from '@/services/supportSocket';
 const labels = { OPEN: 'Đang hỗ trợ', RESOLVED: 'Đã xử lý', CLOSED: 'Đã đóng' };
@@ -40,6 +42,7 @@ export default function SupportWidget({ onClose, username }) {
   const [listLoading, setListLoading] = useState(true),
     [detailLoading, setDetailLoading] = useState(false);
   const [readErrors, setReadErrors] = useState({});
+  const [deleteNotice, setDeleteNotice] = useState('');
   const listLoaded = useRef(false),
     detailLoaded = useRef(null);
   const paneRef = useRef(null),
@@ -96,25 +99,36 @@ export default function SupportWidget({ onClose, username }) {
     }
     setDetailLoading(false);
   };
-  const loadList = async (page = 0) => {
+  const loadList = async (page = 0, refreshing = false) => {
     const request = ++listRequestRef.current;
     if (!listLoaded.current) setListLoading(true);
     try {
-      const { data } = await getMySupportConversations(page, 20);
-      if (!mounted.current || request !== listRequestRef.current) return;
+      const list = [];
+      let last = false;
+      let loaded = page;
+      for (let index = page; index <= (refreshing ? historyPage : page); index++) {
+        const { data } = await getMySupportConversations(index, 20);
+        if (!mounted.current || request !== listRequestRef.current) return;
+        list.push(...(data.content || []));
+        loaded = index;
+        last = data.last;
+        if (last) break;
+      }
       setItems((prev) =>
-        merge(prev, data.content || []).sort(
+        merge(page === 0 ? [] : prev, list).sort(
           (a, b) => new Date(b.lastMessageAt) - new Date(a.lastMessageAt),
         ),
       );
       listLoaded.current = true;
       readError('list', '');
-      if (page > 0 || historyPage === 0) {
-        setHistoryPage(page);
-        setHistoryMore(!data.last);
+      setHistoryPage(loaded);
+      setHistoryMore(!last);
+      if (refreshing && last && idRef.current && !list.some((item) => item.id === idRef.current)) {
+        startNew();
+        newRef.current = false;
       }
       if (!idRef.current && !newRef.current) {
-        const c = data.content?.[0];
+        const c = list[0];
         if (c) select(c);
         else {
           newRef.current = true;
@@ -146,8 +160,33 @@ export default function SupportWidget({ onClose, username }) {
     setMessagePage(0);
     setEventPage(0);
   };
+  const startNew = () => {
+    idRef.current = null;
+    newRef.current = true;
+    ++detailRequestRef.current;
+    ++eventRequestRef.current;
+    detailLoaded.current = null;
+    setDetailLoading(false);
+    setReadErrors((old) => ({ list: old.list }));
+    setNewMode(true);
+    setSelected(null);
+    setMessages([]);
+    setEvents([]);
+    setDraft('');
+  };
+  const deleteCurrent = async (id) => {
+    await deleteSupportConversation(id);
+    if (!mounted.current) return;
+    if (idRef.current === id) {
+      startNew();
+      newRef.current = false;
+    }
+    setItems((previous) => previous.filter((item) => item.id !== id));
+    setDeleteNotice('Đã xóa cuộc hội thoại khỏi lịch sử của bạn.');
+    await loadList();
+  };
   const refresh = async () => {
-    await Promise.all([loadList(), loadDetails(idRef.current)]);
+    await Promise.all([loadList(0, true), loadDetails(idRef.current)]);
   };
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
@@ -267,7 +306,7 @@ export default function SupportWidget({ onClose, username }) {
         if (
           e.key === 'Escape' &&
           !e.defaultPrevented &&
-          !e.target.closest('[role="combobox"], [role="listbox"]') &&
+          !e.target.closest('[role="combobox"], [role="listbox"], [role="menu"], [role="alertdialog"]') &&
           !document.querySelector('[role="listbox"]')
         ) {
           e.preventDefault();
@@ -285,9 +324,14 @@ export default function SupportWidget({ onClose, username }) {
             {newMode ? 'Yêu cầu mới' : labels[selected?.status] || 'Hỗ trợ khách hàng'}
           </span>
         </div>
-        <button onClick={onClose} aria-label="Đóng chat">
-          <X className="size-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          {selected && !newMode && <SupportConversationActions key={selected.id} disabled={busy}
+            className="hover:bg-primary-foreground/15 hover:text-primary-foreground"
+            onDelete={() => deleteCurrent(selected.id)} />}
+          <button onClick={onClose} aria-label="Đóng chat">
+            <X className="size-4" />
+          </button>
+        </div>
       </header>
       <div className="border-b border-border p-3 space-y-2">
         <div className="flex justify-between">
@@ -296,19 +340,7 @@ export default function SupportWidget({ onClose, username }) {
           </label>
           <button
             disabled={busy || listLoading || !listLoaded.current}
-            onClick={() => {
-              idRef.current = null;
-              newRef.current = true;
-              ++detailRequestRef.current;
-              ++eventRequestRef.current;
-              setDetailLoading(false);
-              setReadErrors((old) => ({ list: old.list }));
-              setNewMode(true);
-              setSelected(null);
-              setMessages([]);
-              setEvents([]);
-              setDraft('');
-            }}
+            onClick={startNew}
             className="rounded-lg bg-primary px-3 py-1 text-xs font-bold text-primary-foreground"
           >
             + Mới
@@ -443,6 +475,7 @@ export default function SupportWidget({ onClose, username }) {
           </div>
         ))}
       {error && <SweetNotice>{error}</SweetNotice>}
+      {deleteNotice && <p role="status" className="px-3 pb-2 text-xs text-success">{deleteNotice}</p>}
       {selected?.status === 'CLOSED' && !newMode ? (
         <p className="border-t border-border p-3 text-xs text-muted-foreground">
           Cuộc hội thoại đã đóng. Bạn không thể gửi thêm tin nhắn. Vui lòng tạo cuộc hội thoại mới

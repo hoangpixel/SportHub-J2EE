@@ -17,7 +17,8 @@ public final class CloudSchemaUpgrade {
                     RecurringBookingMigration.SCRIPT,
                     RecurringBookingRequestMigration.SCRIPT,
                     BookingRefundRequestMigration.SCRIPT,
-                    BookingRefundRequestMigration.TRANSFER_SCRIPT);
+                    BookingRefundRequestMigration.TRANSFER_SCRIPT,
+                    SupportVisibilityMigration.SCRIPT);
 
     private CloudSchemaUpgrade() {}
 
@@ -27,6 +28,7 @@ public final class CloudSchemaUpgrade {
             case "V25_TO_V28", "V25_TO_V29" -> 25;
             case "V27_TO_V28", "V27_TO_V29" -> 27;
             case "V28_TO_V29" -> 28;
+            case "V29_TO_V30" -> 29;
             default -> throw new IllegalStateException("CLOUD_RUNTIME:UPGRADE_CONSENT_REQUIRED");
         };
     }
@@ -53,7 +55,7 @@ public final class CloudSchemaUpgrade {
             }
             var before = LocalDevelopmentV11Upgrade.history(jdbc);
             int baseline = baseline(args[0]);
-            int destination = args[0].endsWith("_TO_V28") ? 28 : CloudRuntime.VERSION;
+            int destination = Integer.parseInt(args[0].substring(args[0].lastIndexOf('V') + 1));
             CloudRuntime.require(
                     before.size() == baseline, "UPGRADE_REQUIRES_EXACT_BASELINE_HISTORY");
             DevelopmentV13Bootstrap.history(CloudRuntime.sources(), before);
@@ -139,7 +141,9 @@ public final class CloudSchemaUpgrade {
                                 RecurringBookingRequestMigration.TABLE,
                                 27,
                                 BookingRefundRequestMigration.TABLE,
-                                28)
+                                28,
+                                SupportVisibilityMigration.TABLE,
+                                SupportVisibilityMigration.VERSION)
                         .entrySet()) {
             int expected = version >= entry.getValue() ? 1 : 0;
             CloudRuntime.require(

@@ -256,7 +256,7 @@ public final class TournamentUnrankedSchemaVerifier {
             require(seasonTime);
             if (batch) {
                 if (facts.size() >= 24)
-                    BookingRefundRequestMigration.history(eleven, bytes, facts);
+                    SupportVisibilityMigration.history(eleven, bytes, facts);
                 else VenueBatchMigration.history(eleven, bytes, facts);
             } else VenueMigration.history(eleven, bytes, facts);
         } else if (batch) BatchSchemaVerifier.history(eleven, bytes, facts);
@@ -271,6 +271,8 @@ public final class TournamentUnrankedSchemaVerifier {
             RecurringBookingRequestMigration.extend(expected);
         if (venue && batch && facts.size() >= BookingRefundRequestMigration.VERSION)
             BookingRefundRequestMigration.extend(expected, facts.size());
+        if (venue && batch && facts.size() >= SupportVisibilityMigration.VERSION)
+            SupportVisibilityMigration.extend(expected);
         TournamentResultSchemaVerifier.verifyObjects(query, expected, target.schema());
         var names = new HashSet<>(expected.allTriggers);
         names.add("tr_unranked_mode_guard");
@@ -311,6 +313,8 @@ public final class TournamentUnrankedSchemaVerifier {
             tables.add(RecurringBookingRequestMigration.TABLE);
         if (venue && batch && facts.size() >= BookingRefundRequestMigration.VERSION)
             tables.add(BookingRefundRequestMigration.TABLE);
+        if (venue && batch && facts.size() >= SupportVisibilityMigration.VERSION)
+            tables.add(SupportVisibilityMigration.TABLE);
         if (venue && facts.size() >= 18) tables.add(TournamentOperationsMigration.TABLE);
         if (venue && facts.size() >= 19) tables.add(OpenPlayDirectGuestsMigration.TABLE);
         if (venue && facts.size() >= 20) tables.add("contract_receiving_accounts");

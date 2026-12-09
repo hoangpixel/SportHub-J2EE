@@ -1,9 +1,10 @@
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
+import SupportConversationActions from '@/components/shared/support-conversation-actions';
 import { canOpenSupport, canReplySupport } from '@/services/supportAccess';
 import CreateSupportDialog from '@/admin/components/create-support-dialog';
 import UserAvatar from '@/components/auth/UserAvatar';
-import { CheckCheck, Clock3, Loader2, MoreHorizontal, Search, Send, UserRound } from 'lucide-react';
+import { CheckCheck, Clock3, Loader2, Search, Send, UserRound } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { PageHeader } from '@/components/shared';
 import axiosClient from '@/config/axiosClient';
@@ -15,6 +16,7 @@ import {
   updateSupportConversationStatus,
   getSupportEvents,
   getSupportConversation,
+  deleteSupportConversation,
 } from '@/services/supportService';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createSupportSocket, subscribeSupportInbox } from '@/services/supportSocket';
@@ -93,6 +95,8 @@ export default function MessagesPage() {
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [operationalQueue, setOperationalQueue] = useState(false);
+  const [deleteNotice, setDeleteNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState(null);
   const [messagesLoading, setMessagesLoading] = useState(false);
@@ -179,7 +183,9 @@ export default function MessagesPage() {
       let last = true,
         fetchedPage = 0;
       for (let index = 0; index <= lastRequested; index++) {
-        const { data } = await getStaffSupportConversations(statusFilter || undefined, index, 50);
+        const { data } = operationalQueue
+          ? await getStaffSupportConversations('OPEN', index, 50, true)
+          : await getStaffSupportConversations(statusFilter || undefined, index, 50);
         if (!current(epoch) || request !== listRequestRef.current) return;
         items.push(...(data.content || []));
         last = data.last;
@@ -331,7 +337,7 @@ export default function MessagesPage() {
   }, []);
   useEffect(() => {
     loadConversations();
-  }, [statusFilter, reloadKey]);
+  }, [statusFilter, operationalQueue, reloadKey]);
   useEffect(() => {
     setMessages([]);
     setEvents([]);
@@ -458,6 +464,26 @@ export default function MessagesPage() {
   const updateConversationInState = (updated) => {
     setSelectedConversation((current) => (current?.id === updated.id ? updated : current));
     setConversations((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+  };
+
+  const deleteCurrent = async (id) => {
+    const epoch = authEpochRef.current;
+    await deleteSupportConversation(id, true);
+    if (!current(epoch)) return;
+    listRequestRef.current++;
+    setConversations((previous) => previous.filter((item) => item.id !== id));
+    if (selectedConversationIdRef.current === id) {
+      selectedConversationIdRef.current = null;
+      messageRequestRef.current++;
+      setSelectedConversation(null);
+      setMessages([]);
+      setEvents([]);
+      setDraft('');
+    }
+    setDeleteNotice('Đã xóa cuộc hội thoại khỏi lịch sử của bạn.');
+    window.dispatchEvent(new Event('support-status-changed'));
+    if (operationalQueue) setOperationalQueue(false);
+    else await loadConversations();
   };
 
   const handleStatusChange = async (status) => {
@@ -648,6 +674,7 @@ export default function MessagesPage() {
           <span className="size-2 rounded-full bg-success" /> {openCount} yêu cầu đang mở
         </div>
       </PageHeader>
+      {deleteNotice && <p role="status" className="mt-3 text-sm text-success">{deleteNotice}</p>}
 
       <div className="mt-6 grid overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:h-[650px] lg:grid-cols-[320px_minmax(0,1fr)_260px] lg:grid-rows-[minmax(0,1fr)]">
         <aside className="flex min-h-0 flex-col border-b border-border lg:border-b-0 lg:border-r">
@@ -683,7 +710,8 @@ export default function MessagesPage() {
             </label>
             <NativeSearchableSelect
               id="staff-support-status"
-              value={statusFilter}
+              value={operationalQueue ? 'OPEN' : statusFilter}
+              disabled={operationalQueue}
               onChange={(event) => setStatusFilter(event.target.value)}
               className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs outline-none focus:ring-2 focus:ring-primary"
             >
@@ -692,6 +720,16 @@ export default function MessagesPage() {
               <option value="RESOLVED">Đã xử lý</option>
               <option value="CLOSED">Đã đóng</option>
             </NativeSearchableSelect>
+            <button type="button" aria-pressed={operationalQueue}
+              onClick={() => {
+                selectedConversationIdRef.current = null;
+                setSelectedConversation(null);
+                setOperationalQueue((previous) => !previous);
+              }}
+              className="w-full rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-muted aria-pressed:bg-muted"
+            >
+              Hàng chờ hỗ trợ chung
+            </button>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto max-lg:max-h-[570px]">
@@ -803,6 +841,10 @@ export default function MessagesPage() {
                     >
                       Chuyển giao
                     </button>
+                  )}
+                  {canOpenSupport(operator) && (
+                    <SupportConversationActions key={selectedConversation.id} disabled={sending}
+                      onDelete={() => deleteCurrent(selectedConversation.id)} />
                   )}
                 </div>
               </header>
