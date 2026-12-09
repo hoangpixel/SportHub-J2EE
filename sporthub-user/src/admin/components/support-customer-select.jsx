@@ -90,7 +90,7 @@ export default function SupportCustomerSelect({ value, onChange, disabled, porta
       disabled={disabled}
     >
       <Combobox.Label className="mb-1 block text-sm font-semibold">Khách hàng</Combobox.Label>
-      <Combobox.Trigger className="flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 py-2.5 text-left text-sm outline-none focus:ring-2 focus:ring-primary disabled:opacity-50">
+      <Combobox.Trigger className="flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 text-left text-sm outline-none focus:ring-2 focus:ring-primary disabled:opacity-50">
         <span className={value ? 'truncate' : 'truncate text-muted-foreground'}>
           <Combobox.Value placeholder="Chọn hoặc tìm khách hàng" />
         </span>

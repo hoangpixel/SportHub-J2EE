@@ -37,6 +37,7 @@ export function SportPicker({
   renderOption,
   triggerContent,
   rootProps,
+  portalContainer,
 }) {
   const labelId = useId(),
     valueId = useId();
@@ -100,7 +101,7 @@ export function SportPicker({
           </span>
           <ChevronDown size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />
         </Combobox.Trigger>
-        <Combobox.Portal>
+        <Combobox.Portal container={portalContainer}>
           <Combobox.Positioner
             align="start"
             sideOffset={8}

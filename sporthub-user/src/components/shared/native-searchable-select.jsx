@@ -21,6 +21,7 @@ export default function NativeSearchableSelect({
   disabled,
   required,
   className,
+  portalContainer,
   id,
   title,
   onChange,
@@ -69,6 +70,7 @@ export default function NativeSearchableSelect({
         compact
         disabled={disabled}
         triggerRef={trigger}
+        portalContainer={portalContainer}
         triggerClassName={`h-9 ${className ?? ''}`}
         triggerProps={{
           id,

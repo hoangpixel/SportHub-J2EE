@@ -1,4 +1,4 @@
-import { chooseDropdownOption } from '@/test/choose-dropdown-option';
+import { chooseDropdownOption, findDropdownOption } from '@/test/choose-dropdown-option';
 
 vi.mock('@/components/shared/sweet-notice', () => ({
   default: ({ children, icon }) => (
@@ -102,6 +102,27 @@ it('retains the dialog and draft when creation fails', async () => {
   expect(screen.getByRole('button', { name: 'Hủy' }).disabled).toBe(false);
 });
 
+it('opens the topic list inside the modal and submits the last selected topic', async () => {
+  createStaffSupportConversation.mockResolvedValue({ data: { id: 1 } });
+  const { dialog } = await setup();
+  const topic = screen.getByLabelText('Chủ đề');
+  const firstOption = await findDropdownOption(topic, 'Thanh toán');
+  expect(dialog.contains(firstOption)).toBe(true);
+  await userEvent.click(firstOption);
+  await chooseDropdownOption(topic, 'Giải đấu');
+  expect(topic.getAttribute('aria-expanded')).toBe('false');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Synthetic customer' }));
+  await userEvent.type(screen.getByLabelText('Tiêu đề chi tiết (tùy chọn)'), 'Kiểm tra');
+  await userEvent.type(screen.getByLabelText('Nội dung tin nhắn'), 'Tin nhắn thử');
+  await userEvent.click(screen.getByRole('button', { name: 'Tạo & gửi tin nhắn' }));
+  expect(createStaffSupportConversation).toHaveBeenCalledWith({
+    customerUserId: 100,
+    subject: 'Giải đấu · Kiểm tra',
+    initialMessage: 'Tin nhắn thử',
+  });
+});
+
 it('requires a venue choice when the selected customer booked at two assigned venues', async () => {
   hasRole.mockImplementation((roles) => roles.includes('ROLE_STAFF'));
   api.get.mockResolvedValue({
@@ -117,6 +138,7 @@ it('requires a venue choice when the selected customer booked at two assigned ve
   await userEvent.type(screen.getByLabelText('Nội dung tin nhắn'), 'Kiểm tra đặt sân');
   const submit = screen.getByRole('button', { name: 'Tạo & gửi tin nhắn' });
   expect(submit.disabled).toBe(true);
+  expect(screen.getByRole('dialog').contains(await findDropdownOption(venue, 'Cơ sở B'))).toBe(true);
   await chooseDropdownOption(venue, '2');
   await userEvent.click(submit);
   expect(api.get).toHaveBeenCalledWith(

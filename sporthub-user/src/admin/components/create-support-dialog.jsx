@@ -5,6 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import { createStaffSupportConversation } from '@/services/supportService';
 import api from '@/config/axiosClient';
 import { hasRole } from '@/services/authz';
+
+const dialogSelectClass =
+  'mt-1 h-10 rounded-lg border-input bg-background text-sm font-normal dark:bg-background';
+
 export default function CreateSupportDialog({ onClose, onCreated }) {
   const ref = useRef(null);
   const returnFocus = useRef(document.activeElement);
@@ -107,7 +111,9 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
           <label className="block text-sm font-semibold">
             Cơ sở
             <NativeSearchableSelect
-              className="mt-1 block w-full rounded-lg border border-input bg-background p-2"
+              className={dialogSelectClass}
+              portalContainer={ref}
+              disabled={busy}
               value={venueId}
               onChange={(event) => setVenueId(event.target.value)}
             >
@@ -125,7 +131,9 @@ export default function CreateSupportDialog({ onClose, onCreated }) {
           <NativeSearchableSelect
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
-            className="mt-1 block w-full rounded-lg border border-input bg-background p-2"
+            className={dialogSelectClass}
+            portalContainer={ref}
+            disabled={busy}
           >
             {['Đặt sân', 'Thanh toán', 'Giải đấu', 'Tài khoản', 'Khác'].map((t) => (
               <option key={t}>{t}</option>

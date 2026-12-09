@@ -25,6 +25,7 @@ export default function SearchableSelect({
   renderOption,
   triggerContent,
   rootProps,
+  portalContainer,
 }) {
   const items = options.map((o) => ({ ...o, id: String(o.value), name: o.label }));
   return (
@@ -50,6 +51,7 @@ export default function SearchableSelect({
       renderOption={renderOption}
       triggerContent={triggerContent}
       rootProps={rootProps}
+      portalContainer={portalContainer}
     />
   );
 }
