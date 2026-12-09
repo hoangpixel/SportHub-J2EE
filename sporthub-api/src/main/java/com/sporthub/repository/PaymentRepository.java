@@ -1,7 +1,6 @@
 package com.sporthub.repository;
 
 import com.sporthub.entity.Payment;
-import com.sporthub.entity.BookingRefundRequest;
 import com.sporthub.dto.response.MonthlyRevenueResponse;
 import com.sporthub.enums.PaymentStatus;
 import org.springframework.data.domain.Page;
@@ -32,15 +31,31 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     Page<Payment> findByUserId(Long userId, Pageable pageable);
 
+    boolean existsByRefundTransactionCode(String reference);
+
     @Query(value = """
-            select p from Payment p, BookingRefundRequest r
-            where p.id = r.paymentId and r.status <> :completed
-            order by r.dueAt, p.id
+            SELECT p.* FROM payments p JOIN booking_refund_requests r ON p.id=r.payment_id
+            WHERE r.status<>'REFUNDED' ORDER BY r.due_at, p.id
             """, countQuery = """
-            select count(r) from BookingRefundRequest r where r.status <> :completed
-            """)
-    Page<Payment> findRefundQueue(
-            @Param("completed") BookingRefundRequest.Status completed, Pageable pageable);
+            SELECT count(*) FROM booking_refund_requests WHERE status<>'REFUNDED'
+            """, nativeQuery = true)
+    Page<Payment> findRefundQueue(Pageable pageable);
+
+    @Query(value = """
+            SELECT p.* FROM payments p LEFT JOIN booking_refund_requests r ON p.id=r.payment_id
+            WHERE p.order_code IS NOT NULL AND (
+                (p.reconciliation_reason IS NOT NULL AND p.reconciliation_reason<>'REFUND_REQUIRED'
+                 AND p.received_amount>0)
+                OR (r.payment_id IS NULL AND p.refund_requested_amount>p.refunded_amount))
+            ORDER BY p.id DESC
+            """, countQuery = """
+            SELECT count(*) FROM payments p LEFT JOIN booking_refund_requests r ON p.id=r.payment_id
+            WHERE p.order_code IS NOT NULL AND (
+                (p.reconciliation_reason IS NOT NULL AND p.reconciliation_reason<>'REFUND_REQUIRED'
+                 AND p.received_amount>0)
+                OR (r.payment_id IS NULL AND p.refund_requested_amount>p.refunded_amount))
+            """, nativeQuery = true)
+    Page<Payment> findReconciliationCandidates(Pageable pageable);
 
     @Query(
             """

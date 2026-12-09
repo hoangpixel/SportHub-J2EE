@@ -35,7 +35,7 @@ public final class TournamentImageMigration {
 
     public static void verify(JdbcTemplate jdbc) {
         var history = DevelopmentAutoMigration.history(jdbc);
-        if (history.size() < 22 || history.size() > BookingRefundRequestMigration.VERSION)
+        if (history.size() < 22 || history.size() > BookingRefundRequestMigration.CURRENT_VERSION)
             throw new IllegalStateException("V22_REQUIRED");
         last(history.get(21));
         if (history.size() >= 23) VenueBatchMigration.last(history.get(22));

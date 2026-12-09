@@ -143,7 +143,7 @@ class AccessControlServiceTest {
     void adminEffectiveRightsDoNotDependOnAnExplicitSeasonLink() {
         var admin = role("ADMIN");
         when(roles.findAll()).thenReturn(List.of(admin));
-        assertEquals(47, service.getRoles().getFirst().getPermissions().size());
+        assertEquals(46, service.getRoles().getFirst().getPermissions().size());
         noAssignmentWrites();
         verify(links).findByRole_Id(2L);
         verifyNoInteractions(permissions);

@@ -42,7 +42,7 @@ public final class TournamentOperationsMigration {
 
     public static void verify(JdbcTemplate jdbc, boolean cloudRuntime) {
         var history = DevelopmentAutoMigration.history(jdbc);
-        if (history.size() < 18 || history.size() > BookingRefundRequestMigration.VERSION)
+        if (history.size() < 18 || history.size() > BookingRefundRequestMigration.CURRENT_VERSION)
             throw new IllegalStateException("V18_REQUIRED");
         last(history.get(17));
         if (history.size() >= 19) OpenPlayDirectGuestsMigration.last(history.get(18));

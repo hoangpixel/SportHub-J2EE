@@ -331,4 +331,56 @@ class DevelopmentV13BootstrapTest {
                 IllegalStateException.class,
                 () -> DevelopmentV13Bootstrap.validateIfComplete(flyway, 12));
     }
+
+    @Test
+    void onlyThePinnedLocalRefundTailQualifiesForTheStoredProgramException() {
+        var e = env().withProperty("DB_AUTO_MIGRATE_V13", "false")
+                .withProperty("DB_AUTO_MIGRATE_V15", "true")
+                .withProperty("sporthub.batch.enabled", "true");
+        e.setActiveProfiles("dev");
+        var sources = DevelopmentV13Bootstrap.sources(e);
+        for (int installed : List.of(27, 28, 29))
+            assertTrue(DevelopmentV13Bootstrap.verifiedRefundTail(e, sources, installed));
+        for (int installed : List.of(0, 14, 26, 30))
+            assertFalse(DevelopmentV13Bootstrap.verifiedRefundTail(e, sources, installed));
+        var changed = new LinkedHashMap<>(sources);
+        changed.put(BookingRefundRequestMigration.TRANSFER_SCRIPT, new byte[] {1});
+        assertFalse(DevelopmentV13Bootstrap.verifiedRefundTail(e, changed, 27));
+        e.setActiveProfiles("dev", "runtime");
+        assertFalse(DevelopmentV13Bootstrap.verifiedRefundTail(e, sources, 27));
+    }
+
+    @Test
+    void refundPendingRejectsWrongCountOrderStateAndChecksum() {
+        var sources = DevelopmentV13Bootstrap.integratedSources(true);
+        var first = refundMigration(sources, 28, BookingRefundRequestMigration.SCRIPT);
+        var second = refundMigration(sources, 29, BookingRefundRequestMigration.TRANSFER_SCRIPT);
+        assertDoesNotThrow(() -> DevelopmentV13Bootstrap.requireRefundPending(
+                new org.flywaydb.core.api.MigrationInfo[] {first, second}, 27, sources));
+        assertDoesNotThrow(() -> DevelopmentV13Bootstrap.requireRefundPending(
+                new org.flywaydb.core.api.MigrationInfo[] {second}, 28, sources));
+        assertThrows(IllegalStateException.class, () -> DevelopmentV13Bootstrap.requireRefundPending(
+                new org.flywaydb.core.api.MigrationInfo[] {second}, 27, sources));
+        assertThrows(IllegalStateException.class, () -> DevelopmentV13Bootstrap.requireRefundPending(
+                new org.flywaydb.core.api.MigrationInfo[] {second, first}, 27, sources));
+        int originalChecksum = second.getChecksum();
+        when(second.getChecksum()).thenReturn(originalChecksum + 1);
+        assertThrows(IllegalStateException.class, () -> DevelopmentV13Bootstrap.requireRefundPending(
+                new org.flywaydb.core.api.MigrationInfo[] {first, second}, 27, sources));
+        when(second.getChecksum()).thenReturn(originalChecksum);
+        when(first.getState()).thenReturn(org.flywaydb.core.api.MigrationState.FAILED);
+        assertThrows(IllegalStateException.class, () -> DevelopmentV13Bootstrap.requireRefundPending(
+                new org.flywaydb.core.api.MigrationInfo[] {first, second}, 27, sources));
+    }
+
+    private static org.flywaydb.core.api.MigrationInfo refundMigration(
+            Map<String, byte[]> sources, int version, String script) {
+        var info = mock(org.flywaydb.core.api.MigrationInfo.class);
+        when(info.getVersion()).thenReturn(org.flywaydb.core.api.MigrationVersion.fromVersion(Integer.toString(version)));
+        when(info.getScript()).thenReturn(script);
+        when(info.getState()).thenReturn(org.flywaydb.core.api.MigrationState.PENDING);
+        when(info.getChecksum()).thenReturn(MembershipMigrationManifest.checksum(
+                script, new String(sources.get(script), StandardCharsets.UTF_8)));
+        return info;
+    }
 }

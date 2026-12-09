@@ -114,12 +114,21 @@ class CloudRuntimeTest {
         var ds = new DriverManagerDataSource("jdbc:h2:mem:cloud-validator", "sa", "");
         var configuration = RuntimeMigrationSelection.cloudValidator(ds).getConfiguration();
         var files = configuration.getResourceProvider().getResources("V", new String[] {".sql"});
-        assertEquals(28, files.size());
-        assertEquals("28", configuration.getTarget().getVersion());
-        assertTrue(com.sporthub.config.WorkflowSchemaModel.extension(
+        assertEquals(29, files.size());
+        assertEquals("29", configuration.getTarget().getVersion());
+        var staged = RuntimeMigrationSelection.cloudFlyway(ds, 28).load().getConfiguration();
+        assertEquals("28", staged.getTarget().getVersion());
+        assertEquals(28, staged.getResourceProvider().getResources("V", new String[] {".sql"}).size());
+        var refund = WorkflowSchemaModel.extension(
                 new java.util.TreeMap<>(),
-                new String(BookingRefundRequestMigration.source(), StandardCharsets.UTF_8))
-                .tables.containsKey(BookingRefundRequestMigration.TABLE));
+                new String(BookingRefundRequestMigration.source(), StandardCharsets.UTF_8)
+                        + new String(BookingRefundRequestMigration.transferSource(), StandardCharsets.UTF_8))
+                .tables.get(BookingRefundRequestMigration.TABLE);
+        assertTrue(refund.columns.get("account_number").nullable());
+        var order = new java.util.ArrayList<>(refund.columns.keySet());
+        assertEquals(java.util.List.of("bank_name", "account_number", "account_holder"), order.subList(7, 10));
+        assertEquals(java.util.List.of("transfer_started_at", "confirmed_by", "transfer_workflow"),
+                order.subList(order.size() - 3, order.size()));
         assertTrue(
                 files.stream()
                         .anyMatch(
@@ -178,18 +187,18 @@ class CloudRuntimeTest {
                                 runtime(), prefix, twelve, facts.subList(0, 24)));
         var good = facts.getLast();
         facts.set(
-                27,
+                28,
                 new SeasonRegistrationCandidate.Applied(
-                        28, "28", good.script(), good.checksum() + 1, true, "SQL"));
+                        29, "29", good.script(), good.checksum() + 1, true, "SQL"));
         assertThrows(
                 IllegalStateException.class,
                 () ->
                         LocalV11WorkflowConfiguration.verifyAccountHistory(
                                 runtime(), prefix, twelve, facts));
         facts.set(
-                27,
+                28,
                 new SeasonRegistrationCandidate.Applied(
-                        28, "28", good.script(), good.checksum(), false, "SQL"));
+                        29, "29", good.script(), good.checksum(), false, "SQL"));
         assertThrows(
                 IllegalStateException.class,
                 () ->
@@ -214,6 +223,8 @@ class CloudRuntimeTest {
                 target, CloudSchemaUpgrade.target(new String[] {"V25_TO_V28", SCHEMA, uuid}, env));
         assertEquals(
                 target, CloudSchemaUpgrade.target(new String[] {"V27_TO_V28", SCHEMA, uuid}, env));
+        assertEquals(
+                target, CloudSchemaUpgrade.target(new String[] {"V28_TO_V29", SCHEMA, uuid}, env));
         assertThrows(
                 IllegalStateException.class,
                 () -> CloudSchemaUpgrade.target(new String[] {"V26_TO_V27", SCHEMA, uuid}, env));

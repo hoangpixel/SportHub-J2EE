@@ -26,6 +26,7 @@ import static org.mockito.Mockito.*;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "spring.datasource.url=jdbc:h2:mem:payos_http;MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
+            "sporthub.test.booking-refunds=true",
             "sporthub.payment.mock-enabled=true",
             "sporthub.payment.payos-reconciliation.interval-ms=3600000",
             "PAYOS_ENABLED=true",
@@ -36,13 +37,29 @@ import static org.mockito.Mockito.*;
 class PayosHttpIntegrationTest extends J2eeBookingHttpIntegrationTest {
     @SpyBean PayosGateway gateway;
     @SpyBean com.sporthub.service.ContractScope contracts;
+    @SpyBean com.sporthub.repository.BookingRefundRequestRepository refundRequests;
     @Autowired PayosReconciliation reconciliation;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final ObjectMapper json = new ObjectMapper();
 
     @BeforeEach
-    void provider() {
+    void provider() throws java.io.IOException {
         jdbc.execute("CREATE TABLE IF NOT EXISTS booking_attendance (booking_detail_id BIGINT PRIMARY KEY, checked_in_at TIMESTAMP)");
+        try (var resource = new org.springframework.core.io.ClassPathResource(
+                "db/booking/V28__booking_refund_requests.sql").getInputStream()) {
+            // H2 fixture only. MySQL migration execution is reserved for QA.
+            jdbc.execute(new String(resource.readAllBytes(), StandardCharsets.UTF_8)
+                    .replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ")
+                    .replace("VARCHAR(100) NOT NULL", "VARCHAR(100) NULL")
+                    .replace("VARCHAR(34) NOT NULL", "VARCHAR(34) NULL")
+                    .replace("VARCHAR(120) NOT NULL", "VARCHAR(120) NULL")
+                    .replace("confirmed_at DATETIME(6) NULL,", """
+                            confirmed_at DATETIME(6) NULL,
+                            transfer_started_at DATETIME(6) NULL,
+                            confirmed_by BIGINT NULL,
+                            transfer_workflow BOOLEAN NULL,
+                            """));
+        }
         doAnswer(
                         call ->
                                 json.valueToTree(
@@ -1008,6 +1025,7 @@ class PayosHttpIntegrationTest extends J2eeBookingHttpIntegrationTest {
                         });
         var customerPath = "/bookings/" + id + "/refund";
         var adminPath = "/admin/bookings/" + id + "/refund";
+        grantRefundPermission();
         var customer = request(HttpMethod.GET, customerPath, fixture.bookerToken(), null).getBody();
         assertEquals("PENDING", customer.path("status").asText());
         assertEquals("Change of plans", customer.path("customerNote").asText());
@@ -1028,22 +1046,48 @@ class PayosHttpIntegrationTest extends J2eeBookingHttpIntegrationTest {
         assertEquals("PROCESSING", request(HttpMethod.PUT, adminPath + "/claim", fixture.adminToken(), null)
                 .getBody().path("status").asText());
 
+        var beforeTransfer = request(HttpMethod.GET, adminPath, fixture.adminToken(), null).getBody();
+        assertTrue(beforeTransfer.path("accountNumber").isNull());
+        var started = request(HttpMethod.PUT, adminPath + "/begin-transfer", fixture.adminToken(), null);
+        assertEquals(200, started.getStatusCode().value(), started.toString());
+        assertEquals("RECONCILING", started.getBody().path("status").asText());
+        assertEquals("00123456789", started.getBody().path("accountNumber").asText());
+        assertEquals(409, request(HttpMethod.PUT, adminPath + "/release", fixture.adminToken(), null)
+                .getStatusCode().value());
+
         var headers = new org.springframework.http.HttpHeaders();
         headers.setBearerAuth(fixture.adminToken());
         headers.setContentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA);
         var form = new org.springframework.util.LinkedMultiValueMap<String, Object>();
         form.add("amount", refundAmount.toPlainString());
         form.add("transferredAt", NOW.toString());
-        byte[] bill = "%PDF-1.7\n%%EOF".getBytes(StandardCharsets.US_ASCII);
-        form.add("bill", new org.springframework.core.io.ByteArrayResource(bill) {
-            @Override public String getFilename() { return "bill.pdf"; }
-        });
+        form.add("transactionCode", "qa-bank-" + id);
+        form.add("bill", billPart("%PDF-1.7\n%%EOF".getBytes(StandardCharsets.US_ASCII)));
+        var invalid = http.exchange("/api" + adminPath + "/confirm", HttpMethod.POST,
+                new org.springframework.http.HttpEntity<>(form, headers), JsonNode.class);
+        assertEquals(400, invalid.getStatusCode().value());
+        assertEquals("RECONCILING", request(HttpMethod.GET, adminPath, fixture.adminToken(), null)
+                .getBody().path("status").asText());
+        assertEquals(0, jdbc.queryForObject("SELECT refunded_amount FROM payments WHERE booking_id=?",
+                BigDecimal.class, id).signum());
+
+        byte[] bill = validPdf();
+        form.set("bill", billPart(bill));
         var httpForm = new org.springframework.http.HttpEntity<>(form, headers);
+        doThrow(new org.springframework.dao.DataAccessResourceFailureException("QA storage failure"))
+                .when(refundRequests).saveBill(eq(id), any(byte[].class));
+        assertEquals(500, http.exchange("/api" + adminPath + "/confirm", HttpMethod.POST, httpForm, JsonNode.class)
+                .getStatusCode().value());
+        doCallRealMethod().when(refundRequests).saveBill(eq(id), any(byte[].class));
+        assertEquals("RECONCILING", request(HttpMethod.GET, adminPath, fixture.adminToken(), null)
+                .getBody().path("status").asText());
+        assertEquals(0, jdbc.queryForObject("SELECT refunded_amount FROM payments WHERE booking_id=?",
+                BigDecimal.class, id).signum());
         for (int attempt = 0; attempt < 2; attempt++) {
             var confirmation = http.exchange("/api" + adminPath + "/confirm", HttpMethod.POST, httpForm, JsonNode.class);
             assertEquals(200, confirmation.getStatusCode().value(), confirmation.toString());
             assertEquals("REFUNDED", confirmation.getBody().path("status").asText());
-            assertEquals("SH-RF-" + confirmation.getBody().path("paymentId").asLong(),
+            assertEquals("QA-BANK-" + id,
                     confirmation.getBody().path("transactionCode").asText());
         }
         headers.setBearerAuth(fixture.bookerToken());
@@ -1056,6 +1100,108 @@ class PayosHttpIntegrationTest extends J2eeBookingHttpIntegrationTest {
                 .path("content").findValuesAsText("bookingId").contains(Long.toString(id)));
         assertEquals(0, refundAmount.compareTo(request(HttpMethod.GET, "/payments/my",
                 fixture.bookerToken(), null).getBody().path("content").get(0).path("refundedAmount").decimalValue()));
+    }
+
+    @Test
+    void courtCancellationWaitsForBankDetailsAndOnlyOneAdminCanStartTransfer() throws Exception {
+        long id = create();
+        send(webhook(start(id), 100000, "court-cancel-" + id));
+        assertEquals(403, request(HttpMethod.PUT, "/owner/bookings/" + id + "/cancel",
+                fixture.strangerToken(), Map.of("reason", "Test cancellation")).getStatusCode().value());
+        var cancellation = request(HttpMethod.PUT, "/owner/bookings/" + id + "/cancel",
+                fixture.ownerToken(), Map.of("reason", "Court unavailable"));
+        assertEquals(200, cancellation.getStatusCode().value(), cancellation.toString());
+        assertEquals("NEEDS_DETAILS", cancellation.getBody().path("refundStatus").asText());
+        long replacement = create();
+        assertNotEquals(id, replacement);
+        assertEquals(200, request(HttpMethod.PUT, "/owner/bookings/" + id + "/cancel",
+                fixture.ownerToken(), Map.of("reason", "Court unavailable")).getStatusCode().value());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM booking_refund_requests WHERE booking_id=?",
+                Integer.class, id));
+
+        var adminPath = "/admin/bookings/" + id + "/refund";
+        var customerPath = "/bookings/" + id + "/refund";
+        var bank = Map.of("bankName", "Test Bank", "accountNumber", "00011122", "accountHolder", "Test Customer");
+        assertEquals(404, request(HttpMethod.PUT, customerPath + "/bank", fixture.strangerToken(), bank)
+                .getStatusCode().value());
+        assertEquals(404, request(HttpMethod.GET, customerPath + "/bill", fixture.strangerToken(), null)
+                .getStatusCode().value());
+        revokeRefundPermission();
+        assertEquals(403, request(HttpMethod.GET, adminPath, fixture.adminToken(), null).getStatusCode().value());
+        grantRefundPermission();
+        assertEquals(409, request(HttpMethod.PUT, adminPath + "/claim", fixture.adminToken(), null)
+                .getStatusCode().value());
+        var details = request(HttpMethod.PUT, customerPath + "/bank", fixture.bookerToken(), bank).getBody();
+        assertEquals("PENDING", details.path("status").asText());
+        assertEquals(0, BigDecimal.valueOf(100000).compareTo(details.path("amount").decimalValue()));
+
+        var other = J2eeBookingFixtures.create(context, NOW).adminToken();
+        String initiator;
+        String reviewer;
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var first = workers.submit(() -> {
+                start.await();
+                return request(HttpMethod.PUT, adminPath + "/claim", fixture.adminToken(), null).getStatusCode().value();
+            });
+            var second = workers.submit(() -> {
+                start.await();
+                return request(HttpMethod.PUT, adminPath + "/claim", other, null).getStatusCode().value();
+            });
+            start.countDown();
+            int firstStatus = first.get(10, TimeUnit.SECONDS);
+            int secondStatus = second.get(10, TimeUnit.SECONDS);
+            assertEquals(Set.of(200, 403), Set.of(firstStatus, secondStatus));
+            initiator = firstStatus == 200 ? fixture.adminToken() : other;
+            reviewer = firstStatus == 200 ? other : fixture.adminToken();
+        }
+        assertEquals(200, request(HttpMethod.PUT, adminPath + "/begin-transfer", initiator, null).getStatusCode().value());
+        assertEquals(403, request(HttpMethod.PUT, adminPath + "/begin-transfer", reviewer, null).getStatusCode().value());
+        assertEquals(409, request(HttpMethod.PUT, adminPath + "/claim", reviewer, null).getStatusCode().value());
+        assertTrue(request(HttpMethod.GET, adminPath, reviewer, null).getBody().path("accountNumber").isNull());
+        assertEquals(409, request(HttpMethod.PUT, customerPath + "/bank", fixture.bookerToken(), bank)
+                .getStatusCode().value());
+
+        jdbc.update("UPDATE booking_refund_requests SET transfer_workflow=NULL, transfer_started_at=NULL WHERE booking_id=?", id);
+        var legacy = request(HttpMethod.GET, adminPath, initiator, null).getBody();
+        assertEquals("RECONCILING", legacy.path("status").asText());
+        assertTrue(legacy.path("accountNumber").isNull());
+        assertEquals(409, request(HttpMethod.PUT, adminPath + "/begin-transfer", initiator, null)
+                .getStatusCode().value());
+    }
+
+    private void revokeRefundPermission() {
+        jdbc.update("""
+                DELETE FROM role_permissions WHERE role_id=(SELECT id FROM roles WHERE name='ADMIN')
+                    AND permission_id=(SELECT id FROM permissions WHERE code='REFUND_PAYMENT')
+                """);
+    }
+
+    private void grantRefundPermission() {
+        revokeRefundPermission();
+        jdbc.update("""
+                INSERT INTO permissions (code) SELECT 'REFUND_PAYMENT' WHERE NOT EXISTS
+                    (SELECT 1 FROM permissions WHERE code='REFUND_PAYMENT')
+                """);
+        jdbc.update("""
+                INSERT INTO role_permissions (role_id, permission_id)
+                SELECT r.id, p.id FROM roles r, permissions p WHERE r.name='ADMIN' AND p.code='REFUND_PAYMENT'
+                """);
+    }
+
+    private static byte[] validPdf() throws java.io.IOException {
+        try (var document = new org.apache.pdfbox.pdmodel.PDDocument();
+                var bytes = new java.io.ByteArrayOutputStream()) {
+            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            document.save(bytes);
+            return bytes.toByteArray();
+        }
+    }
+
+    private static org.springframework.core.io.ByteArrayResource billPart(byte[] bytes) {
+        return new org.springframework.core.io.ByteArrayResource(bytes) {
+            @Override public String getFilename() { return "bill.pdf"; }
+        };
     }
 
     @Test
@@ -1154,6 +1300,13 @@ class PayosHttpIntegrationTest extends J2eeBookingHttpIntegrationTest {
         long replacement = create();
         assertNotEquals(id, replacement);
         send(webhook(receipt, 100000, "cancelled-transfer"));
+        grantRefundPermission();
+        var queue = "/admin/payments/reconciliation-queue";
+        assertEquals(403, request(HttpMethod.GET, queue, fixture.ownerToken(), null).getStatusCode().value());
+        var rows = request(HttpMethod.GET, queue, fixture.adminToken(), null).getBody().path("content");
+        assertTrue(rows.findValuesAsText("bookingId").contains(Long.toString(id)));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM booking_refund_requests WHERE booking_id=?",
+                Long.class, id));
         assertEquals(
                 "CANCELLED",
                 request(HttpMethod.GET, "/bookings/" + id, fixture.bookerToken(), null)

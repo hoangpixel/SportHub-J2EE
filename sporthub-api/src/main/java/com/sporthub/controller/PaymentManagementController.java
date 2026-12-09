@@ -14,6 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 public class PaymentManagementController {
+    private static final String REFUND_ADMIN =
+            "hasRole('ADMIN') and hasAuthority(T(com.sporthub.constant.Permissions).VIEW_PAYMENTS)"
+                    + " and hasAuthority(T(com.sporthub.constant.Permissions).REFUND_PAYMENT)";
+
     private final PaymentService paymentService;
 
     @GetMapping("/owner/payments")
@@ -34,11 +38,18 @@ public class PaymentManagementController {
     }
 
     @GetMapping("/admin/payments/refund-queue")
-    @PreAuthorize("hasRole('ADMIN') and hasAuthority(T(com.sporthub.constant.Permissions).VIEW_PAYMENTS)"
-            + " and hasAuthority(T(com.sporthub.constant.Permissions).REFUND_PAYMENT)")
+    @PreAuthorize(REFUND_ADMIN)
     public Page<PaymentResponse> refundQueue(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
         return paymentService.getRefundQueue(page, size);
+    }
+
+    @GetMapping("/admin/payments/reconciliation-queue")
+    @PreAuthorize(REFUND_ADMIN)
+    public Page<PaymentResponse> reconciliationQueue(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return paymentService.getReconciliationQueue(page, size);
     }
 }

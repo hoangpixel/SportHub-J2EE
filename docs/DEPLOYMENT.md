@@ -66,6 +66,8 @@ mysql_import < "$PRIVATE/v24-import.sql" &&
 
 ## 4. Nâng từ V24 lên V27
 
+Các lệnh trong phần này dùng image và runner V27. Với image ứng viên refund, dùng quy trình QA ở cuối phần này.
+
 1. Xác minh đúng Compose project, MySQL UUID, schema và 24 migration thành công. Với cloud đang phục vụ dữ liệu, xác minh V24 bằng image V24 đã nghiệm thu, sau đó chặn ingress và dừng backend cùng các worker ghi dữ liệu. Giữ image V24 và frontend hiện tại để rollback. Với lần cài mới, hoàn tất bước import và dùng V24 đã nghiệm thu để kiểm tra lineage.
 2. Dùng DBA tạo backup private của **schema hiện hữu** gồm dữ liệu, Flyway history, triggers, views và hàm metadata. Ví dụ chạy MySQL client trong container MySQL với kết nối socket:
 
@@ -115,6 +117,48 @@ DROP USER 'sporthub_migrator'@'%';
 - `PermissionSeeder` thêm `MODERATE_REVIEWS`, `MANAGE_TOURNAMENTS`, `DELETE_TOURNAMENTS` và `MANAGE_MATCHES` vào mặc định cho role OWNER **mới tạo**, không gán lại cho OWNER đã tồn tại. Production không chạy seeder. Dùng quản trị quyền theo phạm vi đã duyệt. Rà soát riêng edit, cancel, operations và Match xuyên venue trước khi cấp các quyền quản lý giải cho OWNER dùng chung trên cloud.
 - `docs/database/dev-seeds/sporthub-local-demo.sql` và hai script `seed_local_demo*.py` chỉ dành cho local. Chúng tạo dữ liệu nghiệp vụ mô phỏng, dựa vào tài khoản demo, localhost và mốc thời gian thử. File sân bóng OSM là dữ liệu tham khảo có ghi nguồn ODbL, có thể đưa vào danh mục bằng luồng import riêng sau khi duyệt quyền sử dụng, chất lượng, chủ địa điểm và trạng thái đặt sân. Hình logo mẫu có thể dùng làm asset giao diện sau khi rà soát, độc lập với dữ liệu nghiệp vụ. Baseline cloud dùng dữ liệu V24 hiện hữu và Flyway V25–V27. Dump demo V25 thiếu trigger chỉ phục vụ phân tích offline. Dữ liệu giao dịch, tài khoản nhận tiền, credential và hash mật khẩu không được nhập lên cloud. Khi cần thêm dữ liệu mẫu, chỉ chọn danh mục đã làm sạch, tra khóa nghiệp vụ ở đích và ghi qua API với ID được cấp ở đích. Giữ nguyên liên kết và người dùng hiện hữu.
 
+### Diễn tập refund từ V27 trên QA riêng
+
+Dùng project Compose và volume QA cô lập với bản sao V27 đã làm sạch thông tin khách hàng. Xác minh đúng UUID, schema, 27 dòng history và snapshot đã có trước khi nâng. Các lệnh dưới dùng schema ví dụ `sporthub_qa_refund`, biến `QA_MYSQL_UUID` lấy từ MySQL QA và image ứng viên đã build.
+
+1. DBA cấp quyền tạm cho migrator trên QA. Từ V27, V28 chỉ tạo bảng mới và FK đến bảng hiện hữu.
+
+```sql
+GRANT CREATE, REFERENCES ON `sporthub\_qa\_refund`.* TO 'sporthub_migrator'@'%';
+GRANT SELECT, INSERT, UPDATE ON sporthub_qa_refund.flyway_schema_history TO 'sporthub_migrator'@'%';
+```
+
+```bash
+dc run --rm --no-deps -e SPORTHUB_UPGRADE_PASSWORD --entrypoint java backend \
+  -Dloader.main=com.sporthub.config.CloudSchemaUpgrade -cp /app/app.jar \
+  org.springframework.boot.loader.launch.PropertiesLauncher V27_TO_V28 sporthub_qa_refund "$QA_MYSQL_UUID"
+```
+
+2. Sau khi thấy `CLOUD_V28_UPGRADE_PASS`, DBA cấp quyền ALTER trên đúng bảng refund. Giữ quyền CREATE/REFERENCES giới hạn schema QA và quyền history tạm thời. Với một schema đã ở đúng V28, bắt đầu từ bước này.
+
+```sql
+GRANT SELECT, INSERT, ALTER ON sporthub_qa_refund.booking_refund_requests TO 'sporthub_migrator'@'%';
+```
+
+```bash
+dc run --rm --no-deps -e SPORTHUB_UPGRADE_PASSWORD --entrypoint java backend \
+  -Dloader.main=com.sporthub.config.CloudSchemaUpgrade -cp /app/app.jar \
+  org.springframework.boot.loader.launch.PropertiesLauncher V28_TO_V29 sporthub_qa_refund "$QA_MYSQL_UUID"
+unset SPORTHUB_UPGRADE_PASSWORD
+```
+
+3. Sau khi thấy `CLOUD_V29_UPGRADE_PASS`, xác minh 29 migration thành công, 103 bảng, trigger/view và dữ liệu cũ. DBA cấp riêng INSERT/UPDATE trên bảng refund cho app. SELECT đến từ quyền đọc schema hiện hữu. Thu hồi quyền tạm của migrator. Runtime V29 từ chối quyền DELETE trên bảng refund và kiểm tra quyền INSERT/UPDATE khi khởi động.
+
+```sql
+GRANT INSERT, UPDATE ON sporthub_qa_refund.booking_refund_requests TO 'sporthub_app'@'%';
+```
+
+4. Khởi động `runtime` trên QA với provider giả lập. Đối chiếu tab **Khoản cần đối soát** với payment có tiền đến muộn, chuyển dư hoặc `refund_requested_amount > refunded_amount` mà chưa có refund request. So sánh receipt, lý do đối soát và sao kê mẫu trước khi quyết định cách ghi nhận từng khoản. Chưa backfill các dòng lịch sử. Diễn tập việc mất kết nối lúc lưu chứng từ, rồi xác nhận lại bằng cùng mã giao dịch ngân hàng.
+
+Các refund request chưa hoàn tất được tạo dưới V28 thiếu dấu vết bắt đầu chuyển khoản. V29 hiển thị các yêu cầu này ở trạng thái chờ đối soát, giữ nguyên dòng dữ liệu cũ và chỉ cho xác nhận khi có chứng từ giao dịch thực tế. Trường hợp xác minh chưa có chuyển khoản cần phương án xử lý được duyệt trước khi tiếp tục.
+
+Khi rollback về V27, dùng image V27 cùng bản sao schema V27 đã xác minh. Sau lỗi DDL, giữ nguyên volume QA và lịch sử Flyway để điều tra.
+
 ## 5. Bảo mật tài khoản và cấu hình Backend
 
 Baseline chứa 23 tài khoản demo. Trước khi bật backend ra Internet, khóa cả 23 tài khoản trên bản import, thu hồi thông tin xác thực cũ bằng `credential_version`, và chuẩn bị một tài khoản admin thực với email quản trị và mật khẩu riêng. Runtime sẽ từ chối startup nếu còn tài khoản demo ACTIVE. Giữ nguyên lịch sử và các tham chiếu nghiệp vụ. Rà soát dữ liệu mẫu công khai và quyền admin/owner/staff trước khi mở ingress.
@@ -124,7 +168,7 @@ Baseline chứa 23 tài khoản demo. Trước khi bật backend ra Internet, kh
 
 Hoàn thiện `runtime.env` theo [mẫu production](../deploy/runtime.env.example). Bắt buộc điền DB_URL, DB_USERNAME, DB_PASSWORD, SPORTHUB_RUNTIME_SCHEMA, SPORTHUB_RUNTIME_PRINCIPAL, SPORTHUB_RUNTIME_DEFINER, SPORTHUB_RUNTIME_SERVER_UUID, SPORTHUB_RUNTIME_MYSQL_VERSION, JWT_SECRET và FRONTEND_ORIGIN. Compose đọc file theo định dạng raw để giữ nguyên ký tự đặc biệt trong secret. Điền giá trị sau dấu bằng và tránh bọc trong dấu nháy. Giá trị UUID lấy từ đúng instance đã provision. FRONTEND_ORIGIN là origin HTTPS chính xác, không có đường dẫn hay dấu slash cuối. DB_URL dùng service `mysql`, cổng 3306, schema chính xác và bốn tùy chọn JDBC có trong mẫu. TLS DB được tắt cho kết nối bên trong mạng riêng của Compose này.
 
-Production chỉ dùng profile `runtime`. Flyway dùng đúng 27 source đã pin và chỉ gọi `validate()` khi startup. Hibernate giữ `ddl-auto=validate`. Schema verifier yêu cầu history đúng và metadata khớp, gồm cột, khóa và index của `booking_attendance`, `booking_groups`, `recurring_booking_requests` và các thay đổi V26 trên courts, bookings và payments. Các capability Team, Rank, Season, Tournament và Batch được nối vào readiness đã xác thực. Flyway migrate, SQL init, seeder, metadata Batch init và hai scheduler tự động bị tắt. File `.env` backend local và `.env.local` frontend local dùng riêng cho môi trường phát triển.
+Production chỉ dùng profile `runtime`. Image ứng viên refund yêu cầu 29 source đã pin và chỉ gọi Flyway `validate()` khi startup. Hibernate giữ `ddl-auto=validate`; schema verifier kiểm tra đầy đủ bảng refund và quyền ghi giới hạn trên bảng. Flyway migrate, SQL init, seeder, metadata Batch init và các scheduler hợp đồng, Rank Season bị tắt. File `.env` backend local và `.env.local` frontend local dùng riêng cho phát triển.
 
 ## 6. Khởi động Backend
 

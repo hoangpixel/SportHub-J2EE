@@ -205,6 +205,11 @@ final class FreshLineageInstallationGate {
     }
 
     static void privileges(JdbcTemplate query, TournamentResultSchemaVerifier.Target target) {
+        developmentPrivileges(query, target, true);
+    }
+
+    static void developmentPrivileges(
+            JdbcTemplate query, TournamentResultSchemaVerifier.Target target, boolean createsStoredPrograms) {
         var grants = query.query("SHOW GRANTS FOR CURRENT_USER()", (r, n) -> r.getString(1));
         boolean root = target.user().equals("root");
         var rights =
@@ -232,7 +237,7 @@ final class FreshLineageInstallationGate {
                                                             Set.of("ALTER ROUTINE", "EVENT")));
                                 });
         require(visible, "FRESH_COMPLETE_METADATA_VISIBILITY_REQUIRED");
-        if (!rights.contains("SUPER")) {
+        if (createsStoredPrograms && !rights.contains("SUPER")) {
             Boolean logging = query.queryForObject("SELECT @@log_bin", Boolean.class);
             require(logging != null, "FRESH_BINARY_LOG_EVIDENCE_MISSING");
             require(

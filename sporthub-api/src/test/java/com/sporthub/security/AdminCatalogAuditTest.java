@@ -9,7 +9,7 @@ class AdminCatalogAuditTest {
     @Test
     void exactCatalogEffectiveAndBootstrapDifferenceRemainsExplicit() {
         assertEquals(48, Permissions.CATALOG.size());
-        assertEquals(47, Permissions.ADMIN_EFFECTIVE.size());
+        assertEquals(46, Permissions.ADMIN_EFFECTIVE.size());
         assertEquals(45, Permissions.ALL.size());
         assertEquals(48, new HashSet<>(Permissions.CATALOG).size());
         var persistedBootstrapGap = new TreeSet<>(Permissions.CATALOG);
@@ -19,7 +19,7 @@ class AdminCatalogAuditTest {
                 persistedBootstrapGap);
         var effectiveGap = new TreeSet<>(Permissions.CATALOG);
         effectiveGap.removeAll(Permissions.ADMIN_EFFECTIVE);
-        assertEquals(Set.of("VIEW_USER_SPORT_RANKS"), effectiveGap);
+        assertEquals(Set.of("VIEW_USER_SPORT_RANKS", "REFUND_PAYMENT"), effectiveGap);
     }
 
     @Test

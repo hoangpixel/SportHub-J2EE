@@ -145,7 +145,8 @@ public class AccessControlService {
                                     rolePermissionRepository.findByRole_Id(role.getId()).stream()
                                             .map(RolePermission::getPermission)
                                             .map(Permission::getCode)
-                                            .filter(Permissions.VIEW_USER_SPORT_RANKS::equals))
+                                            .filter(code -> Permissions.VIEW_USER_SPORT_RANKS.equals(code)
+                                                    || Permissions.REFUND_PAYMENT.equals(code)))
                             .distinct()
                             .toList();
         } else {

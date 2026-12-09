@@ -66,15 +66,16 @@ class SeasonPermissionConsistencyTest {
     }
 
     @Test
-    void activePersistedAdminHasFullCatalogWithoutCreatingPermissionRows() {
+    void activeAdminNeedsAnExplicitRefundGrantWithoutCreatingPermissionRows() {
         role("ADMIN");
         var actual = authorities(load());
         assertTrue(actual.contains("ROLE_ADMIN"));
-        assertTrue(actual.containsAll(Permissions.ALL));
         assertTrue(actual.containsAll(Permissions.ADMIN_EFFECTIVE));
         assertFalse(actual.contains(Permissions.VIEW_USER_SPORT_RANKS));
+        assertFalse(actual.contains(Permissions.REFUND_PAYMENT));
         verify(permissions).findPermissionsByUsername(account.getUsername());
         verify(permissions, never()).save(any());
+        assertTrue(authorities(load(Permissions.REFUND_PAYMENT)).contains(Permissions.REFUND_PAYMENT));
     }
 
     @Test

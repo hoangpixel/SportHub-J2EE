@@ -123,12 +123,13 @@ public final class Permissions {
             List.of(MANAGE_RANK_SEASONS, FINALIZE_RANK_SEASONS);
 
     public static final List<String> ADMIN_EFFECTIVE =
-            java.util.stream.Stream.concat(ALL.stream(), EXPLICIT_GRANT_ONLY.stream()).toList();
+            java.util.stream.Stream.concat(ALL.stream(), EXPLICIT_GRANT_ONLY.stream())
+                    .filter(code -> !REFUND_PAYMENT.equals(code)).toList();
 
     public static final List<String> CATALOG =
             java.util.stream.Stream.concat(
                             ADMIN_EFFECTIVE.stream(),
-                            java.util.stream.Stream.of(VIEW_USER_SPORT_RANKS))
+                            java.util.stream.Stream.of(VIEW_USER_SPORT_RANKS, REFUND_PAYMENT))
                     .toList();
 
     public static String catalogDescription(String code, String persistedDescription) {

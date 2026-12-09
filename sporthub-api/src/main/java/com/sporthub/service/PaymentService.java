@@ -108,8 +108,16 @@ public class PaymentService {
     public Page<PaymentResponse> getRefundQueue(int page, int size) {
         requireAdmin();
         var paging = BookingService.pageRequest(page, size).withSort(org.springframework.data.domain.Sort.unsorted());
-        return paymentRepository.findRefundQueue(
-                com.sporthub.entity.BookingRefundRequest.Status.REFUNDED, paging).map(this::toResponse);
+        return bookingService.supportsRefundRequests()
+                ? paymentRepository.findRefundQueue(paging).map(this::toResponse) : Page.empty(paging);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PaymentResponse> getReconciliationQueue(int page, int size) {
+        requireAdmin();
+        var paging = BookingService.pageRequest(page, size).withSort(org.springframework.data.domain.Sort.unsorted());
+        return bookingService.supportsRefundRequests()
+                ? paymentRepository.findReconciliationCandidates(paging).map(this::toResponse) : Page.empty(paging);
     }
 
     private void requireAdmin() {

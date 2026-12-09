@@ -193,9 +193,14 @@ final class WorkflowSchemaModel {
             if (defaultValue != null && defaultValue.equalsIgnoreCase("NULL")) defaultValue = null;
             if (defaultValue != null && defaultValue.startsWith("'"))
                 defaultValue = defaultValue.substring(1, defaultValue.length() - 1);
-            if (modify) table.columns.remove(column.group(1));
-            require(
-                    table.columns.put(
+            if (modify) {
+                require(!table.exact || table.columns.containsKey(column.group(1)));
+                require(!Pattern.compile("(?i)\\s+(FIRST|AFTER\\s+\\w+)\\s*$").matcher(tail).find());
+            } else {
+                require(!table.columns.containsKey(column.group(1)));
+            }
+            // MySQL preserves the ordinal for MODIFY without FIRST or AFTER.
+            table.columns.put(
                                     column.group(1),
                                     new Column(
                                             type,
@@ -214,8 +219,7 @@ final class WorkflowSchemaModel {
                                                             : "utf8mb4_0900_ai_ci"
                                                     : null,
                                             defaultValue,
-                                            generation))
-                            == null);
+                                            generation));
             return;
         }
         var key =

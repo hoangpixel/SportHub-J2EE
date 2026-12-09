@@ -52,12 +52,19 @@ public final class DevelopmentV13Bootstrap {
 
     static int targetVersion(Environment env) {
         return venue(env)
-                ? (BatchSchemaVerifier.enabled(env) ? BookingRefundRequestMigration.VERSION : 22)
+                ? (BatchSchemaVerifier.enabled(env) ? BookingRefundRequestMigration.CURRENT_VERSION : 22)
                 : (BatchSchemaVerifier.enabled(env) ? 15 : 14);
     }
 
     static int target(Environment env) {
         return targetVersion(env);
+    }
+
+    public static boolean refundsAvailable(Environment env) {
+        return CloudRuntime.active(env) || venue(env) && BatchSchemaVerifier.enabled(env)
+                || env.matchesProfiles("test")
+                        && env.getProperty("spring.datasource.url", "").startsWith("jdbc:h2:mem:")
+                        && env.getProperty("sporthub.test.booking-refunds", Boolean.class, false);
     }
 
     public static boolean enabled(Environment env) {
@@ -160,12 +167,23 @@ public final class DevelopmentV13Bootstrap {
                     RecurringBookingRequestMigration.SCRIPT,
                     RecurringBookingRequestMigration.source());
             all.put(BookingRefundRequestMigration.SCRIPT, BookingRefundRequestMigration.source());
+            all.put(BookingRefundRequestMigration.TRANSFER_SCRIPT, BookingRefundRequestMigration.transferSource());
         }
         return Collections.unmodifiableMap(all);
     }
 
     static void history(
             Map<String, byte[]> sources, List<SeasonRegistrationCandidate.Applied> rows) {
+        if (sources.containsKey(BookingRefundRequestMigration.TRANSFER_SCRIPT)) {
+            require(rows.size() <= BookingRefundRequestMigration.CURRENT_VERSION, "UNEXPECTED_REFUND_HISTORY");
+            var prefix = new LinkedHashMap<>(sources);
+            require(Arrays.equals(prefix.remove(BookingRefundRequestMigration.TRANSFER_SCRIPT),
+                    BookingRefundRequestMigration.transferSource()), "BOOKING_V29_SOURCE_CHANGED");
+            history(prefix, rows.subList(0, Math.min(BookingRefundRequestMigration.VERSION, rows.size())));
+            if (rows.size() == BookingRefundRequestMigration.CURRENT_VERSION)
+                BookingRefundRequestMigration.lastTransfer(rows.getLast());
+            return;
+        }
         if (sources.containsKey(BookingRefundRequestMigration.SCRIPT)) {
             require(rows.isEmpty() || rows.size() >= 14 && rows.size() <= BookingRefundRequestMigration.VERSION,
                     "PARTIAL_HISTORY_STOP_WITHOUT_RETRY");
@@ -427,7 +445,6 @@ public final class DevelopmentV13Bootstrap {
         var grants = query.query("SHOW GRANTS FOR CURRENT_USER()", (r, n) -> r.getString(1));
         requireGrants(grants, target.schema(), target.user());
 
-        FreshLineageInstallationGate.privileges(query, target);
         return target;
     }
 
@@ -492,6 +509,14 @@ public final class DevelopmentV13Bootstrap {
         var rows = DevelopmentAutoMigration.history(query);
         history(sources, rows);
         require(!rows.isEmpty(), "COMPLETE_INSTALLED_HISTORY_REQUIRED");
+        verifyInstalled(env, query, target, sources, rows);
+    }
+
+    private static void verifyInstalled(
+            Environment env, JdbcTemplate query, TournamentResultSchemaVerifier.Target target,
+            Map<String, byte[]> sources, List<SeasonRegistrationCandidate.Applied> rows) {
+        FreshLineageInstallationGate.developmentPrivileges(
+                query, target, !verifiedRefundTail(env, sources, rows.size()));
         target = installedTarget(query, target, sources);
         TournamentUnrankedSchemaVerifier.verifyForward(
                 query::queryForList,
@@ -503,6 +528,41 @@ public final class DevelopmentV13Bootstrap {
                 venue(env) && rows.size() >= 15,
                 !venue(env) && rows.size() == 15 || venue(env) && rows.size() >= 23);
         if (venue(env)) verifyVenueExtensions(query, rows.size());
+    }
+
+    // The two pinned refund scripts contain only CREATE TABLE and ALTER TABLE.
+    // Session reads history/metadata and rechecks the migration connection before each script.
+    static boolean verifiedRefundTail(Environment env, Map<String, byte[]> sources, int installed) {
+        return env.matchesProfiles("dev & !runtime & !prod & !production & !migrate")
+                && venue(env) && BatchSchemaVerifier.enabled(env)
+                && targetVersion(env) == BookingRefundRequestMigration.CURRENT_VERSION
+                && installed >= RecurringBookingRequestMigration.VERSION
+                && installed <= BookingRefundRequestMigration.CURRENT_VERSION
+                && sources.size() == BookingRefundRequestMigration.CURRENT_VERSION
+                && Arrays.equals(sources.get(BookingRefundRequestMigration.SCRIPT),
+                        BookingRefundRequestMigration.source())
+                && Arrays.equals(sources.get(BookingRefundRequestMigration.TRANSFER_SCRIPT),
+                        BookingRefundRequestMigration.transferSource());
+    }
+
+    static void requireRefundPending(MigrationInfo[] pending, int installed, Map<String, byte[]> sources) {
+        var suffix = List.of(BookingRefundRequestMigration.SCRIPT, BookingRefundRequestMigration.TRANSFER_SCRIPT);
+        require(installed == RecurringBookingRequestMigration.VERSION || installed == BookingRefundRequestMigration.VERSION,
+                "REFUND_BASELINE_REQUIRED");
+        require(pending.length == BookingRefundRequestMigration.CURRENT_VERSION - installed,
+                "REFUND_PENDING_COUNT_CHANGED");
+        for (int index = 0; index < pending.length; index++) {
+            int version = installed + index + 1;
+            var row = pending[index];
+            String script = suffix.get(version - BookingRefundRequestMigration.VERSION);
+            require(row.getVersion() != null
+                            && Integer.toString(version).equals(row.getVersion().getVersion())
+                            && script.equals(row.getScript())
+                            && row.getState() == MigrationState.PENDING
+                            && Objects.equals(row.getChecksum(), MembershipMigrationManifest.checksum(
+                                    script, new String(sources.get(script), StandardCharsets.UTF_8))),
+                    "REFUND_PENDING_SOURCE_CHANGED");
+        }
     }
 
     static void verifyVenueExtensions(JdbcTemplate query, int version) {
@@ -557,11 +617,13 @@ public final class DevelopmentV13Bootstrap {
             history(sources, rows);
             if (!rows.isEmpty()) {
                 stage = "VERIFY_INSTALLED";
-                verifyInstalled(env, ds);
+                verifyInstalled(env, query, target, sources, rows);
                 if (validateIfComplete(flyway, rows.size(), version)) return;
                 require(
                         !env.getProperty(VALIDATE_ONLY, Boolean.class, false),
                         "VALIDATE_ONLY_BLOCKS_V" + version + "_UPGRADE");
+                if (verifiedRefundTail(env, sources, rows.size()))
+                    requireRefundPending(flyway.info().pending(), rows.size(), sources);
                 target = installedTarget(query, target, sources);
                 FreshLineageInstallationGate.identity(query, target);
                 ((Session) c.getCallbacks()[0]).bind(target, rows.size() + 1);
@@ -579,6 +641,7 @@ public final class DevelopmentV13Bootstrap {
             require(
                     !env.getProperty(VALIDATE_ONLY, Boolean.class, false),
                     "VALIDATE_ONLY_REQUIRES_INSTALLED_HISTORY");
+            FreshLineageInstallationGate.privileges(query, target);
             stage = "EMPTY_SCHEMA";
             FreshLineageInstallationGate.empty(query);
             stage = "SOURCE_INVENTORY";
@@ -629,7 +692,7 @@ public final class DevelopmentV13Bootstrap {
                 installed == target - 1
                         || installed == target
                         || target >= 16
-                                && target <= BookingRefundRequestMigration.VERSION
+                                && target <= BookingRefundRequestMigration.CURRENT_VERSION
                                 && installed >= 14
                                 && installed < target,
                 "COMPLETE_INSTALLED_HISTORY_REQUIRED");
@@ -794,7 +857,7 @@ public final class DevelopmentV13Bootstrap {
                 OpenPlayDirectGuestsMigration.verify(query);
                 ContractPaymentsMigration.verify(query);
             }
-            if (next >= 24 && next <= BookingRefundRequestMigration.VERSION) {
+            if (next >= 24 && next <= BookingRefundRequestMigration.CURRENT_VERSION) {
                 TournamentUnrankedSchemaVerifier.verifyForward(
                         query::queryForList,
                         RuntimeMigrationSelection.sources(),

@@ -16,15 +16,17 @@ public final class CloudSchemaUpgrade {
                     BookingAttendanceMigration.SCRIPT,
                     RecurringBookingMigration.SCRIPT,
                     RecurringBookingRequestMigration.SCRIPT,
-                    BookingRefundRequestMigration.SCRIPT);
+                    BookingRefundRequestMigration.SCRIPT,
+                    BookingRefundRequestMigration.TRANSFER_SCRIPT);
 
     private CloudSchemaUpgrade() {}
 
     static int baseline(String command) {
         return switch (command) {
-            case "V24_TO_V28" -> 24;
-            case "V25_TO_V28" -> 25;
-            case "V27_TO_V28" -> 27;
+            case "V24_TO_V28", "V24_TO_V29" -> 24;
+            case "V25_TO_V28", "V25_TO_V29" -> 25;
+            case "V27_TO_V28", "V27_TO_V29" -> 27;
+            case "V28_TO_V29" -> 28;
             default -> throw new IllegalStateException("CLOUD_RUNTIME:UPGRADE_CONSENT_REQUIRED");
         };
     }
@@ -51,14 +53,15 @@ public final class CloudSchemaUpgrade {
             }
             var before = LocalDevelopmentV11Upgrade.history(jdbc);
             int baseline = baseline(args[0]);
+            int destination = args[0].endsWith("_TO_V28") ? 28 : CloudRuntime.VERSION;
             CloudRuntime.require(
                     before.size() == baseline, "UPGRADE_REQUIRES_EXACT_BASELINE_HISTORY");
             DevelopmentV13Bootstrap.history(CloudRuntime.sources(), before);
             requireShape(jdbc, baseline);
-            int count = CloudRuntime.VERSION - baseline;
+            int count = destination - baseline;
             var next = new AtomicInteger(baseline + 1);
             var flyway =
-                    RuntimeMigrationSelection.cloudFlyway(ds)
+                    RuntimeMigrationSelection.cloudFlyway(ds, destination)
                             .callbacks(
                                     new Callback() {
                                         public String getCallbackName() {
@@ -78,7 +81,7 @@ public final class CloudSchemaUpgrade {
                                             var migration = context.getMigrationInfo();
                                             int version = next.getAndIncrement();
                                             CloudRuntime.require(
-                                                    version <= CloudRuntime.VERSION
+                                                    version <= destination
                                                             && matches(migration, version),
                                                     "UNEXPECTED_CLOUD_MIGRATION");
                                             LocalDevelopmentV11Upgrade.verifyMigrationConnection(
@@ -97,13 +100,15 @@ public final class CloudSchemaUpgrade {
             stage = "MIGRATION";
             CloudRuntime.require(
                     flyway.migrate().migrationsExecuted == count
-                            && next.get() == CloudRuntime.VERSION + 1,
+                            && next.get() == destination + 1,
                     "CLOUD_EXECUTED_SEQUENCE_MISMATCH");
             stage = "POSTFLIGHT";
-            CloudRuntime.verifyHistory(LocalDevelopmentV11Upgrade.history(jdbc));
-            requireShape(jdbc, CloudRuntime.VERSION);
+            var after = LocalDevelopmentV11Upgrade.history(jdbc);
+            CloudRuntime.require(after.size() == destination, "CLOUD_DESTINATION_HISTORY_MISMATCH");
+            DevelopmentV13Bootstrap.history(CloudRuntime.sources(), after);
+            requireShape(jdbc, destination);
             flyway.validate();
-            System.out.println("CLOUD_V28_UPGRADE_PASS");
+            System.out.println("CLOUD_V" + destination + "_UPGRADE_PASS");
         } catch (Exception failure) {
             String state = "UNKNOWN";
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
@@ -114,7 +119,7 @@ public final class CloudSchemaUpgrade {
                 }
             }
             System.err.println(
-                    "CLOUD_V28_UPGRADE_STOP stage="
+                    "CLOUD_UPGRADE_STOP stage="
                             + stage
                             + " type="
                             + failure.getClass().getSimpleName()
@@ -154,6 +159,12 @@ public final class CloudSchemaUpgrade {
                                 + "OR (TABLE_NAME IN ('bookings','payments') AND COLUMN_NAME='booking_group_id'))",
                         Integer.class);
         CloudRuntime.require(columns == (version >= 26 ? 7 : 0), "UPGRADE_COLUMN_STATE_MISMATCH");
+        int transferColumns = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='booking_refund_requests'
+                  AND COLUMN_NAME IN ('transfer_started_at','confirmed_by','transfer_workflow')
+                """, Integer.class);
+        CloudRuntime.require(transferColumns == (version >= 29 ? 3 : 0), "UPGRADE_REFUND_COLUMN_STATE_MISMATCH");
     }
 
     static TournamentResultSchemaVerifier.Target target(String[] args, Map<String, String> env) {

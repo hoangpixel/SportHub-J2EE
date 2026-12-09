@@ -20,7 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Configuration(proxyBeanMethods = false)
 @Profile("runtime")
 public class CloudRuntime {
-    static final int VERSION = BookingRefundRequestMigration.VERSION;
+    static final int VERSION = BookingRefundRequestMigration.CURRENT_VERSION;
     static final String TRIGGER_VIEW = "sporthub_runtime_trigger_metadata";
     static final String TRIGGER_FUNCTION = "sporthub_runtime_trigger_rows";
     static final String TRIGGER_COLUMNS =

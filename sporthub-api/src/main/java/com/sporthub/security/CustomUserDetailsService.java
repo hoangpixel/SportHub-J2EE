@@ -63,7 +63,8 @@ public class CustomUserDetailsService implements UserDetailsService {
         }
 
         for (Permission permission : permissionRepository.findPermissionsByUsername(username)) {
-            if (!isAdmin || Permissions.VIEW_USER_SPORT_RANKS.equals(permission.getCode())) {
+            if (!isAdmin || Permissions.VIEW_USER_SPORT_RANKS.equals(permission.getCode())
+                    || Permissions.REFUND_PAYMENT.equals(permission.getCode())) {
                 authorities.add(new SimpleGrantedAuthority(permission.getCode()));
             }
         }

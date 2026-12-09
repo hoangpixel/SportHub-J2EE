@@ -84,7 +84,10 @@ public class BookingCancellationService {
                                 () -> new ConflictException("Booking has no completed payment"));
         BigDecimal paidAmount = payment.getAmount();
         boolean manual = payment.getOrderCode() != null;
-        if (manual) requirePrivateUnused(booking);
+        if (manual) {
+            manualRefunds.requireAvailable();
+            requirePrivateUnused(booking);
+        }
         boolean freeWindow = !manual || !manualRefunds.usedFreeWindow(booking);
         int percentage = refundPolicy.refundPercentage(now, startsAt, payment.getPaidAt(), freeWindow);
         BigDecimal refundAmount = amount(payment, percentage);
@@ -222,6 +225,8 @@ public class BookingCancellationService {
             boolean freeWindowUsed = false;
             boolean customer = source == CancellationSource.CUSTOMER;
             boolean manual = payment.getOrderCode() != null;
+            if (manual) manualRefunds.requireAvailable();
+            if (manual && !customer) manualRefunds.requireUnused(booking.getId());
             if (customer) {
                 if (manual) requirePrivateUnused(booking);
                 boolean freeWindow = !manual || !manualRefunds.usedFreeWindow(booking);
@@ -242,8 +247,8 @@ public class BookingCancellationService {
             if (manual) {
                 payment.setRefundRequestedAmount(refund);
                 if (refund.signum() > 0) {
-                    if (customer) manualRefunds.create(booking, payment, refund, percentage, freeWindowUsed,
-                            request.bankDetails(), request.reason(), now);
+                    manualRefunds.create(booking, payment, refund, percentage, freeWindowUsed,
+                            customer ? request.bankDetails() : null, customer ? request.reason() : reason, now, !customer);
                     if (payment.getReconciliationReason() == null) payment.setReconciliationReason("REFUND_REQUIRED");
                 }
             } else {

@@ -49,6 +49,10 @@ public class BookingService {
 
     public record Creation(BookingResponse booking, boolean created) {}
 
+    boolean supportsRefundRequests() {
+        return refundRequests.enabled();
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BookingResponse createBooking(CreateBookingRequest request) {
         return create(authHelper.getCurrentUserId(), request, false).booking();
@@ -452,7 +456,6 @@ public class BookingService {
                 booking.getCreatedBy(),
                 booking.getBookingGroup() == null ? null : booking.getBookingGroup().getId(),
                 booking.getStatus() == BookingStatus.CANCELLED
-                                && booking.getCancellationSource() == com.sporthub.enums.CancellationSource.CUSTOMER
                         ? refundRequests.findStatus(booking.getId()).orElse(null) : null,
                 visibleStatus == BookingStatus.PENDING && booking.getBookingType() == BookingType.PRIVATE
                         && booking.getBookingGroup() == null

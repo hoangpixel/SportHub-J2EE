@@ -69,10 +69,16 @@ public class BookingRefundController {
         return privateView(refunds.requestCorrection(id, request.reason()));
     }
 
+    @PutMapping("/admin/bookings/{id}/refund/begin-transfer")
+    @PreAuthorize(ADMIN)
+    public ResponseEntity<BookingRefundService.View> beginTransfer(@PathVariable long id) {
+        return privateView(refunds.beginTransfer(id));
+    }
+
     @PostMapping(value = "/admin/bookings/{id}/refund/confirm", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize(ADMIN)
     public ResponseEntity<BookingRefundService.View> confirm(
-            @PathVariable long id, @RequestParam(required = false) String transactionCode,
+            @PathVariable long id, @RequestParam String transactionCode,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime transferredAt,
             @RequestParam BigDecimal amount, @RequestPart("bill") MultipartFile bill) {
         return privateView(refunds.confirm(id, transactionCode, transferredAt, amount, bill));

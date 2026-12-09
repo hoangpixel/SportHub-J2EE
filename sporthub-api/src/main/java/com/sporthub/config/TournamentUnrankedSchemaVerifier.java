@@ -269,8 +269,8 @@ public final class TournamentUnrankedSchemaVerifier {
             RecurringBookingMigration.extend(expected);
         if (venue && batch && facts.size() >= RecurringBookingRequestMigration.VERSION)
             RecurringBookingRequestMigration.extend(expected);
-        if (venue && batch && facts.size() == BookingRefundRequestMigration.VERSION)
-            BookingRefundRequestMigration.extend(expected);
+        if (venue && batch && facts.size() >= BookingRefundRequestMigration.VERSION)
+            BookingRefundRequestMigration.extend(expected, facts.size());
         TournamentResultSchemaVerifier.verifyObjects(query, expected, target.schema());
         var names = new HashSet<>(expected.allTriggers);
         names.add("tr_unranked_mode_guard");
@@ -309,7 +309,7 @@ public final class TournamentUnrankedSchemaVerifier {
             tables.add(RecurringBookingMigration.TABLE);
         if (venue && batch && facts.size() >= RecurringBookingRequestMigration.VERSION)
             tables.add(RecurringBookingRequestMigration.TABLE);
-        if (venue && batch && facts.size() == BookingRefundRequestMigration.VERSION)
+        if (venue && batch && facts.size() >= BookingRefundRequestMigration.VERSION)
             tables.add(BookingRefundRequestMigration.TABLE);
         if (venue && facts.size() >= 18) tables.add(TournamentOperationsMigration.TABLE);
         if (venue && facts.size() >= 19) tables.add(OpenPlayDirectGuestsMigration.TABLE);

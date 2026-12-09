@@ -292,14 +292,24 @@ public final class RuntimeMigrationSelection {
     }
 
     static FluentConfiguration cloudFlyway(DataSource ds) {
+        return cloudFlyway(ds, CloudRuntime.VERSION);
+    }
+
+    static FluentConfiguration cloudFlyway(DataSource ds, int destination) {
+        var all = CloudRuntime.sources();
+        var selected = new LinkedHashMap<String, byte[]>();
+        for (var entry : all.entrySet()) {
+            if (selected.size() == destination) break;
+            selected.put(entry.getKey(), entry.getValue());
+        }
         return Flyway.configure()
                 .dataSource(ds)
                 .locations("classpath:db/migration")
-                .resourceProvider(new SelectedResources(CloudRuntime.sources()))
+                .resourceProvider(new SelectedResources(selected))
                 .javaMigrationClassProvider(NO_JAVA)
                 .skipDefaultCallbacks(true)
                 .ignoreMigrationPatterns(new String[0])
-                .target(Integer.toString(CloudRuntime.VERSION))
+                .target(Integer.toString(destination))
                 .cleanDisabled(true)
                 .createSchemas(false)
                 .baselineOnMigrate(false)

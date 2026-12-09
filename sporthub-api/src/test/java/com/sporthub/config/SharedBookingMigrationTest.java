@@ -16,7 +16,7 @@ class SharedBookingMigrationTest {
     @Test
     void exactSharedHistoryRetainsTeamScriptsAndRejectsWrongLineagesAndChecksums() {
         var sources = DevelopmentV13Bootstrap.sources(environment());
-        assertEquals(28, sources.size());
+        assertEquals(29, sources.size());
         assertFalse(sources.containsKey(BatchSchemaVerifier.SCRIPT));
         assertArrayEquals(VenueMigration.source(), sources.get(VenueMigration.SCRIPT));
         assertArrayEquals(BatchSchemaVerifier.source(), sources.get(VenueBatchMigration.SCRIPT));
@@ -35,7 +35,7 @@ class SharedBookingMigrationTest {
                                     true,
                                     "SQL"));
                 });
-        for (int size : List.of(0, 14, 15, 22, 23, 24, 25, 26, 27, 28))
+        for (int size : List.of(0, 14, 15, 22, 23, 24, 25, 26, 27, 28, 29))
             assertDoesNotThrow(
                     () -> DevelopmentV13Bootstrap.history(sources, rows.subList(0, size)));
         var refund = rows.get(27);
