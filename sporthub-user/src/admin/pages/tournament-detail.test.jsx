@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import Page from './tournament-detail';
 import { getTournament } from '@/services/tournamentManagementService';
@@ -32,7 +32,7 @@ it('loads the deep-linked tournament from the real service contract', async () =
   getTournament.mockResolvedValue({ id: 7, name: 'Giải từ API' });
   show();
   expect((await screen.findByTestId('server-detail')).textContent).toBe('Giải từ API');
-  expect(getTournament).toHaveBeenCalledWith(7);
+  expect(getTournament).toHaveBeenCalledWith(7, expect.any(AbortSignal));
 });
 it('shows a missing server record without substituting a mock tournament', async () => {
   getTournament.mockRejectedValue({ response: { status: 404 } });
@@ -56,7 +56,10 @@ it('ignores an old response after navigation changes the tournament', async () =
     )
     .mockResolvedValue({ id: 8, name: 'Giải mới' });
   show();
+  await waitFor(() => expect(getTournament).toHaveBeenCalledTimes(1));
+  const [, signal] = getTournament.mock.calls[0];
   fireEvent.click(screen.getByRole('button', { name: 'Mở giải 8' }));
+  expect(signal.aborted).toBe(true);
   expect((await screen.findByTestId('server-detail')).textContent).toBe('Giải mới');
   await act(async () => resolve({ id: 7, name: 'Giải cũ' }));
   expect(screen.getByTestId('server-detail').textContent).toBe('Giải mới');

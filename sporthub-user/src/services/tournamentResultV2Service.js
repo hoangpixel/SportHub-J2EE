@@ -17,10 +17,11 @@ const reject = () => {
 };
 const root = (t, m) => '/admin/tournaments/' + serverId(t) + '/matches/' + serverId(m);
 const options = { timeout: 15000 };
-export async function fixtures(t, page = 0) {
+export async function fixtures(t, page = 0, signal) {
   if (!Number.isSafeInteger(page) || page < 0) throw Error('INVALID_PAGE');
   const { data } = await api.get('/staff/matches', {
     ...options,
+    ...(signal ? { signal } : {}),
     params: { tournamentId: serverId(t), page, size: 20 },
   });
   if (

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { TournamentDetailReads } from '@/services/tournamentDetailReads';
 import { CalendarClock, OctagonX, History, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,7 +20,8 @@ const moment = (value) =>
     minute: '2-digit',
     hour12: false,
   });
-export default function TournamentOperationsPanel({ row, onChanged, onBusyChange }) {
+export default function TournamentOperationsPanel({ row, onChanged, onMutation, onBusyChange }) {
+  const reads = useContext(TournamentDetailReads);
   const allowed = hasPermission(['MANAGE_TOURNAMENTS']);
   const [data, setData] = useState(null),
     [mode, setMode] = useState(''),
@@ -44,7 +46,7 @@ export default function TournamentOperationsPanel({ row, onChanged, onBusyChange
     setBusy(true);
     setError('');
     try {
-      const next = await getTournamentOperations(row.id);
+      const next = await getTournamentOperations(row.id, reads?.signal());
       if (!alive.current) return;
       setData(next);
       onChanged?.({ status: next.status, endDate: next.endDate });
@@ -61,17 +63,20 @@ export default function TournamentOperationsPanel({ row, onChanged, onBusyChange
     }
   }
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     alive.current = true;
     if (allowed) {
       setPending(!!saved());
-      load();
+      Promise.resolve().then(() => { if (!signal.aborted) load(); });
     }
     return () => {
       alive.current = false;
+      controller.abort();
     };
   }, [row.id, allowed]);
   useEffect(() => {
-    onBusyChange?.(busy);
+    onBusyChange?.(busy && lock.current);
   }, [busy, onBusyChange]);
   if (!allowed) return null;
   const ongoing = (data?.status ?? row.status) === 'ONGOING';
@@ -130,6 +135,7 @@ export default function TournamentOperationsPanel({ row, onChanged, onBusyChange
       marked = true;
       setPending(true);
       const next = await operateTournament(row.id, mode, input);
+      onMutation?.();
       sessionStorage.removeItem(key);
       if (alive.current) {
         setData(next);

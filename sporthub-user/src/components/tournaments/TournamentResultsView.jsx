@@ -1,4 +1,5 @@
-import { useId } from 'react';
+import { useContext, useId } from 'react';
+import { TournamentDetailReads } from '@/services/tournamentDetailReads';
 import { CalendarDays, GitBranch, RefreshCw, Users } from 'lucide-react';
 import { CompetitionBracket, MatchCard } from './CompetitionBracket';
 import { groupMatches, groupTitle, knockoutDisplay, orderedMatches, structureSourceLabels } from './competition-display';
@@ -210,16 +211,21 @@ export function CompetitionPresentation({ tournament, rounds, viewerKey, entries
 }
 
 export default function TournamentResultsView({ tournament, title, showStructureSources = false, fallback }) {
+  const reads = useContext(TournamentDetailReads);
   const tournamentId = Number.isSafeInteger(tournament.id) ? String(tournament.id) : tournament.id;
   const read = useSeasonRead(async () => {
-    const view = await getCompetition(tournamentId);
+    const view = await (reads
+      ? reads.read('competition', (signal) => getCompetition(tournamentId, signal))
+      : getCompetition(tournamentId));
     const groups = view.rounds.filter((r) => r.kind === 'GROUP');
     const standings = {};
     const [rows, structure] = await Promise.all([
       groups.some((g) => g.matches.some((m) => m.status === 'COMPLETED'))
-        ? getGroupStandings(tournamentId).catch(() => []) : [],
+        ? (reads ? getGroupStandings(tournamentId, reads.signal()) : getGroupStandings(tournamentId)).catch(() => []) : [],
       showStructureSources && view.rounds.some((r) => r.kind === 'KNOCKOUT')
-        ? getStructure(tournamentId).catch(() => null) : null,
+        ? (reads
+          ? reads.read('structure', (signal) => getStructure(tournamentId, signal))
+          : getStructure(tournamentId)).catch(() => null) : null,
     ]);
     for (const group of groups) {
       const allowed = new Set(group.entryIds);
@@ -228,23 +234,29 @@ export default function TournamentResultsView({ tournament, title, showStructure
     }
     if (structure) {
       const labels = structureSourceLabels(structure, view.rounds.filter((r) => r.kind === 'KNOCKOUT'));
-      view.rounds = view.rounds.map((r) => ({ ...r, matches: r.matches.map((m) => ({ ...m, ...labels.get(m.id) })) }));
+      return { ...view, standings, rounds: view.rounds.map((r) => ({
+        ...r, matches: r.matches.map((m) => ({ ...m, ...labels.get(m.id) })),
+      })) };
     }
     return { ...view, standings };
-  }, [tournamentId, showStructureSources]);
+  }, [tournamentId, showStructureSources, reads]);
+  const retry = () => {
+    reads?.invalidateCompetition();
+    read.retry();
+  };
   const viewer = String(getAuthClaims().userId ?? 'authenticated');
   return (
     <section className="min-w-0 space-y-4" aria-label="Dữ liệu lịch và kết quả">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {title && <h2 className="text-xl font-bold sm:text-2xl">{title}</h2>}
-        <Button className="ml-auto" variant="outline" disabled={read.loading} onClick={read.retry}><RefreshCw /> Tải lại kết quả</Button>
+        <Button className="ml-auto" variant="outline" disabled={read.loading} onClick={retry}><RefreshCw /> Tải lại kết quả</Button>
       </div>
       {read.loading && <p role="status">Đang tải lịch và kết quả…</p>}
       {read.error && (
         <>
           <div role="alert" className="rounded-xl border bg-card p-4 text-center">
             <p>{competitionError(read.error)}</p>
-            <Button className="mt-3" variant="outline" onClick={read.retry}>Thử tải lại</Button>
+            <Button className="mt-3" variant="outline" onClick={retry}>Thử tải lại</Button>
           </div>
           {fallback}
         </>

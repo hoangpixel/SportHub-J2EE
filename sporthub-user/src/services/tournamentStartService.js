@@ -107,13 +107,13 @@ function path(t) {
   if (!(id(t) || integer(t))) throw new Error('INVALID_START_ID');
   return root + '/' + t;
 }
-export async function competitionCapabilities(t) {
-  const { data } = await api.get(path(t) + '/competition-capabilities');
+export async function competitionCapabilities(t, signal) {
+  const { data } = await api.get(path(t) + '/competition-capabilities', ...(signal ? [{ signal }] : []));
   if (!data || typeof data.available !== 'boolean') reject();
   return data;
 }
-export async function startReadiness(t) {
-  const { data } = await api.get(path(t) + '/start-readiness');
+export async function startReadiness(t, signal) {
+  const { data } = await api.get(path(t) + '/start-readiness', ...(signal ? [{ signal }] : []));
   if (
     !data ||
     data.tournamentId !== String(t) ||
@@ -177,8 +177,8 @@ const blockers = {
 export function startBlocker(code) {
   return blockers[code] || 'Máy chủ chưa xác nhận đầy đủ điều kiện bắt đầu giải.';
 }
-export async function getStructure(t) {
-  const { data } = await api.get(path(t) + '/structure', { timeout: 120000 });
+export async function getStructure(t, signal) {
+  const { data } = await api.get(path(t) + '/structure', { timeout: 120000, ...(signal ? { signal } : {}) });
   const result = validateStructure(data);
   if (result.tournamentId !== String(t)) reject();
   return result;

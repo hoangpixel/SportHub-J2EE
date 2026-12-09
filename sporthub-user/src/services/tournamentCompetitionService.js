@@ -255,16 +255,17 @@ export function adaptCompetition(data, tournamentId) {
     rounds,
   };
 }
-export async function getCompetition(tournamentId) {
+export async function getCompetition(tournamentId, signal) {
   if (!id(tournamentId)) fail();
   const { data } = await api.get('/tournaments/' + tournamentId + '/competition', {
     timeout: 15000,
+    ...(signal ? { signal } : {}),
   });
   return adaptCompetition(data, tournamentId);
 }
-export async function getGroupStandings(tournamentId) {
+export async function getGroupStandings(tournamentId, signal) {
   if (!id(tournamentId)) fail();
-  const { data } = await api.get('/tournaments/' + tournamentId + '/standings', { timeout: 15000 });
+  const { data } = await api.get('/tournaments/' + tournamentId + '/standings', { timeout: 15000, ...(signal ? { signal } : {}) });
   if (!Array.isArray(data)) fail();
   return data.filter((row) => (
     (id(row?.teamId) || integer(row?.teamId)) && typeof row.group === 'string' &&

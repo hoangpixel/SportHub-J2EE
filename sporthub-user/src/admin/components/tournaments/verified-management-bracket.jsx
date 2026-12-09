@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { TournamentDetailReads } from '@/services/tournamentDetailReads';
 import { Button } from '@/components/ui/button';
 import { CompetitionPresentation } from '@/components/tournaments/TournamentResultsView';
 import { structureSourceLabels } from '@/components/tournaments/competition-display';
@@ -75,32 +76,42 @@ function presentation(saved, competition, metadata, publicView) {
   };
 }
 
-async function matchMetadata(tournamentId) {
-  const first = await fixtures(tournamentId);
+async function matchMetadata(tournamentId, signal) {
+  const first = await fixtures(tournamentId, 0, signal);
   if (first.totalElements > 128) throw Error('INVALID_V2_RESPONSE');
   const rows = [...first.content];
   for (let page = 1; page < first.totalPages; page++)
-    rows.push(...(await fixtures(tournamentId, page)).content);
+    rows.push(...(await fixtures(tournamentId, page, signal)).content);
   return new Map(rows.map((row) => [row.id, row]));
 }
 export function VerifiedManagementBracket({ tournamentId, structure }) {
+  const reads = useContext(TournamentDetailReads);
   const [data, setData] = useState(null),
     [error, setError] = useState(''),
     [loading, setLoading] = useState(false),
     [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     setData(null);
     setError('');
     setLoading(true);
     (async () => {
-      const saved = revision === 0 && structure ? structure : await getStructure(tournamentId);
+      await Promise.resolve();
+      if (!active) return;
+      const saved = revision === 0 && structure ? structure : await (reads
+        ? reads.read('structure', (requestSignal) => getStructure(tournamentId, requestSignal), revision > 0)
+        : getStructure(tournamentId));
+      if (!active) return;
       const [competition, metadata, publicView] = await Promise.all([
         saved.competition
           ? Promise.resolve(validateResults(saved.competition))
           : readCompetition(tournamentId, saved.fixtures[0].id),
-        matchMetadata(tournamentId),
-        getCompetition(String(tournamentId)).catch(() => null),
+        matchMetadata(tournamentId, signal),
+        (reads
+          ? reads.read('competition', (requestSignal) => getCompetition(String(tournamentId), requestSignal), revision > 0)
+          : getCompetition(String(tournamentId), signal)).catch(() => null),
       ]);
       if (
         competition.tournamentId !== String(tournamentId) ||
@@ -130,6 +141,7 @@ export function VerifiedManagementBracket({ tournamentId, structure }) {
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [tournamentId, structure, revision]);
   return (

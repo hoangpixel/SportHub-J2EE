@@ -205,7 +205,7 @@ it('reports the actual unavailable-runtime reason; reload rechecks capability wi
   await screen.findByText(/Đã kiểm tra điều kiện. Chưa gọi tải cấu trúc/);
   fireEvent.click(screen.getByRole('button', { name: 'Tải cấu trúc' }));
   await waitFor(() => expect(api.competitionCapabilities).toHaveBeenCalledTimes(2));
-  expect(api.competitionCapabilities).toHaveBeenLastCalledWith(7);
+  expect(api.competitionCapabilities).toHaveBeenLastCalledWith(7, expect.any(AbortSignal));
   expect(api.getStructure).not.toHaveBeenCalled();
   expect(api.startTournament).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Bắt đầu giải' }).disabled).toBe(true);

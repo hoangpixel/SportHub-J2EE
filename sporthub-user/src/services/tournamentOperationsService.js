@@ -11,8 +11,8 @@ function checked(data) {
     throw Error('INVALID_SERVER_RESPONSE');
   return data;
 }
-export async function getTournamentOperations(id) {
-  return checked((await api.get(root(id))).data);
+export async function getTournamentOperations(id, signal) {
+  return checked((await api.get(root(id), ...(signal ? [{ signal }] : []))).data);
 }
 export async function operateTournament(id, operation, input) {
   return checked((await api.post(`${root(id)}/${operation}`, input)).data);

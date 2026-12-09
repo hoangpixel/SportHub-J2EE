@@ -20,7 +20,8 @@ export default function TournamentDetailPage() {
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     setRow(null);
     setError('');
     setLoading(true);
@@ -28,34 +29,30 @@ export default function TournamentDetailPage() {
     if (!/^[1-9][0-9]*$/.test(id ?? '') || !Number.isSafeInteger(number)) {
       setError('Mã giải đấu không hợp lệ.');
       setLoading(false);
-      return () => {
-        active = false;
-      };
+      return;
     }
-    getTournament(number)
+    Promise.resolve().then(() => { if (!signal.aborted) return getTournament(number, signal); })
       .then((value) => {
-        if (active) setRow(value);
+        if (!signal.aborted) setRow(value);
       })
       .catch((failure) => {
-        if (active) setError(tournamentError(failure));
+        if (!signal.aborted) setError(tournamentError(failure));
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [id, revision]);
   return (
     <div className="min-w-0 space-y-5">
-      <PageHeader title={row?.name || 'Chi tiết giải đấu'}>
+      <PageHeader title={String(row?.id) === id ? row.name : 'Chi tiết giải đấu'}>
         <Link to="/admin/tournaments" className="text-sm font-medium text-primary underline">
           Danh sách giải đấu
         </Link>
       </PageHeader>
       {loading && <p role="status">Đang tải giải đấu…</p>}
       {error && <p role="alert">{error}</p>}
-      {row && (
+      {row && String(row.id) === id && (
         <TournamentManagementDetail
           key={row.id}
           row={row}

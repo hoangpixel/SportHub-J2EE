@@ -453,12 +453,17 @@ it('no request opens overview; ongoing opens format and refresh never overrides 
   fireEvent.click(within(outer).getByRole('button', { name: 'Đóng' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   tournament.status = 'ONGOING';
+  const registrationReads = () => client.get.mock.calls.filter(([url]) => url.endsWith('/registrations')).length;
+  const initialRegistrationReads = registrationReads();
   fireEvent.click(screen.getByRole('button', { name: 'Xem ACC_V11_FULL_FLOW_01' }));
   outer = await screen.findByRole('dialog');
   await within(outer).findByText(/Máy chủ chưa xác nhận điều kiện/);
   expect(
     within(outer).getByRole('tab', { name: 'Thể thức & lịch đấu' }).getAttribute('aria-selected'),
   ).toBe('true');
+  expect(registrationReads()).toBe(initialRegistrationReads);
+  fireEvent.click(within(outer).getByRole('tab', { name: 'Đăng ký & duyệt đội' }));
+  await waitFor(() => expect(registrationReads()).toBe(initialRegistrationReads + 1));
 });
 async function openEmpty() {
   render(

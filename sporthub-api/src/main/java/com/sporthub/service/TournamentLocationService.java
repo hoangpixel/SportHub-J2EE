@@ -211,33 +211,51 @@ public class TournamentLocationService {
     }
 
     public Location describe(Tournament tournament) {
-        var venue = tournament.getVenue();
         boolean supported = version() == 7;
-        Long courtId = null;
-        String courtName = null;
+        if (!supported) return location(tournament, null, false);
+        var rows = jdbc.queryForList("""
+                SELECT d.court_id,c.name,d.venue_id,d.sport_id FROM tournament_default_courts d
+                LEFT JOIN courts c ON c.id=d.court_id AND c.venue_id=d.venue_id AND c.sport_id=d.sport_id
+                WHERE d.tournament_id=?
+                """, tournament.getId());
+        if (rows.size() > 1) throw new ConflictException("INVALID_PERSISTED_LOCATION");
+        return location(tournament, rows.isEmpty() ? null : rows.getFirst(), true);
+    }
+
+    Map<Long, Location> describeAll(List<Tournament> tournaments) {
+        if (tournaments.isEmpty()) return Map.of();
+        boolean supported = version() == 7;
+        Map<Long, Map<String, Object>> courts = new HashMap<>();
         if (supported) {
-            var rows =
-                    jdbc.queryForList(
-                            "SELECT d.court_id,c.name,d.venue_id,d.sport_id FROM tournament_default_courts d LEFT JOIN courts c ON c.id=d.court_id AND c.venue_id=d.venue_id AND c.sport_id=d.sport_id WHERE d.tournament_id=?",
-                            tournament.getId());
-            if (rows.size() > 1) throw new ConflictException("INVALID_PERSISTED_LOCATION");
-            if (!rows.isEmpty()) {
-                var r = rows.getFirst();
-                if (r.get("name") == null
-                        || venue == null
-                        || ((Number) r.get("venue_id")).longValue() != venue.getId()
-                        || ((Number) r.get("sport_id")).longValue()
-                                != tournament.getSport().getId())
+            var named = new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc);
+            for (var court : named.queryForList("""
+                    SELECT d.tournament_id,d.court_id,c.name,d.venue_id,d.sport_id
+                    FROM tournament_default_courts d
+                    LEFT JOIN courts c ON c.id=d.court_id AND c.venue_id=d.venue_id AND c.sport_id=d.sport_id
+                    WHERE d.tournament_id IN (:ids)
+                    """, Map.of("ids", tournaments.stream().map(Tournament::getId).toList()))) {
+                if (courts.put(((Number) court.get("tournament_id")).longValue(), court) != null)
                     throw new ConflictException("INVALID_PERSISTED_LOCATION");
-                courtId = ((Number) r.get("court_id")).longValue();
-                courtName = (String) r.get("name");
             }
         }
+        Map<Long, Location> result = new HashMap<>();
+        for (var tournament : tournaments)
+            result.put(tournament.getId(), location(tournament, courts.get(tournament.getId()), supported));
+        return result;
+    }
+
+    private Location location(Tournament tournament, Map<String, Object> court, boolean supported) {
+        var venue = tournament.getVenue();
+        if (court != null && (court.get("name") == null
+                || venue == null
+                || ((Number) court.get("venue_id")).longValue() != venue.getId()
+                || ((Number) court.get("sport_id")).longValue() != tournament.getSport().getId()))
+            throw new ConflictException("INVALID_PERSISTED_LOCATION");
         return new Location(
                 venue == null ? null : venue.getId(),
                 venue == null ? null : venue.getName(),
-                courtId,
-                courtName,
+                court == null ? null : ((Number) court.get("court_id")).longValue(),
+                court == null ? null : (String) court.get("name"),
                 supported);
     }
 }

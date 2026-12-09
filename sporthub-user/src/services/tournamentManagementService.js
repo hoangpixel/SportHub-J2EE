@@ -43,9 +43,10 @@ function view(data) {
     throw new Error('INVALID_SERVER_RESPONSE');
   return data;
 }
-export async function listTournaments(params) {
+export async function listTournaments(params, signal) {
   const { data } = await api.get(root, {
     params,
+    ...(signal ? { signal } : {}),
   });
   if (
     !data ||
@@ -59,8 +60,8 @@ export async function listTournaments(params) {
   data.content.forEach(view);
   return data;
 }
-export async function getTournament(id) {
-  const result = view((await api.get(root + '/' + id)).data);
+export async function getTournament(id, signal) {
+  const result = view((await api.get(root + '/' + id, ...(signal ? [{ signal }] : []))).data);
   if (String(result.id) !== String(id)) throw new Error('INVALID_SERVER_RESPONSE');
   return result;
 }

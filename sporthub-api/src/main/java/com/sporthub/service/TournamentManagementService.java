@@ -450,8 +450,10 @@ public class TournamentManagementService {
                         .setFirstResult(page * size)
                         .setMaxResults(size)
                         .getResultList();
+        var pageLocations = locations.describeAll(rows);
+        var facts = pageFacts(rows);
         return new Listing(
-                rows.stream().map(this::view).toList(),
+                rows.stream().map(t -> view(t, pageLocations.get(t.getId()), facts.get(t.getId()))).toList(),
                 page,
                 count,
                 (int) ((count + size - 1) / size));
@@ -669,6 +671,10 @@ public class TournamentManagementService {
     }
 
     private boolean hasWorkflowRequests(long id) {
+        return workflowRequestsAvailable() && count("tournament_registration_requests", id) != 0;
+    }
+
+    private boolean workflowRequestsAvailable() {
         long tables =
                 ((Number)
                                 em.createNativeQuery(
@@ -676,7 +682,7 @@ public class TournamentManagementService {
                                         .getSingleResult())
                         .longValue();
         if (tables < 0 || tables > 1) throw unavailable();
-        return tables == 1 && count("tournament_registration_requests", id) != 0;
+        return tables == 1;
     }
 
     private long count(String table, long id) {
@@ -761,20 +767,76 @@ public class TournamentManagementService {
                                     + (lock ? " FOR UPDATE" : ""),
                             id);
             if (rows.isEmpty()) return null;
-            var r = rows.getFirst();
-            return new State(
-                    ((Number) r.get("version")).longValue(),
-                    new Options(
-                            FourTeams.valueOf((String) r.get("four_team_mode")),
-                            TwelveTeams.valueOf((String) r.get("twelve_team_mode")),
-                            bool(r.get("has_final")),
-                            bool(r.get("has_third_place")),
-                            TieBreaker.valueOf((String) r.get("tie_breaker"))),
-                    (String) r.get("cancellation_reason"));
+            return state(rows.getFirst());
         } catch (BadSqlGrammarException absent) {
             if (lock) throw unavailable();
             return null;
         }
+    }
+
+    private static State state(Map<String, Object> row) {
+        return new State(
+                ((Number) row.get("version")).longValue(),
+                new Options(
+                        FourTeams.valueOf((String) row.get("four_team_mode")),
+                        TwelveTeams.valueOf((String) row.get("twelve_team_mode")),
+                        bool(row.get("has_final")),
+                        bool(row.get("has_third_place")),
+                        TieBreaker.valueOf((String) row.get("tie_breaker"))),
+                (String) row.get("cancellation_reason"));
+    }
+
+    private record ReadFacts(State state, long registered, long approved, long matches, boolean editable) {}
+
+    private Map<Long, ReadFacts> pageFacts(List<Tournament> tournaments) {
+        if (tournaments.isEmpty()) return Map.of();
+        var named = new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc);
+        var ids = Map.of("ids", tournaments.stream().map(Tournament::getId).toList());
+        Map<Long, State> states = new HashMap<>();
+        try {
+            for (var row : named.queryForList("""
+                    SELECT tournament_id,version,four_team_mode,twelve_team_mode,has_final,
+                           has_third_place,tie_breaker,cancellation_reason
+                    FROM tournament_management_state WHERE tournament_id IN (:ids)
+                    """, ids)) {
+                states.put(((Number) row.get("tournament_id")).longValue(), state(row));
+            }
+        } catch (BadSqlGrammarException absent) {
+            // Older lineages can be read without V6 management state.
+            states.clear();
+        }
+        var totals = named.query("""
+                SELECT t.id,
+                       (SELECT COUNT(*) FROM tournament_teams e WHERE e.tournament_id=t.id) AS registered,
+                       (SELECT COUNT(*) FROM tournament_teams e WHERE e.tournament_id=t.id
+                           AND e.registration_status='APPROVED') AS approved,
+                       (SELECT COUNT(*) FROM matches m WHERE m.tournament_id=t.id) AS matches,
+                       EXISTS(SELECT 1 FROM tournament_rounds r WHERE r.tournament_id=t.id) AS has_round
+                FROM tournaments t WHERE t.id IN (:ids)
+                """, ids, (rs, index) -> new long[] {rs.getLong("id"), rs.getLong("registered"),
+                        rs.getLong("approved"), rs.getLong("matches"), rs.getLong("has_round")});
+        var byId = new HashMap<Long, ReadFacts>();
+        var statusById = new HashMap<Long, String>();
+        tournaments.forEach(t -> statusById.put(t.getId(), t.getStatus()));
+        for (var row : totals) {
+            long id = row[0];
+            var state = states.get(id);
+            boolean editable = state != null && "UPCOMING".equals(statusById.get(id))
+                    && row[1] == 0 && row[3] == 0 && row[4] == 0;
+            byId.put(id, new ReadFacts(state, row[1], row[2], row[3], editable));
+        }
+        var candidates = byId.entrySet().stream().filter(e -> e.getValue().editable())
+                .map(Map.Entry::getKey).toList();
+        if (!candidates.isEmpty() && workflowRequestsAvailable()) {
+            for (var id : named.queryForList("""
+                    SELECT DISTINCT tournament_id FROM tournament_registration_requests
+                    WHERE tournament_id IN (:ids)
+                    """, Map.of("ids", candidates), Long.class)) {
+                var row = byId.get(id);
+                byId.put(id, new ReadFacts(row.state(), row.registered(), row.approved(), row.matches(), false));
+            }
+        }
+        return byId;
     }
 
     private static boolean bool(Object v) {
@@ -800,6 +862,11 @@ public class TournamentManagementService {
                         && count("tournament_rounds", t.getId()) == 0;
 
         if (editable) editable = !hasWorkflowRequests(t.getId());
+        return view(t, locations.describe(t), new ReadFacts(s, registered, approved, matches, editable));
+    }
+
+    private View view(Tournament t, TournamentLocationService.Location location, ReadFacts facts) {
+        var s = facts.state();
         return new View(
                 t.getId(),
                 t.getName(),
@@ -821,11 +888,11 @@ public class TournamentManagementService {
                 t.getBreakDurationMinutes(),
                 s == null ? null : s.version(),
                 s == null ? null : s.reason(),
-                registered,
-                approved,
-                matches,
-                editable,
-                locations.describe(t),
+                facts.registered(),
+                facts.approved(),
+                facts.matches(),
+                facts.editable(),
+                location,
                 t.getMinRatingPoints(),
                 t.getMaxRatingPoints());
     }

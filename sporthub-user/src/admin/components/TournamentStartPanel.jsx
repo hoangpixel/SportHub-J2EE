@@ -1,6 +1,7 @@
 import { hasPermission } from '@/services/authz';
 import { Bracket } from './tournaments/bracket';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { TournamentDetailReads } from '@/services/tournamentDetailReads';
 import TournamentFormatOptions from './TournamentFormatOptions';
 import { supportedCounts } from '@/services/tournamentFormats';
 import * as api from '@/services/tournamentStartService';
@@ -21,7 +22,8 @@ const text = {
   pending: 'Kết quả chưa rõ. Không tự gửi lại; tải cấu trúc để đối chiếu lệnh gốc.',
   saved: 'Cấu trúc đã lưu',
 };
-export default function TournamentStartPanel({ row }) {
+export default function TournamentStartPanel({ row, revision, onStarted }) {
+  const reads = useContext(TournamentDetailReads);
   const canManage = hasPermission(['MANAGE_TOURNAMENTS']);
   const key = 'sporthub.start.intent.' + row.id;
   const [open, setOpen] = useState(false),
@@ -41,7 +43,8 @@ export default function TournamentStartPanel({ row }) {
   });
   const lock = useRef(false),
     ticket = useRef(0),
-    alive = useRef(true);
+    alive = useRef(true),
+    request = useRef(null);
   function reconcile(result) {
     setValue(result);
     try {
@@ -54,7 +57,11 @@ export default function TournamentStartPanel({ row }) {
       setPending(true);
     }
   }
-  async function reload() {
+  async function reload(fresh = false) {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
     const n = ++ticket.current;
     let phase = 'capability';
     setLoading(true);
@@ -62,7 +69,7 @@ export default function TournamentStartPanel({ row }) {
     setInspection(null);
     setError('');
     try {
-      const capability = await api.competitionCapabilities(row.id);
+      const capability = await api.competitionCapabilities(row.id, signal);
       if (!alive.current || n !== ticket.current) return;
       setCap(capability);
       if (!capability.available) {
@@ -72,7 +79,7 @@ export default function TournamentStartPanel({ row }) {
       }
       if (row.status === 'UPCOMING' && !value) {
         phase = 'readiness';
-        const checked = await api.startReadiness(row.id);
+        const checked = await api.startReadiness(row.id, signal);
         if (!alive.current || n !== ticket.current) return;
         setInspection(checked);
         if (!checked.ready && !checked.alreadyStarted) {
@@ -83,7 +90,9 @@ export default function TournamentStartPanel({ row }) {
       }
       phase = 'structure';
       try {
-        const result = await api.getStructure(row.id);
+        const result = await (reads
+          ? reads.read('structure', (signal) => api.getStructure(row.id, signal), fresh)
+          : api.getStructure(row.id));
         if (alive.current && n === ticket.current) {
           reconcile(result);
           setReadState('loaded');
@@ -113,13 +122,16 @@ export default function TournamentStartPanel({ row }) {
     }
   }
   useEffect(() => {
+    let active = true;
     alive.current = true;
-    reload();
+    Promise.resolve().then(() => { if (active) reload(); });
     return () => {
+      active = false;
       alive.current = false;
       ticket.current++;
+      request.current?.abort();
     };
-  }, [row.id]);
+  }, [row.id, revision]);
   async function submit() {
     if (
       !canManage ||
@@ -150,6 +162,7 @@ export default function TournamentStartPanel({ row }) {
       if (alive.current) {
         reconcile(persisted);
         setOpen(false);
+        onStarted?.();
       }
     } catch (e) {
       if (alive.current) {
@@ -210,7 +223,7 @@ export default function TournamentStartPanel({ row }) {
                   ? 'Đã tải cấu trúc đã lưu từ máy chủ.'
                   : ''}
       </p>
-      <Button variant="outline" disabled={busy || loading} onClick={reload}>
+      <Button variant="outline" disabled={busy || loading} onClick={() => reload(true)}>
         {text.reload}
       </Button>
       {value ? (

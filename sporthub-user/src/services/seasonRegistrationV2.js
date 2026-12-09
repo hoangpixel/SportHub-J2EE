@@ -40,8 +40,8 @@ export function workflowError(error) {
     'Chưa xác định kết quả. Không gửi lại tự động; tải lại và kiểm tra trước khi tiếp tục.'
   );
 }
-export async function capabilities() {
-  const { data } = await api.get(base + '/capabilities', options);
+export async function capabilities(signal) {
+  const { data } = await api.get(base + '/capabilities', signal ? { ...options, signal } : options);
   if (
     data?.protocol !== 'SEASON_REGISTRATION_V2' ||
     typeof data.available !== 'boolean' ||
@@ -128,7 +128,7 @@ export function nominationReceipt(data, tournamentId, intent) {
     throw invalid();
   return value;
 }
-export async function registrationInventory(tournamentId, status = '', page = 0) {
+export async function registrationInventory(tournamentId, status = '', page = 0, signal) {
   if (
     !['', 'PENDING', 'APPROVED', 'REJECTED'].includes(status) ||
     !Number.isSafeInteger(page) ||
@@ -137,7 +137,7 @@ export async function registrationInventory(tournamentId, status = '', page = 0)
     throw Error('INVALID_FILTER');
   const { data } = await api.get(
     base + '/tournaments/' + workflowId(tournamentId) + '/registrations',
-    { ...options, params: { status: status || undefined, page, size: 20 } },
+    { ...options, ...(signal ? { signal } : {}), params: { status: status || undefined, page, size: 20 } },
   );
   if (
     !data ||

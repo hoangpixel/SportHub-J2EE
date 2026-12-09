@@ -136,6 +136,7 @@ export default function TournamentsPage() {
     [loadError, setLoadError] = useState(''),
     [loading, setLoading] = useState(false),
     [refresh, setRefresh] = useState(0);
+  const [keyword, setKeyword] = useState('');
   const [sports, setSports] = useState([]),
     [sportsError, setSportsError] = useState('');
   const [detailCommandBusy, setDetailCommandBusy] = useState(false);
@@ -157,14 +158,19 @@ export default function TournamentsPage() {
     [reconciled, setReconciled] = useState(false);
   const epoch = useRef(0),
     requestSequence = useRef(0),
-    activeModal = useRef(0);
+    activeModal = useRef(0),
+    modalRequest = useRef(null);
+  useEffect(() => () => modalRequest.current?.abort(), []);
   useEffect(() => {
-    let alive = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     (async () => {
+      await Promise.resolve();
+      if (signal.aborted) return;
       try {
         const all = [];
         for (let page = 0; page < 100; page++) {
-          const response = await getSports('', page, 50),
+          const response = await getSports('', page, 50, signal),
             data = response.data;
           if (!Array.isArray(data?.content) || !Number.isSafeInteger(data.totalPages))
             throw Error();
@@ -172,43 +178,47 @@ export default function TournamentsPage() {
           if (page + 1 >= data.totalPages) break;
           if (page === 99) throw Error();
         }
-        if (alive) setSports(all.filter((s) => Number.isSafeInteger(s.id) && s.id > 0));
+        if (!signal.aborted) setSports(all.filter((s) => Number.isSafeInteger(s.id) && s.id > 0));
       } catch {
-        if (alive) setSportsError('Không tải được danh sách môn thể thao.');
+        if (!signal.aborted) setSportsError('Không tải được danh sách môn thể thao.');
       }
     })();
-    return () => {
-      alive = false;
-    };
+    return () => controller.abort();
   }, []);
   useEffect(() => {
-    let alive = true;
+    if (keyword === filters.keyword) return;
+    const timer = setTimeout(() => setFilters((current) => ({ ...current, keyword, page: 0 })), 250);
+    return () => clearTimeout(timer);
+  }, [keyword, filters.keyword]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const sequence = ++requestSequence.current,
       startEpoch = epoch.current;
     setLoading(true);
     setLoadError('');
-    api
-      .listTournaments({
+    Promise.resolve().then(() => {
+      if (signal.aborted) return;
+      return api.listTournaments({
         ...filters,
         sportId: filters.sportId || undefined,
         status: filters.status || undefined,
         size: 5,
-      })
+      }, signal);
+    })
       .then((data) => {
-        if (alive && sequence === requestSequence.current && startEpoch === epoch.current) {
+        if (!signal.aborted && sequence === requestSequence.current && startEpoch === epoch.current) {
           setListing(data);
           if (startEpoch > 0) setReconciled(true);
         }
       })
       .catch((e) => {
-        if (alive) setLoadError(api.tournamentError(e));
+        if (!signal.aborted) setLoadError(api.tournamentError(e));
       })
       .finally(() => {
-        if (alive) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       });
-    return () => {
-      alive = false;
-    };
+    return () => controller.abort();
   }, [filters, refresh]);
   const formSports = modal === 'create' ? sports.filter((sport) => sport.status === 'ACTIVE') : sports;
   const selectedSport = sports.find((s) => s.id === Number(form.sportId));
@@ -241,6 +251,7 @@ export default function TournamentsPage() {
   function close() {
     if (busy || imageBusy || detailCommandBusy) return;
     activeModal.current++;
+    modalRequest.current?.abort();
     setModal(null);
     setError('');
   }
@@ -248,6 +259,9 @@ export default function TournamentsPage() {
     if (busy || imageBusy || (['create', 'edit', 'cancel', 'image'].includes(kind) && !canManage))
       return;
     const ticket = ++activeModal.current;
+    modalRequest.current?.abort();
+    const controller = new AbortController();
+    modalRequest.current = controller;
     setError('');
     setValidation({});
     setPreviewReturn(null);
@@ -266,7 +280,7 @@ export default function TournamentsPage() {
     }
     setModal(kind === 'view' ? 'view-loading' : 'loading');
     try {
-      const actual = await api.getTournament(item.id);
+      const actual = await api.getTournament(item.id, controller.signal);
       if (ticket !== activeModal.current) return;
       setRow(actual);
       if (kind === 'image') {
@@ -474,14 +488,8 @@ export default function TournamentsPage() {
         <Field name="Tìm giải">
           <input
             className={styles}
-            value={filters.keyword}
-            onChange={(e) =>
-              setFilters((f) => ({
-                ...f,
-                keyword: e.target.value,
-                page: 0,
-              }))
-            }
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
           />
         </Field>
         <Field name="Lọc môn">
@@ -854,6 +862,7 @@ export default function TournamentsPage() {
                 row={row}
                 statusNames={statusNames}
                 onBusyChange={setDetailCommandBusy}
+                onMutation={() => setRefresh((n) => n + 1)}
               />
             )}
             {modal === 'cancel' && (

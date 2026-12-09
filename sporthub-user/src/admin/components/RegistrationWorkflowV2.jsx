@@ -1,6 +1,7 @@
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { StatusBadge } from '@/components/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { TournamentDetailReads } from '@/services/tournamentDetailReads';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import * as api from '@/services/seasonRegistrationV2';
@@ -58,7 +59,8 @@ function PlayerProfile({ person, frozenPlayer, sportName }) {
   );
 }
 
-export default function RegistrationWorkflowV2({ tournamentId, sportName, onInventory, onBusyChange }) {
+export default function RegistrationWorkflowV2({ tournamentId, sportName, onInventory, onBusyChange, onMutation }) {
+  const reads = useContext(TournamentDetailReads);
   const permitted = hasPermission('MANAGE_TOURNAMENTS');
   const pendingKey =
     'registration.review.' + String(getAuthClaims().userId || 'anonymous') + '.' + tournamentId;
@@ -82,7 +84,7 @@ export default function RegistrationWorkflowV2({ tournamentId, sportName, onInve
   const inventoryCallback = useRef(onInventory);
   inventoryCallback.current = onInventory;
   useEffect(() => {
-    onBusyChange?.(busy);
+    onBusyChange?.(busy && lock.current);
   }, [busy, onBusyChange]);
   const lock = useRef(false),
     ticket = useRef(0),
@@ -91,16 +93,19 @@ export default function RegistrationWorkflowV2({ tournamentId, sportName, onInve
     previewTicket = useRef(0);
   useEffect(() => {
     alive.current = true;
-    api
-      .capabilities()
+    const controller = new AbortController();
+    const { signal } = controller;
+    Promise.resolve()
+      .then(() => { if (!signal.aborted) return api.capabilities(signal); })
       .then((value) => {
-        if (alive.current) setCap(value);
+        if (!signal.aborted) setCap(value);
       })
       .catch((e) => {
-        if (alive.current) setError(api.workflowError(e));
+        if (!signal.aborted) setError(api.workflowError(e));
       });
     return () => {
       alive.current = false;
+      controller.abort();
       ticket.current++;
       previewTicket.current++;
     };
@@ -128,7 +133,7 @@ export default function RegistrationWorkflowV2({ tournamentId, sportName, onInve
     setData(null);
     setReconciled(false);
     try {
-      const next = await api.registrationInventory(tournamentId, status, page);
+      const next = await api.registrationInventory(tournamentId, status, page, reads?.signal());
       if (alive.current && current === ticket.current) {
         setData(next);
         inventoryCallback.current?.(next);
@@ -231,6 +236,7 @@ export default function RegistrationWorkflowV2({ tournamentId, sportName, onInve
       ticket.current++;
       setData(first);
       inventoryCallback.current?.(first);
+      onMutation?.();
       setStatus('');
       setPage(0);
       dismissReview();

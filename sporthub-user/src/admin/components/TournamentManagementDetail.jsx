@@ -1,6 +1,7 @@
 import { getAuthClaims, hasPermission } from '@/services/authz';
 import './tournament-management-detail.css';
-import { useCallback, useId, useRef, useState, createElement } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, createElement } from 'react';
+import { createTournamentDetailReads, TournamentDetailReads } from '@/services/tournamentDetailReads';
 import {
   CalendarDays,
   Clock3,
@@ -47,13 +48,21 @@ const tabs = [
   ['format', 'Thể thức & lịch đấu', GitBranch],
   ['results', 'Kết quả & bảng điểm', BarChart3],
 ];
-export default function TournamentManagementDetail({ row: initialRow, statusNames, onBusyChange }) {
+export default function TournamentManagementDetail({ row: initialRow, statusNames, onBusyChange, onMutation }) {
+  const [reads] = useState(createTournamentDetailReads);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => () => reads.invalidate(), [reads]);
+  const refreshCompetition = useCallback(() => {
+    reads.invalidateCompetition();
+    setRevision((n) => n + 1);
+    onMutation?.();
+  }, [reads, onMutation]);
   const [operationPatch, setOperationPatch] = useState({});
   const row = { ...initialRow, ...operationPatch };
   const [selectedTab, setTab] = useState(
       row.status === 'ONGOING' || row.status === 'COMPLETED' ? 'format' : 'overview',
     ),
-    [visited, setVisited] = useState({ registration: true }),
+    [visited, setVisited] = useState(() => ({ [selectedTab]: true })),
     [inventory, setInventory] = useState(null);
   const canManage =
     getAuthClaims({ mergeStoredUser: false }).permissions?.includes('MANAGE_TOURNAMENTS') === true;
@@ -103,6 +112,7 @@ export default function TournamentManagementDetail({ row: initialRow, statusName
         }
       : null;
   return (
+    <TournamentDetailReads.Provider value={reads}>
     <div className="tmd min-w-0 space-y-5">
       <div className="tmd-action-bar">
         <span className="tmd-action-icon" aria-hidden="true">
@@ -128,6 +138,7 @@ export default function TournamentManagementDetail({ row: initialRow, statusName
       <TournamentOperationsPanel
         row={row}
         onChanged={setOperationPatch}
+        onMutation={refreshCompetition}
         onBusyChange={onBusyChange}
       />
       <div role="tablist" aria-label="Quản lý giải đấu" className="tmd-tabs">
@@ -260,12 +271,13 @@ export default function TournamentManagementDetail({ row: initialRow, statusName
           aria-labelledby={prefix + '-registration'}
           hidden={tab !== 'registration'}
         >
-          <RegistrationWorkflowV2
+          {(visited.overview || visited.registration || tab === 'registration') && <RegistrationWorkflowV2
             tournamentId={row.id}
             sportName={row.sportName}
             onInventory={receive}
+            onMutation={refreshCompetition}
             onBusyChange={onBusyChange}
-          />
+          />}
         </section>
       )}
       <section
@@ -294,7 +306,7 @@ export default function TournamentManagementDetail({ row: initialRow, statusName
               />
             )}
             {canManage ? (
-              <TournamentStartPanel row={row} />
+              <TournamentStartPanel row={row} revision={revision} onStarted={refreshCompetition} />
             ) : (
               <TournamentResultsView tournament={row} />
             )}
@@ -309,6 +321,7 @@ export default function TournamentManagementDetail({ row: initialRow, statusName
       >
         {visited.results && (
           <TournamentResultsView
+            key={revision}
             tournament={row}
             showStructureSources={canManage}
             fallback={hasPermission(['VIEW_MATCHES', 'MANAGE_MATCHES']) && (
@@ -318,5 +331,6 @@ export default function TournamentManagementDetail({ row: initialRow, statusName
         )}
       </section>
     </div>
+    </TournamentDetailReads.Provider>
   );
 }
