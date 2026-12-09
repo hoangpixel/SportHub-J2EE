@@ -68,6 +68,14 @@ public class TournamentCompetitionReadService {
                             long t, long m, String command, long version) {
                         return recorder.verifiedFactSnapshot(t, m, command, version);
                     }
+
+                    public JpaTournamentResultStore.FairPlay historical(
+                            long t, long m, String command, long version,
+                            JpaTournamentResultStore.VerifiedFrameMatch evidence) {
+                        return evidence == null
+                                ? historical(t, m, command, version)
+                                : recorder.verifiedFrameFact(t, m, command, version, evidence);
+                    }
                 };
         var ledger = new JpaTournamentResultStore(em, lifecycle, roster, schema, facts, true);
         var tx = new TransactionTemplate(manager);
@@ -118,8 +126,9 @@ public class TournamentCompetitionReadService {
         need(
                 Set.of("ONGOING", "COMPLETED", "CANCELLED").contains(metadata.status()),
                 "START_LIFECYCLE_STATUS_MISMATCH");
-        var frame = ledger.competitionSnapshot(tournament);
-        var proof = ledger.startProof(tournament);
+        var snapshot = ledger.competitionSnapshot(tournament);
+        var frame = snapshot.frame();
+        var proof = snapshot.proof();
         var physicalIds =
                 ledger
                         .rows(

@@ -231,6 +231,20 @@ public final class JpaTournamentFairPlayRecorder {
 
     private JpaTournamentResultStore.FairPlay verifyFact(
             long tournament, long match, String commandId, long expectedVersion, boolean fresh) {
+        return verifyFact(tournament, match, commandId, expectedVersion, fresh, null);
+    }
+
+    // The frame has checked storage, the original start and this match's command chain.
+    JpaTournamentResultStore.FairPlay verifiedFrameFact(
+            long tournament, long match, String commandId, long expectedVersion,
+            JpaTournamentResultStore.VerifiedFrameMatch evidence) {
+        return verifyFact(tournament, match, commandId, expectedVersion, false,
+                Objects.requireNonNull(evidence));
+    }
+
+    private JpaTournamentResultStore.FairPlay verifyFact(
+            long tournament, long match, String commandId, long expectedVersion, boolean fresh,
+            JpaTournamentResultStore.VerifiedFrameMatch evidence) {
         var r = report(commandId, false);
         need(
                 r.n("tournament_id") == tournament
@@ -243,7 +257,10 @@ public final class JpaTournamentFairPlayRecorder {
                         r.n("expected_match_version"),
                         Math.toIntExact(r.n("home_fair_play")),
                         Math.toIntExact(r.n("away_fair_play")));
-        var context = context(match, fresh, expectedVersion);
+        var context = evidence == null
+                ? context(match, fresh, expectedVersion)
+                : verifyContext(match, false, expectedVersion, evidence.proof, evidence.state,
+                        evidence.physical, evidence.lastCommand);
         verifyReport(r, context, input, r.n("actor_user_id"));
         need(
                 r.n("actor_user_id") > 0 && r.n("attesting_permission_id") > 0,
@@ -359,6 +376,19 @@ public final class JpaTournamentFairPlayRecorder {
                                 + (fresh ? " FOR UPDATE" : ""),
                         "m",
                         match);
+        need(ledger.verifyChain(state).equals(physical.s("status")), "GENUINE_MATCH_START_REQUIRED");
+        var last = ledger.one(
+                "SELECT * FROM tournament_match_commands WHERE command_id=:c",
+                "c",
+                state.s("last_command_id"));
+        ledger.receipt(last);
+        return verifyContext(match, fresh, expected, proof, state, physical, last);
+    }
+
+    private Context verifyContext(
+            long match, boolean fresh, long expected, JpaTournamentResultStore.StartProof proof,
+            JpaTournamentResultStore.Row state, JpaTournamentResultStore.Row physical,
+            JpaTournamentResultStore.Row last) {
         need(
                 state.n("match_id") == match
                         && state.n("tournament_id") == physical.n("tournament_id")
@@ -393,19 +423,12 @@ public final class JpaTournamentFairPlayRecorder {
                                 .anyMatch(e -> e.entryId().equals(Long.toString(b))),
                 "ORIGINAL_OFFICIAL_ENTRIES_REQUIRED");
         need(
-                ledger.verifyChain(state).equals(physical.s("status"))
-                        && state.n("version") >= expected
+                state.n("version") >= expected
                         && physical.n("rank_season_id") == state.n("season_id")
                         && physical.n("start_version") > 1
                         && ledger.policy(state.n("tournament_id")).equals(physical.s("policy_id"))
                         && physical.nullable("actual_start_at") != null,
                 "GENUINE_MATCH_START_REQUIRED");
-        var last =
-                ledger.one(
-                        "SELECT * FROM tournament_match_commands WHERE command_id=:c",
-                        "c",
-                        state.s("last_command_id"));
-        ledger.receipt(last);
         need(
                 Objects.equals(last.num("team1_entry_id"), a)
                         && Objects.equals(last.num("team2_entry_id"), b),

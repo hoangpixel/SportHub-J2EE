@@ -52,6 +52,15 @@ public final class JpaTournamentFairPlaySource implements JpaTournamentResultSto
 
     @Override
     public JpaTournamentResultStore.FairPlay historical(
+            long tournament, long match, String report, long expectedVersion,
+            JpaTournamentResultStore.VerifiedFrameMatch evidence) {
+        return evidence == null
+                ? historical(tournament, match, report, expectedVersion)
+                : verifier.verifiedFrameFact(tournament, match, report, expectedVersion, evidence);
+    }
+
+    @Override
+    public JpaTournamentResultStore.FairPlay historical(
             long tournament, long match, String report, long expectedVersion) {
         return new MatchCompletionParticipant(em, manager)
                 .run(

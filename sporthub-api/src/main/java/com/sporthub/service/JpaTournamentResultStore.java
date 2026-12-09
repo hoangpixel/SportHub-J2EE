@@ -31,6 +31,26 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
                 long tournament, long match, String report, long expectedVersion) {
             throw new ConflictException("HISTORICAL_FAIR_PLAY_SOURCE_UNAVAILABLE");
         }
+
+        default FairPlay historical(
+                long tournament, long match, String report, long expectedVersion,
+                VerifiedFrameMatch evidence) {
+            return historical(tournament, match, report, expectedVersion);
+        }
+    }
+
+    static final class VerifiedFrameMatch {
+        final StartProof proof;
+        final Row state;
+        final Row physical;
+        final Row lastCommand;
+
+        private VerifiedFrameMatch(StartProof proof, Row state, Row physical, Row lastCommand) {
+            this.proof = proof;
+            this.state = state;
+            this.physical = physical;
+            this.lastCommand = lastCommand;
+        }
     }
 
     public record FairPlay(int home, int away, String canonicalEvidence, String sourceCommandId) {
@@ -752,14 +772,18 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
     }
 
     private void verifyStoredFairPlay(Row command) {
+        verifyStoredFairPlay(command, null);
+    }
+
+    private void verifyStoredFairPlay(Row command, VerifiedFrameMatch evidence) {
         need(fairPlay != null, "AUTHORITATIVE_FAIR_PLAY_SOURCE_UNAVAILABLE");
         String report = command.s("fair_play_command_id");
-        var fact =
-                fairPlay.historical(
-                        command.n("tournament_id"),
-                        command.n("match_id"),
-                        report,
-                        command.n("expected_version"));
+        long tournament = command.n("tournament_id");
+        long match = command.n("match_id");
+        long version = command.n("expected_version");
+        var fact = evidence == null
+                ? fairPlay.historical(tournament, match, report, version)
+                : fairPlay.historical(tournament, match, report, version, evidence);
         need(
                 fact != null
                         && report.equals(fact.sourceCommandId())
@@ -911,7 +935,13 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
 
     private TournamentResultWorkflow.Receipt verifyResult(
             Row c, TournamentMatchResultCommand request, TournamentResultWorkflow.Frame frame) {
-        verifyStoredFairPlay(c);
+        return verifyResult(c, request, frame, null);
+    }
+
+    private TournamentResultWorkflow.Receipt verifyResult(
+            Row c, TournamentMatchResultCommand request, TournamentResultWorkflow.Frame frame,
+            VerifiedFrameMatch evidence) {
+        verifyStoredFairPlay(c, evidence);
         need(
                 c.s("operation").equals("RESULT")
                         && c.n("expected_version") == request.expectedVersion()
@@ -1513,7 +1543,10 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
     }
 
     private TournamentResultWorkflow.Frame frame(long tournament) {
-        var verified = startProof(tournament);
+        return frame(tournament, startProof(tournament));
+    }
+
+    private TournamentResultWorkflow.Frame frame(long tournament, StartProof verified) {
         var original = verified.receipt();
         var plan = verified.plan();
         var h = verified.header();
@@ -1522,6 +1555,7 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
         Map<Integer, Long> versions = new LinkedHashMap<>();
         Map<Integer, String> statuses = new LinkedHashMap<>(), last = new LinkedHashMap<>();
         var completed = new ArrayList<Completed>();
+        Map<Integer, VerifiedFrameMatch> verifiedMatches = new HashMap<>();
         var recordable = new HashSet<Integer>();
         for (var f : original.fixtures()) {
             long match = Long.parseLong(f.id());
@@ -1619,7 +1653,7 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
                                 && m.n("rank_season_id") == h.n("season_id")
                                 && policy(tournament).equals(m.s("policy_id")),
                         "MATCH_RESULT_PROVENANCE_MISMATCH");
-                verifyStoredFairPlay(command);
+                verifiedMatches.put(f.number(), new VerifiedFrameMatch(verified, state, m, command));
                 completed.add(
                         new Completed(
                                 f.number(),
@@ -1649,11 +1683,8 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
                         last,
                         recordable);
         for (var c : completed) {
-            var cmd =
-                    one(
-                            "SELECT * FROM tournament_match_commands WHERE command_id=:c",
-                            "c",
-                            last.get(c.fixture()));
+            var evidence = verifiedMatches.get(c.fixture());
+            var cmd = evidence.lastCommand;
             verifyResult(
                     cmd,
                     new TournamentMatchResultCommand(
@@ -1663,15 +1694,18 @@ public final class JpaTournamentResultStore implements TournamentResultWorkflow.
                             (int) cmd.n("away_score"),
                             selected(cmd.s("command_id"), "TEAM1"),
                             selected(cmd.s("command_id"), "TEAM2")),
-                    result);
+                    result, evidence);
         }
         return result;
     }
 
-    TournamentResultWorkflow.Frame competitionSnapshot(long tournament) {
+    record CompetitionSnapshot(TournamentResultWorkflow.Frame frame, StartProof proof) {}
+
+    CompetitionSnapshot competitionSnapshot(long tournament) {
         CompetitionReadSnapshot.require(em, manager);
         requireVerifiedStorage();
-        return frame(tournament);
+        var proof = startProof(tournament);
+        return new CompetitionSnapshot(frame(tournament, proof), proof);
     }
 
     static void requirePristineUnadmitted(Row m) {
