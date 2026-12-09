@@ -264,7 +264,7 @@ export default function TournamentsPage() {
       setModal(kind);
       return;
     }
-    setModal('loading');
+    setModal(kind === 'view' ? 'view-loading' : 'loading');
     try {
       const actual = await api.getTournament(item.id);
       if (ticket !== activeModal.current) return;
@@ -295,7 +295,7 @@ export default function TournamentsPage() {
     } catch (e) {
       if (ticket === activeModal.current) {
         setError(api.tournamentError(e));
-        setModal('failure');
+        setModal(kind === 'view' ? 'view-failure' : 'failure');
       }
     }
   }
@@ -416,11 +416,14 @@ export default function TournamentsPage() {
     create: 'Tạo giải đấu',
     edit: 'Sửa giải đấu',
     view: 'Chi tiết giải đấu',
+    'view-loading': 'Đang tải chi tiết',
+    'view-failure': 'Không tải được chi tiết',
     cancel: 'Hủy giải đấu',
     preview: 'Xem trước thể thức',
     loading: 'Đang tải chi tiết',
     failure: 'Không tải được chi tiết',
   }[modal];
+  const managementDialog = ['view', 'view-loading', 'view-failure'].includes(modal);
   return (
     <>
       <PageHeader title="Giải đấu" description="Quản lý thông tin, địa điểm và thể thức giải đấu.">
@@ -574,38 +577,38 @@ export default function TournamentsPage() {
       >
         <DialogContent
           className={
-            modal === 'view'
-              ? 'tmd-dialog flex h-[94dvh] max-h-[94dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:h-auto sm:max-h-[90dvh] sm:max-w-[1120px] data-[nested-dialog-open]:opacity-0'
+            managementDialog
+              ? 'tmd-dialog flex h-[94dvh] max-h-[94dvh] w-[96vw] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:w-[95vw] sm:max-w-[1440px] data-[nested-dialog-open]:opacity-0'
               : 'max-h-[90dvh] overflow-y-auto sm:max-w-3xl'
           }
-          showCloseButton={modal === 'view' ? false : !busy && !imageBusy && !detailCommandBusy}
+          showCloseButton={!managementDialog && !busy && !imageBusy && !detailCommandBusy}
         >
           <header
             className={
-              modal === 'view' ? 'tmd-dialog-header shrink-0 border-b p-5 pr-14 sm:p-6' : 'contents'
+              managementDialog ? 'tmd-dialog-header shrink-0 border-b p-5 pr-14 sm:p-6' : 'contents'
             }
           >
             <DialogTitle className="break-words">
               {modal === 'view' && row ? row.name : title || 'Giải đấu'}
             </DialogTitle>
             {modal === 'view' && row && (
-              <>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {row.sportName} · {statusNames[row.status] || row.status}
-                </p>
-                <Button
-                  variant="ghost"
-                  aria-label="Đóng cửa sổ giải đấu"
-                  className="absolute right-3 top-3"
-                  disabled={busy || imageBusy || detailCommandBusy}
-                  onClick={close}
-                >
-                  ×
-                </Button>
-              </>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {row.sportName} · {statusNames[row.status] || row.status}
+              </p>
+            )}
+            {managementDialog && (
+              <Button
+                variant="ghost"
+                aria-label="Đóng cửa sổ giải đấu"
+                className="absolute right-3 top-3"
+                disabled={busy || imageBusy || detailCommandBusy}
+                onClick={close}
+              >
+                ×
+              </Button>
             )}
             <DialogDescription>
-              {modal === 'view'
+              {managementDialog
                 ? 'Theo dõi thông tin, đội tham dự, nhánh đấu và kết quả giải.'
                 : modal === 'preview'
                   ? 'Preview giả định từ đội mẫu, không phải đội được duyệt và không lưu fixtures.'
@@ -614,8 +617,8 @@ export default function TournamentsPage() {
           </header>
           <div
             className={
-              modal === 'view'
-                ? 'tmd-dialog-body min-h-0 flex-1 overflow-y-auto p-4 sm:p-6'
+              managementDialog
+                ? 'tmd-dialog-body min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-3 sm:px-5 sm:pb-5'
                 : 'contents'
             }
           >
@@ -979,7 +982,7 @@ export default function TournamentsPage() {
           </div>
           <footer
             className={
-              modal === 'view'
+              managementDialog
                 ? 'flex shrink-0 flex-wrap justify-end gap-2 border-t bg-background p-4 sm:px-6'
                 : 'contents'
             }

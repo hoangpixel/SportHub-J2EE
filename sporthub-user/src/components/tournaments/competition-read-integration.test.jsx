@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import api from '@/config/axiosClient';
 import { adaptCompetition, getCompetition } from '@/services/tournamentCompetitionService';
 import Results, { championOf } from './TournamentResultsView';
@@ -220,10 +220,20 @@ it('group stages and bronze retain their own identities beside the knockout brac
   });
   api.get.mockResolvedValue({ data: value });
   render(<Results tournament={{ id: T }} />);
+  expect(await screen.findByRole('heading', { name: 'Bảng A' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', { name: 'Bảng B' }));
+  expect(await screen.findByRole('heading', { name: 'Bảng B' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', { name: 'Nhánh đấu' }));
   await screen.findByRole('region', { name: 'Sơ đồ nhánh đấu' });
-  expect(screen.getByRole('heading', { name: 'Bảng A' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Bảng B' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Tranh hạng ba' })).toBeTruthy();
+  const groupA = screen.getByRole('region', { name: 'Vòng bảng · Bảng A' });
+  const groupB = screen.getByRole('region', { name: 'Vòng bảng · Bảng B' });
+  expect(within(groupA).getByRole('article', { name: 'Đội 1 – Đội 3' })).toBeTruthy();
+  expect(within(groupB).getByRole('article', { name: 'Đội 2 – Đội 4' })).toBeTruthy();
+  expect(within(groupB).getByRole('heading', { name: 'Lượt trận 1' })).toBeTruthy();
+  expect(within(groupB).getByText('Chờ xác định suất đi tiếp')).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Tranh hạng ba' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', { name: 'Lịch & kết quả' }));
+  await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(6));
   expect(api.post).not.toHaveBeenCalled();
 });
 it('pending read is empty, not a projected knockout based on team count', async () => {

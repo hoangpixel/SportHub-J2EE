@@ -200,7 +200,8 @@ it('pending defaults to registration, summary uses API counts, modal has viewpor
   expect(
     within(dialog).getByRole('tab', { name: 'Đăng ký & duyệt đội' }).getAttribute('aria-selected'),
   ).toBe('true');
-  expect(dialog.className).toContain('sm:max-w-[1120px]');
+  expect(dialog.className).toContain('sm:w-[95vw]');
+  expect(dialog.className).toContain('sm:max-w-[1440px]');
   expect(dialog.className).toContain('overflow-hidden');
   const before = client.get.mock.calls.filter(([u]) => u.endsWith('/registrations')).length;
   await chooseDropdownOption(within(dialog).getByLabelText('Lọc trạng thái đăng ký'), 'PENDING');

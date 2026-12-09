@@ -34,6 +34,11 @@
 .tmd-dialog-body {
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
+  scroll-padding-block-start: 4rem;
+  isolation: isolate;
+}
+.tmd-dialog-body > .tmd {
+  padding-block-start: 1rem;
 }
 .tmd {
   min-width: 0;
@@ -95,13 +100,21 @@
   grid-template-columns: repeat(4,minmax(0,1fr));
   gap: 5px;
   padding: 5px;
-  background: var(--muted);
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: 13px;
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 5;
   box-shadow: 0 3px 8px #12271907;
+}
+.tmd-dialog-body .tmd-tabs {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+@media (max-width: 639px) {
+  .tmd-tabs { position: static; }
+  .tmd-dialog-body { scrollbar-gutter: auto; scroll-padding-block-start: 0; }
 }
 .tmd-tabs button {
   display: flex;

@@ -4,7 +4,11 @@ import { Bracket } from './bracket';
 import { savedStart } from '@/test/fixtures/tournamentStart';
 import { getStructure } from '@/services/tournamentStartService';
 import { fixtures, readCompetition } from '@/services/tournamentResultV2Service';
+import { getCompetition } from '@/services/tournamentCompetitionService';
 vi.mock('@/services/tournamentStartService', () => ({ getStructure: vi.fn() }));
+vi.mock('@/services/tournamentCompetitionService', () => ({
+  getCompetition: vi.fn().mockResolvedValue({ entries: [] }),
+}));
 vi.mock('@/services/tournamentResultV2Service', () => ({
   fixtures: vi.fn(),
   readCompetition: vi.fn(),
@@ -40,6 +44,7 @@ function metadata() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  getCompetition.mockResolvedValue({ entries: [] });
   getStructure.mockResolvedValue(savedStart());
   readCompetition.mockResolvedValue(response());
   fixtures.mockResolvedValue({ content: metadata(), totalElements: 3, totalPages: 1 });
@@ -55,6 +60,20 @@ it('renders persisted teams and completed scores from matching generation eviden
   expect(match.getByText(/Sân từ API/)).toBeTruthy();
   expect(readCompetition).toHaveBeenCalledWith(7, '2001');
 });
+it.each([['5', 'Sân từ lịch công khai'], ['8', 'Sân #5']])(
+  'uses the public court name only when the match and court IDs agree (%s)',
+  async (publicCourtId, expected) => {
+    const content = metadata().map((row) => ({ ...row, courtName: undefined, courtId: 5 }));
+    fixtures.mockResolvedValue({ content, totalElements: 3, totalPages: 1 });
+    getCompetition.mockResolvedValue({
+      entries: [],
+      rounds: [{ matches: [{ id: content[0].id, courtId: publicCourtId, courtName: 'Sân từ lịch công khai' }] }],
+    });
+    render(<Bracket tournamentId={7} />);
+    const match = await screen.findByRole('article', { name: 'Đội thật 102 – Đội thật 103' });
+    expect(within(match).getByText(expected, { exact: true })).toBeTruthy();
+  },
+);
 it('rejects scores that belong to a different immutable start generation', async () => {
   readCompetition.mockResolvedValue({ ...response(), generationFingerprint: 'C'.repeat(64) });
   render(<Bracket tournamentId={7} />);

@@ -1,27 +1,80 @@
-import { validateResults } from '@/services/tournamentResultsService';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { CompetitionPresentation } from '@/components/tournaments/TournamentResultsView';
+import { structureSourceLabels } from '@/components/tournaments/competition-display';
+import { getCompetition } from '@/services/tournamentCompetitionService';
+import { validateResults } from '@/services/tournamentResultsService';
 import { getStructure } from '@/services/tournamentStartService';
 import { fixtures, readCompetition } from '@/services/tournamentResultV2Service';
-import { cn } from '@/services/utils';
 
-const statuses = {
-  CREATED: 'Chưa xếp lịch',
-  SCHEDULED: 'Đã xếp lịch',
-  IN_PROGRESS: 'Đang thi đấu',
-  COMPLETED: 'Kết thúc',
-  CANCELLED: 'Đã hủy',
-};
-const clock = new Intl.DateTimeFormat('vi-VN', {
-  dateStyle: 'short',
-  timeStyle: 'short',
-  timeZone: 'Asia/Ho_Chi_Minh',
-});
-function scheduled(value) {
-  if (!value) return 'Chưa có lịch';
-  const date = new Date(/(?:Z|[+-][0-9]{2}:[0-9]{2})$/.test(value) ? value : value + 'Z');
-  return Number.isFinite(date.getTime()) ? clock.format(date) : 'Chưa có lịch';
+function presentation(saved, competition, metadata, publicView) {
+  const matchResults = new Map(competition.matches.map((m) => [m.matchId, m]));
+  const nextMatches = new Map(saved.sources.filter((s) => s.kind === 'Winner').map((s) => [s.sourceFixture, s]));
+  const fixtureIds = new Map(saved.fixtures.map((f) => [f.number, f.id]));
+  const savedEntryIds = new Set(saved.entrants.map(({ entryId }) => entryId));
+  const entries = new Map((publicView?.entries ?? []).filter((entry) => savedEntryIds.has(entry.entryId))
+    .map((entry) => [entry.entryId, entry]));
+  const publicMatches = new Map((publicView?.rounds ?? []).flatMap((round) =>
+    round.matches.map((match) => [match.id, match]),
+  ));
+  const knockoutFixtures = saved.fixtures.filter((f) => f.group == null && !f.thirdPlace);
+  const terminal = knockoutFixtures.filter((f) => !nextMatches.has(f.number));
+  const final = terminal.length === 1 ? terminal[0] : null;
+  const matches = saved.fixtures.map((f) => {
+    const result = matchResults.get(f.id);
+    if (!result || (result.fixture != null && result.fixture !== f.number)) {
+      throw Error('INVALID_V2_RESPONSE');
+    }
+    const meta = metadata.get(f.id);
+    const publicMatch = publicMatches.get(f.id);
+    const courtName = meta?.courtName || (meta?.courtId != null
+      ? (String(meta.courtId) === publicMatch?.courtId && publicMatch.courtName) || 'Sân #' + meta.courtId
+      : null);
+    const authenticName = (side) => {
+      const entryId = side === 1 ? result.homeEntryId : result.awayEntryId;
+      const publicEntry = entries.get(entryId);
+      const name = entryId && meta?.[`team${side}TournamentTeamId`] === entryId
+        ? meta[`team${side}Name`] || publicEntry?.name : publicEntry?.name;
+      if (name) entries.set(entryId, { entryId, name, logoUrl: publicEntry?.logoUrl ?? null });
+      return name;
+    };
+    const next = nextMatches.get(f.number);
+    return {
+      id: f.id, group: f.group, roundNumber: f.round, matchNumber: f.matchNumber,
+      isFinal: f.id === final?.id, isThirdPlace: f.thirdPlace,
+      status: result.matchStatus, homeEntryId: result.homeEntryId, awayEntryId: result.awayEntryId,
+      winnerEntryId: result.winnerEntryId, team1Name: authenticName(1), team2Name: authenticName(2),
+      team1Score: result.homeScore, team2Score: result.awayScore,
+      team1LogoUrl: entries.get(result.homeEntryId)?.logoUrl, team2LogoUrl: entries.get(result.awayEntryId)?.logoUrl,
+      courtName, scheduledStartAt: meta?.scheduledStartAt,
+      nextMatchId: fixtureIds.get(next?.fixture), nextMatchSlot: next?.slot,
+    };
+  });
+  const knockout = saved.rounds.map((r) => ({
+    id: r.id, roundNumber: r.number, kind: 'KNOCKOUT',
+    matches: matches.filter((m) => m.group == null && m.roundNumber === r.number),
+  })).filter((r) => r.matches.length);
+  const labels = structureSourceLabels(saved, knockout);
+  const groups = saved.groups.map((g) => ({
+    id: 'group:' + g.number, kind: 'GROUP', name: g.name, entryIds: g.entries,
+    matches: matches.filter((m) => m.group === g.number),
+  }));
+  const standings = Object.fromEntries((competition.groups ?? []).map((g) => [
+    'group:' + g.number,
+    g.rows.map((row, index) => ({ ...row, rank: g.complete ? index + 1 : null })),
+  ]));
+  return {
+    tournament: { id: saved.tournamentId },
+    entries: saved.entrants.map(({ entryId }) => entries.get(entryId) ?? {
+      entryId, name: 'Chưa cập nhật tên đội', logoUrl: null,
+    }),
+    standings,
+    rounds: [...groups, ...knockout.map((r) => ({
+      ...r, matches: r.matches.map((m) => ({ ...m, ...labels.get(m.id) })),
+    }))],
+  };
 }
+
 async function matchMetadata(tournamentId) {
   const first = await fixtures(tournamentId);
   if (first.totalElements > 128) throw Error('INVALID_V2_RESPONSE');
@@ -42,11 +95,12 @@ export function VerifiedManagementBracket({ tournamentId, structure }) {
     setLoading(true);
     (async () => {
       const saved = revision === 0 && structure ? structure : await getStructure(tournamentId);
-      const [competition, metadata] = await Promise.all([
+      const [competition, metadata, publicView] = await Promise.all([
         saved.competition
           ? Promise.resolve(validateResults(saved.competition))
           : readCompetition(tournamentId, saved.fixtures[0].id),
         matchMetadata(tournamentId),
+        getCompetition(String(tournamentId)).catch(() => null),
       ]);
       if (
         competition.tournamentId !== String(tournamentId) ||
@@ -54,7 +108,7 @@ export function VerifiedManagementBracket({ tournamentId, structure }) {
         competition.generationFingerprint !== saved.generationFingerprint
       )
         throw Error('INVALID_V2_RESPONSE');
-      if (active) setData({ saved, competition, metadata });
+      if (active) setData(presentation(saved, competition, metadata, publicView));
     })()
       .catch((failure) => {
         if (active)
@@ -78,114 +132,17 @@ export function VerifiedManagementBracket({ tournamentId, structure }) {
       active = false;
     };
   }, [tournamentId, structure, revision]);
-  const rounds = data
-    ? [...new Set(data.saved.fixtures.map((row) => row.round))].sort((a, b) => a - b)
-    : [];
   return (
     <section aria-label="Sơ đồ thi đấu" className="min-w-0 space-y-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">Sơ đồ thi đấu</h3>
-        <Button
-          variant="outline"
-          disabled={loading}
-          onClick={() => setRevision((value) => value + 1)}
-        >
+        <Button variant="outline" disabled={loading} onClick={() => setRevision((value) => value + 1)}>
           Tải lại sơ đồ
         </Button>
       </div>
       {loading && <p role="status">Đang tải sơ đồ thi đấu…</p>}
       {error && <p role="alert">{error}</p>}
-      {data && (
-        <div className="overflow-x-auto pb-2">
-          <div className="flex min-w-max items-stretch gap-5">
-            {rounds.map((round) => (
-              <section key={round} className="flex w-72 flex-col gap-3">
-                <h4 className="text-sm font-semibold">Vòng {round}</h4>
-                <div className="flex flex-1 flex-col justify-around gap-4">
-                  {data.saved.fixtures
-                    .filter((f) => f.round === round)
-                    .map((f) => {
-                      const match = data.competition.matches.find((m) => m.matchId === f.id);
-                      const meta = data.metadata.get(f.id);
-                      return (
-                        <article
-                          key={f.id}
-                          aria-label={
-                            (meta?.team1Name || 'Chờ đội') + ' – ' + (meta?.team2Name || 'Chờ đội')
-                          }
-                          className="overflow-hidden rounded-lg border bg-card text-sm"
-                        >
-                          <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2 text-xs">
-                            <span>
-                              {f.thirdPlace
-                                ? 'Tranh hạng ba'
-                                : f.group
-                                  ? data.saved.groups.find((g) => g.number === f.group)?.name
-                                  : meta?.roundName || 'Loại trực tiếp'}
-                            </span>
-                            <span>{statuses[match.matchStatus] || match.matchStatus}</span>
-                          </div>
-                          {[0, 1].map((side) => {
-                            const entry = side === 0 ? match.homeEntryId : match.awayEntryId;
-                            const known =
-                              side === 0
-                                ? meta?.team1TournamentTeamId
-                                : meta?.team2TournamentTeamId;
-                            const name =
-                              entry && known === entry
-                                ? side === 0
-                                  ? meta.team1Name
-                                  : meta.team2Name
-                                : null;
-                            const source = data.saved.sources.find(
-                              (s) =>
-                                s.fixture === f.number &&
-                                s.slot === (side === 0 ? 'TEAM1' : 'TEAM2'),
-                            );
-                            const previous = data.saved.fixtures.find(
-                              (item) => item.number === source?.sourceFixture,
-                            );
-                            const previousMeta = previous ? data.metadata.get(previous.id) : null;
-                            const previousName =
-                              previousMeta?.team1Name && previousMeta?.team2Name
-                                ? previousMeta.team1Name + ' – ' + previousMeta.team2Name
-                                : 'cặp đấu trước';
-                            const pending =
-                              source?.kind === 'Winner'
-                                ? 'Đội thắng ' + previousName
-                                : source?.kind === 'Loser'
-                                  ? 'Đội thua ' + previousName
-                                  : 'Chờ đội vượt qua vòng bảng';
-                            return (
-                              <div
-                                key={side}
-                                className={cn(
-                                  'flex items-center justify-between gap-3 px-3 py-3',
-                                  side === 1 && 'border-t',
-                                  entry &&
-                                    match.winnerEntryId === entry &&
-                                    'bg-emerald-500/10 font-semibold',
-                                )}
-                              >
-                                <span>{name || (entry ? 'Chưa cập nhật tên đội' : pending)}</span>
-                                <span className="font-mono">
-                                  {(side === 0 ? match.homeScore : match.awayScore) ?? '—'}
-                                </span>
-                              </div>
-                            );
-                          })}
-                          <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-                            {meta?.courtName || 'Chưa có sân'} · {scheduled(meta?.scheduledStartAt)}
-                          </p>
-                        </article>
-                      );
-                    })}
-                </div>
-              </section>
-            ))}
-          </div>
-        </div>
-      )}
+      {data && <CompetitionPresentation {...data} />}
     </section>
   );
 }

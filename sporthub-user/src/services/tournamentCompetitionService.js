@@ -237,6 +237,7 @@ export function adaptCompetition(data, tournamentId) {
       id: 'group:' + g.number,
       kind: 'GROUP',
       name: g.name,
+      entryIds: g.entryIds,
       matches: [...matches.values()]
         .filter((m) => m.group === g.number)
         .sort((a, b) => a.roundNumber - b.roundNumber || a.order - b.order)
@@ -260,6 +261,17 @@ export async function getCompetition(tournamentId) {
     timeout: 15000,
   });
   return adaptCompetition(data, tournamentId);
+}
+export async function getGroupStandings(tournamentId) {
+  if (!id(tournamentId)) fail();
+  const { data } = await api.get('/tournaments/' + tournamentId + '/standings', { timeout: 15000 });
+  if (!Array.isArray(data)) fail();
+  return data.filter((row) => (
+    (id(row?.teamId) || integer(row?.teamId)) && typeof row.group === 'string' &&
+    ['played', 'wins', 'draws', 'losses', 'goalDifference', 'points', 'rank'].every(
+      (key) => Number.isSafeInteger(row[key]),
+    )
+  ));
 }
 export function competitionError(e) {
   return (

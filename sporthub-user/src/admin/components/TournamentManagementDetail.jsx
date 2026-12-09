@@ -308,19 +308,13 @@ export default function TournamentManagementDetail({ row: initialRow, statusName
         hidden={tab !== 'results'}
       >
         {visited.results && (
-          <div className="space-y-5">
-            <TournamentResultsView tournament={row} />
-            {hasPermission(['VIEW_MATCHES', 'MANAGE_MATCHES']) && (
-              <details className="rounded-xl border bg-card p-4">
-                <summary className="cursor-pointer text-sm font-semibold">
-                  Bảng điểm & trạng thái trận chi tiết
-                </summary>
-                <div className="mt-4">
-                  <TournamentCompetitionSummary tournamentId={row.id} />
-                </div>
-              </details>
+          <TournamentResultsView
+            tournament={row}
+            showStructureSources={canManage}
+            fallback={hasPermission(['VIEW_MATCHES', 'MANAGE_MATCHES']) && (
+              <TournamentCompetitionSummary tournamentId={row.id} />
             )}
-          </div>
+          />
         )}
       </section>
     </div>

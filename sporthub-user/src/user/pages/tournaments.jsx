@@ -4,7 +4,7 @@ import './tournaments.css';
 import TournamentResultsView from '@/components/tournaments/TournamentResultsView';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Trophy, Calendar, MapPin, Users, ArrowLeft, ChevronRight, Clock } from 'lucide-react';
+import { Trophy, Calendar, MapPin, Users, ChevronRight, Clock } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -451,14 +451,7 @@ function TournamentDetail({ id }) {
             />
           ) : tab === 'fixtures' ? (
             <section className="min-w-0 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-2xl font-extrabold">Vòng đấu, lịch & kết quả</h2>
-                <Button variant="outline" className="rounded-full" onClick={() => setTab('about')}>
-                  <ArrowLeft className="size-4" />
-                  Chi tiết giải
-                </Button>
-              </div>
-              <TournamentResultsView tournament={t} />
+              <TournamentResultsView tournament={t} title="Vòng đấu, lịch & kết quả" />
             </section>
           ) : (
             <div className="grid items-start gap-7 lg:grid-cols-3">

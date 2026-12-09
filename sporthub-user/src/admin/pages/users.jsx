@@ -627,14 +627,14 @@ export default function UsersPage() {
 
 
       <Card>
-        <CardHeader className="flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <CardHeader className="flex flex-wrap items-start justify-between gap-3 xl:items-center">
           <div>
             <CardTitle>Danh sách tài khoản</CardTitle>
 
             <CardDescription>{totalElements}{" "}{"tài khoản"}</CardDescription>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] gap-2 sm:w-auto sm:flex sm:flex-wrap [&>[data-slot=searchable-select]]:sm:w-46">
             <NativeSearchableSelect
               aria-label="Lọc trạng thái người dùng"
               value={statusFilter}
@@ -642,7 +642,7 @@ export default function UsersPage() {
                 setStatusFilter(e.target.value);
                 setPage(0);
               }}
-              className="border rounded p-2 bg-background"
+              className="h-10! w-full gap-2 rounded-lg bg-background px-3"
             >
               <option value="">Mọi trạng thái</option>
               <option value="ACTIVE">Hoạt động</option>
@@ -655,7 +655,7 @@ export default function UsersPage() {
                 setRoleFilter(e.target.value);
                 setPage(0);
               }}
-              className="border rounded p-2 bg-background"
+              className="h-10! w-full gap-2 rounded-lg bg-background px-3"
             >
               <option value="">Mọi vai trò</option>
               {['USER', 'OWNER', 'STAFF', 'ADMIN'].map((r) => (
@@ -669,21 +669,21 @@ export default function UsersPage() {
                 setUserSort(e.target.value);
                 setPage(0);
               }}
-              className="border rounded p-2 bg-background"
+              className="h-10! w-full gap-2 rounded-lg bg-background px-3"
             >
               <option value="id:desc">Mới nhất</option>
               <option value="username:asc">Username A-Z</option>
               <option value="email:asc">Email A-Z</option>
             </NativeSearchableSelect>
           </div>
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Username hoặc email..."
-              className="h-9 w-64 pl-8"
+              className="h-10 w-full pl-8 sm:w-56"
             />
           </div>
         </CardHeader>
