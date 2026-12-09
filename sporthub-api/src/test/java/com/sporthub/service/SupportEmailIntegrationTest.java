@@ -50,6 +50,7 @@ import org.springframework.transaction.support.*;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
 @Import({
     SupportService.class,
+    SupportVisibilityRepository.class,
     SupportAccessPolicy.class,
     SupportEmailRecipientResolver.class,
     SupportEmailNotificationListener.class,

@@ -10,6 +10,7 @@ import com.sporthub.enums.PaymentMethod;
 import com.sporthub.enums.DiscountType;
 import com.sporthub.exception.ConflictException;
 import com.sporthub.repository.BookingDetailRepository;
+import com.sporthub.repository.BookingRefundRequestRepository;
 import com.sporthub.repository.BookingRepository;
 import com.sporthub.repository.ReviewRepository;
 import com.sporthub.repository.VoucherUsageRepository;
@@ -51,6 +52,7 @@ import static org.mockito.Mockito.*;
     BookingCancellationService.class,
     BookingRefundPolicy.class,
     BookingRefundService.class,
+    BookingRefundRequestRepository.class,
     ReviewManagementService.class
 })
 class BookingWorkflowIntegrationTest {
