@@ -234,7 +234,13 @@ test('Refund Policy A browser fixtures', async (t) => {
         const trackRefund = page.getByRole('button', { name: 'Chờ hoàn tiền', exact: true });
         await trackRefund.click();
         const refundDialog = page.getByRole('dialog', { name: 'Hoàn tiền lượt đặt #81' });
-        await expect(refundDialog.getByText('Test Bank · tài khoản •••• 3456')).toBeVisible();
+        await expect(refundDialog.getByText('Test Bank', { exact: true })).toBeVisible();
+        await expect(refundDialog.getByText('•••• 3456', { exact: true })).toBeVisible();
+        await expect(refundDialog.getByText('16:20 · 11/11/2026', { exact: true })).toBeVisible();
+        assert.equal(await refundDialog.evaluate((element) => element.scrollWidth > element.clientWidth), false);
+        const output = resolve(process.env.REFUND_BROWSER_ARTIFACTS || '../sporthub-api/target/prompt12');
+        await mkdir(output, { recursive: true });
+        await refundDialog.screenshot({ path: resolve(output, 'refund-status-mobile.png') });
         await page.keyboard.press('Escape');
         await expect(refundDialog).toBeHidden();
         await expect(trackRefund).toBeFocused();

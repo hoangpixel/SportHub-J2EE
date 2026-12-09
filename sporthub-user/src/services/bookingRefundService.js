@@ -29,5 +29,6 @@ export const refundLabels = {
   PENDING: 'Chờ hoàn tiền',
   PROCESSING: 'Đang xử lý hoàn tiền',
   NEEDS_DETAILS: 'Cần bổ sung thông tin ngân hàng',
+  RECONCILING: 'Chờ đối soát chuyển khoản',
   REFUNDED: 'Đã hoàn tiền',
 };

@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader, StatCard, StatusBadge } from '@/components/shared';
+import { refundTimestamp } from '@/components/booking-refund-details';
 import { AdminBookingRefund } from '@/admin/components/booking-refund-panel';
 import {
   adminPaymentApi,
@@ -52,7 +53,7 @@ function TransactionOverview({ payment }) {
     ['Phương thức', paymentMethods[payment.method] || payment.method],
     ['Thanh toán lúc', paymentTimestamp(payment.paidAt)],
     ['Mã giao dịch', payment.transactionCode],
-    ['Hoàn tiền lúc', payment.refundedAt && paymentTimestamp(payment.refundedAt)],
+    ['Hoàn tiền lúc', payment.refundedAt && refundTimestamp(payment.refundedAt)],
     ['Mã đối soát hoàn tiền', payment.refundTransactionCode],
   ];
   const reconciliation = [
@@ -153,7 +154,9 @@ function PaymentDetail({ payment, canRefund, startInRefundQueue, finalFocus, onC
             <div className="shrink-0 border-b px-4 py-2.5 sm:px-5">
               <TabsList aria-label="Chi tiết thanh toán" className="h-9 gap-1">
                 <TabsTrigger value="transaction" disabled={busy} className="px-3">Giao dịch</TabsTrigger>
-                <TabsTrigger value="refund" disabled={busy} className="px-3">Hoàn tiền</TabsTrigger>
+                <TabsTrigger value="refund" disabled={busy} className="gap-1.5 px-3">
+                  <Receipt aria-hidden="true" className="size-3.5" /> Hoàn tiền
+                </TabsTrigger>
               </TabsList>
             </div>
             <TabsContent value="transaction" className="min-h-0 overflow-y-auto px-4 py-4 sm:px-5">
@@ -180,7 +183,7 @@ function PaymentManagement({ token }) {
   const [state, setState] = useState({ loading: true });
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
-  const [refundQueue, setRefundQueue] = useState(false);
+  const [requestedTab, setRequestedTab] = useState('transactions');
   const [selected, setSelected] = useState(null);
   const [notice, setNotice] = useState('');
   const detailTrigger = useRef(null);
@@ -197,9 +200,15 @@ function PaymentManagement({ token }) {
           setState({ access });
           return;
         }
-        const result = mapPaymentPage(refundQueue && access.canRefund
-          ? await adminPaymentApi.refundQueue(page, token)
-          : await adminPaymentApi.list(access.scope, page, token));
+        let response;
+        if (access.canRefund && requestedTab === 'refunds') {
+          response = await adminPaymentApi.refundQueue(page, token);
+        } else if (access.canRefund && requestedTab === 'reconciliation') {
+          response = await adminPaymentApi.reconciliationQueue(page, token);
+        } else {
+          response = await adminPaymentApi.list(access.scope, page, token);
+        }
+        const result = mapPaymentPage(response);
         if (active && token === paymentSessionToken()) setState({ access, result });
       } catch (error) {
         if (active && token === paymentSessionToken()) {
@@ -211,7 +220,7 @@ function PaymentManagement({ token }) {
     return () => {
       active = false;
     };
-  }, [page, revision, token, refundQueue]);
+  }, [page, revision, token, requestedTab]);
   const rows = state.result?.rows || [];
   const totals = paymentTotals(rows);
   const normalized = query.trim().toLocaleLowerCase('vi-VN');
@@ -232,8 +241,9 @@ function PaymentManagement({ token }) {
       ),
   );
   const selection = rows.find((payment) => payment.id === selected);
-  const queueSelected = Boolean(refundQueue && state.access?.canRefund);
-  const listTab = queueSelected ? 'refunds' : 'transactions';
+  const listTab = state.access?.canRefund ? requestedTab : 'transactions';
+  const queueSelected = listTab === 'refunds';
+  const reconciliationSelected = listTab === 'reconciliation';
   const refresh = () => {
     setSelected(null);
     setNotice('');
@@ -250,7 +260,7 @@ function PaymentManagement({ token }) {
     setFilter('all');
     setQuery('');
     setNotice('');
-    setRefundQueue(value === 'refunds');
+    setRequestedTab(value);
   };
   const openDetails = (id, trigger) => {
     detailTrigger.current = trigger;
@@ -279,7 +289,7 @@ function PaymentManagement({ token }) {
         </p>
       ) : (
         <>
-          {!queueSelected && (
+          {!queueSelected && !reconciliationSelected && (
             <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Tổng tiền trang hiện tại">
               <StatCard label="Đã thu" value={state.result ? paymentMoney(totals.amount) : '—'} icon={Wallet} />
               <StatCard label="Giao dịch đã thu" value={state.result ? String(totals.count) : '—'} icon={Banknote} />
@@ -302,16 +312,17 @@ function PaymentManagement({ token }) {
           {notice && <p role="status" className="rounded-lg border bg-card px-4 py-2 text-sm">{notice}</p>}
           <Tabs value={listTab} onValueChange={changeListTab} className="min-w-0 gap-3">
             {state.access?.canRefund && (
-              <TabsList className="h-10 max-w-full gap-1 border" aria-label="Danh sách thanh toán">
+              <TabsList className="h-auto max-w-full flex-wrap gap-1 border" aria-label="Danh sách thanh toán">
                 <TabsTrigger value="transactions" className="px-3">Giao dịch</TabsTrigger>
                 <TabsTrigger value="refunds" className="px-3">Hàng chờ hoàn tiền</TabsTrigger>
+                <TabsTrigger value="reconciliation" className="px-3">Khoản cần đối soát</TabsTrigger>
               </TabsList>
             )}
             <TabsContent value={listTab} className="min-w-0">
               <Card className="min-w-0 gap-0 py-0">
                 <CardHeader className="gap-3 border-b py-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <CardTitle>{queueSelected ? 'Yêu cầu hoàn tiền' : 'Danh sách giao dịch'}</CardTitle>
+                    <CardTitle>{reconciliationSelected ? 'Khoản cần đối soát' : queueSelected ? 'Yêu cầu hoàn tiền' : 'Danh sách giao dịch'}</CardTitle>
                     {state.result && (
                       <span className="text-sm text-muted-foreground">
                         {state.result.totalElements} {queueSelected ? 'yêu cầu' : 'giao dịch'}
@@ -431,7 +442,7 @@ function PaymentManagement({ token }) {
                           <TableCell colSpan={7} className="p-8 text-center text-muted-foreground">
                             {rows.length
                               ? 'Không có giao dịch phù hợp trong trang này.'
-                              : queueSelected ? 'Hàng chờ hoàn tiền đang trống.' : 'Chưa có giao dịch trong phạm vi này.'}
+                              : listTab !== 'transactions' ? 'Hàng chờ đang trống.' : 'Chưa có giao dịch trong phạm vi này.'}
                           </TableCell>
                         </TableRow>
                       )}
@@ -440,7 +451,9 @@ function PaymentManagement({ token }) {
                 </CardContent>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-sm">
                   <p className="text-xs text-muted-foreground">
-                    {queueSelected ? 'Yêu cầu được sắp theo hạn xử lý.' : 'Tìm kiếm, bộ lọc và số liệu theo trang hiện tại.'}
+                    {reconciliationSelected
+                      ? 'Mở giao dịch để xem tiền đã nhận và lý do. Đối chiếu sao kê trước khi xử lý.'
+                      : queueSelected ? 'Yêu cầu được sắp theo hạn xử lý.' : 'Tìm kiếm, bộ lọc và số liệu theo trang hiện tại.'}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
@@ -468,7 +481,7 @@ function PaymentManagement({ token }) {
               </Card>
             </TabsContent>
           </Tabs>
-          {selection && <PaymentDetail key={selection.id} payment={selection} canRefund={state.access?.canRefund}
+          {selection && <PaymentDetail key={selection.id} payment={selection} canRefund={state.access?.canRefund && !reconciliationSelected}
             startInRefundQueue={queueSelected} finalFocus={detailTrigger}
             onConfirmed={refundConfirmed} onClose={() => setSelected(null)} />}
         </>

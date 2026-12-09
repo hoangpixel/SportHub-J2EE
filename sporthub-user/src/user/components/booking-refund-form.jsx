@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Download, Info } from 'lucide-react';
+import { RefundAmount, RefundBankAccount, RefundDate } from '@/components/booking-refund-details';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { apiError, money } from '@/services/bookingService';
-import { bookingRefundApi, refundLabels } from '@/services/bookingRefundService';
+import { apiError } from '@/services/bookingService';
+import { bookingRefundApi } from '@/services/bookingRefundService';
 
 export const emptyBank = { bankName: '', accountNumber: '', accountHolder: '' };
 
@@ -15,12 +17,13 @@ export function RefundBankFields({ bank, onChange, disabled }) {
   return (
     <fieldset disabled={disabled} className="space-y-3">
       {fields.map(({ key, label, ...rules }) => (
-        <label key={key} className="block text-sm">
+        <label key={key} className="grid gap-1.5 text-sm font-medium">
           {label}
           <Input
             {...rules}
             required
             autoComplete="off"
+            className="h-10 font-normal"
             value={bank[key]}
             onChange={(event) => onChange({ ...bank, [key]: event.target.value })}
           />
@@ -34,8 +37,10 @@ export function CustomerRefund({ refund, onUpdate }) {
   const [bank, setBank] = useState(emptyBank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const pending = useRef(false);
   const run = async (action) => {
-    if (busy) return;
+    if (pending.current) return;
+    pending.current = true;
     setBusy(true);
     setError('');
     try {
@@ -43,37 +48,54 @@ export function CustomerRefund({ refund, onUpdate }) {
     } catch (failure) {
       setError(apiError(failure));
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   };
   return (
-    <div className="space-y-2 text-sm">
-      <strong>{refundLabels[refund.status]} · {money(refund.amount)}</strong>
-      <p>{refund.bankName} · tài khoản •••• {refund.accountLastFour}</p>
-      <p>Đã yêu cầu lúc {String(refund.requestedAt).replace('T', ' ').slice(0, 16)}</p>
-      {['PENDING', 'PROCESSING'].includes(refund.status) && (
-        <p>Hạn xử lý {String(refund.dueAt).replace('T', ' ').slice(0, 16)}{refund.overdue ? ' · Quá hạn' : ''}</p>
-      )}
+    <div className="space-y-4 text-sm" aria-busy={busy}>
+      <RefundAmount refund={refund} />
+      <RefundBankAccount refund={refund} />
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border p-4">
+        <RefundDate label="Ngày gửi yêu cầu" value={refund.requestedAt} />
+        {['PENDING', 'PROCESSING', 'RECONCILING'].includes(refund.status) && (
+          <RefundDate label="Hạn xử lý" value={refund.dueAt} />
+        )}
+        {refund.status === 'REFUNDED' && (
+          <RefundDate label="Đã chuyển tiền" value={refund.transferredAt || refund.confirmedAt} />
+        )}
+      </dl>
       {refund.status === 'NEEDS_DETAILS' && (
-        <form className="space-y-3" onSubmit={(event) => {
+        <form className="space-y-4 rounded-xl border p-4" onSubmit={(event) => {
           event.preventDefault();
           run(async () => {
             onUpdate(await bookingRefundApi.correct(refund.bookingId, bank));
             setBank(emptyBank);
           });
         }}>
-          <p>{refund.correctionNote}</p>
+          <div className="space-y-1">
+            <h4 className="font-semibold">Bổ sung thông tin nhận tiền</h4>
+            {refund.correctionNote && (
+              <p className="flex gap-2 leading-relaxed text-muted-foreground">
+                <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{refund.correctionNote}</span>
+              </p>
+            )}
+          </div>
           <RefundBankFields bank={bank} onChange={setBank} disabled={busy} />
-          <Button type="submit" disabled={busy}>Gửi lại thông tin</Button>
+          <Button type="submit" disabled={busy} className="w-full sm:w-auto">
+            {busy ? 'Đang gửi…' : refund.accountLastFour ? 'Gửi lại thông tin' : 'Gửi thông tin nhận tiền'}
+          </Button>
         </form>
       )}
       {refund.hasBill && (
-        <Button type="button" variant="outline" disabled={busy}
+        <Button type="button" variant="outline" disabled={busy} className="w-full sm:w-auto"
           onClick={() => run(() => bookingRefundApi.saveBill(refund.bookingId))}>
-          Tải bill hoàn tiền
+          <Download aria-hidden="true" />
+          {busy ? 'Đang tải…' : 'Tải chứng từ hoàn tiền'}
         </Button>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 leading-relaxed text-destructive">{error}</p>}
     </div>
   );
 }

@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url),
   path = process.env.PLAYWRIGHT_MODULE || 'playwright';
 const { chromium } = require(path),
   { expect } = require(path + '/test');
-const base = 'http://127.0.0.1:5173',
+const base = process.env.FINAL_MVP_FRONTEND_URL || 'http://127.0.0.1:5173',
   out = resolve('../sporthub-api/target/final-mvp');
 const profile = (role = 'ADMIN') => ({
   id: 1,
@@ -449,11 +449,21 @@ test('Final MVP browser fixtures', async (t) => {
       },
       async ({ page, calls }) => {
         await page.goto(base + '/payment-history');
-        await expect(
-          page.getByText('Tiền gốc: 100.000đ · Đã hoàn: 70.000đ · Ròng: 30.000đ'),
-        ).toBeVisible();
+        const transaction = page.getByRole('listitem', { name: 'Giao dịch #51' });
+        for (const amount of ['100.000đ', '70.000đ', '30.000đ']) {
+          await expect(transaction.getByText(amount, { exact: true })).toBeVisible();
+        }
+        await expect(transaction.getByText('Mô phỏng', { exact: true })).toBeVisible();
+        await expect(transaction.getByText('PARTIALLY_REFUNDED', { exact: true })).toHaveCount(0);
+        const summary = page.getByRole('region', { name: 'Tổng quan trang 1' });
+        await expect(summary.getByText('0đ', { exact: true })).toHaveCount(3);
+        await page.getByRole('button', { name: 'Đã thanh toán', exact: true }).click();
+        await expect(transaction).toHaveCount(0);
+        await page.getByRole('button', { name: 'Đã hoàn tiền', exact: true }).click();
+        await expect(transaction).toBeVisible();
         await page.getByRole('button', { name: 'Trang sau', exact: true }).click();
-        await expect(page.getByText('Payment #52 · Booking #61')).toBeVisible();
+        await expect(page.getByRole('listitem', { name: 'Giao dịch #52' })).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Tổng quan trang 2' })).toBeVisible();
         await page.reload();
         assert.ok(calls.some((c) => c.path === '/payments/my' && c.params.page === '1'));
         assert.ok(calls.every((c) => !c.path.startsWith('/admin/payments')));
@@ -531,11 +541,7 @@ test('Final MVP browser fixtures', async (t) => {
         await expect(
           page.getByRole('button', {
             name:
-              route === '/admin'
-                ? 'Tải lại tổng quan'
-                : route === '/payment-history'
-                  ? 'Tải lại thanh toán'
-                  : 'Tải lại dữ liệu',
+              route === '/admin' ? 'Tải lại tổng quan' : 'Tải lại dữ liệu',
             exact: true,
           }),
         ).toBeEnabled();

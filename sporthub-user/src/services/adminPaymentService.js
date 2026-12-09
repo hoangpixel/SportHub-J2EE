@@ -18,6 +18,9 @@ export const adminPaymentApi = {
   refundQueue: (page, token) => client
     .get('/admin/payments/refund-queue', { ...session(token), params: { page, size: 10 } })
     .then(({ data }) => data),
+  reconciliationQueue: (page, token) => client
+    .get('/admin/payments/reconciliation-queue', { ...session(token), params: { page, size: 10 } })
+    .then(({ data }) => data),
 };
 
 export function paymentAccess(profile) {
@@ -32,8 +35,8 @@ export function paymentAccess(profile) {
 
 export const paymentStates = {
   COMPLETED: { label: 'Đã thanh toán', tone: 'success' },
-  REFUNDED: { label: 'Đã hoàn toàn phần', tone: 'destructive' },
-  PARTIALLY_REFUNDED: { label: 'Đã hoàn một phần', tone: 'warning' },
+  REFUNDED: { label: 'Đã hoàn toàn phần', tone: 'success' },
+  PARTIALLY_REFUNDED: { label: 'Đã hoàn một phần', tone: 'success' },
   PENDING: { label: 'Đang chờ', tone: 'info' },
   FAILED: { label: 'Thất bại', tone: 'neutral' },
 };

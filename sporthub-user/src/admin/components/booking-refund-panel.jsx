@@ -1,48 +1,56 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Download, FileUp, Landmark } from 'lucide-react';
-import { StatusBadge } from '@/components/shared';
+import { ArrowLeft, ArrowUpRight, CircleAlert, Download, FileUp, ReceiptText } from 'lucide-react';
+import { RefundAmount, RefundBankAccount, RefundDate, refundTimestamp } from '@/components/booking-refund-details';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { apiError, money } from '@/services/bookingService';
-import { bookingRefundApi, refundLabels } from '@/services/bookingRefundService';
+import { apiError } from '@/services/bookingService';
+import { bookingRefundApi } from '@/services/bookingRefundService';
 
-const dateTime = (value) => value
-  ? value.slice(11, 16) + ' · ' + value.slice(0, 10).split('-').reverse().join('/')
-  : '—';
-
-const refundTones = {
-  PENDING: 'warning',
-  PROCESSING: 'info',
-  NEEDS_DETAILS: 'warning',
-  REFUNDED: 'success',
-};
+const footerStyle =
+  'sticky bottom-0 z-10 -mx-4 -mb-4 flex justify-end border-t bg-popover px-4 py-3 sm:-mx-5 sm:px-5';
 
 function RefundTransferForm({ amount, busy, onSubmit }) {
+  const [filename, setFilename] = useState('');
   return (
     <form className="space-y-4" onSubmit={onSubmit}>
-      <fieldset disabled={busy} className="grid min-w-0 gap-4 min-[480px]:grid-cols-2">
-        <label className="grid min-w-0 gap-1.5 font-medium min-[480px]:col-span-2">
+      <fieldset disabled={busy} className="grid min-w-0 gap-4 rounded-xl border bg-card p-4 min-[520px]:grid-cols-2">
+        <label className="grid min-w-0 content-start gap-1.5 font-medium">
           Số tiền đã chuyển (đồng)
           <Input name="amount" type="number" min="1" step="1" required
             placeholder={String(amount)} className="h-10 font-normal tabular-nums" />
         </label>
-        <label className="grid min-w-0 gap-1.5 font-medium min-[480px]:col-span-2">
-          Thời điểm chuyển (giờ Việt Nam)
+        <label className="grid min-w-0 content-start gap-1.5 font-medium">
+          Thời điểm chuyển
           <Input name="transferredAt" type="datetime-local" required
             className="h-10 min-w-0 max-w-full font-normal" />
+          <span className="text-xs font-normal text-muted-foreground">Giờ Việt Nam (UTC+7)</span>
         </label>
-        <p className="min-[480px]:col-span-2 text-xs text-muted-foreground">
-          Hệ thống tự tạo mã đối soát hoàn tiền. Mã giao dịch ngân hàng đầy đủ nằm trên chứng từ tải lên.
-        </p>
-        <label className="grid min-w-0 gap-1.5 rounded-xl border border-dashed bg-muted/25 p-3 min-[480px]:col-span-2">
-          <span className="flex items-center gap-2 font-medium"><FileUp size={16} /> Chứng từ hoàn tiền</span>
-          <span className="text-xs text-muted-foreground">PDF, PNG hoặc JPEG · Tối đa 4 MB</span>
-          <Input name="bill" type="file" accept="application/pdf,image/png,image/jpeg" required
-            className="h-auto min-h-10 min-w-0 max-w-full border-0 bg-transparent px-0 py-0 text-sm font-normal text-muted-foreground file:mr-3 file:h-10 file:cursor-pointer file:rounded-lg file:bg-primary file:px-4 file:text-primary-foreground file:font-semibold hover:file:bg-primary/90" />
+        <label className="grid min-w-0 gap-1.5 font-medium min-[520px]:col-span-2">
+          Mã giao dịch ngân hàng
+          <Input name="transactionCode" autoComplete="off" maxLength={100} required className="h-10 font-normal" />
+        </label>
+        <label className="relative flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-dashed bg-muted/30 p-3 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30 hover:border-primary/50 min-[520px]:col-span-2">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-background text-primary">
+            <FileUp aria-hidden="true" className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Chứng từ hoàn tiền</span>
+            <span className="mt-0.5 block break-all text-xs text-muted-foreground" aria-live="polite">
+              {filename || 'PDF, PNG hoặc JPEG · Tối đa 4 MB'}
+            </span>
+          </span>
+          <span aria-hidden="true" className="rounded-md border bg-background px-2.5 py-1.5 text-xs font-medium">
+            {filename ? 'Đổi tệp' : 'Chọn tệp'}
+          </span>
+          <input name="bill" type="file" accept="application/pdf,image/png,image/jpeg" required
+            aria-label="Chứng từ hoàn tiền"
+            onChange={(event) => setFilename(event.target.files?.[0]?.name ?? '')}
+            className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
         </label>
       </fieldset>
-      <div className="flex justify-end border-t pt-4">
+      <div className={footerStyle}>
         <Button type="submit" disabled={busy} className="w-full sm:w-auto">
+          <ReceiptText aria-hidden="true" />
           {busy ? 'Đang lưu…' : 'Xác nhận đã chuyển'}
         </Button>
       </div>
@@ -99,38 +107,24 @@ export function AdminBookingRefund({ bookingId, onConfirmed, onBusyChange }) {
     : <p className="py-5 text-muted-foreground">Giao dịch này chưa có yêu cầu hoàn tiền để xử lý.</p>;
 
   const canProcess = refund.status === 'PROCESSING' && refund.handledByMe;
-  const view = canProcess ? mode : 'summary';
+  const canReconcile = refund.status === 'RECONCILING';
+  const view = canProcess || canReconcile ? mode : 'summary';
   const openView = (next) => {
     setError('');
     setMode(next);
   };
   return (
-    <section className="space-y-4 text-sm">
+    <section className="space-y-4 text-sm" aria-busy={busy}>
       {view !== 'summary' && (
         <Button type="button" variant="ghost" size="sm" className="-ml-2"
           autoFocus disabled={busy} onClick={() => openView('summary')}>
           <ArrowLeft /> Quay lại yêu cầu
         </Button>
       )}
-      <div className="space-y-3 rounded-xl border bg-muted/45 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            <h3 className="text-xs font-medium text-muted-foreground">Số tiền hoàn</h3>
-            <p className="text-2xl font-semibold tracking-tight tabular-nums">{money(refund.amount)}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <StatusBadge tone={refundTones[refund.status]}>{refundLabels[refund.status]}</StatusBadge>
-            {refund.overdue && <StatusBadge tone="destructive">Quá hạn</StatusBadge>}
-          </div>
-        </div>
-        {view === 'transfer' && (
-          <div className="space-y-1 border-t pt-2.5">
-            <p className="text-xs text-muted-foreground">Chuyển đến</p>
-            <p className="break-words font-medium">{refund.bankName} · <span className="tabular-nums">{refund.accountNumber}</span></p>
-            <p className="break-words text-muted-foreground">{refund.accountHolder}</p>
-          </div>
-        )}
-      </div>
+      <RefundAmount refund={refund} showReference />
+      {(view === 'summary' || (view === 'started' && refund.accountNumber)) && (
+        <RefundBankAccount refund={refund} reveal={view === 'started'} />
+      )}
       {error && (
         <p role="alert" className="rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-destructive">
           {error}
@@ -138,40 +132,15 @@ export function AdminBookingRefund({ bookingId, onConfirmed, onBusyChange }) {
         </p>
       )}
       {view === 'summary' && (
-        <section className="rounded-xl border p-4" aria-label="Tài khoản nhận hoàn">
-          <h4 className="mb-3 flex items-center gap-2 font-semibold"><Landmark size={16} /> Tài khoản nhận hoàn</h4>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-            <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">Ngân hàng</dt>
-              <dd className="mt-1 break-words font-medium">{refund.bankName}</dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">Số tài khoản</dt>
-              <dd className="mt-1 break-all font-semibold tabular-nums">{refund.accountNumber}</dd>
-            </div>
-            <div className="col-span-2 min-w-0">
-              <dt className="text-xs text-muted-foreground">Chủ tài khoản</dt>
-              <dd className="mt-1 break-words font-medium">{refund.accountHolder}</dd>
-            </div>
-          </dl>
-        </section>
-      )}
-      {view === 'summary' && (
         <div className="space-y-4">
-          <dl className="grid grid-cols-2 gap-3">
-            <div>
-              <dt className="text-xs text-muted-foreground">Gửi yêu cầu</dt>
-              <dd className="mt-1">{dateTime(refund.requestedAt)}</dd>
-            </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border p-4">
+            <RefundDate label="Ngày gửi yêu cầu" value={refund.requestedAt} />
             {refund.status !== 'REFUNDED' && (
-              <div>
-                <dt className="text-xs text-muted-foreground">Hạn xử lý</dt>
-                <dd className="mt-1">{dateTime(refund.dueAt)}</dd>
-              </div>
+              <RefundDate label="Hạn xử lý" value={refund.dueAt} />
             )}
             {refund.customerNote && (
               <div className="col-span-2">
-                <dt className="text-xs text-muted-foreground">Lý do khách hủy sân</dt>
+                <dt className="text-xs text-muted-foreground">Lý do hủy lượt đặt</dt>
                 <dd className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{refund.customerNote}</dd>
               </div>
             )}
@@ -183,32 +152,84 @@ export function AdminBookingRefund({ bookingId, onConfirmed, onBusyChange }) {
             )}
           </dl>
           {refund.status === 'PENDING' && (
-            <Button type="button" disabled={busy} onClick={() => update('claim')}>Nhận xử lý</Button>
+            <div className={footerStyle}>
+              <Button type="button" disabled={busy} className="w-full sm:w-auto" onClick={() => update('claim')}>Nhận xử lý</Button>
+            </div>
           )}
           {refund.status === 'PROCESSING' && !canProcess && <p>Quản trị viên khác đang xử lý yêu cầu này.</p>}
           {canProcess && (
-            <div className="space-y-3 border-t pt-4">
-              <Button type="button" disabled={busy} className="w-full sm:w-auto" onClick={() => openView('transfer')}>
-                Ghi nhận chuyển khoản <ArrowUpRight />
-              </Button>
+            <>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" size="sm" disabled={busy}
                   onClick={() => openView('correction')}>Yêu cầu sửa thông tin</Button>
                 <Button type="button" variant="ghost" size="sm" disabled={busy}
                   onClick={() => openView('release')}>Trả về hàng chờ</Button>
               </div>
-            </div>
+              <div className={footerStyle}>
+                <Button type="button" disabled={busy} className="w-full sm:w-auto" onClick={() => openView('begin')}>
+                  Bắt đầu chuyển khoản <ArrowUpRight aria-hidden="true" />
+                </Button>
+              </div>
+            </>
+          )}
+          {canReconcile && (
+            <>
+              <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 leading-relaxed">
+                {refund.transferStartedAt
+                ? `Đã bắt đầu lúc ${refundTimestamp(refund.transferStartedAt)}.`
+                : 'Yêu cầu từ quy trình cũ chưa có dấu thời gian bắt đầu.'}{' '}
+                Hãy kiểm tra lịch sử ngân hàng trước khi ghi nhận kết quả.</p>
+              {refund.handledByMe && refund.accountNumber && (
+                <Button type="button" variant="outline" disabled={busy}
+                  onClick={() => openView('started')}>Xem tài khoản để đối chiếu</Button>
+              )}
+              <div className={footerStyle}>
+                <Button type="button" disabled={busy} className="w-full sm:w-auto" onClick={() => openView('transfer')}>
+                  Đối soát giao dịch
+                </Button>
+              </div>
+            </>
           )}
           {refund.hasBill && (
-            <div className="space-y-2 border-t pt-4">
-              <p className="break-words">Đã chuyển {dateTime(refund.transferredAt)} · Mã đối soát {refund.transactionCode}</p>
+            <div className="space-y-3 rounded-xl border p-4">
+              <dl className="grid grid-cols-2 gap-3">
+                <RefundDate label="Đã chuyển tiền" value={refund.transferredAt} />
+                {refund.transactionCode && (
+                  <div className="min-w-0">
+                    <dt className="text-xs text-muted-foreground">Mã đối soát</dt>
+                    <dd className="mt-1 break-all font-mono">{refund.transactionCode}</dd>
+                  </div>
+                )}
+              </dl>
               <Button type="button" variant="outline" disabled={busy}
                 onClick={() => run(() => bookingRefundApi.saveBill(bookingId, true))}>
-                <Download /> Tải chứng từ
+                <Download aria-hidden="true" /> Tải chứng từ hoàn tiền
               </Button>
             </div>
           )}
         </div>
+      )}
+      {view === 'begin' && canProcess && (
+        <section className="space-y-4">
+          <p className="flex gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 leading-relaxed">
+            <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            Bước này lưu ý định chuyển khoản và khóa thông tin tài khoản nhận. Kiểm tra lịch sử ngân hàng trước khi chuyển.
+          </p>
+          <div className={footerStyle}>
+            <Button type="button" disabled={busy} className="w-full sm:w-auto" onClick={() => run(async () => {
+              setRefund(await bookingRefundApi.adminUpdate(bookingId, 'begin-transfer'));
+              setMode('started');
+            })}>Xác nhận bắt đầu</Button>
+          </div>
+        </section>
+      )}
+      {view === 'started' && (
+        <section className="space-y-3">
+          <p className="leading-relaxed text-muted-foreground">Sau khi chuyển khoản, dùng mã giao dịch ngân hàng và chứng từ để đối soát. Nếu chưa rõ kết quả, hãy kiểm tra lịch sử giao dịch trước.</p>
+          <div className={footerStyle}>
+            <Button type="button" disabled={busy} className="w-full sm:w-auto" onClick={() => openView('transfer')}>Đối soát giao dịch</Button>
+          </div>
+        </section>
       )}
       {view === 'transfer' && (
         <section className="space-y-4">
@@ -240,7 +261,9 @@ export function AdminBookingRefund({ bookingId, onConfirmed, onBusyChange }) {
             <textarea name="reason" required maxLength={500} rows={3} disabled={busy}
               className="resize-y rounded-lg border bg-background p-3 font-normal focus-visible:outline-ring" />
           </label>
-          <Button type="submit" disabled={busy}>Gửi yêu cầu cập nhật</Button>
+          <div className={footerStyle}>
+            <Button type="submit" disabled={busy} className="w-full sm:w-auto">Gửi yêu cầu cập nhật</Button>
+          </div>
         </form>
       )}
       {view === 'release' && (

@@ -118,9 +118,9 @@ test('Admin Payment browser fixtures', async (t) => {
         await run({ page, calls });
         assert.deepEqual(errors, []);
         assert.deepEqual(unexpected, []);
-        assert.ok(
-          calls.every((call) => call.method === 'GET'),
-          'Payment UI must be read-only',
+        assert.deepEqual(
+          calls.filter(({ method }) => method !== 'GET').map(({ method, path }) => `${method} ${path}`),
+          options.mutations ?? [],
         );
       } finally {
         await context.close();
@@ -167,17 +167,20 @@ test('Admin Payment browser fixtures', async (t) => {
       {
         mobile,
         profile: profile('ADMIN', ['VIEW_PAYMENTS', 'REFUND_PAYMENT']),
+        mutations: ['PUT /admin/bookings/91/refund/begin-transfer'],
         route: async ({ path, json }) => {
           if (path === '/admin/payments' || path === '/admin/payments/refund-queue') {
             await json(paged([{ ...fixture, mock: false, refundRequestedAmount: 180000 }]));
             return true;
           }
-          if (path === '/admin/bookings/91/refund') {
+          if (path === '/admin/bookings/91/refund' || path === '/admin/bookings/91/refund/begin-transfer') {
+            const started = path.endsWith('/begin-transfer');
             await json({
-              bookingId: 91, status: 'PROCESSING', handledByMe: true, amount: 180000,
+              bookingId: 91, status: started ? 'RECONCILING' : 'PROCESSING', handledByMe: true, amount: 180000,
               requestedAt: '2026-12-07T16:46:00', dueAt: '2026-12-10T16:46:00',
-              bankName: 'Ngân hàng thử nghiệm', accountHolder: 'Khách thử nghiệm',
-              accountNumber: '00012345', customerNote: 'Thay đổi lịch chơi',
+              bankName: 'Ngân hàng thử nghiệm', accountHolder: started ? 'Khách thử nghiệm' : null,
+              accountLastFour: '2345', accountNumber: started ? '00012345' : null,
+              transferStartedAt: started ? '2026-12-07T17:00:00' : null, customerNote: 'Thay đổi lịch chơi',
             });
             return true;
           }
@@ -190,19 +193,23 @@ test('Admin Payment browser fixtures', async (t) => {
         await open(page);
         const detail = sheet(page);
         await expect(detail.getByRole('tab', { name: 'Hoàn tiền' })).toHaveAttribute('aria-selected', 'true');
+        await expect(detail.getByText('00012345')).toHaveCount(0);
+        await detail.getByRole('button', { name: 'Yêu cầu sửa thông tin' }).click();
+        await expect(detail.getByLabel('Thông tin ngân hàng cần sửa')).toBeVisible();
+        await detail.getByRole('button', { name: 'Quay lại yêu cầu' }).click();
+        await detail.getByRole('button', { name: 'Bắt đầu chuyển khoản' }).click();
+        await detail.getByRole('button', { name: 'Xác nhận bắt đầu' }).click();
         await expect(detail.getByText('00012345')).toBeVisible();
-        await expect(detail.getByLabel('Mã giao dịch', { exact: true })).toHaveCount(0);
-        await detail.getByRole('button', { name: 'Ghi nhận chuyển khoản' }).click();
-        await expect(detail.getByLabel('Mã giao dịch', { exact: true })).toBeVisible();
+        await detail.getByRole('button', { name: 'Đối soát giao dịch' }).click();
+        await expect(detail.getByLabel('Mã giao dịch ngân hàng', { exact: true })).toBeVisible();
         await expect(detail.getByLabel(/Chứng từ hoàn tiền/)).toHaveAttribute('required', '');
         await expect(detail.getByLabel('Thông tin ngân hàng cần sửa')).toHaveCount(0);
         await expect(page.getByRole('dialog')).toHaveCount(1);
         assert.equal(await detail.evaluate((element) => element.scrollWidth > element.clientWidth), false);
         await page.screenshot({ path: resolve(output, `refund-${mobile ? 'mobile' : 'desktop'}.png`) });
         await detail.getByRole('button', { name: 'Quay lại yêu cầu' }).click();
-        await detail.getByRole('button', { name: 'Yêu cầu sửa thông tin' }).click();
-        await expect(detail.getByLabel('Thông tin ngân hàng cần sửa')).toBeVisible();
-        await expect(detail.getByLabel('Mã giao dịch', { exact: true })).toHaveCount(0);
+        await expect(detail.getByRole('button', { name: 'Yêu cầu sửa thông tin' })).toHaveCount(0);
+        await expect(detail.getByRole('button', { name: 'Trả về hàng chờ' })).toHaveCount(0);
         assert.ok(calls.some(({ path }) => path === '/admin/payments/refund-queue'));
       },
     );

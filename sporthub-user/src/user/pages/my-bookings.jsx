@@ -7,6 +7,7 @@ import {
   Clock3,
   MapPin,
   Plus,
+  ReceiptText,
   Repeat2,
   Search,
   Ticket,
@@ -578,9 +579,15 @@ export default function UserMyBookingsPage() {
             if (!open) setRefund(null);
           }}>
             {refund && (
-              <DialogContent className="sm:max-w-lg" finalFocus={refundTrigger}>
-                <DialogHeader className="pr-6">
-                  <DialogTitle>Hoàn tiền lượt đặt #{refund.bookingId}</DialogTitle>
+              <DialogContent className="gap-5 p-5 sm:max-w-lg" finalFocus={refundTrigger}>
+                <DialogHeader className="flex-row items-start gap-3 pr-7">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <ReceiptText aria-hidden="true" className="size-5" />
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <DialogTitle className="text-lg leading-snug font-semibold">Hoàn tiền lượt đặt #{refund.bookingId}</DialogTitle>
+                    <DialogDescription>Thời gian hiển thị theo giờ Việt Nam.</DialogDescription>
+                  </div>
                 </DialogHeader>
                 <CustomerRefund refund={refund} onUpdate={(updated) => {
                   setRefund((current) => current?.bookingId === updated.bookingId ? updated : current);

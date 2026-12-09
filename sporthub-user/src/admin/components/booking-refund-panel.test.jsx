@@ -11,6 +11,7 @@ vi.mock('@/services/bookingRefundService', async (importOriginal) => ({
     adminUpdate: vi.fn(),
     confirm: vi.fn(),
     correct: vi.fn(),
+    saveBill: vi.fn(),
   },
 }));
 
@@ -33,18 +34,28 @@ const request = {
 
 it('lets the assigned admin confirm with the actual transfer details and bill', async () => {
   bookingRefundApi.adminGet.mockResolvedValue(request);
-  bookingRefundApi.adminUpdate.mockResolvedValue({ ...request, status: 'PROCESSING', handledByMe: true });
+  bookingRefundApi.adminUpdate
+    .mockResolvedValueOnce({ ...request, status: 'PROCESSING', handledByMe: true })
+    .mockResolvedValueOnce({ ...request, status: 'RECONCILING', handledByMe: true });
   bookingRefundApi.confirm.mockResolvedValue({ ...request, status: 'REFUNDED', hasBill: true });
   const onConfirmed = vi.fn();
   render(<AdminBookingRefund bookingId={81} onConfirmed={onConfirmed} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Nhận xử lý' }));
-  const openTransfer = await screen.findByRole('button', { name: 'Ghi nhận chuyển khoản' });
-  expect(screen.queryByLabelText('Mã giao dịch')).toBeNull();
+  const openTransfer = await screen.findByRole('button', { name: 'Bắt đầu chuyển khoản' });
+  expect(screen.queryByText('00012345')).toBeNull();
   fireEvent.click(openTransfer);
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận bắt đầu' }));
+  expect(await screen.findByText('00012345')).toBeTruthy();
+  expect(bookingRefundApi.adminUpdate).toHaveBeenLastCalledWith(81, 'begin-transfer');
+  fireEvent.click(screen.getByRole('button', { name: 'Đối soát giao dịch' }));
   const billInput = await screen.findByLabelText(/Chứng từ hoàn tiền/);
   expect(billInput.required).toBe(true);
+  fireEvent.change(billInput, {
+    target: { files: [new File(['QA'], 'bank-receipt.pdf', { type: 'application/pdf' })] },
+  });
+  expect(screen.getByText('bank-receipt.pdf')).toBeTruthy();
   expect(screen.queryByLabelText('Thông tin ngân hàng cần sửa')).toBeNull();
-  expect(screen.getByText(/Hệ thống tự tạo mã đối soát hoàn tiền/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Mã giao dịch ngân hàng'), { target: { value: 'BANK-QA-01' } });
   fireEvent.change(screen.getByLabelText(/Thời điểm chuyển/), { target: { value: '2026-12-07T18:10' } });
   fireEvent.change(screen.getByLabelText(/Số tiền đã chuyển/), { target: { value: '240000' } });
   const transferForm = screen.getByRole('button', { name: 'Xác nhận đã chuyển' }).closest('form');
@@ -52,10 +63,34 @@ it('lets the assigned admin confirm with the actual transfer details and bill', 
   await waitFor(() => expect(onConfirmed).toHaveBeenCalledOnce());
   const [bookingId, form] = bookingRefundApi.confirm.mock.calls[0];
   expect(bookingId).toBe(81);
-  expect(form.has('transactionCode')).toBe(false);
+  expect(form.get('transactionCode')).toBe('BANK-QA-01');
   expect(form.get('transferredAt')).toBe('2026-12-07T18:10');
   expect(form.get('amount')).toBe('240000');
   expect(form.has('bill')).toBe(true);
+});
+
+it('shows a completed refund with masked bank details and downloads the customer receipt', async () => {
+  bookingRefundApi.saveBill.mockResolvedValue(undefined);
+  render(<CustomerRefund refund={{
+    ...request, status: 'REFUNDED', hasBill: true, transferredAt: '2026-12-08T08:15:00',
+  }} />);
+  expect(screen.getByText('Đã hoàn tiền').className).toContain('text-success-ink');
+  expect(screen.getByText('08:15 · 08/12/2026')).toBeTruthy();
+  expect(screen.getByText('•••• 2345')).toBeTruthy();
+  expect(screen.queryByText(request.accountNumber)).toBeNull();
+  expect(screen.queryByText(request.accountHolder)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Tải chứng từ hoàn tiền' }));
+  await waitFor(() => expect(bookingRefundApi.saveBill).toHaveBeenCalledExactlyOnceWith(81));
+});
+
+it('lets another admin reconcile an existing transfer without starting or releasing it', async () => {
+  bookingRefundApi.adminGet.mockResolvedValue({
+    ...request, status: 'RECONCILING', handledByMe: false, accountNumber: null, accountHolder: null,
+  });
+  render(<AdminBookingRefund bookingId={81} />);
+  expect(await screen.findByRole('button', { name: 'Đối soát giao dịch' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Bắt đầu chuyển khoản' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Trả về hàng chờ' })).toBeNull();
 });
 
 it('opens the bank correction separately and asks for confirmation before releasing a request', async () => {
