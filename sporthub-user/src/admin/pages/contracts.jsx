@@ -1,4 +1,3 @@
-import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import {
   PlanEditor,
   PlatformSubscription,
@@ -13,8 +12,6 @@ import CrudFormDialog, { ContractFormGroup } from '@/admin/components/contract-d
 import { useEffect, useRef, useState } from 'react';
 import {
   InvoiceDetails,
-  PayrollDetails,
-  PayrollState,
   ReceivingAccount,
 } from '@/admin/components/contract-payment-details';
 import {
@@ -38,7 +35,6 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { showConfirmAlert } from '@/services/toast';
-import { payrollDraft, payrollLocalTime } from '@/admin/components/payroll-draft.mjs';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader, StatusBadge, paymentStatusMeta } from '@/components/shared';
@@ -51,8 +47,8 @@ const valueOf = (event) => Object.fromEntries(new FormData(event.currentTarget))
 const defaultStaffTerms = `1. Nhân viên chỉ vận hành cơ sở và sân được phân công trong thời hạn hợp đồng, theo quyền được cấp. Quyền truy cập không được chuyển giao.
 2. Nhân viên chỉ liên hệ khách đã đặt sân tại cơ sở được phân công và dùng dữ liệu khách hàng cho công việc.
 3. Lương, tiền tệ và thời hạn theo hợp đồng. Hai bên thống nhất ca làm, lịch trả lương và điều chỉnh trước khi ký.
-4. Chủ sở hữu ghi nhận kỳ lương và thanh toán trên hệ thống. Hai bên đối chiếu số tiền còn nợ khi kết thúc hợp đồng.
-5. Khi hợp đồng kết thúc, quyền vận hành bị thu hồi. Lịch sử hợp đồng và phiếu lương được lưu giữ.
+4. Tiền lương được chủ sân thanh toán trực tiếp cho nhân viên bằng tiền mặt ngoài hệ thống SportHub. Hai bên tự đối chiếu các khoản còn nợ khi kết thúc hợp đồng.
+5. Khi hợp đồng kết thúc, quyền vận hành bị thu hồi. Lịch sử hợp đồng được lưu giữ trên hệ thống.
 6. Nhân viên đọc và đồng ý với điều khoản trước khi chấp nhận.`;
 
 function Input({ name, label, type = 'text', ...props }) {
@@ -79,106 +75,12 @@ function Section({ title, action, children }) {
   );
 }
 
-function PayrollForm({ contract, periods, busy, error, onSubmit }) {
-  const [selection, setSelection] = useState('');
-  const now = Date.now();
-  const monthly = payrollDraft(contract, periods, now);
-  const today = payrollDraft(contract, periods, now, 'today');
-  const final = payrollDraft(contract, periods, now, 'final');
-  const mode = selection || (monthly ? 'monthly' : final ? 'final' : 'today');
-  const draft = { monthly, today, final }[mode];
-  const custom = mode === 'custom';
-  const canConfirm = custom || Boolean(draft);
-
-  return (
-    <CrudFormDialog
-      headerIcon={<Wallet size={22} />}
-      description={`Chốt lương cho ${contract.staff_username}. Chỉ chọn khoảng thời gian nhân viên đã làm việc.`}
-      title="Chốt kỳ lương"
-      triggerVariant="default"
-      busy={busy}
-      error={error}
-      className="grid gap-4 sm:grid-cols-2"
-      onSubmit={onSubmit}
-    >
-      <ContractFormGroup title="Chọn kỳ chốt lương" />
-      <label className="col-span-full">
-        Kỳ lương
-        <NativeSearchableSelect
-          className={field}
-          value={mode}
-          onChange={(event) => setSelection(event.target.value)}
-        >
-          <option value="monthly">Tháng đã hoàn tất</option>
-          <option value="today">Chốt đến hôm nay</option>
-          {(final || mode === 'final') && <option value="final">Kỳ cuối hợp đồng</option>}
-          <option value="custom">Tùy chỉnh kỳ</option>
-        </NativeSearchableSelect>
-      </label>
-      <p className="col-span-full text-sm text-muted-foreground">
-        {custom
-          ? 'Nhập khoảng thời gian đã làm việc và hạn trả lương.'
-          : draft
-            ? 'Hạn trả được đặt sau cuối kỳ 5 ngày. Bạn có thể sửa số tiền và khoản điều chỉnh trước khi chốt.'
-            : 'Không còn khoảng thời gian đủ điều kiện trong kỳ đã chọn. Hãy chọn kỳ khác hoặc tùy chỉnh.'}
-      </p>
-      {canConfirm && (
-        <fieldset
-          key={mode + (draft?.startAt ?? '')}
-          disabled={busy}
-          className="col-span-full grid gap-4 sm:grid-cols-2"
-        >
-          <Input
-            name="startAt"
-            label="Đầu kỳ (giờ Việt Nam)"
-            type="datetime-local"
-            step={1}
-            readOnly={!custom}
-            defaultValue={draft?.startAt}
-          />
-          <Input
-            name="endAt"
-            label="Cuối kỳ (giờ Việt Nam)"
-            type="datetime-local"
-            step={1}
-            readOnly={!custom}
-            defaultValue={draft?.endAt}
-            max={payrollLocalTime(now)}
-          />
-          <Input
-            name="dueAt"
-            label="Hạn trả (giờ Việt Nam)"
-            type="datetime-local"
-            step={1}
-            readOnly={!custom}
-            defaultValue={draft?.dueAt}
-          />
-          <Input
-            name="gross"
-            label="Lương kỳ này"
-            type="number"
-            min={0}
-            step="0.01"
-            defaultValue={draft?.gross ?? contract.agreed_rate}
-          />
-          <Input name="adjustment" label="Điều chỉnh" type="number" step="0.01" defaultValue={0} />
-        </fieldset>
-      )}
-      <div className="col-span-full flex justify-center pt-2">
-        <Button type="submit" className="min-w-40" disabled={busy || !canConfirm}>
-          Xác nhận chốt lương
-        </Button>
-      </div>
-    </CrudFormDialog>
-  );
-}
-
 export default function ContractsPage() {
   const { allowed } = useOwnerOperations();
   const { roles } = getAuthClaims({ mergeStoredUser: false });
   const admin = roles.includes('ROLE_ADMIN');
   const owner = !admin && roles.includes('ROLE_OWNER');
-  const [data, setData] = useState({ plans: [], billing: [], staff: [], payroll: [] });
+  const [data, setData] = useState({ plans: [], billing: [], staff: [] });
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [error, setError] = useState('');
@@ -203,10 +105,9 @@ export default function ContractsPage() {
       admin ? get('/admin/platform-plans') : owner ? get('/platform-plans') : [],
       admin ? get('/admin/platform-contracts') : owner ? get('/owner/billing') : [],
       owner ? get('/owner/staff-contracts') : admin ? [] : get('/staff/contracts'),
-      owner ? get('/owner/payroll') : admin ? [] : get('/staff/payslips'),
     ])
-      .then(([plans, billing, staff, payroll]) => {
-        if (!request.signal.aborted) setData({ plans, billing, staff, payroll });
+      .then(([plans, billing, staff]) => {
+        if (!request.signal.aborted) setData({ plans, billing, staff });
       })
       .catch((failure) => {
         if (!request.signal.aborted)
@@ -246,12 +147,6 @@ export default function ContractsPage() {
     undefined,
     (contract) => ['OFFERED', 'ACCEPTED', 'SCHEDULED', 'ACTIVE'].includes(contract.status),
   );
-  const payrollList = useContractList(
-    data.payroll,
-    (p) => [p.id, p.staff_username, p.owner_username].join(' '),
-    (p) => (p.overdue ? 'OVERDUE' : p.payment_status),
-  );
-
   const platformContracts = Array.from(new Map(data.billing.map((c) => [c.id, c])).values());
   const unpaidInvoices = Array.from(
     new Map(
@@ -260,17 +155,24 @@ export default function ContractsPage() {
         .map((i) => [i.invoice_id, i]),
     ).values(),
   );
-  const metrics = admin
+  const metrics = admin || owner
     ? [
-        {
-          label: 'Gói đang mở',
-          value: data.plans.filter((p) => p.is_active).length,
-          icon: Layers,
-          tone: 'green',
-        },
+        admin
+          ? {
+              label: 'Gói đang mở',
+              value: data.plans.filter((plan) => plan.is_active).length,
+              icon: Layers,
+              tone: 'green',
+            }
+          : {
+              label: 'Hợp đồng nền tảng còn hiệu lực',
+              value: platformContracts.filter((contract) => contract.status === 'ACTIVE').length,
+              icon: FileText,
+              tone: 'green',
+            },
         {
           label: 'Yêu cầu chờ duyệt',
-          value: platformContracts.filter((c) => c.status === 'PENDING_APPROVAL').length,
+          value: platformContracts.filter((contract) => contract.status === 'PENDING_APPROVAL').length,
           icon: Clock3,
           tone: 'amber',
         },
@@ -281,37 +183,15 @@ export default function ContractsPage() {
           tone: 'blue',
         },
       ]
-    : owner
-      ? [
-          {
-            label: 'Hợp đồng đang hoạt động',
-            value: data.staff.filter((c) => c.status === 'ACTIVE').length,
-            icon: UsersRound,
-            tone: 'green',
-          },
-          {
-            label: 'Hóa đơn chưa thanh toán',
-            value: unpaidInvoices.length,
-            icon: Wallet,
-            tone: 'blue',
-          },
-          {
-            label: 'Kỳ lương còn cần trả',
-            value: data.payroll.filter((p) => Number(p.remaining_amount) > 0).length,
-            icon: Clock3,
-            tone: 'amber',
-          },
-        ]
-      : [
-          { label: 'Hợp đồng của tôi', value: data.staff.length, icon: FileText, tone: 'green' },
-          {
-            label: 'Đề nghị chờ trả lời',
-            value: data.staff.filter((c) => c.status === 'OFFERED').length,
-            icon: Clock3,
-            tone: 'amber',
-          },
-          { label: 'Phiếu lương', value: data.payroll.length, icon: Wallet, tone: 'blue' },
-        ];
+    : [
+        { label: 'Hợp đồng của tôi', value: data.staff.length, icon: FileText, tone: 'green' },
+        {
+          label: 'Đề nghị chờ trả lời',
+          value: data.staff.filter((contract) => contract.status === 'OFFERED').length,
+          icon: Clock3,
+          tone: 'amber',
+        },
+      ];
   return (
     <div className="contracts-page">
       <div className="contract-page-heading">
@@ -319,13 +199,13 @@ export default function ContractsPage() {
           <FileText size={27} />
         </div>
         <PageHeader
-          title="Hợp đồng"
+          title={admin ? 'Hợp đồng' : owner ? 'Hợp đồng nền tảng' : 'Hợp đồng làm việc'}
           description={
             admin
               ? 'Quản lý gói dịch vụ, xét duyệt hợp đồng và đối soát phí nền tảng.'
               : owner
-                ? 'Theo dõi phí nền tảng, hợp đồng nhân viên và thanh toán lương.'
-                : 'Theo dõi hợp đồng làm việc, phiếu lương và xác nhận tiền đã nhận.'
+                ? 'Quản lý hợp đồng dịch vụ và thanh toán phí duy trì nền tảng.'
+                : 'Xem và phản hồi lời mời ký hợp đồng làm việc.'
           }
         />
         <span className="contract-role">
@@ -346,7 +226,7 @@ export default function ContractsPage() {
           </div>
         ))}
       </div>
-      {!owner && <ReceivingAccount />}
+      {admin && <ReceivingAccount />}
       {error && <SweetNotice>{error}</SweetNotice>}
       <Tabs
         defaultValue={admin ? 'plans' : owner ? 'platform' : 'staff'}
@@ -363,19 +243,13 @@ export default function ContractsPage() {
           {(admin || owner) && (
             <TabsTrigger value="platform" className="px-3 py-1.5">
               <Building2 size={17} />
-              {owner ? 'Phí nền tảng' : 'Hợp đồng nền tảng'}
+              Hợp đồng nền tảng
             </TabsTrigger>
           )}
           {!admin && (
             <TabsTrigger value="staff" className="px-3 py-1.5">
               <UsersRound size={17} />
               {owner ? 'Hợp đồng nhân viên' : 'Hợp đồng của tôi'}
-            </TabsTrigger>
-          )}
-          {!admin && (
-            <TabsTrigger value="payroll" className="px-3 py-1.5">
-              <Wallet size={17} />
-              {owner ? 'Kỳ lương' : 'Phiếu lương'}
             </TabsTrigger>
           )}
         </TabsList>
@@ -524,7 +398,7 @@ export default function ContractsPage() {
                     />
                     <ContractFormGroup
                       title="Thỏa thuận lương"
-                      description="Mức lương theo tháng, dùng để đề xuất khi chốt từng kỳ."
+                      description="Mức lương theo tháng được ghi trong hợp đồng."
                     />
                     <Input name="rate" label="Lương theo tháng" type="number" min={0} step="0.01" />
                     <Input name="currency" label="Tiền tệ" defaultValue="VND" pattern="[A-Z]{3}" />
@@ -552,7 +426,7 @@ export default function ContractsPage() {
                 )
               }
             >
-              {data.staff.length === 0 && <p>Chưa có hợp đồng.</p>}
+              {loading ? <p role="status">Đang tải hợp đồng…</p> : data.staff.length === 0 && <p>Chưa có hợp đồng.</p>}
               {staffList.controls}
               {staffList.items.map((contract) => (
                 <article className="contract-staff-card" key={contract.id}>
@@ -674,116 +548,10 @@ export default function ContractsPage() {
                         Kết thúc hợp đồng
                       </Button>
                     )}
-                    {owner &&
-                      contract.staff_signed_at &&
-                      ['ACTIVE', 'ENDED', 'TERMINATED'].includes(contract.status) && (
-                        <PayrollForm
-                          contract={contract}
-                          periods={data.payroll}
-                          busy={busy}
-                          error={error}
-                          onSubmit={submit((v) =>
-                            run('/owner/staff-contracts/' + contract.id + '/payroll', {
-                              startAt: instant(v.startAt),
-                              endAt: instant(v.endAt),
-                              dueAt: instant(v.dueAt),
-                              gross: v.gross,
-                              adjustment: v.adjustment,
-                            }),
-                          )}
-                        />
-                      )}
                   </div>
                 </article>
               ))}
               {staffList.pagination}
-            </Section>
-          </TabsContent>
-        )}
-        {!admin && (
-          <TabsContent value="payroll">
-            <Section title={owner ? 'Kỳ lương đã chốt' : 'Phiếu lương của tôi'}>
-              {data.payroll.length === 0 && <p>Chưa có kỳ lương.</p>}
-              {payrollList.controls}
-              {payrollList.items.map((period) => (
-                <article key={period.id} className="contract-payroll-card">
-                  <h3 className="contract-payroll-person">
-                    {owner ? period.staff_username : period.owner_username} · Kỳ lương
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    {contractDate(period.period_start_at)} – {contractDate(period.period_end_at)}
-                  </p>
-                  <dl className="contract-payroll-amounts grid grid-cols-2 gap-3">
-                    <div className="rounded-lg border bg-muted/50 px-3 py-2">
-                      <dt className="text-xs text-muted-foreground">Thực nhận</dt>
-                      <dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">
-                        {money(period.net_amount, period.currency)}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg border border-emerald-600/25 bg-success/10 px-3 py-2">
-                      <dt className="text-xs text-emerald-800 dark:text-emerald-300">
-                        Owner ghi nhận trả
-                      </dt>
-                      <dd className="text-base font-semibold tabular-nums text-emerald-800 [overflow-wrap:anywhere] dark:text-emerald-300">
-                        {money(period.paid_amount, period.currency)}
-                      </dd>
-                    </div>
-                  </dl>
-                  <div className="col-span-full flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-sm font-semibold">
-                      Còn lại: {money(period.remaining_amount, period.currency)}{" · Hạn trả: "}
-                      {contractDate(period.due_at)}
-                    </p>
-                    <PayrollState period={period} />
-                    <PayrollDetails
-                      id={period.id}
-                      revision={revision}
-                      label={period.staff_username}
-                    />
-                  </div>
-                  {owner && Number(period.paid_amount) < Number(period.net_amount) && (
-                    <CrudFormDialog
-                      headerIcon={<Wallet size={22} />}
-                      description={`Ghi nhận khoản đã chuyển cho ${period.staff_username}. Số dư kỳ lương: ${money(period.remaining_amount, period.currency)}.`}
-                      title="Ghi nhận trả lương"
-                      triggerVariant="default"
-                      triggerClassName="justify-self-start"
-                      triggerContent={
-                        <>
-                          <Wallet aria-hidden="true" />
-                          Ghi nhận trả lương
-                        </>
-                      }
-                      busy={busy}
-                      error={error}
-                      className="grid gap-4 sm:grid-cols-2"
-                      onSubmit={submit((v) =>
-                        run('/owner/payroll/' + period.id + '/payments', {
-                          amount: v.amount,
-                          currency: period.currency,
-                          reference: v.reference,
-                        }),
-                      )}
-                    >
-                      <Input
-                        name="amount"
-                        label="Số tiền đã trả"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        max={period.remaining_amount}
-                      />
-                      <Input name="reference" label="Mã đối soát" maxLength={100} />
-                      <div className="col-span-full flex w-full justify-center pt-2">
-                        <Button type="submit" className="min-w-40" disabled={busy}>
-                          Ghi nhận trả lương
-                        </Button>
-                      </div>
-                    </CrudFormDialog>
-                  )}
-                </article>
-              ))}
-              {payrollList.pagination}
             </Section>
           </TabsContent>
         )}

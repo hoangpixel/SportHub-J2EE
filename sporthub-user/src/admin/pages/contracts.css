@@ -1,5 +1,6 @@
 .contracts-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
   min-width: 0;
 }
@@ -156,6 +157,7 @@
 }
 .contract-section-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 17px;
   min-width: 0;
   padding: 22px 24px;
@@ -310,7 +312,7 @@
   background: color-mix(in srgb,var(--primary) 10%,var(--card));
   color: var(--primary);
 }
-.contract-person-name,.contract-payroll-person {
+.contract-person-name {
   margin-right: auto;
   font-size: 16px;
   font-weight: 750;
@@ -341,37 +343,6 @@
 .contract-staff-card > div:last-child {
   padding-top: 3px;
   gap: 9px;
-}
-.contract-payroll-card {
-  display: grid;
-  grid-template-columns: minmax(0,1fr) minmax(230px,1fr);
-  gap: 16px 22px;
-  align-items: start;
-  padding: 21px;
-  border: 1px solid var(--border);
-  border-radius: 15px;
-  background: var(--background);
-}
-.contract-payroll-card > p {
-  grid-column: 1;
-  font-size: 12px;
-  line-height: 1.7;
-}
-.contract-payroll-amounts {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-}
-.contract-payroll-amounts > div {
-  padding: 14px;
-  border-radius: 12px;
-}
-.contract-payroll-card > .col-span-full {
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-.contract-payroll-card > .col-span-full p {
-  font-size: 12px;
-  line-height: 1.7;
 }
 .contract-bank-panel {
   border-style: dashed;
@@ -689,15 +660,8 @@
   .contract-section-action > button {
     flex: 1;
   }
-  .contract-plan-card,.contract-staff-card,.contract-payroll-card {
+  .contract-plan-card,.contract-staff-card {
     padding: 17px;
-  }
-  .contract-payroll-card {
-    grid-template-columns: minmax(0,1fr);
-  }
-  .contract-payroll-amounts {
-    grid-column: 1;
-    grid-row: auto;
   }
   .contract-person-name {
     max-width: calc(100% - 55px);

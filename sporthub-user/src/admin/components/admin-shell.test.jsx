@@ -118,6 +118,7 @@ it('matches the Owner menu to supported pages and hides voucher management for v
   const rail = within(screen.getByRole('navigation', { name: 'Điều hướng quản trị' }));
   expect(rail.getByRole('link', { name: 'Đánh giá' })).toBeTruthy();
   expect(rail.getByRole('link', { name: 'Thanh toán' })).toBeTruthy();
+  expect(rail.getByRole('link', { name: 'Hợp đồng' })).toBeTruthy();
   expect(rail.queryByRole('link', { name: 'Mã giảm giá' })).toBeNull();
   expect(rail.queryByRole('link', { name: 'Phân quyền' })).toBeNull();
 });
@@ -133,6 +134,8 @@ it('shows Staff dashboard and booking in both menus while hiding unsupported pag
     expect(menu.getByRole('link', { name: /^Đặt sân$/i })).toBeTruthy();
     expect(menu.queryByRole('link', { name: /^(Thanh toán|Mã giảm giá|Đánh giá)$/i })).toBeNull();
   }
+  const sidebar = within(screen.getByRole('navigation', { name: 'Điều hướng quản trị' }));
+  expect(sidebar.getByRole('link', { name: 'Hợp đồng' })).toBeTruthy();
 });
 
 it('does not show Rank management without the explicit grant', () => {
@@ -145,6 +148,9 @@ it('does not show Rank management without the explicit grant', () => {
 });
 
 it.each([
+  ['/admin/contracts', 'ADMIN', [], true],
+  ['/admin/contracts', 'OWNER', [], true],
+  ['/admin/contracts', 'STAFF', ['VIEW_VENUES', 'MANAGE_BOOKINGS'], true],
   ['/admin/payments', 'STAFF', ['VIEW_PAYMENTS'], false],
   ['/admin/reviews', 'OWNER', ['VIEW_OWNER_DASHBOARD'], true],
   ['/admin/reviews', 'STAFF', ['MODERATE_REVIEWS'], false],
