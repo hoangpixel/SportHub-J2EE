@@ -1,3 +1,4 @@
+import { formatVietnamTimestamp, parseUtcTimestamp } from '@/services/vietnam-time';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import SupportHistorySelect from './support-history-select';
@@ -15,7 +16,7 @@ import {
 } from '@/services/supportService';
 import { createSupportSocket, subscribeSupportInbox } from '@/services/supportSocket';
 const labels = { OPEN: 'Đang hỗ trợ', RESOLVED: 'Đã xử lý', CLOSED: 'Đã đóng' };
-const time = (v) => (v ? new Date(v).toLocaleString('vi-VN') : '');
+const time = (v) => (formatVietnamTimestamp(v, 'dateTimeSeconds', ''));
 export default function SupportWidget({ onClose, username }) {
   const [items, setItems] = useState([]),
     [selected, setSelected] = useState(null),
@@ -116,7 +117,7 @@ export default function SupportWidget({ onClose, username }) {
       }
       setItems((prev) =>
         merge(page === 0 ? [] : prev, list).sort(
-          (a, b) => new Date(b.lastMessageAt) - new Date(a.lastMessageAt),
+          (a, b) => parseUtcTimestamp(b.lastMessageAt) - parseUtcTimestamp(a.lastMessageAt),
         ),
       );
       listLoaded.current = true;
@@ -289,7 +290,7 @@ export default function SupportWidget({ onClose, username }) {
   const timeline = [
     ...messages.map((m) => ({ ...m, kind: 'message', at: m.sentAt })),
     ...events.map((e) => ({ ...e, kind: 'event', at: e.createdAt })),
-  ].sort((a, b) => new Date(a.at) - new Date(b.at) || a.id - b.id);
+  ].sort((a, b) => parseUtcTimestamp(a.at) - parseUtcTimestamp(b.at) || a.id - b.id);
   const timelineVersion = JSON.stringify(timeline.map((m) => [m.kind, m.id, m.content, m.note]));
   useLayoutEffect(() => {
     const pane = paneRef.current;

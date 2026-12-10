@@ -1,3 +1,4 @@
+import { shiftCalendarDate, vietnamDateAndMinute } from '@/services/vietnam-time';
 import SweetNotice from '@/components/shared/sweet-notice';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -40,8 +41,7 @@ import {
   formatScheduleDate,
 } from './schedule-grid-utils.mjs';
 
-const dateText = (value = new Date()) =>
-  `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+const today = () => vietnamDateAndMinute().date;
 const minutes = (value) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
 const hourText = (value) =>
   `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
@@ -53,7 +53,7 @@ export function ScheduleGrid() {
   const venueId = params.get('venueId') || '';
   const [result, setResult] = useState({ content: [], totalPages: 0 });
   const [page, setPage] = useState(0);
-  const [date, setDate] = useState(dateText);
+  const [date, setDate] = useState(today);
   const [rows, setRows] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadingRows, setLoadingRows] = useState(false);
@@ -196,8 +196,8 @@ export function ScheduleGrid() {
     const slots = contiguousSelection(cellsByCourt[court.id], first, last, court, date, Date.now());
     if (slots.length) setSelection({ court, date, slots });
   };
-  const currentMinute = now.getHours() * 60 + now.getMinutes();
-  const focusIndex = date === dateText(now) ? timelineFocusIndex(columns, currentMinute) : 0;
+  const { date: venueToday, minute: currentMinute } = vietnamDateAndMinute(now);
+  const focusIndex = date === venueToday ? timelineFocusIndex(columns, currentMinute) : 0;
   useEffect(() => {
     const timeline = tableRef.current;
     if (!timeline || loading || loadingRows || !columns.length) return;
@@ -211,24 +211,23 @@ export function ScheduleGrid() {
     const visibleWidth = Math.max(density, timeline.clientWidth - 160);
     if (
       timelineScope.current !== scope ||
-      (date === dateText(now) &&
+      (date === venueToday &&
         (left < timeline.scrollLeft || left + density > timeline.scrollLeft + visibleWidth))
     ) {
       timeline.scrollTo({ left, behavior: 'auto' });
     }
     timelineScope.current = scope;
-  }, [venueId, date, density, columns, focusIndex, loading, loadingRows, now]);
+  }, [venueId, date, density, columns, focusIndex, loading, loadingRows, venueToday]);
   const changeDate = (offset) => {
-    const selected = new Date(`${date || dateText()}T12:00:00`);
-    selected.setDate(selected.getDate() + offset);
-    setDate(dateText(selected));
+    setDate(shiftCalendarDate(date || today(), offset));
   };
   const jumpNow = () => {
-    setDate(dateText());
-    setNow(new Date());
+    const instant = new Date();
+    const { date: currentDate, minute } = vietnamDateAndMinute(instant);
+    setDate(currentDate);
+    setNow(instant);
     tableRef.current?.scrollTo({
-      left:
-        timelineFocusIndex(columns, new Date().getHours() * 60 + new Date().getMinutes()) * density,
+      left: timelineFocusIndex(columns, minute) * density,
       behavior: 'smooth',
     });
   };
@@ -282,10 +281,10 @@ export function ScheduleGrid() {
             <ChevronRight />
           </button>
         </div>
-        <Button variant="outline" onClick={() => setDate(dateText())}>
+        <Button variant="outline" onClick={() => setDate(today())}>
           Hôm nay
         </Button>
-        {date === dateText(now) && (
+        {date === venueToday && (
           <Button variant="outline" className="venue-jump-now" onClick={jumpNow}>
             <span className="venue-now-dot" />
             Bây giờ ({hourText(currentMinute)})
@@ -367,7 +366,7 @@ export function ScheduleGrid() {
                   <th scope="col">Sân / Giờ</th>
                   {columns.map((column) => {
                     const isNow =
-                      date === dateText(now) &&
+                      date === venueToday &&
                       currentMinute >= column.start &&
                       currentMinute < column.end;
                     return (

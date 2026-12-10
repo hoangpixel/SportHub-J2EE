@@ -1,3 +1,4 @@
+import { formatVietnamTimestamp } from '@/services/vietnam-time';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -39,7 +40,7 @@ export function useSeasonRead(read, dependencies = []) {
     retry: () => setRevision((n) => n + 1),
   };
 }
-export const localDate = (value) => (value ? new Date(value).toLocaleString('vi-VN') : '—');
+export const localDate = (value) => formatVietnamTimestamp(value, 'dateTimeSeconds');
 export function SeasonStatus({ status }) {
   return (
     <Badge variant="outline">
@@ -191,8 +192,7 @@ export function SeasonSummary({ season }) {
       <h2 className="text-xl font-bold">{season.name}</h2>
       <SeasonStatus status={season.status} />
       <p className="text-sm text-muted-foreground">
-        {localDate(season.startAt)} → {localDate(season.endAt)} · Giờ địa phương (
-        {Intl.DateTimeFormat().resolvedOptions().timeZone})
+        {localDate(season.startAt)} → {localDate(season.endAt)} · Giờ Việt Nam (UTC+7)
       </p>
     </div>
   );

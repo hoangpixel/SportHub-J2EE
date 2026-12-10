@@ -1,3 +1,4 @@
+import { formatVietnamTimestamp } from '@/services/vietnam-time';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { hasPermission } from '@/services/authz';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -33,10 +34,7 @@ const statusTones = {
   CANCELLED: 'destructive',
   PENDING: 'warning',
 };
-const matchTime = (value) =>
-  value
-    ? value.slice(0, 10).split('-').reverse().join('/') + ' · ' + value.slice(11, 16)
-    : 'Chưa có lịch thi đấu';
+const matchTime = (value) => formatVietnamTimestamp(value, 'dateTime', 'Chưa có lịch thi đấu');
 function MatchStatus({ status }) {
   const tone = Object.hasOwn(statusTones, status) ? statusTones[status] : 'neutral';
   return <StatusBadge tone={tone}>{matchStatusLabel(status)}</StatusBadge>;

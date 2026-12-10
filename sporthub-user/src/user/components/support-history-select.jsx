@@ -1,3 +1,4 @@
+import { formatVietnamTimestamp } from '@/services/vietnam-time';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Combobox } from '@base-ui/react/combobox';
 import { Check, ChevronDown, Search } from 'lucide-react';
@@ -147,14 +148,7 @@ export default function SupportHistorySelect({
                         {labels[c.status]}
                       </span>
                       <span className="text-[10px] text-muted-foreground">
-                        {c.lastMessageAt
-                          ? new Date(c.lastMessageAt).toLocaleString('vi-VN', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                              day: '2-digit',
-                              month: '2-digit',
-                            })
-                          : ''}
+                        {formatVietnamTimestamp(c.lastMessageAt, 'dateTime', '')}
                       </span>
                     </span>
                   </span>

@@ -1,3 +1,4 @@
+import { formatVietnamTimestamp } from '@/services/vietnam-time';
 import { canAccessAdminPage } from '@/services/admin-page-access';
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
@@ -447,8 +448,7 @@ export default function DashboardPage() {
                               {c.customer?.fullName || c.customer?.username || 'Khách hàng'}
                             </span>
                             <span className="text-[10px] text-muted-foreground">
-                              {c.lastMessageAt?.slice(0, 16).replace('T', ' ') ||
-                                'Chưa có tin nhắn'}
+                              {formatVietnamTimestamp(c.lastMessageAt, 'dateTime', 'Chưa có tin nhắn')}
                             </span>
                           </div>
                           <p className="text-xs text-muted-foreground">{c.subject}</p>
@@ -611,13 +611,7 @@ function HeroVenueCard({ venue }) {
 }
 
 function LiveMatchCard({ match }) {
-  const at = match.scheduledStartAt
-    ? new Date(match.scheduledStartAt + 'Z').toLocaleTimeString('vi-VN', {
-        timeZone: 'Asia/Ho_Chi_Minh',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : 'Đang thi đấu';
+  const at = formatVietnamTimestamp(match.scheduledStartAt, 'time', 'Đang thi đấu');
   return (
     <Link to={'/admin/matches?tournamentId=' + match.tournamentId} className="match-card">
       <div className="match-scoreline">

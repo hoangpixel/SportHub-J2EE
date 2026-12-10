@@ -57,6 +57,23 @@ beforeEach(() => {
   localStorage.setItem('accessToken', 'fixture');
 });
 describe('User conversation history', () => {
+  it('displays a zone-less UTC message as Vietnam time on the following day', async () => {
+    api.getSupportMessages.mockResolvedValue({
+      data: {
+        content: [{
+          id: 1,
+          content: 'Tin nhắn qua nửa đêm',
+          sentAt: '2026-12-10T20:30:00.123456',
+          sender: { username: 'customer' },
+        }],
+        last: true,
+      },
+    });
+    render(<SupportWidget username="customer" onClose={() => {}} />);
+    await screen.findByText('Tin nhắn qua nửa đêm');
+    expect(screen.getByText(/03:30:00.*11\/12\/2026/)).toBeTruthy();
+  });
+
   it('searches inside the history dropdown and finds a conversation beyond the first page', async () => {
     const user = userEvent.setup();
     render(<SupportWidget username="customer" onClose={() => {}} />);

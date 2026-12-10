@@ -1,3 +1,4 @@
+import { formatVietnamTimestamp } from '@/services/vietnam-time';
 import AvatarPreview from '@/components/shared/avatar-preview';
 import PrivateTextPreview from '@/components/shared/private-text-preview';
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +28,7 @@ export default function TeamInvitationRow({ invitation: m, children }) {
           Người mời: {m.invitedByName}
           {m.invitedAt && (
             <>
-              {" · "}<time dateTime={m.invitedAt}>{m.invitedAt.replace('T', ' ')}</time>
+              {" · "}<time dateTime={m.invitedAt}>{formatVietnamTimestamp(m.invitedAt)}</time>
             </>
           )}
         </p>

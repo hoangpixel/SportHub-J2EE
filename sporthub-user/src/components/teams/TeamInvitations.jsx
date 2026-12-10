@@ -1,3 +1,4 @@
+import { formatVietnamTimestamp } from '@/services/vietnam-time';
 import { useEffect, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -111,10 +112,7 @@ export default function TeamInvitations({ teamId, revision, onChanged }) {
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Người gửi: {invitation.inviterName}{" · "}
-                      {new Date(
-                        invitation.createdAt +
-                          (/[zZ]|[+-]\d\d:\d\d$/.test(invitation.createdAt) ? '' : 'Z'),
-                      ).toLocaleDateString('vi-VN')}
+                      {formatVietnamTimestamp(invitation.createdAt, 'date')}
                     </p>
                     {!teamId && !invitation.canAccept && (
                       <p className="text-xs text-muted-foreground">

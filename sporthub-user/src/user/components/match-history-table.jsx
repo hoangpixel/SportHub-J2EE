@@ -1,4 +1,5 @@
 import { recordedTime } from '@/services/rank-history-contract';
+import { formatVietnamTimestamp } from '@/services/vietnam-time';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ReadState, SeasonPager, useSeasonRead } from '@/components/shared/season-ui';
@@ -47,8 +48,8 @@ export function MatchResultBadge({ result }) {
 }
 export function MatchPlayedTime({ value }) {
   const full = recordedTime(value);
-  const match = typeof value === 'string' && value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
-  const compact = match ? `${match[3]}/${match[2]}/${match[1]} · ${match[4]}` : full;
+  const date = formatVietnamTimestamp(value, 'date', '');
+  const compact = date ? `${date} · ${formatVietnamTimestamp(value, 'time')}` : full;
   return (
     <time dateTime={value} className="block tabular-nums">
       <PrivateTextPreview value={full} displayValue={compact} label="Thời gian thi đấu" />
@@ -164,10 +165,8 @@ function HistoryMore({ value, label, icon, content, centered }) {
 }
 const shortText = (value) => (value.length > 26 ? value.slice(0, 25).trimEnd() + '…' : value);
 function MatchDetails({ match: m, sport }) {
-  const parts =
-    typeof m.playedAt === 'string' && m.playedAt.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
-  const date = parts ? `${parts[3]}/${parts[2]}/${parts[1]}` : 'Chưa cập nhật';
-  const time = parts ? parts[4] : 'Chưa cập nhật';
+  const date = formatVietnamTimestamp(m.playedAt, 'date', 'Chưa cập nhật');
+  const time = formatVietnamTimestamp(m.playedAt, 'time', 'Chưa cập nhật');
   const round = (m.roundName || 'Chưa cập nhật vòng').replace(/^Round\s+(\d+)/i, 'Vòng $1');
   return (
     <div className="max-h-[min(32rem,65dvh)] space-y-4 overflow-y-auto p-4 sm:p-5">
@@ -389,7 +388,7 @@ export function MatchHistoryTable({ items = [], sports = [] }) {
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        Thời gian theo múi giờ địa phương ({Intl.DateTimeFormat().resolvedOptions().timeZone}).
+        Thời gian hiển thị theo giờ Việt Nam (UTC+7).
       </p>
       <div className="grid gap-4 lg:grid-cols-2 xl:hidden">
         {items.map((m) => (

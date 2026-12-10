@@ -29,3 +29,9 @@ it('keeps the edit revision and nullable/unlimited terms while mapping a respons
   expect(voucherMatches(value, { ...body, discountValue: 20 })).toBe(false);
   expect(() => voucherForm({ ...value, revision: null })).toThrow();
 });
+
+it('distinguishes voucher wall times during a browser DST transition', () => {
+  const saved = { startAt: '2026-03-08T02:30:00' };
+  expect(voucherMatches(saved, { startAt: '2026-03-08T02:30' })).toBe(true);
+  expect(voucherMatches(saved, { startAt: '2026-03-08T03:30' })).toBe(false);
+});

@@ -1,3 +1,4 @@
+import { parseVietnamWallTime } from '@/services/vietnam-time';
 import axios from 'axios';
 import axiosClient from '@/config/axiosClient';
 export const voucherToken = () => localStorage.getItem('accessToken');
@@ -156,7 +157,7 @@ export function voucherMatches(saved, body) {
         return value == null
           ? saved[key] == null
           : saved[key] != null && Number(saved[key]) === Number(value);
-      if (key.endsWith('At')) return new Date(saved[key]).getTime() === new Date(value).getTime();
+      if (key.endsWith('At')) return parseVietnamWallTime(saved[key]) === parseVietnamWallTime(value);
       return String(saved[key] ?? '') === String(value ?? '');
     });
 }

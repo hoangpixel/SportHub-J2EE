@@ -1,3 +1,4 @@
+import { formatVietnamTimestamp, parseUtcTimestamp } from '@/services/vietnam-time';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
 import SupportConversationActions from '@/components/shared/support-conversation-actions';
@@ -21,24 +22,8 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createSupportSocket, subscribeSupportInbox } from '@/services/supportSocket';
 
-function formatTime(value) {
-  if (!value) return '';
-  return new Date(value).toLocaleTimeString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatDateTime(value) {
-  if (!value) return 'Chưa có';
-  return new Date(value).toLocaleString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-}
+const formatTime = (value) => formatVietnamTimestamp(value, 'time', '');
+const formatDateTime = (value) => formatVietnamTimestamp(value, 'dateTime', 'Chưa có');
 
 function statusLabel(status) {
   if (status === 'OPEN') return 'Đang xử lý';
@@ -633,7 +618,7 @@ export default function MessagesPage() {
       [
         ...messages.map((m) => ({ ...m, kind: 'message', at: m.sentAt })),
         ...events.map((e) => ({ ...e, kind: 'event', at: e.createdAt })),
-      ].sort((a, b) => new Date(a.at) - new Date(b.at) || a.id - b.id),
+      ].sort((a, b) => parseUtcTimestamp(a.at) - parseUtcTimestamp(b.at) || a.id - b.id),
     [messages, events],
   );
   useLayoutEffect(() => {

@@ -1,4 +1,5 @@
 import { getMyMatchHistory } from './matchHistoryService';
+import { formatVietnamTimestamp } from './vietnam-time';
 
 export const seasonReadUnavailable =
   'J2EE chưa có API danh sách mùa và kết quả lịch sử theo mùa. Không dùng Rank hiện tại thay cho thành tích cuối mùa.';
@@ -33,7 +34,8 @@ export async function personalHistory(page = 0, result = '', filters = {}) {
 
 
 export function recordedTime(value) {
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)
-    ? value.replace('T', ' ')
-    : 'Chưa rõ thời gian';
+  const time = formatVietnamTimestamp(value, 'timeSeconds', '');
+  if (!time) return 'Chưa rõ thời gian';
+  const fraction = value.match(/\.\d+/)?.[0] ?? '';
+  return `${formatVietnamTimestamp(value, 'date')} · ${time}${fraction}`;
 }

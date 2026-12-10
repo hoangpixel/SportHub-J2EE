@@ -100,7 +100,7 @@ it('shows signed recorded delta with explicit ranked mode and season', async () 
   expect(await screen.findByText('Mùa Pickleball mùa đông')).toBeTruthy();
   expect(screen.getByText('Sao Mai – Bình Minh')).toBeTruthy();
   expect(screen.getByText('28/11/2026')).toBeTruthy();
-  expect(screen.getByText('08:30')).toBeTruthy();
+  expect(screen.getByText('15:30')).toBeTruthy();
 });
 
 it('adapts only the Java zero-based Spring Page and preserves signed stored values', async () => {
@@ -129,12 +129,12 @@ it('renders server history while refusing to label a participant delta as verifi
   expect(screen.getAllByText('-17').length).toBeGreaterThan(0);
   expect(screen.queryByText('-16')).toBeNull();
   expect(screen.getByText('Chưa có dữ liệu thay đổi Elo.')).toBeTruthy();
-  expect(screen.getAllByText('28/11/2026 · 08:30').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('28/11/2026 · 15:30').length).toBeGreaterThan(0);
   expect(screen.queryByText(/Môn #undefined/)).toBeNull();
   fireEvent.click(
-    screen.getAllByRole('button', { name: 'Thời gian thi đấu: 2026-11-28 08:30:00.123456' })[0],
+    screen.getAllByRole('button', { name: 'Thời gian thi đấu: 28/11/2026 · 15:30:00.123456' })[0],
   );
-  expect(await screen.findByText('2026-11-28 08:30:00.123456')).toBeTruthy();
+  expect(await screen.findByText('28/11/2026 · 15:30:00.123456')).toBeTruthy();
 });
 
 it('filter/page controls use Java preconditions and hide stale datasets during requests', async () => {
@@ -203,7 +203,7 @@ it('ported tier presentation never computes tiers from Elo or fabricates missing
 });
 
 it('LocalDateTime stays unconverted and errors do not leak backend details', () => {
-  expect(recordedTime(row.playedAt)).toBe('2026-11-28 08:30:00.123456');
+  expect(recordedTime(row.playedAt)).toBe('28/11/2026 · 15:30:00.123456');
   expect(recordedTime(null)).toBe('Chưa rõ thời gian');
   for (const status of [400, 401, 403, 404, 409, 503, 500])
     expect(historyError({ response: { status, data: { message: 'password SQL' } } })).not.toContain(

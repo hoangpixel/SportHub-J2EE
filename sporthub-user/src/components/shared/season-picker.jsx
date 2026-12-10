@@ -1,3 +1,4 @@
+import { formatVietnamTimestamp } from '@/services/vietnam-time';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Combobox } from '@base-ui/react/combobox';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
@@ -189,8 +190,8 @@ export function SeasonPicker({
                       </span>
                       {season.startAt && season.endAt && (
                         <span className="mt-1 block text-xs text-muted-foreground">
-                          {new Date(season.startAt).toLocaleDateString('vi-VN')}{" → "}
-                          {new Date(season.endAt).toLocaleDateString('vi-VN')}
+                          {formatVietnamTimestamp(season.startAt, 'date')}{" → "}
+                          {formatVietnamTimestamp(season.endAt, 'date')}
                         </span>
                       )}
                     </span>
