@@ -1,3 +1,4 @@
+import { inactiveSportError, inactiveSportMessage } from './sport-selection';
 import axiosClient from '@/config/axiosClient';
 
 export const bookingApi = {
@@ -36,7 +37,9 @@ export const bookingApi = {
 
 export const money = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ';
 export const apiError = (error) =>
-  error.response?.data?.message || 'Không kết nối được API. Kiểm tra backend và thử lại.';
+  inactiveSportError(error)
+    ? inactiveSportMessage
+    : error.response?.data?.message || 'Không kết nối được API. Kiểm tra backend và thử lại.';
 export const bookingDateToday = () =>
   new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh',

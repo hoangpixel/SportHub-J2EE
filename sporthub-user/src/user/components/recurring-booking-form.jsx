@@ -1,3 +1,4 @@
+import { inactiveSportError, inactiveSportMessage, requireActiveCourtSport } from '@/services/sport-selection';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -14,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { BookingError } from '@/user/components/booking-ui';
-import { bookingDateToday } from '@/services/bookingService';
+import { apiError, bookingDateToday } from '@/services/bookingService';
 import { getCourtPrices, getCourtSchedule, getTimeSlots } from '@/services/courtService';
 import { recurringApi, recurringCustomerError } from '@/services/recurringBookingService';
 import { RecurringQuote, RecurringSelection } from '@/components/shared/recurring-selection';
@@ -97,6 +98,12 @@ export function RecurringBookingForm({ court, venue, initialDate }) {
     setPending('submit');
     setSubmitError('');
     try {
+      try {
+        await requireActiveCourtSport(selection.courtId);
+      } catch (failure) {
+        setSubmitError(inactiveSportError(failure) ? inactiveSportMessage : apiError(failure));
+        return;
+      }
       const request = await recurringApi.submit({ selection, contact: number, note });
       navigate('/my-bookings?tab=recurring&view=requests', {
         state: { recurringSubmitted: request.id },

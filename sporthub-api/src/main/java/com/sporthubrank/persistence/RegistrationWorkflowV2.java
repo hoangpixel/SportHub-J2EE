@@ -138,7 +138,8 @@ public final class RegistrationWorkflowV2 {
                                     && tournament.getEntryFee().signum() == 0,
                             "PAYMENT_UNSUPPORTED");
                     require(
-                            scope.sport().getStatus() == com.sporthub.enums.SportStatus.ACTIVE,
+                            !submitting
+                                    || scope.sport().getStatus() == com.sporthub.enums.SportStatus.ACTIVE,
                             "SPORT_INACTIVE");
                     trustedInventory(tournamentId);
                     Row request = null;
@@ -716,11 +717,14 @@ public final class RegistrationWorkflowV2 {
                             actor,
                             team.getOwnerUser().getId(),
                             Permissions.REGISTER_TOURNAMENT);
-                    require(
-                            "ACTIVE".equals(team.getStatus())
-                                    && scope.sport().getStatus()
-                                            == com.sporthub.enums.SportStatus.ACTIVE,
-                            "TEAM_SPORT_INACTIVE");
+                    require("ACTIVE".equals(team.getStatus()), "TEAM_SPORT_INACTIVE");
+                    if (scope.sport().getStatus() != com.sporthub.enums.SportStatus.ACTIVE)
+                        require(
+                                !rows(
+                                                "SELECT id FROM tournament_registration_requests WHERE tournament_id=:t AND team_id=:team",
+                                                "t", tournamentId, "team", teamId)
+                                        .isEmpty(),
+                                "SPORT_INACTIVE");
                     var binding =
                             one(
                                     "SELECT season_id,registration_closed_at FROM tournament_season_bindings WHERE tournament_id=:id FOR UPDATE",

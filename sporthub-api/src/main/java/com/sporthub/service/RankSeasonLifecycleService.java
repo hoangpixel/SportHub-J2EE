@@ -33,6 +33,8 @@ public class RankSeasonLifecycleService {
             throw new IllegalArgumentException("Khoảng thời gian mùa giải không hợp lệ.");
         }
         lockSport(sportId);
+        if (!"ACTIVE".equals(jdbc.queryForObject("SELECT status FROM sports WHERE id=?", String.class, sportId)))
+            throw new ConflictException("SPORT_INACTIVE");
         if (count(
                         """
             SELECT COUNT(*) FROM rank_seasons WHERE sport_id=?

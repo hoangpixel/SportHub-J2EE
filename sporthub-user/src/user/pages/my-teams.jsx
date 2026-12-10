@@ -1,3 +1,4 @@
+import { inactiveSportError, inactiveSportMessage, requireActiveSport } from '@/services/sport-selection';
 import { sortSportOptions } from '@/services/sport-options';
 import AvatarPreview from '@/components/shared/avatar-preview';
 import SearchableSelect from '@/components/shared/searchable-select';
@@ -182,6 +183,20 @@ export default function UserMyTeamsPage() {
     setFeedback('');
     let metadataStarted = false;
     try {
+      if (creating) {
+        try {
+          await requireActiveSport(request.sportId);
+        } catch (error) {
+          if (inactiveSportError(error)) {
+            setForm((current) => ({ ...current, sportId: '' }));
+            setSports((current) => current.data
+              ? { ...current, data: { ...current.data, content: current.data.content.filter((item) => item.id !== request.sportId) } }
+              : current);
+          }
+          setFormError(inactiveSportError(error) ? inactiveSportMessage : teamApiError(error));
+          return;
+        }
+      }
       if (logoFile) {
         setUploading(true);
         if (!uploaded.current)

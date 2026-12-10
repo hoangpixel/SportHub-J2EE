@@ -136,13 +136,19 @@ public interface CourtRepository extends JpaRepository<Court, Long> {
             AND (:sportId IS NULL OR c.sport.id = :sportId)
             AND (:venueId IS NULL OR c.venue.id = :venueId)
             AND (:status IS NULL OR c.status = :status)
+            AND (:activeOnly = false OR c.sport.status = com.sporthub.enums.SportStatus.ACTIVE)
             """)
-    Page<Court> search(
+    Page<Court> searchBySportAvailability(
             @Param("keyword") String keyword,
             @Param("sportId") Long sportId,
             @Param("venueId") Long venueId,
             @Param("status") String status,
+            @Param("activeOnly") boolean activeOnly,
             Pageable pageable);
+
+    default Page<Court> search(String keyword, Long sportId, Long venueId, String status, Pageable pageable) {
+        return searchBySportAvailability(keyword, sportId, venueId, status, false, pageable);
+    }
 
     @Query(
             """

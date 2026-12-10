@@ -4,6 +4,7 @@ import { CalendarDays, Repeat2 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { bookingDateToday } from '@/services/bookingService';
 import { courtError, getCourtById } from '@/services/courtService';
+import { inactiveSportError, inactiveSportMessage, requireActiveSport } from '@/services/sport-selection';
 import { getVenue } from '@/services/venueService';
 import {
   CourtBookingBreadcrumbs,
@@ -23,11 +24,13 @@ export default function UserCourtBookingPage() {
     const controller = new AbortController();
     const load = async () => {
       const { data: court } = await getCourtById(courtId, controller.signal);
+      await requireActiveSport(court.sportId, controller.signal);
       const { data: venue } = await getVenue(court.venueId, controller.signal);
       if (!controller.signal.aborted) setResult({ courtId, court, venue });
     };
     load().catch((failure) => {
-      if (!controller.signal.aborted) setResult({ courtId, error: courtError(failure) });
+      if (!controller.signal.aborted)
+        setResult({ courtId, error: inactiveSportError(failure) ? inactiveSportMessage : courtError(failure) });
     });
     return () => controller.abort();
   }, [courtId, revision]);

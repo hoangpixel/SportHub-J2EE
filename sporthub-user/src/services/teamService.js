@@ -1,5 +1,6 @@
 import axiosClient from '@/config/axiosClient';
 import { getSports } from './sportService';
+import { inactiveSportError, inactiveSportMessage } from './sport-selection';
 
 const options = { timeout: 15000 };
 const validId = (id) => Number.isSafeInteger(id) && id > 0;
@@ -93,7 +94,7 @@ export async function getTeam(teamId) {
   return team;
 }
 export async function getTeamSports(page = 0) {
-  const { data } = await getSports('', page, 20);
+  const { data } = await getSports('', page, 20, undefined, true);
   const result = springPage(data, page);
   if (
     result.content.some(
@@ -139,6 +140,7 @@ export function uncertainTeamMutation(error) {
   );
 }
 export function teamApiError(error) {
+  if (inactiveSportError(error)) return inactiveSportMessage;
   return (
     {
       400: 'Thông tin đội chưa hợp lệ. Kiểm tra tên, môn thể thao và URL HTTPS.',

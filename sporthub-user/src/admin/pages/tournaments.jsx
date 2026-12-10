@@ -1,3 +1,4 @@
+import { inactiveSportError, inactiveSportMessage, loadSportsForSelection, requireActiveSport } from '@/services/sport-selection';
 import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { hasPermission } from '@/services/authz';
@@ -87,7 +88,7 @@ function payload(form) {
 function errors(form, sport) {
   const e = {};
   if (!form.name.trim() || form.name.length > 200) e.name = 'Nhập tên giải (tối đa 200 ký tự).';
-  if (!sport || sport.status !== 'ACTIVE') e.sportId = 'Chọn môn đang hoạt động.';
+  if (!sport) e.sportId = 'Chọn môn thể thao.';
   if (
     !Number.isInteger(sport?.defaultMatchDurationMinutes) ||
     sport.defaultMatchDurationMinutes <= 0
@@ -220,8 +221,17 @@ export default function TournamentsPage() {
       });
     return () => controller.abort();
   }, [filters, refresh]);
-  const formSports = modal === 'create' ? sports.filter((sport) => sport.status === 'ACTIVE') : sports;
-  const selectedSport = sports.find((s) => s.id === Number(form.sportId));
+  const [creationSports, setCreationSports] = useState([]);
+  const existingSport = row && {
+    id: row.sportId,
+    name: row.sportName,
+    defaultMatchDurationMinutes: row.matchDurationMinutes,
+  };
+  const editSports = existingSport && !sports.some((sport) => sport.id === existingSport.id)
+    ? [...sports, existingSport]
+    : sports;
+  const formSports = modal === 'create' || previewReturn === 'create' ? creationSports : editSports;
+  const selectedSport = formSports.find((sport) => sport.id === Number(form.sportId));
   function change(key, value) {
     setForm((f) => ({
       ...f,
@@ -276,6 +286,14 @@ export default function TournamentsPage() {
       setVenueImage(null);
       setForm(empty());
       setModal(kind);
+      setCreationSports([]);
+      try {
+        const items = await loadSportsForSelection(controller.signal);
+        if (ticket === activeModal.current) setCreationSports(items);
+      } catch {
+        if (ticket === activeModal.current && !controller.signal.aborted)
+          setError('Không tải được môn đang hoạt động. Hãy mở lại form.');
+      }
       return;
     }
     setModal(kind === 'view' ? 'view-loading' : 'loading');
@@ -354,6 +372,18 @@ export default function TournamentsPage() {
     setError('');
     try {
       if (modal === 'create') {
+        try {
+          await requireActiveSport(Number(form.sportId));
+        } catch (failure) {
+          if (inactiveSportError(failure)) {
+            setCreationSports((items) => items.filter((sport) => String(sport.id) !== String(form.sportId)));
+            setForm((current) => ({ ...current, sportId: '' }));
+            setValidation({ sportId: inactiveSportMessage });
+            return;
+          }
+          setError('Không xác minh được trạng thái môn thể thao. Hãy thử lại.');
+          return;
+        }
         const created = await api.createTournament(payload(form), command);
         if (imageUrl.trim()) {
           setRow(created);
@@ -671,7 +701,7 @@ export default function TournamentsPage() {
                     >
                       <option value="">Chọn môn</option>
                       {sortSportOptions(formSports).map((s) => (
-                        <option key={s.id} value={s.id} disabled={s.status !== 'ACTIVE'}>
+                        <option key={s.id} value={s.id}>
                           {s.name}
                         </option>
                       ))}

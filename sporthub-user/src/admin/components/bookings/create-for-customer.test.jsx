@@ -1,3 +1,8 @@
+vi.mock('@/services/sport-selection', async (importOriginal) => ({
+  ...(await importOriginal()),
+  requireActiveCourtSport: vi.fn(async () => ({ status: 'ACTIVE' })),
+}));
+
 import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';

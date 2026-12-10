@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sporthub.domain.tournament.TournamentPlanner;
 import com.sporthub.domain.tournament.TournamentPlanner.*;
 import com.sporthub.entity.*;
-import com.sporthub.enums.SportStatus;
 import com.sporthub.exception.ConflictException;
 import com.sporthub.exception.ResourceNotFoundException;
 import jakarta.persistence.*;
@@ -483,6 +482,7 @@ public class TournamentManagementService {
                         : locations.validateAndLock(input.sportId(), input.location());
         locations.requireVenueScope(actor, null, venue);
         if (seasonBinding != null) seasonBinding.validate(input.startDate(), input.endDate(), null);
+        SportService.requireActive(sport);
         duration(sport);
         var row = new Tournament();
         row.setSport(sport);
@@ -598,6 +598,7 @@ public class TournamentManagementService {
         authorize(actor, false);
         var sport = em.find(Sport.class, request.sportId());
         if (sport == null) throw new ResourceNotFoundException("Sport not found");
+        if (request.tournamentId() == null) SportService.requireActive(sport);
         int duration = duration(sport);
         if (request.tournamentId() != null) {
             var existing = tournament(request.tournamentId(), false);
@@ -717,7 +718,6 @@ public class TournamentManagementService {
     }
 
     private static int duration(Sport sport) {
-        if (sport.getStatus() != SportStatus.ACTIVE) throw new ConflictException("SPORT_INACTIVE");
         Integer value = sport.getDefaultMatchDurationMinutes();
         if (value == null || value <= 0 || value > 1440)
             throw new ConflictException("SPORT_DURATION_NOT_CONFIGURED");

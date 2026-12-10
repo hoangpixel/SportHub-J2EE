@@ -92,7 +92,7 @@ class CourtServiceTest {
         request.setVenueId(1L);
         request.setSportId(2L);
         when(venueRepository.findById(1L)).thenReturn(Optional.of(court.getVenue()));
-        when(sportRepository.findById(2L)).thenReturn(Optional.of(new Sport()));
+        when(sportRepository.findLockedById(2L)).thenReturn(Optional.of(new Sport()));
         return request;
     }
 

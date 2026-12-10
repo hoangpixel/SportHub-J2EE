@@ -78,7 +78,7 @@ export default function TeamsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [createOpen]);
   useEffect(() => {
     let active = true;
     setState({ key, loading: true });

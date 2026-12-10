@@ -1,17 +1,25 @@
 package com.sporthub.integration;
 
+import com.sporthub.controller.AdminSportController;
+import com.sporthub.controller.BookingController;
+import com.sporthub.controller.SportController;
 import com.sporthub.dto.request.CreateBookingRequest;
 import com.sporthub.dto.request.CreatePaymentRequest;
 import com.sporthub.dto.request.CreateReviewRequest;
+import com.sporthub.dto.request.SportRequest;
+import com.sporthub.enums.SportStatus;
 import com.sporthub.dto.request.CreateVoucherRequest;
 import com.sporthub.entity.*;
 import com.sporthub.enums.BookingStatus;
 import com.sporthub.enums.PaymentMethod;
 import com.sporthub.enums.DiscountType;
 import com.sporthub.exception.ConflictException;
+import com.sporthub.exception.BookingApiExceptionHandler;
+import com.sporthub.exception.GlobalExceptionHandler;
 import com.sporthub.repository.BookingDetailRepository;
 import com.sporthub.repository.BookingRefundRequestRepository;
 import com.sporthub.repository.BookingRepository;
+import com.sporthub.repository.CourtRepository;
 import com.sporthub.repository.ReviewRepository;
 import com.sporthub.repository.VoucherUsageRepository;
 import com.sporthub.security.AuthHelper;
@@ -24,6 +32,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -33,6 +42,8 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @DataJpaTest(
         showSql = false,
@@ -41,6 +52,7 @@ import static org.mockito.Mockito.*;
             "sporthub.payment.mock-enabled=true"
         })
 @Import({
+    SportService.class,
     BookingService.class,
     BookingQuoteService.class,
     BookingAvailabilityService.class,
@@ -58,12 +70,17 @@ import static org.mockito.Mockito.*;
 class BookingWorkflowIntegrationTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 5, 10, 0);
     @Autowired private EntityManager entityManager;
+    @Autowired private SportService sportService;
+    @Autowired private BookingQuoteService bookingQuoteService;
+    @Autowired private BookingAvailabilityService bookingAvailabilityService;
+    @MockBean private AzureBlobStorageService azureBlobStorageService;
     @Autowired private BookingService bookingService;
     @Autowired private PaymentService paymentService;
     @Autowired private ReviewService reviewService;
     @Autowired private ReviewManagementService reviewManagementService;
     @Autowired private BookingDetailRepository detailRepository;
     @Autowired private BookingRepository bookingRepository;
+    @Autowired private CourtRepository courtRepository;
     @Autowired private ReviewRepository reviewRepository;
     @Autowired private VoucherService voucherService;
     @Autowired private VoucherUsageRepository voucherUsageRepository;
@@ -311,6 +328,61 @@ class BookingWorkflowIntegrationTest {
         assertEquals(new BigDecimal("72000.00"), dashboard.monthlyRevenue().getFirst().revenue());
         assertEquals(2025, dashboard.monthlyRevenue().get(1).year());
         assertEquals(new BigDecimal("90000.00"), dashboard.monthlyRevenue().get(1).revenue());
+    }
+
+    @Test
+    void sportStatusFiltersNewSelectionsAndPreservesAnExistingBooking() throws Exception {
+        Long existing = createBooking();
+        Long sportId = court.getSport().getId();
+        var mvc = MockMvcBuilders.standaloneSetup(
+                        new AdminSportController(sportService),
+                        new SportController(sportService),
+                        new BookingController(bookingService, bookingAvailabilityService, cancellationService))
+                .setControllerAdvice(new GlobalExceptionHandler(), new BookingApiExceptionHandler())
+                .build();
+        mvc.perform(put("/api/admin/sports/{id}", sportId)
+                        .contentType("application/json")
+                        .content("{\"name\":\"Badminton\",\"defaultMatchDurationMinutes\":30,\"status\":\"INACTIVE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
+        var sportEdit = new SportRequest();
+        sportEdit.setName("Badminton");
+        sportEdit.setDefaultMatchDurationMinutes(30);
+        entityManager.clear();
+
+        assertEquals(SportStatus.INACTIVE, sportService.getSportById(sportId).getStatus());
+        assertTrue(sportService.getActiveSports("", 0, 10).isEmpty());
+        mvc.perform(get("/api/sports").param("activeOnly", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        assertEquals(1, sportService.getAllSports("", 0, 10).getTotalElements());
+        assertEquals(existing, bookingService.getBooking(existing).id());
+        var firstPage = org.springframework.data.domain.PageRequest.of(0, 10);
+        assertTrue(courtRepository.searchBySportAvailability("", sportId, null, null, true, firstPage).isEmpty());
+        assertEquals(1, courtRepository.search("", sportId, null, null, firstPage).getTotalElements());
+
+        var request = new CreateBookingRequest();
+        request.setCourtId(court.getId());
+        request.setBookingDate(date.plusWeeks(1));
+        request.setTimeSlotIds(List.of(slot.getId()));
+        assertEquals("SPORT_INACTIVE",
+                assertThrows(ConflictException.class, () -> bookingQuoteService.quoteFor(booker.getId(), request)).getMessage());
+        mvc.perform(post("/api/bookings").contentType("application/json").content(
+                        "{\"courtId\":%d,\"bookingDate\":\"%s\",\"timeSlotIds\":[%d]}"
+                                .formatted(court.getId(), request.getBookingDate(), slot.getId())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("SPORT_INACTIVE"));
+        assertEquals(1, bookingRepository.count());
+
+        var oldRequest = new SportRequest();
+        oldRequest.setName("Badminton");
+        oldRequest.setDefaultMatchDurationMinutes(30);
+        assertEquals(SportStatus.INACTIVE, sportService.updateSport(sportId, oldRequest).getStatus());
+        sportEdit.setStatus("ACTIVE");
+        sportService.updateSport(sportId, sportEdit);
+        assertEquals(1, sportService.getActiveSports("badminton", 0, 10).getTotalElements());
+        assertEquals(1, courtRepository.searchBySportAvailability("", sportId, null, null, true, firstPage).getTotalElements());
+        assertNotNull(bookingService.createBooking(request).id());
     }
 
     private Long createBooking() {

@@ -1,3 +1,4 @@
+import { requireActiveSport } from '@/services/sport-selection';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -82,6 +83,7 @@ export default function TournamentRegistrationPage() {
     setError('');
     setNotice('');
     try {
+      await requireActiveSport(options.rules.sportId);
       const result = await registrationApi.register(options.tournamentId, {
         teamId: Number(teamId),
         rosterUserIds: roster,

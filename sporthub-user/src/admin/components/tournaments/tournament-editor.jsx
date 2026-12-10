@@ -1,3 +1,4 @@
+import { loadSportsForSelection, requireActiveSport } from '@/services/sport-selection';
 import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import SweetNotice from '@/components/shared/sweet-notice';
@@ -50,18 +51,20 @@ export default function TournamentEditor({ tournament, onSave, onCancel }) {
   useEffect(() => {
     const controller = new AbortController();
     const config = { params: { size: 100 }, signal: controller.signal };
-    Promise.all([api.get('/sports', config), api.get('/venues', config)])
+    Promise.all([loadSportsForSelection(controller.signal), api.get('/venues', config)])
       .then(([sports, venues]) => {
-        setCatalog({ sports: sports.data.content, venues: venues.data.content });
+        setCatalog({ sports: tournament && !sports.some((sport) => sport.id === tournament.sportId)
+          ? [...sports, { id: tournament.sportId, name: tournament.sportName }]
+          : sports, venues: venues.data.content });
       })
       .catch(() => {
         if (!controller.signal.aborted) setError('Không tải được danh sách môn hoặc cơ sở.');
       });
     return () => controller.abort();
-  }, []);
+  }, [tournament]);
 
   const sports = catalog?.sports ?? [];
-  const formSports = tournament ? sports : sports.filter((sport) => sport.status === 'ACTIVE');
+  const formSports = sports;
 
   const change = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const option = (key, value) =>
@@ -78,6 +81,7 @@ export default function TournamentEditor({ tournament, onSave, onCancel }) {
         sportId: Number(form.sportId),
         venueId: form.venueId ? Number(form.venueId) : null,
       };
+      if (!id || request.sportId !== tournament.sportId) await requireActiveSport(request.sportId);
       if (id) await tournamentsApi.update(id, request);
       else id = (await tournamentsApi.create(request)).id;
     } catch (failure) {

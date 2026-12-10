@@ -160,6 +160,7 @@ public class RecurringBookingService {
         Court court =
                 courts.findById(selection.courtId())
                         .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sân"));
+        SportService.requireActive(court.getSport());
         return price(court, selection, null).quote();
     }
 

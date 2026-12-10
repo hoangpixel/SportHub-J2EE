@@ -24,6 +24,7 @@ import com.sporthub.repository.SportRepository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -54,6 +55,17 @@ public class SportServiceTest {
         sport.setStatus(SportStatus.ACTIVE);
 
         return sport;
+    }
+
+    @Test
+    void rejectsUnknownAndNonTextualSportStatus() throws Exception {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        assertNull(json.readValue("{}", SportRequest.class).getStatus());
+        assertEquals(com.sporthub.enums.SportStatus.INACTIVE,
+                json.readValue("{\"status\":\"INACTIVE\"}", SportRequest.class).getStatus());
+        for (String invalid : java.util.List.of("\"inactive\"", "\"DELETED\"", "0", "null"))
+            assertThrows(com.fasterxml.jackson.core.JsonProcessingException.class,
+                    () -> json.readValue("{\"status\":" + invalid + "}", SportRequest.class));
     }
 
     private SportRequest createSportRequest() {
@@ -129,7 +141,7 @@ public class SportServiceTest {
         Sport sport = createSport();
         Long id = 1L;
 
-        when(sportRepository.findById(id)).thenReturn(Optional.of(sport));
+        when(sportRepository.findLockedById(id)).thenReturn(Optional.of(sport));
 
         when(sportRepository.findByNameIgnoreCase(request.getName().trim()))
                 .thenReturn(Optional.empty());
@@ -160,7 +172,7 @@ public class SportServiceTest {
         existingSport.setId(2L);
         existingSport.setName("Tennis");
 
-        when(sportRepository.findById(id)).thenReturn(Optional.of(sport));
+        when(sportRepository.findLockedById(id)).thenReturn(Optional.of(sport));
 
         when(sportRepository.findByNameIgnoreCase(request.getName().trim()))
                 .thenReturn(Optional.of(existingSport));
@@ -181,7 +193,7 @@ public class SportServiceTest {
         Long id = 1L;
         Sport sport = createSport();
 
-        when(sportRepository.findById(id)).thenReturn(Optional.of(sport));
+        when(sportRepository.findLockedById(id)).thenReturn(Optional.of(sport));
         when(sportRepository.findByNameIgnoreCase(request.getName().trim()))
                 .thenReturn(Optional.of(sport));
         when(sportRepository.saveAndFlush(any(Sport.class)))
@@ -203,7 +215,7 @@ public class SportServiceTest {
     void update_sport_not_found() {
         SportRequest request = createSportRequest();
         Long id = 1L;
-        when(sportRepository.findById(id)).thenReturn(Optional.empty());
+        when(sportRepository.findLockedById(id)).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception =
                 assertThrows(

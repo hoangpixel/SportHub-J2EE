@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { reserveOperationsCourt } from '@/services/courtService';
+import { inactiveSportError, inactiveSportMessage, requireActiveSport } from '@/services/sport-selection';
 import { bookingSelection, formatScheduleDate } from './schedule-grid-utils.mjs';
 
 export function ScheduleBookingDialog({ court, venueName, date, slots, onClose, onBooked }) {
@@ -29,8 +30,11 @@ export function ScheduleBookingDialog({ court, venueName, date, slots, onClose, 
     setSaving(true);
     setError('');
     const note = customer.trim() ? `Khách: ${customer.trim()}` : 'Đặt trực tiếp tại quầy';
-    if (request.current?.note !== note) request.current = { note, requestId: crypto.randomUUID() };
     try {
+      if (request.current?.note !== note) {
+        await requireActiveSport(court.sportId);
+        request.current = { note, requestId: crypto.randomUUID() };
+      }
       const { data } = await reserveOperationsCourt(court.id, {
         ...request.current,
         date,
@@ -40,7 +44,9 @@ export function ScheduleBookingDialog({ court, venueName, date, slots, onClose, 
       setReceipt(data);
       onBooked();
     } catch (failure) {
-      setError(failure.response?.data?.message || 'Không thể tạo phiếu đặt sân. Vui lòng thử lại.');
+      setError(inactiveSportError(failure)
+        ? inactiveSportMessage
+        : failure.response?.data?.message || 'Không thể tạo phiếu đặt sân. Vui lòng thử lại.');
     } finally {
       pending.current = false;
       setSaving(false);

@@ -1,3 +1,10 @@
+vi.mock('@/services/sport-selection', async (importOriginal) => ({
+  ...(await importOriginal()),
+  requireActiveSport: vi.fn(async () => ({ status: 'ACTIVE' })),
+}));
+
+import { inactiveSportMessage, requireActiveSport } from '@/services/sport-selection';
+
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -106,12 +113,12 @@ it('creates only after real sport selection and uses the server ID then refreshe
 
   fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'New Team' } });
   fireEvent.submit(document.querySelector('form'));
-  expect(api.createTeam).toHaveBeenCalledWith({
+  await waitFor(() => expect(api.createTeam).toHaveBeenCalledWith({
     sportId: 3,
     name: 'New Team',
     description: '',
     logoUrl: '',
-  });
+  }));
   expect(screen.queryByText(/Máy chủ đã xác nhận/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Đang chờ máy chủ…' }).disabled).toBe(true);
   await act(async () => resolve({ ...team, id: 1234, name: 'New Team' }));
@@ -390,6 +397,19 @@ it('matches source detail composition and displays only genuine owner metadata w
   for (const name of ['Mời thành viên', 'Xóa thành viên', 'Đăng ký giải'])
     expect(screen.queryByRole('button', { name })).toBeNull();
 });
+it('does not create a team if the selected sport became inactive after opening the form', async () => {
+  requireActiveSport.mockRejectedValueOnce(new Error(inactiveSportMessage));
+  mount();
+  await screen.findByRole('button', { name: 'Xem đội Đội từ server' });
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo đội mới' }));
+  await pickOption('Môn thể thao của đội', 'Tennis');
+  fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'Still a draft' } });
+  fireEvent.submit(document.querySelector('form'));
+  expect(await screen.findByText(inactiveSportMessage)).toBeTruthy();
+  expect(api.createTeam).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Tên đội').value).toBe('Still a draft');
+});
+
 it('does not replay a double submit while a real create response is still pending', async () => {
   const pending = deferred();
   api.createTeam.mockReturnValueOnce(pending.promise);
@@ -401,7 +421,7 @@ it('does not replay a double submit while a real create response is still pendin
   fireEvent.change(screen.getByLabelText('Tên đội'), { target: { value: 'One request' } });
   fireEvent.submit(document.querySelector('form'));
   fireEvent.submit(document.querySelector('form'));
-  expect(api.createTeam).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(api.createTeam).toHaveBeenCalledTimes(1));
   expect(api.updateTeam).not.toHaveBeenCalled();
   await act(async () => pending.resolve({ ...team, id: 122, name: 'One request' }));
   await waitFor(() => expect(api.getTeam).toHaveBeenCalledWith(122));

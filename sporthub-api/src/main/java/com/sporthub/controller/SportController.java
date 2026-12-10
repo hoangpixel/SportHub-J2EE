@@ -18,8 +18,11 @@ public class SportController {
     public ResponseEntity<Page<SportResponse>> getAllSports(
             @RequestParam(defaultValue = "") String keyword,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return ResponseEntity.ok(sportService.getAllSports(keyword, page, size));
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "false") boolean activeOnly) {
+        return ResponseEntity.ok(activeOnly
+                ? sportService.getActiveSports(keyword, page, size)
+                : sportService.getAllSports(keyword, page, size));
     }
 
     @GetMapping("/{id}")

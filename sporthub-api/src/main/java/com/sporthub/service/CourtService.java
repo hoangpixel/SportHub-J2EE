@@ -73,6 +73,15 @@ public class CourtService {
     }
 
     @Transactional(readOnly = true)
+    public Page<CourtResponse> searchActiveSportCourts(
+            String keyword, Long sportId, Long venueId, String status,
+            int page, int size, String sortBy, String direction) {
+        var pageable = CatalogPageRequest.of(page, size, sortBy, direction, SORT_FIELDS);
+        return courtRepository.searchBySportAvailability(keyword, sportId, venueId, status, true, pageable)
+                .map(this::toCourtResponse);
+    }
+
+    @Transactional(readOnly = true)
     public Page<CourtSummaryDto> searchCourtSummaries(
             String keyword,
             Long sportId,
@@ -148,13 +157,14 @@ public class CourtService {
 
         Sport sport =
                 sportRepository
-                        .findById(request.getSportId())
+                        .findLockedById(request.getSportId())
                         .orElseThrow(
                                 () ->
                                         new ResourceNotFoundException(
                                                 "Không tìm thấy sport có id = "
                                                         + request.getSportId()));
 
+        SportService.requireActive(sport);
         var open = venue.getOpenTime();
         var close = venue.getCloseTime();
         if (open == null || close == null || !open.isBefore(close)) {
@@ -224,16 +234,13 @@ public class CourtService {
             court.setVenue(newVenue);
         }
 
-        Sport sport =
-                sportRepository
-                        .findById(request.getSportId())
-                        .orElseThrow(
-                                () ->
-                                        new ResourceNotFoundException(
-                                                "Không tìm thấy sport có id = "
-                                                        + request.getSportId()));
-
-        court.setSport(sport);
+        if (!court.getSport().getId().equals(request.getSportId())) {
+            Sport sport = sportRepository.findLockedById(request.getSportId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Không tìm thấy sport có id = " + request.getSportId()));
+            SportService.requireActive(sport);
+            court.setSport(sport);
+        }
         court.setName(request.getName());
         court.setDescription(request.getDescription());
         court.setImageUrl(request.getImageUrl());

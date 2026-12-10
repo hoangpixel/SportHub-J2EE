@@ -130,7 +130,7 @@ export function CourtScheduleBoard({ court, venue, initialDate, onContinue }) {
       let totalPages;
       do {
         const { data } = await getCourts(
-          { venueId: venue.id, page, size: 100, sortBy: 'name', direction: 'asc' },
+          { activeSportOnly: true, venueId: venue.id, page, size: 100, sortBy: 'name', direction: 'asc' },
           controller.signal,
         );
         data.content.forEach((item) => courts.set(item.id, item));

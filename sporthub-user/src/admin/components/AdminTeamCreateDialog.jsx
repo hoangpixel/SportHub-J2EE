@@ -1,3 +1,4 @@
+import { isActiveSport, requireActiveSport } from '@/services/sport-selection';
 import { sortSportOptions } from '@/services/sport-options';
 import AvatarPreview from '@/components/shared/avatar-preview';
 import SearchableSelect from '@/components/shared/searchable-select';
@@ -47,13 +48,14 @@ export default function AdminTeamCreateDialog({ open, onClose, sports, onSaved, 
     setBusy(true);
     setError('');
     let started = false;
-    if (!sports.some((s) => String(s.id) === sport && (!s.status || s.status === 'ACTIVE'))) {
+    if (!sports.some((s) => String(s.id) === sport && isActiveSport(s))) {
       setError('Chọn môn thể thao hợp lệ.');
       lock.current = false;
       setBusy(false);
       return;
     }
     try {
+      await requireActiveSport(sport);
       if (file && !uploaded.current) uploaded.current = await uploadTeamLogo(file);
       const payload = {
         ownerUserId: owner.userId,
@@ -188,7 +190,7 @@ export default function AdminTeamCreateDialog({ open, onClose, sports, onSaved, 
                 onChange={setSport}
                 disabled={busy || unknown}
                 options={sortSportOptions(
-                  sports.filter((s) => !s.status || s.status === 'ACTIVE'),
+                  sports.filter(isActiveSport),
                 ).map((s) => ({ value: s.id, label: s.name }))}
               />
             </div>

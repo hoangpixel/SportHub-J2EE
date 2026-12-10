@@ -18,6 +18,7 @@ export function registrationTimeLabel(date, end = false) {
 }
 
 const registrationConflicts = {
+  SPORT_INACTIVE: 'Môn thể thao của giải đã ngừng hoạt động và không nhận đăng ký mới.',
   REGISTRATION_CLOSED: 'Giải đã đóng đăng ký hoặc không còn ở trạng thái nhận đăng ký.',
   INVALID_REGISTRATION_WINDOW: 'Lịch đăng ký của giải chưa hợp lệ. Hãy liên hệ ban tổ chức.',
   ACTIVE_SEASON_REQUIRED: 'Môn này chưa có mùa giải đang hoạt động để nhận đăng ký.',

@@ -1,3 +1,8 @@
+vi.mock('@/services/sport-selection', async (importOriginal) => ({
+  ...(await importOriginal()),
+  requireActiveCourtSport: vi.fn(async () => ({ status: 'ACTIVE' })),
+}));
+
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';

@@ -35,10 +35,12 @@ public class CourtController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "desc") String direction) {
+            @RequestParam(defaultValue = "desc") String direction,
+            @RequestParam(defaultValue = "false") boolean activeSportOnly) {
 
-        return ResponseEntity.ok(
-                courtService.searchCourts(
+        return ResponseEntity.ok(activeSportOnly
+                ? courtService.searchActiveSportCourts(keyword, sportId, venueId, status, page, size, sortBy, direction)
+                : courtService.searchCourts(
                         keyword, sportId, venueId, status, page, size, sortBy, direction));
     }
 

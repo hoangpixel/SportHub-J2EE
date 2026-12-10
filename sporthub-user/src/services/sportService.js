@@ -1,18 +1,19 @@
 import axiosClient from '@/config/axiosClient';
 
-export const getSports = (keyword = '', page = 0, size = 10, signal) => {
+export const getSports = (keyword = '', page = 0, size = 10, signal, activeOnly = false) => {
   return axiosClient.get('/sports', {
     signal,
     params: {
       keyword: keyword || undefined,
       page,
       size,
+      activeOnly: activeOnly || undefined,
     },
   });
 };
 
-export const getSportById = (id) => {
-  return axiosClient.get(`/sports/${id}`);
+export const getSportById = (id, signal) => {
+  return axiosClient.get(`/sports/${id}`, { signal });
 };
 
 export const createSport = (data) => {

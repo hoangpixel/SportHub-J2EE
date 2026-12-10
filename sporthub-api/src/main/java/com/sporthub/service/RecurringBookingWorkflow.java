@@ -88,6 +88,7 @@ public class RecurringBookingWorkflow {
         Court court =
                 courts.findById(input.selection().courtId())
                         .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sân"));
+        SportService.requireActive(court.getSport());
         if (!"AVAILABLE".equals(court.getStatus())
                 || !"ACTIVE".equals(court.getVenue().getStatus()))
             throw new ConflictException("Sân chưa hoạt động.");

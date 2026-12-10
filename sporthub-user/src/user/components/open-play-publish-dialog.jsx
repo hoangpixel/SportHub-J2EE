@@ -1,3 +1,4 @@
+import { inactiveSportError, inactiveSportMessage, requireActiveCourtSport } from '@/services/sport-selection';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useState } from 'react';
 import { CalendarDays, MapPin, Users, Wallet, Flag } from 'lucide-react';
@@ -75,6 +76,7 @@ export default function OpenPlayPublishDialog({ booking, onDismiss, onPublished 
     }
     setBusy(true);
     try {
+      await requireActiveCourtSport(booking.courtId);
       onPublished(
         await openPlayApi.publish({
           ...form,
@@ -87,7 +89,9 @@ export default function OpenPlayPublishDialog({ booking, onDismiss, onPublished 
       );
     } catch (failure) {
       setError(
-        failure.response?.data?.message || 'Không mở được kèo. Hãy tải lại lịch đặt để kiểm tra.',
+        inactiveSportError(failure)
+          ? inactiveSportMessage
+          : failure.response?.data?.message || 'Không mở được kèo. Hãy tải lại lịch đặt để kiểm tra.',
       );
     } finally {
       setBusy(false);

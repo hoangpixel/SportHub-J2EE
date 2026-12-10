@@ -76,7 +76,7 @@ class OpenPlayServiceIntegrationTest {
                 List.of(
                         "CREATE TABLE users(id BIGINT PRIMARY KEY,username VARCHAR(40))",
                         "CREATE TABLE user_profiles(user_id BIGINT PRIMARY KEY,full_name VARCHAR(100))",
-                        "CREATE TABLE sports(id BIGINT PRIMARY KEY,name VARCHAR(100))",
+                        "CREATE TABLE sports(id BIGINT PRIMARY KEY,name VARCHAR(100),status VARCHAR(8) NOT NULL DEFAULT 'ACTIVE')",
                         "CREATE TABLE venues(id BIGINT PRIMARY KEY,name VARCHAR(100),address VARCHAR(100),image_url VARCHAR(500),ward VARCHAR(100),district VARCHAR(100),city VARCHAR(100),owner_id BIGINT DEFAULT 1,latitude DECIMAL(10,7),longitude DECIMAL(10,7))",
                         "CREATE TABLE courts(id BIGINT PRIMARY KEY,venue_id BIGINT,sport_id BIGINT,name VARCHAR(100))",
                         "CREATE TABLE bookings(id BIGINT PRIMARY KEY,user_id BIGINT,booking_code VARCHAR(40),status VARCHAR(30),total_amount DECIMAL(12,2),booking_type VARCHAR(20),booking_group_id BIGINT)",
@@ -124,7 +124,7 @@ class OpenPlayServiceIntegrationTest {
             throw new RuntimeException(e);
         }
         jdbc.update("INSERT INTO users VALUES (1,'host'),(2,'alice'),(3,'bob'),(4,'charlie')");
-        jdbc.update("INSERT INTO sports VALUES(2,'Cầu lông')");
+        jdbc.update("INSERT INTO sports(id,name) VALUES(2,'Cầu lông')");
         jdbc.update(
                 "INSERT INTO venues(id,name,address,image_url) VALUES(1,'SportHub','HCM','/uploads/venue-one.jpg')");
         jdbc.update(

@@ -45,6 +45,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -100,10 +101,12 @@ export default function SportsPage() {
   const [totalElements, setTotalElements] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const [confirmedInactive, setConfirmedInactive] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingSport, setEditingSport] = useState(null);
+  const deactivating = editingSport?.status === 'ACTIVE' && sportForm.status === 'INACTIVE';
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -174,9 +177,11 @@ export default function SportsPage() {
 
   const openEdit = (sport) => {
     setEditingSport(sport);
+    setConfirmedInactive(false);
 
     setSportForm({
       name: sport.name || '',
+      status: sport.status,
       description: sport.description || '',
       defaultMatchDurationMinutes: sport.defaultMatchDurationMinutes || '',
     });
@@ -212,6 +217,7 @@ export default function SportsPage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (deactivating && !confirmedInactive) return;
 
     if (!sportForm.name.trim()) {
       showErrorAlert('Thiếu thông tin', 'Tên môn thể thao không được để trống.');
@@ -237,6 +243,9 @@ export default function SportsPage() {
         iconUrl: editingSport?.iconUrl || null,
 
         defaultMatchDurationMinutes: duration,
+        ...(editingSport && editingSport.status !== sportForm.status
+          ? { status: sportForm.status }
+          : {}),
       };
 
       let savedSport;
@@ -356,7 +365,7 @@ export default function SportsPage() {
 
             <div>
               <p className="text-sm font-semibold">
-                {sports.filter((sport) => sport.status === 'ACTIVE').length}{" "}{"đang hiển thị"}
+                {sports.filter((sport) => sport.status === 'ACTIVE').length}{" "}{"đang hoạt động"}
               </p>
 
               <p className="text-xs text-muted-foreground">Trên trang hiện tại</p>
@@ -612,6 +621,33 @@ export default function SportsPage() {
               />
             </div>
 
+            {editingSport && (
+              <div className="space-y-2">
+                <Label htmlFor="sport-status">Trạng thái</Label>
+                <NativeSearchableSelect
+                  id="sport-status"
+                  aria-label="Trạng thái"
+                  value={sportForm.status}
+                  onChange={(event) => {
+                    setConfirmedInactive(false);
+                    setSportForm((current) => ({ ...current, status: event.target.value }));
+                  }}
+                >
+                  <option value="ACTIVE">Hoạt động</option>
+                  <option value="INACTIVE">Không hoạt động</option>
+                </NativeSearchableSelect>
+                {deactivating && (
+                  <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-sm">
+                    <p>Môn này sẽ biến mất khỏi lựa chọn cho nghiệp vụ mới. Các bản ghi và trận đã có vẫn được giữ.</p>
+                    <p>Giải đã tạo nhưng chưa sinh nhánh đấu chỉ có thể bắt đầu sau khi môn được kích hoạt lại.</p>
+                    <label className="flex items-center gap-2 font-medium">
+                      <input type="checkbox" checked={confirmedInactive} onChange={(event) => setConfirmedInactive(event.target.checked)} />
+                      Xác nhận ngừng hoạt động
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
 
             {canUpdateSport && (
               <div className="space-y-2">
@@ -661,7 +697,7 @@ export default function SportsPage() {
                 Hủy
               </Button>
 
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || (deactivating && !confirmedInactive)}>
                 {saving ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />

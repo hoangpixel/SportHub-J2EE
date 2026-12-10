@@ -35,7 +35,11 @@ public class TournamentRegistrationService {
 
     public Registration register(
             long id, long teamId, List<Long> nominees, String username, boolean manager) {
+        long sportId = tournaments.findSportId(id).orElseThrow(
+                () -> new ResourceNotFoundException("Không tìm thấy giải đấu."));
+        seasons.lockSport(sportId);
         var tournament = open(id);
+        SportService.requireActive(tournament.getSport());
         long actor = actor(username);
         Team team = validTeam(tournament, teamId);
         requireRepresentative(teamId, actor, manager);

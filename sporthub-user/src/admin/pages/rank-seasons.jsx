@@ -1,3 +1,4 @@
+import { inactiveSportError, inactiveSportMessage, requireActiveSport } from '@/services/sport-selection';
 import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { AdminReadState } from '@/admin/components/admin-read-state';
@@ -286,13 +287,14 @@ export function CreateSeasonDialog({
     setBusy(true);
     setError('');
     try {
+      await requireActiveSport(form.sportId);
       const result = await onSubmit(form.sportId, 'CREATE', payload);
       if (!result) return;
       onCreated(result, form.sportId);
       close();
       showToast('Đã tạo mùa và đọc lại dữ liệu máy chủ.', 'success');
     } catch (err) {
-      setError(seasonError(err));
+      setError(inactiveSportError(err) ? inactiveSportMessage : seasonError(err));
       onError?.(err);
     } finally {
       lock.current = false;
@@ -536,7 +538,7 @@ export default function RankSeasonsPage() {
           <Button
             ref={createOpener}
             disabled={!enabled || commands.busy || !!commands.pending}
-            onClick={() => setCreate(true)}
+            onClick={() => { sports.retry(); setCreate(true); }}
           >
             <Plus size={16} aria-hidden="true" />
             Tạo mùa

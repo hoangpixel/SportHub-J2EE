@@ -1,3 +1,4 @@
+import { inactiveSportError, inactiveSportMessage, requireActiveCourtSport } from '@/services/sport-selection';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -119,12 +120,23 @@ export default function UserBookingConfirmPage() {
       },
     };
 
-    persist(pending);
-    setAttempt(pending);
     requestInFlight.current = true;
     setBusy(true);
     setError('');
     try {
+      if (!attempt) {
+        try {
+          await requireActiveCourtSport(draft.courtId);
+        } catch (failure) {
+          if (originalToken !== paymentSessionToken()) return;
+          if (inactiveSportError(failure)) setQuote(null);
+          setError(inactiveSportError(failure) ? inactiveSportMessage : apiError(failure));
+          return;
+        }
+        if (originalToken !== paymentSessionToken()) return;
+        persist(pending);
+        setAttempt(pending);
+      }
       const booking = await bookingApi.create(pending.body);
       if (originalToken !== paymentSessionToken()) return;
       sessionStorage.removeItem('bookingDraft');

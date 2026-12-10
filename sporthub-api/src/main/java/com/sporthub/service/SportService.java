@@ -36,6 +36,17 @@ public class SportService {
     }
 
     @Transactional(readOnly = true)
+    public Page<SportResponse> getActiveSports(String keyword, int page, int size) {
+        var pageable = PageRequest.of(page, size, Sort.by("id").ascending());
+        return sportRepository.findByStatusAndNameContainingIgnoreCase(
+                SportStatus.ACTIVE, keyword == null ? "" : keyword, pageable).map(this::toResponse);
+    }
+
+    static void requireActive(Sport sport) {
+        if (sport.getStatus() != SportStatus.ACTIVE) throw new ConflictException("SPORT_INACTIVE");
+    }
+
+    @Transactional(readOnly = true)
     public SportResponse getSportById(Long id) {
         Sport sport = findSportById(id);
         return toResponse(sport);
@@ -62,7 +73,8 @@ public class SportService {
 
     @Transactional
     public SportResponse updateSport(Long id, SportRequest request) {
-        Sport sport = findSportById(id);
+        Sport sport = sportRepository.findLockedById(id).orElseThrow(
+                () -> new ResourceNotFoundException("Không tìm thấy môn thể thao có id = " + id));
         String newName = request.getName().trim();
 
         Sport existingSport = sportRepository.findByNameIgnoreCase(newName).orElse(null);
@@ -74,6 +86,8 @@ public class SportService {
         sport.setDescription(request.getDescription());
         sport.setIconUrl(request.getIconUrl());
         sport.setDefaultMatchDurationMinutes(request.getDefaultMatchDurationMinutes());
+
+        if (request.getStatus() != null) sport.setStatus(request.getStatus());
 
         Sport updatedSport = sportRepository.saveAndFlush(sport);
         return toResponse(updatedSport);

@@ -1,6 +1,7 @@
 package com.sporthub.repository;
 
 import com.sporthub.entity.Sport;
+import com.sporthub.enums.SportStatus;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,4 +21,7 @@ public interface SportRepository extends JpaRepository<Sport, Long> {
     boolean existsByNameIgnoreCase(String name);
 
     Page<Sport> findByNameContainingIgnoreCase(String name, Pageable pageable);
+
+    Page<Sport> findByStatusAndNameContainingIgnoreCase(
+            SportStatus status, String name, Pageable pageable);
 }

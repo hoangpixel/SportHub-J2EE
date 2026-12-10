@@ -126,7 +126,7 @@ it('sports picker uses real paged public sports reads', async () => {
   axiosClient.get.mockResolvedValueOnce({ data });
   expect(await getTeamSports()).toBe(data);
   expect(axiosClient.get).toHaveBeenLastCalledWith('/sports', {
-    params: { keyword: undefined, page: 0, size: 20 },
+    params: { keyword: undefined, page: 0, size: 20, activeOnly: true },
   });
 });
 

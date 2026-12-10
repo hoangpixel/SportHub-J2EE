@@ -115,6 +115,7 @@ public class BookingService {
                 bookingCourtRepository
                         .lockById(request.getCourtId())
                         .orElseThrow(() -> new ResourceNotFoundException("Court not found"));
+        SportService.requireActive(court.getSport());
         LocalDateTime now = bookingTime.now();
         Map<Long, AvailableSlotResponse> quotes =
                 availabilityService

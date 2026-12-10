@@ -22,7 +22,7 @@ class RankSeasonLifecycleServiceTest {
                         .build();
         try {
             var jdbc = new JdbcTemplate(database);
-            jdbc.execute("CREATE TABLE sports(id BIGINT PRIMARY KEY,name VARCHAR(150))");
+            jdbc.execute("CREATE TABLE sports(id BIGINT PRIMARY KEY,name VARCHAR(150),status VARCHAR(8) NOT NULL DEFAULT 'ACTIVE')");
             jdbc.execute(
                     "CREATE TABLE users(id BIGINT PRIMARY KEY,username VARCHAR(50),status VARCHAR(20))");
             jdbc.execute(
@@ -58,7 +58,7 @@ class RankSeasonLifecycleServiceTest {
                             new org.springframework.core.io.ClassPathResource(
                                     "db/legacy-rank-season/rank_result_provenance.sql"))
                     .execute(database);
-            jdbc.update("INSERT INTO sports VALUES (1,'Tennis')");
+            jdbc.update("INSERT INTO sports(id,name) VALUES (1,'Tennis')");
             jdbc.update("INSERT INTO users VALUES (1,'player','ACTIVE'),(2,'other','ACTIVE')");
             jdbc.update("INSERT INTO tournaments VALUES (1,1,true)");
             var seasons = new RankSeasonLifecycleService(jdbc, new EloService());

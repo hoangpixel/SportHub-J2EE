@@ -1,3 +1,4 @@
+import { requireActiveSport } from '@/services/sport-selection';
 import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import TeamUnavailableDetail from './TeamUnavailableDetail';
@@ -176,6 +177,7 @@ export default function TeamWorkspace({ admin = false }) {
       ...(creating ? { sportId: Number(form.sportId) } : {}),
     };
     try {
+      if (creating) await requireActiveSport(data.sportId);
       const saved = await saveTeamWithLogo({ id: creating ? null : teamId, data, file: logoFile });
       choose(saved.team.id);
       setLogoFile(null);

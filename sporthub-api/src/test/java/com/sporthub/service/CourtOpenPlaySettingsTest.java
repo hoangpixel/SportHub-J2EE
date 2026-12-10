@@ -68,7 +68,6 @@ class CourtOpenPlaySettingsTest {
 
     @Test
     void ownerCanSaveAllSettings() {
-        when(sports.findById(2L)).thenReturn(Optional.of(court.getSport()));
         when(courts.save(court)).thenReturn(court);
         request.setOpenPlayEnabled(false);
         request.setOpenPlayMaxCapacity(8);
@@ -81,7 +80,6 @@ class CourtOpenPlaySettingsTest {
 
     @Test
     void olderClientsDoNotResetStoredSettings() {
-        when(sports.findById(2L)).thenReturn(Optional.of(court.getSport()));
         when(courts.save(court)).thenReturn(court);
         court.setOpenPlayEnabled(false);
         court.setOpenPlayMaxCapacity(6);

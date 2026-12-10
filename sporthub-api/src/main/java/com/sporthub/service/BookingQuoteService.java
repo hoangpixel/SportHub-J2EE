@@ -34,6 +34,7 @@ public class BookingQuoteService {
         Court court =
                 courts.lockById(request.getCourtId())
                         .orElseThrow(() -> new ResourceNotFoundException("Court not found"));
+        SportService.requireActive(court.getSport());
         var available = availability.getAvailableSlots(court.getId(), request.getBookingDate());
         Booking draft = new Booking();
         draft.setBookingDate(request.getBookingDate());

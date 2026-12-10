@@ -1,3 +1,8 @@
+vi.mock('@/services/sport-selection', async (importOriginal) => ({
+  ...(await importOriginal()),
+  requireActiveSport: vi.fn(async () => ({ status: 'ACTIVE' })),
+}));
+
 import { findDropdownOption, chooseDropdownOption, changeFormField, openDropdown } from '@/test/choose-dropdown-option';
 vi.mock('@/services/authz', () => ({
   hasPermission: vi.fn(() => true),

@@ -1,3 +1,4 @@
+import { inactiveSportError, inactiveSportMessage, loadSportsForSelection, requireActiveSport } from '@/services/sport-selection';
 import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
@@ -14,7 +15,6 @@ import {
 } from '@/components/ui/dialog';
 import { createCourt, getCourtPrices, updateCourt, courtError } from '@/services/courtService';
 import { uploadVenueImage } from '@/services/venueService';
-import { getSports } from '@/services/sportService';
 import { showToast } from '@/services/toast';
 import ImageCropper from '@/admin/components/image-cropper';
 import { Upload } from 'lucide-react';
@@ -88,9 +88,9 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
 
   useEffect(() => {
     let active = true;
-    getSports()
-      .then((res) => {
-        if (active) setSports(res.data?.content ?? res.data);
+    loadSportsForSelection()
+      .then((items) => {
+        if (active) setSports(items);
       })
       .catch(() => {
         if (active) notifyError('Không tải được danh sách môn thể thao.');
@@ -192,6 +192,7 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
     setSaving(true);
 
     try {
+      if (data.sportId !== court?.sportId) await requireActiveSport(data.sportId);
       if (imageFile && !uploadedImage.current) {
         const imageRes = await uploadVenueImage(imageFile);
         uploadedImage.current = imageRes.data.imageUrl;
@@ -202,7 +203,10 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
       showToast(court ? 'Đã cập nhật sân.' : 'Đã tạo sân.', 'success');
       onSaved(response.data);
     } catch (failure) {
-      await notifyError(courtError(failure));
+      if (inactiveSportError(failure)) {
+        loadSportsForSelection().then(setSports).catch(() => {});
+      }
+      await notifyError(inactiveSportError(failure) ? inactiveSportMessage : courtError(failure));
     } finally {
       submitting.current = false;
       setSaving(false);
@@ -290,7 +294,9 @@ export default function CourtEditor({ venueId, court, onClose, onSaved }) {
                   <option value="" disabled>
                     {loadingSports ? 'Đang tải...' : 'Chọn môn thể thao...'}
                   </option>
-                  {sortSportOptions(sports).map((sport) => (
+                  {sortSportOptions(court?.sportId && !sports.some((sport) => sport.id === court.sportId)
+                    ? [...sports, { id: court.sportId, name: court.sportName || 'Môn hiện tại' }]
+                    : sports).map((sport) => (
                     <option key={sport.id} value={sport.id}>
                       {sport.name}
                     </option>

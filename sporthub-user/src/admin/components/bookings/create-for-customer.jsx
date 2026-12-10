@@ -1,3 +1,4 @@
+import { inactiveSportError, inactiveSportMessage, requireActiveCourtSport } from '@/services/sport-selection';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useRef, useState } from 'react';
 import { bookingApi, money, apiError, bookingDateToday } from '@/services/bookingService';
@@ -22,7 +23,7 @@ export default function CreateForCustomer({ onCreated }) {
     inFlight = useRef(false);
   useEffect(() => {
     let active = true;
-    Promise.all([adminBookingApi.customers(), bookingApi.courts({ size: 100 })])
+    Promise.all([adminBookingApi.customers(), bookingApi.courts({ size: 100, activeSportOnly: true })])
       .then(([users, courtPage]) => {
         if (active) {
           setCustomers(users);
@@ -89,6 +90,7 @@ export default function CreateForCustomer({ onCreated }) {
     inFlight.current = true;
     setBusy(true);
     setError('');
+    const replay = !!intent.current;
     intent.current ||= {
       ...body(),
       expectedTotal: quote.totalAmount,
@@ -96,6 +98,16 @@ export default function CreateForCustomer({ onCreated }) {
       requestId: crypto.randomUUID(),
     };
     try {
+      if (!replay) {
+        try {
+          await requireActiveCourtSport(courtId);
+        } catch (error) {
+          intent.current = null;
+          if (inactiveSportError(error)) setCourt('');
+          setError(inactiveSportError(error) ? inactiveSportMessage : apiError(error));
+          return;
+        }
+      }
       const saved = await adminBookingApi.createFor(customerId, intent.current);
       setResult(saved);
       setQuote(null);

@@ -41,7 +41,7 @@ export function useVenueDirectory(managed = false, enabled = true) {
 
 const loadSports = (signal) =>
   fetchActiveSports(
-    (params, requestSignal) => getSports('', params.page, params.size, requestSignal),
+    (params, requestSignal) => getSports('', params.page, params.size, requestSignal, true),
     signal,
   );
 

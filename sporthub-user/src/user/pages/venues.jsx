@@ -1,3 +1,4 @@
+import { loadSportsForSelection } from '@/services/sport-selection';
 import { sortSportOptions } from '@/services/sport-options';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useNearby, distanceKm, distanceLabel } from '@/services/nearby';
@@ -18,7 +19,6 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import AddressFilters from '@/components/shared/AddressFilters';
 import { getVenues, venueError } from '@/services/venueService';
 import { VenueAreaMapResource } from '@/user/components/venue-area-map-resource';
-import { getSports } from '@/services/sportService';
 import { cleanVenueDescription } from '@/services/venue-facilities.mjs';
 import VenueRating from '@/components/shared/venue-rating';
 import { SportImage } from '@/components/shared/sport-image';
@@ -55,10 +55,10 @@ export default function UserVenuesPage() {
   useEffect(() => {
     let active = true;
     setSportError('');
-    getSports('', 0, 100)
-      .then(({ data }) => {
+    loadSportsForSelection()
+      .then((items) => {
         if (!active) return;
-        const items = data.content ?? data;
+
         setSports(items);
         const requestedName = sportNames[params.get('sport')];
         if (requestedName) {

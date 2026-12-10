@@ -2,9 +2,15 @@ import { getSports } from './sportService';
 import axiosClient from '@/config/axiosClient';
 
 export async function getPublicSports() {
-  const response = await getSports('', 0, 20);
-  if (!Array.isArray(response.data?.content)) throw new Error('Danh sách môn chưa hợp lệ.');
-  return { ...response, data: response.data.content };
+  const sports = [];
+  let response;
+  let page = 0;
+  do {
+    response = await getSports('', page++, 100);
+    if (!Array.isArray(response.data?.content)) throw new Error('Danh sách môn chưa hợp lệ.');
+    sports.push(...response.data.content);
+  } while (page < (response.data.totalPages ?? 1));
+  return { ...response, data: sports };
 }
 export const parityUserService = {
   getMyRanks: async () => {

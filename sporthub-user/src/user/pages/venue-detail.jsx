@@ -131,7 +131,7 @@ export default function UserVenueDetailPage() {
     Promise.all([
       getVenue(id, controller.signal),
       getCourts(
-        { venueId: id, status: 'AVAILABLE', page, size: 12, sortBy: 'name', direction: 'asc' },
+        { venueId: id, status: 'AVAILABLE', activeSportOnly: true, page, size: 12, sortBy: 'name', direction: 'asc' },
         controller.signal,
       ),
     ])

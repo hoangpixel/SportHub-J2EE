@@ -98,6 +98,7 @@ public class OpenPlayService {
         if (!VALID_BOOKINGS.contains(status))
             reason = "Lượt đặt chưa được xác nhận/thanh toán hoặc đã hết hiệu lực.";
         else if (first == null) reason = "Lượt đặt chưa có khung giờ.";
+        else if (!court.sportActive()) reason = "Môn thể thao đã ngừng hoạt động.";
         else if (!court.enabled()) reason = "Sân đã tắt mở kèo mới.";
         else if (!deadline.isAfter(now())) reason = "Đã qua hạn mở kèo.";
         else {
@@ -188,6 +189,7 @@ public class OpenPlayService {
         LocalDateTime end = continuousEnd(slots);
         Slot first = slots.getFirst();
         CourtOptions court = court(first.courtId(), true);
+        if (!court.sportActive()) throw new ConflictException("SPORT_INACTIVE");
         if (!court.enabled()) throw new ConflictException("Sân đã tắt mở kèo mới.");
         if (request.capacity() > court.maxCapacity())
             throw new IllegalArgumentException("Tổng số người vượt sức chứa Open Play của sân.");
@@ -331,7 +333,7 @@ public class OpenPlayService {
     private CourtOptions court(long id, boolean lock) {
         return jdbc.query(
                         """
-        SELECT c.open_play_enabled,c.open_play_max_capacity,c.open_play_close_before_minutes,c.name,v.name,s.name
+        SELECT c.open_play_enabled,c.open_play_max_capacity,c.open_play_close_before_minutes,c.name,v.name,s.name,s.status
         FROM courts c JOIN venues v ON v.id=c.venue_id JOIN sports s ON s.id=c.sport_id WHERE c.id=?
         """
                                 + (lock ? " FOR UPDATE" : ""),
@@ -342,7 +344,8 @@ public class OpenPlayService {
                                         r.getInt(3),
                                         r.getString(4),
                                         r.getString(5),
-                                        r.getString(6)),
+                                        r.getString(6),
+                                        "ACTIVE".equals(r.getString(7))),
                         id)
                 .getFirst();
     }
@@ -438,7 +441,8 @@ public class OpenPlayService {
             int closeBefore,
             String courtName,
             String venueName,
-            String sportName) {}
+            String sportName,
+            boolean sportActive) {}
 
     private record LockedSession(
             long booking,
