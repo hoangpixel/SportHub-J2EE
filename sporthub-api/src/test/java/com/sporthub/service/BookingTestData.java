@@ -1,6 +1,7 @@
 package com.sporthub.service;
 
 import com.sporthub.entity.*;
+import com.sporthub.enums.SportStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -17,10 +18,15 @@ final class BookingTestData {
         Venue venue = new Venue();
         venue.setId(1L);
         venue.setOwner(owner);
+        Sport sport = new Sport();
+        sport.setId(1L);
+        sport.setName("Tennis");
+        sport.setStatus(SportStatus.ACTIVE);
         Court court = new Court();
         court.setId(1L);
         court.setName("Demo court");
         court.setVenue(venue);
+        court.setSport(sport);
         return court;
     }
 

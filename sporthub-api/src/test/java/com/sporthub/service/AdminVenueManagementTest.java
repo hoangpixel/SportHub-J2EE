@@ -136,7 +136,7 @@ class AdminVenueManagementTest {
     @Test
     void adminCreatesUpdatesAndMovesCourtsAcrossOtherOwnersVenues() {
         when(venueRepository.findById(10L)).thenReturn(Optional.of(venue));
-        when(sportRepository.findById(3L)).thenReturn(Optional.of(sport));
+        when(sportRepository.findLockedById(3L)).thenReturn(Optional.of(sport));
         when(courtRepository.save(any(Court.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         CourtRequest request = new CourtRequest();
