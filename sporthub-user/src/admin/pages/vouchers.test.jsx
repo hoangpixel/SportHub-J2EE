@@ -73,7 +73,7 @@ async function edit() {
 }
 async function confirm() {
   fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra và lưu sửa' }));
-  const dialog = await screen.findByRole('dialog');
+  const dialog = await screen.findByRole('dialog', { name: 'Xác nhận voucher' });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận lưu voucher' }));
 }
 it('searches on the server across pages and resets page when filters are applied', async () => {
@@ -131,10 +131,47 @@ it('does not retry stale edits and reloads a new revision before a later edit', 
   await confirm();
   await screen.findByText(/Mã đã tồn tại hoặc dữ liệu có xung đột/);
   expect(api.update).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Tên voucher').value).toBe('My stale edit');
+  fireEvent.click(screen.getByRole('button', { name: 'Đóng form' }));
   fireEvent.click(screen.getByRole('button', { name: 'Sửa EDIT_ME' }));
   await waitFor(() =>
     expect(screen.getByLabelText('Tên voucher').value).toBe('Other administrator'),
   );
+});
+it('keeps the create draft after validation and confirmation cancellation', async () => {
+  api.create.mockImplementation(async (body) => {
+    voucher = { ...voucher, ...body };
+    return voucher;
+  });
+  mount();
+  await screen.findByText('Original voucher · Original terms');
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo voucher' }));
+  const form = screen.getByRole('dialog', { name: 'Tạo mã giảm giá' });
+  const field = (label, value) =>
+    fireEvent.change(within(form).getByLabelText(label), { target: { value } });
+  const check = within(form).getByRole('button', { name: 'Kiểm tra và tạo' });
+  field('Mã voucher', 'X');
+  field('Giá trị giảm', '10000');
+  field('Bắt đầu', '2030-01-01T10:00');
+  field('Kết thúc', '2030-02-01T10:00');
+  field('Tên voucher', 'Draft voucher');
+  fireEvent.click(check);
+  expect(within(form).getByRole('alert').textContent).toContain('Mã gồm 3–50');
+  expect(api.create).not.toHaveBeenCalled();
+  field('Mã voucher', 'qa_modal');
+  fireEvent.click(check);
+  const confirmation = screen.getByRole('dialog', { name: 'Xác nhận voucher' });
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Hủy' }));
+  expect(within(form).getByLabelText('Tên voucher').value).toBe('Draft voucher');
+  expect(api.create).not.toHaveBeenCalled();
+  fireEvent.click(check);
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận lưu voucher' }));
+  await screen.findByText('Draft voucher');
+  expect(api.create).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ code: 'QA_MODAL', startAt: '2030-01-01T10:00' }),
+    'voucher-session',
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 it('reconciles a lost update response by reading without sending another mutation', async () => {
   api.update.mockImplementation(async (id, body) => {

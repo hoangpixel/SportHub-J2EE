@@ -1,10 +1,11 @@
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { Copy, Plus, Search, TicketPercent } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
   DialogContent,
@@ -48,6 +49,218 @@ const emptyForm = {
 };
 const money = (value) => Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + 'đ';
 const time = (value) => value?.replace('T', ' ') || '—';
+
+function VoucherField({ label, unit, hint, multiline, ...props }) {
+  const id = useId();
+  const Control = multiline ? Textarea : Input;
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <label htmlFor={id} className="block text-sm font-medium">
+        {label}
+      </label>
+      <div className="relative">
+        <Control
+          id={id}
+          aria-describedby={hint ? id + '-hint' : undefined}
+          className={multiline ? 'min-h-20 bg-background' : `h-10 bg-background ${unit ? 'pr-12' : ''}`}
+          {...props}
+        />
+        {unit && (
+          <span
+            className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground"
+            aria-hidden="true"
+          >
+            {unit}
+          </span>
+        )}
+      </div>
+      {hint && (
+        <p id={id + '-hint'} className="text-xs leading-relaxed text-muted-foreground">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function VoucherFormDialog({
+  form,
+  setForm,
+  busy,
+  pending,
+  error,
+  notice,
+  close,
+  refresh,
+  onSubmit,
+  confirmation,
+  children,
+}) {
+  const id = useId();
+  const blocked = busy || Boolean(pending);
+  const percentage = form.discountType === 'PERCENTAGE';
+  const valueProps = (key) => ({
+    value: form[key],
+    disabled: blocked,
+    onChange: (e) => setForm({ ...form, [key]: e.target.value }),
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(open, details) => {
+        if (open) return;
+        if (blocked || confirmation) details.cancel();
+        else close();
+      }}
+    >
+      <DialogContent
+        scrollBody
+        showCloseButton={!blocked}
+        className="w-[calc(100%-2rem)] gap-4 rounded-2xl p-4 shadow-xl sm:max-w-[820px] sm:p-6"
+      >
+        <DialogHeader className="border-b border-border pb-4 pr-8">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <TicketPercent className="size-5" aria-hidden="true" />
+            </span>
+            <div className="space-y-1">
+              <DialogTitle className="text-lg leading-tight font-semibold sm:text-xl">
+                {form.id ? 'Chỉnh sửa mã giảm giá' : 'Tạo mã giảm giá'}
+              </DialogTitle>
+              <DialogDescription>
+                {form.id
+                  ? 'Cập nhật ưu đãi cho mã ' + form.code + '.'
+                  : 'Thiết lập ưu đãi áp dụng cho đơn đặt sân.'}
+              </DialogDescription>
+            </div>
+          </div>
+          {(error || notice) && (
+            <div className="space-y-1 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
+              {error && <p role="alert" className="text-destructive">{error}</p>}
+              {notice && <p role="status">{notice}</p>}
+              {error?.includes('hết hạn') && (
+                <Link to="/login" className="text-primary">Đăng nhập lại</Link>
+              )}
+            </div>
+          )}
+        </DialogHeader>
+        <form id={id} className="space-y-5" onSubmit={onSubmit} aria-busy={busy}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <VoucherField
+              label="Mã voucher"
+              placeholder="VD: DAT_SAN20"
+              maxLength={50}
+              required
+              readOnly={Boolean(form.id)}
+              hint={form.id ? 'Mã không thể thay đổi sau khi tạo.' : '3–50 ký tự: chữ cái, số, gạch dưới hoặc gạch ngang.'}
+              {...valueProps('code')}
+            />
+            <label className="block min-w-0 space-y-1.5 text-sm font-medium">
+              <span className="block">Hình thức giảm</span>
+              <NativeSearchableSelect
+                aria-label="Hình thức giảm"
+                className="h-10 w-full bg-background"
+                {...valueProps('discountType')}
+              >
+                <option value="FIXED">Theo số tiền</option>
+                <option value="PERCENTAGE">Theo phần trăm</option>
+              </NativeSearchableSelect>
+            </label>
+            <VoucherField
+              label="Giá trị giảm"
+              unit={percentage ? '%' : 'đ'}
+              inputMode="decimal"
+              placeholder={percentage ? 'VD: 20' : 'VD: 50000'}
+              maxLength={13}
+              required
+              {...valueProps('discountValue')}
+            />
+            <VoucherField
+              label="Trần giảm"
+              unit="đ"
+              inputMode="decimal"
+              placeholder="VD: 100000"
+              maxLength={13}
+              hint="Để trống nếu không giới hạn mức giảm."
+              {...valueProps('maxDiscountAmount')}
+            />
+          </div>
+          <fieldset className="min-w-0 space-y-3 border-t border-border pt-3">
+            <legend className="pr-3 text-sm font-semibold">Điều kiện sử dụng</legend>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <VoucherField
+                label="Đơn tối thiểu"
+                unit="đ"
+                inputMode="decimal"
+                placeholder="VD: 200000"
+                maxLength={13}
+                required
+                {...valueProps('minOrderAmount')}
+              />
+              <VoucherField
+                label="Tổng lượt tối đa"
+                unit="lượt"
+                inputMode="numeric"
+                placeholder="VD: 100"
+                maxLength={10}
+                hint="Để trống nếu không giới hạn lượt."
+                {...valueProps('usageLimit')}
+              />
+              <VoucherField
+                label="Lượt dùng mỗi khách"
+                unit="lượt"
+                inputMode="numeric"
+                placeholder="VD: 1"
+                maxLength={10}
+                required
+                {...valueProps('perUserLimit')}
+              />
+            </div>
+          </fieldset>
+          <fieldset className="min-w-0 space-y-3 border-t border-border pt-3">
+            <legend className="pr-3 text-sm font-semibold">Thời gian áp dụng</legend>
+            <p className="text-xs text-muted-foreground">Giờ Việt Nam (UTC+7)</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <VoucherField label="Bắt đầu" type="datetime-local" step="any" required {...valueProps('startAt')} />
+              <VoucherField label="Kết thúc" type="datetime-local" step="any" required {...valueProps('endAt')} />
+            </div>
+          </fieldset>
+          <fieldset className="min-w-0 space-y-3 border-t border-border pt-3">
+            <legend className="pr-3 text-sm font-semibold">Thông tin bổ sung</legend>
+            <VoucherField
+              label="Tên voucher"
+              placeholder="VD: Ưu đãi đặt sân cuối tuần"
+              maxLength={150}
+              {...valueProps('name')}
+            />
+            <VoucherField
+              label="Mô tả"
+              placeholder="Nhập nội dung ưu đãi (không bắt buộc)"
+              maxLength={500}
+              multiline
+              {...valueProps('description')}
+            />
+          </fieldset>
+        </form>
+        <DialogFooter className="flex-row flex-wrap justify-end sm:-mx-6 sm:-mb-6 sm:px-6">
+          {pending && (
+            <Button type="button" variant="outline" disabled={busy} onClick={refresh}>
+              Kiểm tra lại kết quả
+            </Button>
+          )}
+          <Button type="button" variant="outline" disabled={blocked} onClick={close}>
+            Đóng form
+          </Button>
+          <Button type="submit" form={id} disabled={blocked}>
+            {form.id ? 'Kiểm tra và lưu sửa' : 'Kiểm tra và tạo'}
+          </Button>
+        </DialogFooter>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Usage({ voucher, token, close }) {
   const [page, setPage] = useState(0),
     [revision, setRevision] = useState(0),
@@ -291,6 +504,7 @@ function VoucherManagement({ token }) {
     lock.current = true;
     setBusy(true);
     setError('');
+    setNotice('');
     setForm(null);
     try {
       const latest = await voucherAdminApi.detail(voucher.id, token);
@@ -312,6 +526,52 @@ function VoucherManagement({ token }) {
       setRevision((v) => v + 1);
     }
   };
+  function confirmForm(event) {
+    event.preventDefault();
+    if (busy || pending || confirmation) return;
+    try {
+      const body = voucherBody(form);
+      setConfirmation({
+        type: form.id ? 'edit' : 'create',
+        id: form.id,
+        code: body.code,
+        body: form.id ? { ...body, expectedRevision: form.expectedRevision } : body,
+      });
+      setError('');
+    } catch (failure) {
+      setError(failure.message);
+    }
+  }
+
+  const confirmationDialog = (
+    <Dialog
+      open={Boolean(confirmation)}
+      onOpenChange={(open) => {
+        if (!open && !busy) setConfirmation(null);
+      }}
+    >
+      <DialogContent className={form ? 'z-[60]' : undefined}>
+        <DialogHeader>
+          <DialogTitle>Xác nhận voucher</DialogTitle>
+          <DialogDescription>
+            {confirmation?.type === 'edit'
+              ? 'Lưu điều kiện mới cho ' + confirmation.code + '? Booking đã lưu giữ nguyên giá.'
+              : confirmation?.type === 'create'
+                ? 'Tạo mã ' + confirmation.code + ' theo các giá trị vừa nhập?'
+                : 'Chuyển ' + confirmation?.code + ' sang ' + confirmation?.status + '?'}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={() => setConfirmation(null)}>
+            Hủy
+          </Button>
+          <Button disabled={busy} onClick={() => mutate(confirmation)}>
+            Xác nhận lưu voucher
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
@@ -326,6 +586,7 @@ function VoucherManagement({ token }) {
             disabled={busy || pending || !state.result}
             onClick={() => {
               setError('');
+              setNotice('');
               setForm({ ...emptyForm });
             }}
           >
@@ -333,106 +594,36 @@ function VoucherManagement({ token }) {
           </Button>
         )}
       </PageHeader>
-      {(error || state.error) && (
+      {!form && (error || state.error) && (
         <p role="alert" className="text-sm text-destructive">
           {error || voucherError(state.error)}
         </p>
       )}
-      {(state.error?.response?.status === 401 || error.includes('hết hạn')) && (
+      {!form && (state.error?.response?.status === 401 || error.includes('hết hạn')) && (
         <Link to="/login" className="text-primary">
           Đăng nhập lại
         </Link>
       )}
-      {notice && (
+      {!form && notice && (
         <p role="status" className="rounded-lg border bg-card p-3 text-sm">
           {notice}
         </p>
       )}
       {form && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{form.id ? 'Sửa voucher ' + form.code : 'Tạo voucher mới'}</CardTitle>
-            <CardDescription>
-              Thời gian nhập theo Asia/Ho_Chi_Minh. Để trống quota tổng/trần giảm nếu không giới
-              hạn.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form
-              className="grid gap-4 sm:grid-cols-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                try {
-                  const body = voucherBody(form);
-                  setConfirmation({
-                    type: form.id ? 'edit' : 'create',
-                    id: form.id,
-                    code: body.code,
-                    body: form.id ? { ...body, expectedRevision: form.expectedRevision } : body,
-                  });
-                  setError('');
-                } catch (e) {
-                  setError(e.message);
-                }
-              }}
-            >
-              {Object.entries({
-                code: ['Mã voucher', 50],
-                name: ['Tên voucher', 150],
-                description: ['Mô tả', 500],
-                discountValue: ['Giá trị giảm', 13],
-                minOrderAmount: ['Đơn tối thiểu', 13],
-                maxDiscountAmount: ['Trần giảm', 13],
-                usageLimit: ['Quota toàn hệ thống', 10],
-                perUserLimit: ['Quota mỗi user', 10],
-                startAt: ['Bắt đầu', null],
-                endAt: ['Kết thúc', null],
-              }).map(([key, [label, max]]) => (
-                <label key={key} className="min-w-0 space-y-1 text-sm">
-                  <span>{label}</span>
-                  <Input
-                    type={key.endsWith('At') ? 'datetime-local' : 'text'}
-                    step={key.endsWith('At') ? 'any' : undefined}
-                    readOnly={Boolean(form.id) && key === 'code'}
-                    required={
-                      !['name', 'description', 'maxDiscountAmount', 'usageLimit'].includes(key)
-                    }
-                    maxLength={max || undefined}
-                    disabled={busy || Boolean(pending)}
-                    value={form[key]}
-                    onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                  />
-                </label>
-              ))}
-              <label className="space-y-1 text-sm">
-                <span>Loại giảm</span>
-                <NativeSearchableSelect
-                  aria-label="Loại giảm"
-                  disabled={busy || Boolean(pending)}
-                  className="h-9 w-full rounded-md border bg-card px-2"
-                  value={form.discountType}
-                  onChange={(e) => setForm({ ...form, discountType: e.target.value })}
-                >
-                  <option value="FIXED">Theo số tiền</option>
-                  <option value="PERCENTAGE">Theo phần trăm</option>
-                </NativeSearchableSelect>
-              </label>
-              <div className="flex flex-wrap items-end gap-2">
-                <Button type="submit" disabled={busy || Boolean(pending)}>
-                  {form.id ? 'Kiểm tra và lưu sửa' : 'Kiểm tra và tạo'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy || Boolean(pending)}
-                  onClick={() => setForm(null)}
-                >
-                  Đóng form
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+        <VoucherFormDialog
+          form={form}
+          setForm={setForm}
+          busy={busy}
+          pending={pending}
+          error={error || (state.error && voucherError(state.error))}
+          notice={notice}
+          refresh={refresh}
+          close={() => setForm(null)}
+          onSubmit={confirmForm}
+          confirmation={confirmation}
+        >
+          {confirmationDialog}
+        </VoucherFormDialog>
       )}
       {state.denied ? (
         <p role="alert">
@@ -606,33 +797,7 @@ function VoucherManagement({ token }) {
         </>
       )}
       {usage && <Usage key={usage.id} voucher={usage} token={token} close={() => setUsage(null)} />}
-      <Dialog
-        open={Boolean(confirmation)}
-        onOpenChange={(open) => {
-          if (!open && !busy) setConfirmation(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Xác nhận voucher</DialogTitle>
-            <DialogDescription>
-              {confirmation?.type === 'edit'
-                ? 'Lưu điều kiện mới cho ' + confirmation.code + '? Booking đã lưu giữ nguyên giá.'
-                : confirmation?.type === 'create'
-                  ? 'Tạo mã ' + confirmation.code + ' theo các giá trị vừa nhập?'
-                  : 'Chuyển ' + confirmation?.code + ' sang ' + confirmation?.status + '?'}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={() => setConfirmation(null)}>
-              Hủy
-            </Button>
-            <Button disabled={busy} onClick={() => mutate(confirmation)}>
-              Xác nhận lưu voucher
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {!form && confirmationDialog}
     </div>
   );
 }
