@@ -1,4 +1,5 @@
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
+import AvatarPreview from '@/components/shared/avatar-preview';
 import { useEffect, useMemo, useState } from 'react';
 import BatchImportExportButton from '@/components/batch/BatchImportExportButton';
 import { hasPermission } from '@/services/authz';
@@ -723,15 +724,12 @@ export default function UsersPage() {
 
                     <TableCell className="pl-4">
                       <div className="flex items-center gap-3">
-                        <Avatar>
-                          {user.avatarUrl && (
-                            <AvatarImage src={user.avatarUrl} alt={user.fullName} />
-                          )}
-
-                          <AvatarFallback className="bg-accent text-[11px] font-semibold text-accent-foreground">
-                            {initials(user.fullName || user.username)}
-                          </AvatarFallback>
-                        </Avatar>
+                        <AvatarPreview
+                          src={user.avatarUrl}
+                          name={user.fullName?.trim() || user.username?.trim() || 'Chưa có tên'}
+                          username={user.username}
+                          className="size-8 text-[11px]"
+                        />
 
                         <div className="flex flex-col leading-tight">
                           <span className="text-sm font-medium">
