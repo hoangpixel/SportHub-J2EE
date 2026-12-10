@@ -1,12 +1,14 @@
 import { chooseDropdownOption } from '@/test/choose-dropdown-option';
-import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Users from './users';
 import { hasPermission } from '@/services/authz';
-import { getAdminUsers } from '@/services/adminUserService';
+import { createAdminUser, getAdminUsers, updateAdminUser, updateAdminUserStatus } from '@/services/adminUserService';
+import { showErrorAlert } from '@/services/toast';
 vi.mock('@/services/authz', () => ({ hasPermission: vi.fn(() => true) }));
+vi.mock('@/services/toast', () => ({ showErrorAlert: vi.fn(), showToast: vi.fn() }));
 vi.mock('@/services/accessControlService', () => ({ getRoles: async () => ({ data: [] }) }));
 vi.mock('@/services/adminUserService', () => ({
   getAdminUsers: vi.fn(),
@@ -26,11 +28,13 @@ vi.mock('@/components/batch/BatchImportExportButton', () => ({
   ),
 }));
 beforeEach(() => {
+  vi.clearAllMocks();
   vi.mocked(hasPermission).mockImplementation(() => true);
   vi.mocked(getAdminUsers).mockReset().mockResolvedValue({
     data: { content: [], totalPages: 0, totalElements: 0 },
   });
 });
+afterEach(() => vi.unstubAllEnvs());
 it('keeps create action and wires actual account filters to shared resource button', async () => {
   render(
     <MemoryRouter>
@@ -87,4 +91,70 @@ it('previews an avatar from the list without exposing contact data or fetching a
   expect(within(popup).getByRole('img', { name: 'Ảnh đại diện của Người dùng mẫu' })).toBeTruthy();
   expect(popup.textContent).not.toMatch(/private@example\.invalid|0912345678/);
   expect(getAdminUsers).toHaveBeenCalledTimes(1);
+});
+
+it.each([false, true])('blocks reserved production identities in the Admin form (edit: %s)', async (editing) => {
+  vi.stubEnv('VITE_VERCEL_ENV', 'production');
+  vi.mocked(getAdminUsers).mockResolvedValue({
+    data: {
+      content: [{ id: 7, username: 'existing21', email: 'other@example.com', status: 'ACTIVE' }],
+      totalPages: 1,
+      totalElements: 1,
+    },
+  });
+  render(
+    <MemoryRouter>
+      <Users />
+    </MemoryRouter>,
+  );
+  await userEvent.click(await screen.findByRole('button', {
+    name: editing ? 'Sửa' : 'Thêm người dùng',
+  }));
+  const dialog = await screen.findByRole('dialog');
+  const username = within(dialog).getByLabelText(/Tên đăng nhập/);
+  const email = within(dialog).getByLabelText(/Email/);
+  if (!editing) {
+    fireEvent.change(within(dialog).getByLabelText(/Mật khẩu/), {
+      target: { value: 'Synthetic-password' },
+    });
+  }
+  fireEvent.change(username, { target: { value: '  USER20 ' } });
+  fireEvent.change(email, { target: { value: 'user01@example.com' } });
+  expect(within(dialog).getAllByRole('alert')).toHaveLength(2);
+  fireEvent.submit(username.closest('form'));
+  expect(createAdminUser).not.toHaveBeenCalled();
+  expect(updateAdminUser).not.toHaveBeenCalled();
+  fireEvent.change(username, { target: { value: 'user00' } });
+  fireEvent.change(email, { target: { value: 'user00@example.com' } });
+  expect(within(dialog).queryByRole('alert')).toBeNull();
+});
+
+it.each([
+  ['production', ' USER10 ', 'other@example.com', /Tên đăng nhập này được dành riêng/],
+  ['production', 'regular21', 'OWNER01@EXAMPLE.COM', /Email này được dành riêng/],
+  ['production', 'user21', 'user21@example.com', null],
+  ['development', 'user01', 'user01@example.com', null],
+])('checks identity before reactivation in %s for %s', async (environment, username, email, error) => {
+  vi.stubEnv('VITE_VERCEL_ENV', environment);
+  vi.mocked(getAdminUsers).mockResolvedValue({
+    data: {
+      content: [{ id: 7, username, email, status: 'INACTIVE' }],
+      totalPages: 1,
+      totalElements: 1,
+    },
+  });
+  render(
+    <MemoryRouter>
+      <Users />
+    </MemoryRouter>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Kích hoạt' }));
+
+  if (error) {
+    expect(showErrorAlert).toHaveBeenCalledWith('Không thể kích hoạt tài khoản', expect.stringMatching(error));
+    expect(updateAdminUserStatus).not.toHaveBeenCalled();
+  } else {
+    expect(updateAdminUserStatus).toHaveBeenCalledExactlyOnceWith(7, 'ACTIVE');
+    expect(showErrorAlert).not.toHaveBeenCalled();
+  }
 });

@@ -1,5 +1,5 @@
 import { it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import UserLoginPage from '../pages/login';
@@ -14,7 +14,10 @@ vi.mock('@/services/toast', () => ({
   showErrorAlert: vi.fn(),
 }));
 beforeEach(() => vi.clearAllMocks());
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 vi.mock('@/components/auth/GoogleSignIn', () => ({
   default: ({ onSuccess }) => (
     <button type="button" onClick={() => onSuccess({ accessToken: 'provider-session' })}>
@@ -176,6 +179,38 @@ it('missing username and mismatched confirmation show field errors without a POS
   expect(screen.getByText('Mật khẩu xác nhận không khớp.')).toBeTruthy();
   expect(register).not.toHaveBeenCalled();
   expect(showSuccessAlert).not.toHaveBeenCalled();
+});
+it('blocks reserved production registration until both identity fields are corrected', async () => {
+  vi.stubEnv('VITE_VERCEL_ENV', 'production');
+  const register = vi.spyOn(authService, 'register').mockResolvedValue({});
+  render(
+    <MemoryRouter>
+      <ModernAuthSlider initialSignUp />
+    </MemoryRouter>,
+  );
+  for (const [label, value] of [
+    ['Họ tên', 'Test Name'],
+    ['Tên đăng nhập', '  USER10 '],
+    ['Email đăng ký', 'user09@example.com'],
+    ['Mật khẩu đăng ký', 'Synthetic-password'],
+    ['Xác nhận mật khẩu', 'Synthetic-password'],
+  ]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  const form = screen.getByLabelText('Họ tên').closest('form');
+  expect(within(form).getAllByRole('alert')).toHaveLength(2);
+  fireEvent.submit(form);
+  expect(register).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Tên đăng nhập'), { target: { value: 'user21' } });
+  fireEvent.change(screen.getByLabelText('Email đăng ký'), { target: { value: 'user21@example.com' } });
+  expect(within(form).queryByRole('alert')).toBeNull();
+  fireEvent.submit(form);
+  await waitFor(() =>
+    expect(register).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      username: 'user21',
+      email: 'user21@example.com',
+    })),
+  );
 });
 it('backend field validation is attached to the matching input', async () => {
   vi.spyOn(authService, 'register').mockRejectedValue({

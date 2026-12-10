@@ -7,6 +7,7 @@ import GoogleSignIn from '@/components/auth/GoogleSignIn';
 import ForgotPassword from '@/components/auth/ForgotPassword';
 import { finishLogin } from '@/services/loginSession';
 import { showToast, showSuccessAlert, showErrorAlert } from '@/services/toast';
+import { reservedDemoIdentityErrors } from '@/services/reservedDemoIdentity';
 
 
 export function registrationErrors({
@@ -25,7 +26,7 @@ export function registrationErrors({
   if (password.length < 8) errors.password = 'Mật khẩu phải có tối thiểu 8 ký tự.';
   if (!confirmPassword) errors.confirmPassword = 'Vui lòng xác nhận mật khẩu.';
   else if (password !== confirmPassword) errors.confirmPassword = 'Mật khẩu xác nhận không khớp.';
-  return errors;
+  return { ...errors, ...reservedDemoIdentityErrors({ username, email }) };
 }
 
 export function ModernAuthSlider({ initialSignUp = false }) {
@@ -54,15 +55,19 @@ export function ModernAuthSlider({ initialSignUp = false }) {
   const [signUpPassword, setSignUpPassword] = useState('');
   const [signUpConfirm, setSignUpConfirm] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
+  const visibleFieldErrors = {
+    ...fieldErrors,
+    ...reservedDemoIdentityErrors({ username: signUpUsername, email: signUpEmail }),
+  };
   const registrationLock = useRef(false);
   const fieldError = (field) =>
-    fieldErrors[field] && (
+    visibleFieldErrors[field] && (
       <p
         id={`auth-register-${field}-error`}
         role="alert"
         className="w-full text-left text-xs text-red-500"
       >
-        {fieldErrors[field]}
+        {visibleFieldErrors[field]}
       </p>
     );
 
@@ -314,13 +319,16 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               autoComplete="username"
               placeholder="Ví dụ: test01"
               value={signUpUsername}
-              onChange={(e) => setSignUpUsername(e.target.value)}
+              onChange={(e) => {
+                setSignUpUsername(e.target.value);
+                setFieldErrors((current) => ({ ...current, username: undefined }));
+              }}
               required
               minLength={4}
               maxLength={50}
               disabled={isLoading}
-              aria-invalid={!!fieldErrors.username}
-              aria-describedby={fieldErrors.username ? 'auth-register-username-error' : undefined}
+              aria-invalid={!!visibleFieldErrors.username}
+              aria-describedby={visibleFieldErrors.username ? 'auth-register-username-error' : undefined}
             />
             {fieldError('username')}
             <label
@@ -331,13 +339,16 @@ export function ModernAuthSlider({ initialSignUp = false }) {
             </label>
             <input
               id="auth-register-email"
-              aria-invalid={!!fieldErrors.email}
-              aria-describedby={fieldErrors.email ? 'auth-register-email-error' : undefined}
+              aria-invalid={!!visibleFieldErrors.email}
+              aria-describedby={visibleFieldErrors.email ? 'auth-register-email-error' : undefined}
               autoComplete="email"
               type="email"
               placeholder="Nhập địa chỉ email"
               value={signUpEmail}
-              onChange={(e) => setSignUpEmail(e.target.value)}
+              onChange={(e) => {
+                setSignUpEmail(e.target.value);
+                setFieldErrors((current) => ({ ...current, email: undefined }));
+              }}
               required
               disabled={isLoading}
             />

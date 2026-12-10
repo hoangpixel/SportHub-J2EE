@@ -68,6 +68,7 @@ import {
 } from '@/services/adminUserService';
 
 import { showErrorAlert, showToast } from '@/services/toast';
+import { reservedDemoIdentityErrors } from '@/services/reservedDemoIdentity';
 
 
 
@@ -158,6 +159,7 @@ export default function UsersPage() {
   const [editingUser, setEditingUser] = useState(null);
 
   const [userForm, setUserForm] = useState(emptyUserForm);
+  const identityErrors = reservedDemoIdentityErrors(userForm);
 
   const [avatarFile, setAvatarFile] = useState(null);
 
@@ -356,6 +358,8 @@ export default function UsersPage() {
 
   const handleSubmitUser = async (event) => {
     event.preventDefault();
+
+    if (Object.keys(reservedDemoIdentityErrors(userForm)).length) return;
 
     if (!userForm.username.trim()) {
       showErrorAlert('Thiếu thông tin', 'Username không được để trống.');
@@ -556,6 +560,12 @@ export default function UsersPage() {
 
 
   const handleActivate = async (user) => {
+    const errors = Object.values(reservedDemoIdentityErrors(user));
+    if (errors.length) {
+      showErrorAlert('Không thể kích hoạt tài khoản', errors.join(' '));
+      return;
+    }
+
     try {
       await updateAdminUserStatus(user.id, 'ACTIVE');
 
@@ -961,7 +971,14 @@ export default function UsersPage() {
                 value={userForm.username}
                 onChange={(event) => updateForm('username', event.target.value)}
                 placeholder="VD: nguyenvana"
+                aria-invalid={Boolean(identityErrors.username)}
+                aria-describedby={identityErrors.username ? 'admin-username-error' : undefined}
               />
+              {identityErrors.username && (
+                <p id="admin-username-error" role="alert" className="text-xs text-destructive">
+                  {identityErrors.username}
+                </p>
+              )}
             </div>
 
 
@@ -979,7 +996,14 @@ export default function UsersPage() {
                 value={userForm.email}
                 onChange={(event) => updateForm('email', event.target.value)}
                 placeholder="example@gmail.com"
+                aria-invalid={Boolean(identityErrors.email)}
+                aria-describedby={identityErrors.email ? 'admin-email-error' : undefined}
               />
+              {identityErrors.email && (
+                <p id="admin-email-error" role="alert" className="text-xs text-destructive">
+                  {identityErrors.email}
+                </p>
+              )}
             </div>
 
 
