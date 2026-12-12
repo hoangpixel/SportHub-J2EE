@@ -162,6 +162,43 @@ function score(home = '2', away = '1') {
   fireEvent.change(screen.getByLabelText('Điểm đội 1'), { target: { value: home } });
   fireEvent.change(screen.getByLabelText('Điểm đội 2'), { target: { value: away } });
 }
+it.each(['CREATED', 'IN_PROGRESS', 'COMPLETED'])(
+  'opens and closes help without a write or losing inputs in %s',
+  async (status) => {
+    api.readMatch.mockResolvedValue(status === 'COMPLETED' ? complete() : { ...base(), status });
+    render(<Panel tournamentId="4" initialMatchId="9" />);
+    if (status === 'IN_PROGRESS') {
+      await screen.findByLabelText('Nguyễn Minh An');
+      score();
+      fair();
+    } else if (status === 'COMPLETED') {
+      await screen.findByText('Trận đấu đã kết thúc');
+    } else {
+      await screen.findByText(/Cần chọn sân và xếp lịch/);
+    }
+    const button = screen.getByRole('button', { name: 'Giải thích Elo và Fair Play' });
+    expect(button.type).toBe('button');
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('region', { name: 'Cách tính Elo và Fair Play' })).toBeTruthy();
+    expect(screen.getByText('+24')).toBeTruthy();
+    expect(screen.getByText('−8')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng giải thích' }));
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button);
+    expect(screen.queryByRole('region', { name: 'Cách tính Elo và Fair Play' })).toBeNull();
+    if (status === 'IN_PROGRESS') {
+      expect(screen.getByLabelText('Nguyễn Minh An').checked).toBe(true);
+      expect(screen.getByLabelText('Trần Quốc Bảo').checked).toBe(true);
+      expect(screen.getByLabelText('Điểm đội 1').value).toBe('2');
+      expect(screen.getByLabelText('Điểm đội 2').value).toBe('1');
+      expect(screen.getByLabelText('Tinh thần thể thao đội 2').value).toBe('-2');
+    }
+    expect(api.attest).not.toHaveBeenCalled();
+    expect(api.record).not.toHaveBeenCalled();
+    expect(lifecycle.submit).not.toHaveBeenCalled();
+  },
+);
 it('explains a rejected sportsmanship confirmation in Vietnamese', async () => {
   const code = 'EXPLICIT_FINAL_TOTALS_REQUIRED';
   api.attest.mockRejectedValue({ response: { status: 400, data: { message: code } } });

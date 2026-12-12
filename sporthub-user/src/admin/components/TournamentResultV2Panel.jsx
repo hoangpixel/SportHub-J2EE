@@ -6,6 +6,7 @@ import { getAuthClaims, hasPermission } from '@/services/authz';
 import * as api from '@/services/tournamentResultV2Service';
 import { matchGroupLabel, matchRoundLabel, matchStatusLabel } from '@/services/match-management-copy';
 import TournamentMatchLifecyclePanel from './TournamentMatchLifecyclePanel';
+import MatchResultHelp from './MatchResultHelp';
 
 const inputClass = 'w-full rounded-lg border bg-background p-2 text-sm';
 function integer(text, fair = false) {
@@ -363,7 +364,7 @@ export default function TournamentResultV2Panel({
       aria-label="Kết quả trận đấu"
       className="match-operator grid min-w-0 gap-4 rounded-xl border p-4"
     >
-      <h3 className="font-semibold">Kết quả trận đấu</h3>
+      <MatchResultHelp />
       <p className="text-sm text-muted-foreground">
         Chọn cầu thủ, xác nhận tinh thần thể thao và ghi nhận tỷ số khi trận đang diễn ra.
       </p>
