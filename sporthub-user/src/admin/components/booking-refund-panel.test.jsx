@@ -115,16 +115,19 @@ it('opens the bank correction separately and asks for confirmation before releas
   });
 });
 
-it('submits corrected bank details for the same request and preserves account leading zeros', async () => {
+it('shows the legacy bank and submits the newly selected bank name with account leading zeros', async () => {
   const onUpdate = vi.fn();
   bookingRefundApi.correct.mockResolvedValue(request);
   render(<CustomerRefund refund={{ ...request, status: 'NEEDS_DETAILS' }} onUpdate={onUpdate} />);
-  fireEvent.change(screen.getByLabelText('Ngân hàng'), { target: { value: 'Test Bank' } });
+  const bank = screen.getByLabelText('Ngân hàng');
+  expect(bank.dataset.value).toBe('Test Bank');
+  await chooseDropdownOption(bank, 'Vietcombank');
   fireEvent.change(screen.getByLabelText('Số tài khoản'), { target: { value: '00098765' } });
   fireEvent.change(screen.getByLabelText('Tên chủ tài khoản'), { target: { value: 'Test Customer' } });
   fireEvent.click(screen.getByRole('button', { name: 'Gửi lại thông tin' }));
   await waitFor(() => expect(onUpdate).toHaveBeenCalledWith(request));
   expect(bookingRefundApi.correct).toHaveBeenCalledWith(81, {
-    bankName: 'Test Bank', accountNumber: '00098765', accountHolder: 'Test Customer',
+    bankName: 'Vietcombank', accountNumber: '00098765', accountHolder: 'Test Customer',
   });
 });
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';

@@ -6,6 +6,7 @@ vi.mock('@/services/sport-selection', async (importOriginal) => ({
 import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import { beforeEach, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { useState } from 'react';
 vi.mock('@/services/bookingService', () => ({
   bookingApi: { courts: vi.fn(), availability: vi.fn() },
   money: (v) => v + 'đ',
@@ -37,19 +38,28 @@ it('quotes for the selected customer and reuses the same request after an ambigu
   adminBookingApi.createFor
     .mockRejectedValueOnce(Error('timeout'))
     .mockResolvedValueOnce({ bookingCode: 'BK1', userId: 2, createdBy: 1 });
-  render(<CreateForCustomer onCreated={vi.fn()} />);
-  await screen.findByText('customer (#2)');
-  await chooseDropdownOption(screen.getByLabelText('Khách'), '2');
+  function Harness() {
+    const [open, setOpen] = useState(true);
+    return <>
+      <button type="button" onClick={() => setOpen(true)}>Mở form</button>
+      <CreateForCustomer open={open} onOpenChange={setOpen} onCreated={vi.fn()} />
+    </>;
+  }
+  render(<Harness />);
+  await chooseDropdownOption(screen.getByLabelText('Khách hàng'), '2');
   await chooseDropdownOption(screen.getByLabelText('Sân'), '3');
-  fireEvent.click(await screen.findByRole('checkbox'));
+  fireEvent.click(await screen.findByRole('button', { name: /18:00–19:00/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Lấy báo giá' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận tạo booking cho khách' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận đặt sân' }));
   await screen.findByRole('alert');
   const first = adminBookingApi.createFor.mock.calls[0];
   expect(first[0]).toBe('2');
   expect(first[1].expectedTotal).toBe(90000);
   expect(first[1].requestId).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận tạo booking cho khách' }));
-  await screen.findByText(/Đã tạo BK1/);
+  fireEvent.click(screen.getByRole('button', { name: 'Đóng', exact: true }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Mở form' }));
+  expect(screen.getByLabelText('Khách hàng').disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra lại lượt đặt' }));
+  await screen.findByText('BK1');
   expect(adminBookingApi.createFor.mock.calls[1]).toEqual(first);
 });

@@ -9,7 +9,8 @@ function selectOptions(children, inheritedDisabled = false) {
     if (hidden) return [];
     const text = optionText(content).replace(/\s+/g, ' ').trim();
     return [
-      { value: value ?? text, label: label ?? text, disabled: disabled || inheritedDisabled },
+      { value: value ?? text, label: label ?? text, disabled: disabled || inheritedDisabled,
+        searchText: item.props['data-search'] },
     ];
   });
 }
@@ -21,6 +22,7 @@ export default function NativeSearchableSelect({
   disabled,
   required,
   className,
+  searchLabel,
   portalContainer,
   id,
   title,
@@ -66,6 +68,7 @@ export default function NativeSearchableSelect({
           select.dispatchEvent(new Event('change', { bubbles: true }));
         }}
         label={null}
+        searchLabel={searchLabel}
         hideLabel
         compact
         disabled={disabled}

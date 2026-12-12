@@ -47,7 +47,7 @@ export function SportPicker({
     [query, setQuery] = useState('');
   const options =
     (includeAll ? [allSports, ...sports] : sports).filter((s) =>
-      sportSearchText(s.name).includes(sportSearchText(query)),
+      sportSearchText(s.searchText ?? s.name).includes(sportSearchText(query)),
     );
   const selected = value ?? (includeAll ? allSports : null);
   return (

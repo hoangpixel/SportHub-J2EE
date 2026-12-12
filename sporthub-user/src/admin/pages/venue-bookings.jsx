@@ -506,7 +506,7 @@ export default function BookingsPage() {
                     </div>
                   </section>
                   <section>
-                    <h3 className="abk-dialog-section-title">Thông tin thanh toán</h3>
+                    <h3 className="abk-dialog-section-title">Chi phí đặt sân</h3>
                     <dl className="abk-bill">
                       <div>
                         <dt>Tiền sân tại dòng này</dt>

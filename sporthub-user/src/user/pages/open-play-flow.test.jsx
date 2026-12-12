@@ -7,6 +7,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { useState } from 'react';
+import { chooseDropdownOption } from '@/test/choose-dropdown-option';
 import OpenPlayCard from '@/user/components/open-play-card';
 import UserMyBookingsPage from './my-bookings';
 import OpenPlayDetailPage from './open-play-detail';
@@ -132,7 +133,7 @@ it('opens the refund form in a dialog and requires a nonblank reason before subm
   const reason = form.getByLabelText(/Lý do hủy/);
   expect(reason.required).toBe(true);
   expect(reason.value).toBe('');
-  fireEvent.change(form.getByLabelText('Ngân hàng'), { target: { value: 'Test Bank' } });
+  await chooseDropdownOption(form.getByLabelText('Ngân hàng'), 'Vietcombank');
   fireEvent.change(form.getByLabelText('Số tài khoản'), { target: { value: '00123456' } });
   fireEvent.change(form.getByLabelText('Tên chủ tài khoản'), { target: { value: 'Test Customer' } });
   const confirm = form.getByRole('button', { name: 'Xác nhận hủy' });
@@ -146,7 +147,7 @@ it('opens the refund form in a dialog and requires a nonblank reason before subm
   await screen.findByText('Hủy đặt sân thành công · Chờ hoàn tiền');
   expect(bookingApi.cancel).toHaveBeenCalledExactlyOnceWith(10, 80000, {
     policyVersion: 'A-20261207',
-    bankDetails: { bankName: 'Test Bank', accountNumber: '00123456', accountHolder: 'Test Customer' },
+    bankDetails: { bankName: 'Vietcombank', accountNumber: '00123456', accountHolder: 'Test Customer' },
     reason: 'Thay đổi lịch chơi',
   });
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

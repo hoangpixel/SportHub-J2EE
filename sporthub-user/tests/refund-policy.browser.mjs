@@ -138,7 +138,7 @@ test('Refund Policy A browser fixtures', async (t) => {
         );
         const output = resolve(process.env.REFUND_BROWSER_ARTIFACTS || '../sporthub-api/target/prompt12');
         await mkdir(output, { recursive: true });
-        await page.screenshot({ path: resolve(output, 'refund-quote-mobile.png'), fullPage: true });
+        await page.screenshot({ animations: 'disabled', path: resolve(output, 'refund-quote-mobile.png'), fullPage: true });
         await page.keyboard.press('Escape');
         await expect(page.getByRole('dialog')).toBeHidden();
         await expect(preview(page)).toBeFocused();
@@ -199,7 +199,7 @@ test('Refund Policy A browser fixtures', async (t) => {
           bookingId: 81,
           status: 'PENDING',
           amount: 90000,
-          bankName: 'Test Bank',
+          bankName: 'Vietcombank',
           accountLastFour: '3456',
           requestedAt: '2026-11-11T16:20:00',
           dueAt: '2026-11-16T16:20:00',
@@ -210,7 +210,13 @@ test('Refund Policy A browser fixtures', async (t) => {
         await expect(confirm(page)).toBeInViewport();
         await confirm(page).click();
         assert.equal(calls.filter((c) => c.method === 'PUT').length, 0);
-        await page.getByLabel('Ngân hàng').fill('Test Bank');
+        await page.getByRole('combobox', { name: 'Ngân hàng', exact: true }).click();
+        await page.getByLabel('Tìm ngân hàng', { exact: true }).fill('VCB');
+        const output = resolve(process.env.REFUND_BROWSER_ARTIFACTS || '../sporthub-api/target/prompt12');
+        await mkdir(output, { recursive: true });
+        await expect(page.getByRole('option', { name: /^Vietcombank/ })).toBeVisible();
+        await page.screenshot({ animations: 'disabled', path: resolve(output, 'refund-bank-select-mobile.png') });
+        await page.getByRole('option', { name: /^Vietcombank/ }).click();
         await page.getByLabel('Số tài khoản').fill('00123456');
         await page.getByLabel('Tên chủ tài khoản').fill('Test Customer');
         await confirm(page).click();
@@ -228,19 +234,17 @@ test('Refund Policy A browser fixtures', async (t) => {
         assert.deepEqual(calls.find((c) => c.method === 'PUT').body, {
           expectedRefundAmount: 90000,
           policyVersion: 'A-20261207',
-          bankDetails: { bankName: 'Test Bank', accountNumber: '00123456', accountHolder: 'Test Customer' },
+          bankDetails: { bankName: 'Vietcombank', accountNumber: '00123456', accountHolder: 'Test Customer' },
           reason: 'Thay đổi lịch chơi',
         });
         const trackRefund = page.getByRole('button', { name: 'Chờ hoàn tiền', exact: true });
         await trackRefund.click();
         const refundDialog = page.getByRole('dialog', { name: 'Hoàn tiền lượt đặt #81' });
-        await expect(refundDialog.getByText('Test Bank', { exact: true })).toBeVisible();
+        await expect(refundDialog.getByText('Vietcombank', { exact: true })).toBeVisible();
         await expect(refundDialog.getByText('•••• 3456', { exact: true })).toBeVisible();
         await expect(refundDialog.getByText('16:20 · 11/11/2026', { exact: true })).toBeVisible();
         assert.equal(await refundDialog.evaluate((element) => element.scrollWidth > element.clientWidth), false);
-        const output = resolve(process.env.REFUND_BROWSER_ARTIFACTS || '../sporthub-api/target/prompt12');
-        await mkdir(output, { recursive: true });
-        await refundDialog.screenshot({ path: resolve(output, 'refund-status-mobile.png') });
+        await refundDialog.screenshot({ animations: 'disabled', path: resolve(output, 'refund-status-mobile.png') });
         await page.keyboard.press('Escape');
         await expect(refundDialog).toBeHidden();
         await expect(trackRefund).toBeFocused();

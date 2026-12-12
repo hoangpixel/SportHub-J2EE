@@ -1,11 +1,17 @@
 import { inactiveSportError, inactiveSportMessage, requireActiveCourtSport } from '@/services/sport-selection';
 import NativeSearchableSelect from '@/components/shared/native-searchable-select';
 import { useEffect, useRef, useState } from 'react';
-import { bookingApi, money, apiError, bookingDateToday } from '@/services/bookingService';
+import { bookingApi, money, bookingDateToday } from '@/services/bookingService';
 import { adminBookingApi } from '@/services/adminBookingService';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Check, Clock3, Search } from 'lucide-react';
 
-export default function CreateForCustomer({ onCreated }) {
+const bookingError = (error) =>
+  error.response?.data?.message || 'Chưa nhận được phản hồi. Vui lòng thử lại.';
+
+export default function CreateForCustomer({ open, onOpenChange, openerRef, onCreated }) {
   const [customers, setCustomers] = useState([]),
     [courts, setCourts] = useState([]),
     [slots, setSlots] = useState([]);
@@ -19,9 +25,16 @@ export default function CreateForCustomer({ onCreated }) {
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [result, setResult] = useState(null);
+  const [opened, setOpened] = useState(false);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   const intent = useRef(null),
     inFlight = useRef(false);
   useEffect(() => {
+    if (open) setOpened(true);
+  }, [open]);
+  useEffect(() => {
+    if (!opened) return;
     let active = true;
     Promise.all([adminBookingApi.customers(), bookingApi.courts({ size: 100, activeSportOnly: true })])
       .then(([users, courtPage]) => {
@@ -31,18 +44,19 @@ export default function CreateForCustomer({ onCreated }) {
         }
       })
       .catch((e) => {
-        if (active) setError(apiError(e));
+        if (active) setError(bookingError(e));
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [opened]);
   useEffect(() => {
     let active = true;
     setSelected([]);
     setQuote(null);
     setSlots([]);
     intent.current = null;
+    setLoadingSlots(Boolean(courtId && date));
     if (courtId && date)
       bookingApi
         .availability(courtId, date)
@@ -50,7 +64,10 @@ export default function CreateForCustomer({ onCreated }) {
           if (active) setSlots(v);
         })
         .catch((e) => {
-          if (active) setError(apiError(e));
+          if (active) setError(bookingError(e));
+        })
+        .finally(() => {
+          if (active) setLoadingSlots(false);
         });
     return () => {
       active = false;
@@ -70,7 +87,7 @@ export default function CreateForCustomer({ onCreated }) {
     voucherCode,
   });
   const preview = async () => {
-    if (inFlight.current) return;
+    if (inFlight.current || intent.current) return;
     inFlight.current = true;
     setBusy(true);
     setError('');
@@ -79,7 +96,7 @@ export default function CreateForCustomer({ onCreated }) {
       setQuote(q);
       intent.current = null;
     } catch (e) {
-      setError(apiError(e));
+      setError(bookingError(e));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -90,7 +107,7 @@ export default function CreateForCustomer({ onCreated }) {
     inFlight.current = true;
     setBusy(true);
     setError('');
-    const replay = !!intent.current;
+    const replay = Boolean(intent.current);
     intent.current ||= {
       ...body(),
       expectedTotal: quote.totalAmount,
@@ -104,160 +121,170 @@ export default function CreateForCustomer({ onCreated }) {
         } catch (error) {
           intent.current = null;
           if (inactiveSportError(error)) setCourt('');
-          setError(inactiveSportError(error) ? inactiveSportMessage : apiError(error));
+          setError(inactiveSportError(error) ? inactiveSportMessage : bookingError(error));
           return;
         }
       }
       const saved = await adminBookingApi.createFor(customerId, intent.current);
+      intent.current = null;
+      setRecovering(false);
       setResult(saved);
       setQuote(null);
       onCreated();
     } catch (e) {
-      setError(apiError(e) + ' Nếu mất phản hồi, bấm lại để lấy cùng booking theo requestId.');
-      if (e.response?.status === 409 && e.response.data?.currentQuote) {
+      setError(bookingError(e));
+      const status = e.response?.status;
+      if (status === 409 && e.response.data?.currentQuote) {
         setQuote(e.response.data.currentQuote);
         intent.current = null;
+        setRecovering(false);
+      } else if (!replay && status >= 400 && status < 500 && status !== 408) {
+        intent.current = null;
+        setRecovering(false);
+      } else {
+        setRecovering(true);
       }
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
   };
+  const locked = busy || recovering || Boolean(result);
+  function changeOpen(next, details) {
+    if (!next && inFlight.current) {
+      details?.cancel?.();
+      return;
+    }
+    if (!next && result) {
+      setResult(null);
+      setSelected([]);
+      setVoucher('');
+    }
+    onOpenChange(next);
+  }
+
   return (
-    <section className="border rounded-xl p-4 space-y-3" aria-label="Tạo booking hộ khách">
-      <h2 className="font-bold">Tạo booking hộ khách</h2>
-      <div className="flex flex-wrap gap-2">
-        <input
-          aria-label="Tìm khách"
-          className="border rounded p-2"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={async () => {
-            try {
-              setCustomers(await adminBookingApi.customers(search));
-            } catch (e) {
-              setError(apiError(e));
-            }
-          }}
-        >
-          Tìm khách
-        </Button>
-      </div>
-      <fieldset disabled={busy || Boolean(result)} className="flex flex-wrap gap-3">
-        <label>
-          Khách
-          <NativeSearchableSelect
-            className="block border rounded p-2"
-            value={customerId}
-            onChange={(e) => {
-              changed();
-              setCustomer(e.target.value);
-            }}
-          >
-            <option value="">Chọn khách</option>
-            {customers.map((u) => (
-              <option value={u.id} key={u.id}>
-                {u.username} (#{u.id})
-              </option>
-            ))}
-          </NativeSearchableSelect>
-        </label>
-        <label>
-          Sân
-          <NativeSearchableSelect
-            className="block border rounded p-2"
-            value={courtId}
-            onChange={(e) => {
-              changed();
-              setCourt(e.target.value);
-            }}
-          >
-            <option value="">Chọn sân</option>
-            {courts.map((c) => (
-              <option value={c.id} key={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </NativeSearchableSelect>
-        </label>
-        <label>
-          Ngày
-          <input
-            className="block border rounded p-2"
-            type="date"
-            min={bookingDateToday()}
-            value={date}
-            onChange={(e) => {
-              changed();
-              setDate(e.target.value);
-            }}
-          />
-        </label>
-        <label>
-          Voucher
-          <input
-            className="block border rounded p-2"
-            maxLength={50}
-            value={voucherCode}
-            onChange={(e) => {
-              changed();
-              setVoucher(e.target.value);
-            }}
-          />
-        </label>
-      </fieldset>
-      <div className="flex flex-wrap gap-2">
-        {slots.map((s) => (
-          <label className="border rounded p-2" key={s.timeSlotId}>
-            <input
-              type="checkbox"
-              disabled={busy || !s.available || Boolean(result)}
-              checked={selected.includes(s.timeSlotId)}
-              onChange={(e) => {
-                changed();
-                setSelected(
-                  e.target.checked
-                    ? [...selected, s.timeSlotId]
-                    : selected.filter((id) => id !== s.timeSlotId),
-                );
-              }}
-            />{' '}
-            {s.startTime.slice(0, 5)}–{s.endTime.slice(0, 5)} · {money(s.price)}
-          </label>
-        ))}
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {!result && (
-        <Button
-          variant="outline"
-          disabled={busy || !customerId || !selected.length}
-          onClick={preview}
-        >
-          Lấy báo giá
-        </Button>
-      )}
-      {quote && (
-        <div>
-          <p>
-            Tạm tính {money(quote.subtotal)} · giảm {money(quote.discountAmount)}{" · tổng "}
-            {money(quote.totalAmount)}
-          </p>
-          {!quote.voucherValid && <p role="alert">{quote.message}</p>}
-          <Button disabled={busy || !quote.voucherValid} onClick={create}>
-            Xác nhận tạo booking cho khách
-          </Button>
+    <Dialog open={open} onOpenChange={changeOpen}>
+      <DialogContent finalFocus={openerRef} showCloseButton={!busy} className="booking-ops-dialog sm:max-w-[48rem]">
+        <DialogHeader>
+          <DialogTitle>Đặt sân hộ khách</DialogTitle>
+          <DialogDescription>Chọn khách và lịch chơi, sau đó kiểm tra giá trước khi đặt.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          {error && <p role="alert" className="booking-ops-notice text-destructive">{error}</p>}
+          {recovering && (
+            <p role="status" className="booking-ops-notice">
+              Chưa xác nhận được kết quả đặt sân. Chọn “Kiểm tra lại lượt đặt” để tiếp tục yêu cầu cũ, kể cả sau khi đóng và mở lại cửa sổ.
+            </p>
+          )}
+          {result && (
+            <p role="status" className="booking-ops-notice text-success-ink">
+              Đã tạo lượt đặt <strong>{result.bookingCode}</strong> cho khách #{result.userId}. Khách có thể thanh toán trong Lượt đặt của tôi.
+            </p>
+          )}
+          <section className="booking-ops-block" aria-label="Khách hàng và lịch chơi">
+            <h3>Khách hàng và lịch chơi</h3>
+            <div className="booking-ops-form-grid">
+              <div className="booking-ops-field">
+                <label htmlFor="booking-customer-search">Tìm khách</label>
+                <span className="flex min-w-0 gap-2">
+                  <Input id="booking-customer-search" placeholder="Tên đăng nhập" maxLength={100} value={search}
+                    disabled={locked} onChange={(event) => setSearch(event.target.value)} className="min-w-0" />
+                  <Button type="button" variant="outline" disabled={locked} onClick={async () => {
+                    try {
+                      setCustomers(await adminBookingApi.customers(search));
+                    } catch (failure) {
+                      setError(bookingError(failure));
+                    }
+                  }}>
+                    <Search /> Tìm khách
+                  </Button>
+                </span>
+              </div>
+              <label className="booking-ops-field">
+                Khách hàng
+                <NativeSearchableSelect aria-label="Khách hàng" value={customerId} disabled={locked}
+                  onChange={(event) => { changed(); setCustomer(event.target.value); }}>
+                  <option value="">Chọn khách</option>
+                  {customers.map((user) => <option value={user.id} key={user.id}>{user.username} (#{user.id})</option>)}
+                </NativeSearchableSelect>
+              </label>
+              <label className="booking-ops-field">
+                Sân
+                <NativeSearchableSelect aria-label="Sân" value={courtId} disabled={locked}
+                  onChange={(event) => { changed(); setCourt(event.target.value); }}>
+                  <option value="">Chọn sân</option>
+                  {courts.map((court) => <option value={court.id} key={court.id}>{court.name}</option>)}
+                </NativeSearchableSelect>
+              </label>
+              <label className="booking-ops-field">
+                Ngày chơi
+                <Input type="date" min={bookingDateToday()} value={date} disabled={locked}
+                  onChange={(event) => { changed(); setDate(event.target.value); }} />
+              </label>
+            </div>
+          </section>
+          <section className="booking-ops-block" aria-label="Khung giờ chơi">
+            <h3><Clock3 className="size-4" aria-hidden="true" /> Khung giờ chơi</h3>
+            {loadingSlots ? <p role="status">Đang tải khung giờ…</p> : slots.length ? (
+              <div className="booking-ops-slots">
+                {slots.map((slot) => {
+                  const chosen = selected.includes(slot.timeSlotId);
+                  return (
+                    <button type="button" className="booking-ops-slot" key={slot.timeSlotId}
+                      disabled={locked || !slot.available} aria-pressed={chosen}
+                      onClick={() => {
+                        changed();
+                        setSelected((current) => chosen
+                          ? current.filter((id) => id !== slot.timeSlotId)
+                          : [...current, slot.timeSlotId]);
+                      }}>
+                      <span>{slot.startTime.slice(0, 5)}–{slot.endTime.slice(0, 5)}
+                        {chosen && <Check aria-hidden="true" className="size-4" />}
+                      </span>
+                      <small>{slot.available ? money(slot.price) : 'Không khả dụng'}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-muted-foreground">{courtId && date ? 'Chưa có khung giờ cho ngày này.' : 'Chọn sân và ngày chơi để xem khung giờ.'}</p>
+            )}
+          </section>
+          <section className="booking-ops-block" aria-label="Ưu đãi và báo giá">
+            <h3>Ưu đãi và báo giá</h3>
+            <label className="booking-ops-field">
+              Mã voucher
+              <Input maxLength={50} value={voucherCode} disabled={locked} placeholder="Nhập mã nếu có"
+                onChange={(event) => { changed(); setVoucher(event.target.value); }} />
+            </label>
+            {quote && (
+              <>
+                <dl className="booking-ops-totals">
+                  <div><dt>Tạm tính</dt><dd>{money(quote.subtotal)}</dd></div>
+                  <div><dt>Giảm giá</dt><dd>{money(quote.discountAmount)}</dd></div>
+                  <div><dt>Tổng tiền</dt><dd>{money(quote.totalAmount)}</dd></div>
+                </dl>
+                {!quote.voucherValid && <p role="alert" className="text-destructive">{quote.message}</p>}
+              </>
+            )}
+          </section>
         </div>
-      )}
-      {result && (
-        <p role="status">
-          Đã tạo {result.bookingCode} cho khách #{result.userId}; người thao tác #{result.createdBy}
-          . Khách mở lịch đặt của mình để thanh toán payOS.
-        </p>
-      )}
-    </section>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => changeOpen(false)}>Đóng</Button>
+          {!result && !recovering && (
+            <Button type="button" variant={quote ? 'outline' : 'default'}
+              disabled={busy || !customerId || !selected.length} onClick={preview}>
+              Lấy báo giá
+            </Button>
+          )}
+          {!result && quote && (
+            <Button type="button" disabled={busy || !quote.voucherValid} onClick={create}>
+              {recovering ? 'Kiểm tra lại lượt đặt' : 'Xác nhận đặt sân'}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

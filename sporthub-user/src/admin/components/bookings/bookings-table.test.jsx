@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { BookingsTable } from './bookings-table';
-import { adminBookingApi, mapManagedBooking } from '@/services/adminBookingService';
+import { adminBookingApi, bookingActions, mapManagedBooking } from '@/services/adminBookingService';
 
 vi.mock('@/services/adminBookingService', async (importOriginal) => {
   const original = await importOriginal();
@@ -32,6 +32,21 @@ function booking(id, details) {
     discountAmount: 0,
   };
 }
+
+it('allows completion at the end of the last slot in Vietnam time', () => {
+  const row = mapManagedBooking({
+    ...booking(1, [slot(2, '09:00:00', '10:00:00'), slot(1, '08:00:00', '09:00:00')]),
+    status: 'CONFIRMED',
+  });
+  const canCompleteAt = (time) =>
+    bookingActions(row, { canManage: true }, Date.parse('2026-12-04T' + time + 'Z')).complete;
+
+  expect(canCompleteAt('00:59:59')).toBe(false);
+  expect(canCompleteAt('01:00:00')).toBe(false);
+  expect(canCompleteAt('02:59:59')).toBe(false);
+  expect(canCompleteAt('03:00:00')).toBe(true);
+  expect(canCompleteAt('03:00:01')).toBe(true);
+});
 
 it('gộp các giờ liền nhau và vẫn mở được đầy đủ slot có đơn giá', async () => {
   const dto = booking(
@@ -67,6 +82,6 @@ it('gộp các giờ liền nhau và vẫn mở được đầy đủ slot có �
 
   fireEvent.click(first.getByRole('button', { name: 'Xem booking SH-1' }));
   const detail = within(await screen.findByRole('dialog'));
-  expect(await detail.findByText('Slot #10')).toBeTruthy();
+  expect(await detail.findByText('16:00–17:00')).toBeTruthy();
   expect(detail.getAllByText('100.000đ')).toHaveLength(10);
 });

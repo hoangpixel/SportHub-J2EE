@@ -12,6 +12,7 @@ export default function SearchableSelect({
   value,
   onChange,
   label,
+  searchLabel,
   disabled = false,
   loading = false,
   hideLabel = false,
@@ -34,7 +35,7 @@ export default function SearchableSelect({
       value={items.find((o) => o.id === String(value)) ?? null}
       onChange={(o) => onChange(o.id)}
       label={label}
-      searchLabel={label ? `Tìm ${label.toLocaleLowerCase('vi')}` : 'Tìm lựa chọn'}
+      searchLabel={searchLabel ?? (label ? `Tìm ${label.toLocaleLowerCase('vi')}` : 'Tìm lựa chọn')}
       placeholder={placeholder}
       disabled={disabled}
       loading={loading}

@@ -1,4 +1,4 @@
-import NativeSearchableSelect from '@/components/shared/native-searchable-select';
+import BankSelect from '@/components/shared/bank-select';
 import { useEffect, useRef, useState } from 'react';
 import Swal from 'sweetalert2';
 import { showConfirmAlert, showErrorAlert } from '@/services/toast';
@@ -15,7 +15,7 @@ import CrudFormDialog, { ContractFormGroup } from '@/admin/components/contract-d
 import SweetNotice from '@/components/shared/sweet-notice';
 import { StatusBadge } from '@/components/shared';
 import { contractDate } from './contract-forms';
-import { banks, bankName, bankSearchText } from '@/services/banks';
+import { banks, bankName } from '@/services/banks';
 
 export const contractMoney = (amount, currency = 'VND') =>
   Number(amount ?? 0).toLocaleString('vi-VN', { style: 'currency', currency });
@@ -41,14 +41,6 @@ export function PayrollState({ period }) {
 }
 function ReceivingBankFields({ account }) {
   const [bin, setBin] = useState(account?.bank_bin || '');
-  const [query, setQuery] = useState('');
-  const selected = banks.find((bank) => bank.bin === bin);
-  const search = bankSearchText(query.trim());
-  const matches = banks.filter(
-    (bank) =>
-      bank.bin === bin ||
-      bankSearchText([bank.name, bank.fullName, bank.code, bank.bin].join(' ')).includes(search),
-  );
   return (
     <>
       <ContractFormGroup
@@ -56,44 +48,15 @@ function ReceivingBankFields({ account }) {
         description="Chọn ngân hàng để hệ thống tự điền đúng mã BIN."
       />
       <label>
-        Tìm ngân hàng
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Tên ngân hàng, tên viết tắt hoặc BIN…"
-          autoComplete="off"
-        />
-      </label>
-      <label>
         Ngân hàng
-        <NativeSearchableSelect
+        <BankSelect
           name="bankBin"
+          aria-label="Ngân hàng"
           required
           value={bin}
           onChange={(event) => setBin(event.target.value)}
-        >
-          <option value="" disabled>
-            Chọn ngân hàng nhận tiền
-          </option>
-          {bin && !selected && <option value={bin}>{bankName(bin)} · Đang lưu</option>}
-          {matches.map((bank) => (
-            <option key={bank.bin} value={bank.bin}>
-              {bank.name} — {bank.fullName}
-            </option>
-          ))}
-        </NativeSearchableSelect>
+        />
       </label>
-      {query &&
-        !matches.some((bank) =>
-          bankSearchText([bank.name, bank.fullName, bank.code, bank.bin].join(' ')).includes(
-            search,
-          ),
-        ) && (
-          <p role="status" className="text-xs text-muted-foreground">
-            Không tìm thấy ngân hàng phù hợp. Thử tên viết tắt hoặc từ khóa khác.
-          </p>
-        )}
       <label>
         Mã BIN ngân hàng
         <input value={bin} readOnly placeholder="Tự điền khi chọn ngân hàng" />

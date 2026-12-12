@@ -10,7 +10,7 @@ const { chromium } = require(modulePath);
 const { expect } = require(modulePath + '/test');
 const base = process.env.BOOKING_FRONTEND_URL || 'http://127.0.0.1:5173';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
-const output = resolve('../sporthub-api/target/f01-a01');
+const output = resolve(process.env.BOOKING_BROWSER_OUTPUT || '../sporthub-api/target/f01-a01');
 const profile = (role = 'OWNER', permissions) => ({
   id: 12,
   username: 'booking-operator',
@@ -29,6 +29,10 @@ const jwt = (value) =>
     }),
   ).toString('base64url') +
   '.test';
+async function selectOption(page, name, option) {
+  await page.getByRole('combobox', { name, exact: true }).click();
+  await page.getByRole('option', { name: option }).click();
+}
 const date = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 const fixture = {
   id: 71,
@@ -69,10 +73,10 @@ const paged = (content, number = 0, totalPages = 1) => ({
   totalPages,
   totalElements: content.length,
 });
-const sheet = (page) => page.getByRole('dialog', { name: /^Chi tiết booking/ });
+const sheet = (page) => page.getByRole('dialog', { name: /^Chi tiết đặt sân/ });
 const confirm = (page) => page.getByRole('dialog', { name: /^Xác nhận/ });
 const completeButton = (page) =>
-  sheet(page).getByRole('button', { name: 'Hoàn tất booking', exact: true });
+  sheet(page).getByRole('button', { name: 'Hoàn tất đặt sân', exact: true });
 const cancelButton = (page) =>
   sheet(page).getByRole('button', { name: 'Hủy phía sân', exact: true });
 const verifyButton = (page) =>
@@ -92,13 +96,18 @@ test('Booking Management browser fixtures', async (t) => {
     await t.test(name, async () => {
       const currentProfile = options.profile || profile(options.role);
       const context = await browser.newContext({
-        viewport: { width: 1440, height: 1000 },
+        viewport: options.viewport || { width: 1440, height: 1000 },
+        colorScheme: options.theme || 'light',
+        reducedMotion: 'reduce',
         timezoneId: 'America/Los_Angeles',
       });
       if (!options.guest)
         await context.addInitScript(
-          (token) => localStorage.setItem('accessToken', token),
-          jwt(options.claims || currentProfile),
+          ({ token, theme }) => {
+            localStorage.setItem('accessToken', token);
+            localStorage.setItem('theme', theme);
+          },
+          { token: jwt(options.claims || currentProfile), theme: options.theme || 'light' },
         );
       const page = await context.newPage();
       const calls = [];
@@ -133,9 +142,9 @@ test('Booking Management browser fixtures', async (t) => {
         });
         if (handled === true) return;
         if (path === '/users/me') return json(currentProfile);
-        if (['/owner/bookings', '/admin/bookings'].includes(path))
+        if (['/owner/bookings', '/admin/bookings', '/staff/bookings'].includes(path) && request.method() === 'GET')
           return json(paged(options.rows || [saved]));
-        if (path === '/bookings/71') return json(saved);
+        if (['/bookings/71', '/staff/bookings/71'].includes(path)) return json(saved);
         if (path === '/bookings/71/complete') {
           saved = { ...saved, status: 'COMPLETED' };
           return json(saved);
@@ -151,6 +160,7 @@ test('Booking Management browser fixtures', async (t) => {
           };
           return json(saved);
         }
+        if (request.method() === 'GET' && !path.includes('/bookings')) return json([]);
         throw new Error('Unexpected request ' + request.method() + ' ' + path);
       });
       try {
@@ -187,20 +197,23 @@ test('Booking Management browser fixtures', async (t) => {
           await expect(sheet(page).getByText('150.000đ', { exact: true })).toBeVisible();
           await expect(sheet(page).getByText('200.000đ', { exact: true })).toBeVisible();
           await expect(sheet(page).getByText('50.000đ', { exact: true })).toBeVisible();
-          await expect(sheet(page).getByText('Slot #1', { exact: true })).toBeVisible();
-          await expect(sheet(page).getByText('Slot #2', { exact: true })).toBeVisible();
-          await expect(sheet(page).getByText(/chưa có trạng thái payment/)).toBeVisible();
+          await expect(sheet(page).getByText('18:00–19:00', { exact: true })).toBeVisible();
+          await expect(sheet(page).getByText('20:00–21:00', { exact: true })).toBeVisible();
+          await expect(sheet(page).getByText(/Đã thanh toán/)).toHaveCount(0);
           await expect(sheet(page).getByText('Actual DTO note')).toBeVisible();
         },
       );
     await scenario(
       'Staff never calls Owner/Admin booking or mutation API',
-      { role: 'STAFF' },
+      { profile: profile('STAFF', ['VIEW_OWNER_BOOKINGS']) },
       async ({ page, calls }) => {
         await page.goto(base + '/admin/bookings/operations');
-        await expect(page.getByRole('status')).toContainText('Staff chưa được hỗ trợ');
-        assert.equal(calls.filter((call) => call.path.includes('/bookings')).length, 0);
-        await expect(page.getByRole('table')).toHaveCount(0);
+        await open(page);
+        await expect(completeButton(page)).toBeDisabled();
+        await expect(cancelButton(page)).toBeDisabled();
+        assert.ok(calls.some((call) => call.path === '/staff/bookings'));
+        assert.ok(calls.some((call) => call.path === '/staff/bookings/71'));
+        assert.equal(calls.filter((call) => /^\/(owner|admin)\/bookings/.test(call.path) || call.method === 'PUT').length, 0);
       },
     );
     await scenario(
@@ -208,22 +221,22 @@ test('Booking Management browser fixtures', async (t) => {
       { profile: profile('STAFF'), claims: profile('ADMIN') },
       async ({ page, calls }) => {
         await page.goto(base + '/admin/bookings/operations');
-        await expect(page.getByRole('status')).toContainText('Staff chưa được hỗ trợ');
+        await expect(page.getByRole('alert')).toContainText('chưa có quyền');
         assert.equal(calls.filter((call) => call.path.includes('/bookings')).length, 0);
       },
     );
     await scenario(
       'Owner missing list permission is denied without API fallback',
-      { profile: profile('OWNER', ['MANAGE_BOOKINGS']) },
+      { profile: profile('OWNER', ['MANAGE_BOOKINGS']), claims: profile('OWNER') },
       async ({ page, calls }) => {
         await page.goto(base + '/admin/bookings/operations');
-        await expect(page.getByRole('alert')).toContainText('chưa có vai trò');
+        await expect(page.getByRole('alert')).toContainText('chưa có quyền');
         assert.equal(calls.filter((call) => call.path.includes('/bookings')).length, 0);
       },
     );
     await scenario(
       'Admin missing MANAGE cannot fall back to Owner endpoint',
-      { profile: { ...profile('ADMIN', ['VIEW_OWNER_BOOKINGS']), roles: ['ADMIN', 'OWNER'] } },
+      { profile: { ...profile('ADMIN', ['VIEW_OWNER_BOOKINGS']), roles: ['ADMIN', 'OWNER'] }, claims: profile('ADMIN') },
       async ({ page, calls }) => {
         await page.goto(base + '/admin/bookings/operations');
         await expect(page.getByRole('alert')).toBeVisible();
@@ -266,12 +279,12 @@ test('Booking Management browser fixtures', async (t) => {
       async ({ page }) => {
         await page.goto(base + '/admin/bookings/operations');
         await expect(page.getByRole('button', { name: 'Xem booking EXPIRED-CODE' })).toBeVisible();
-        await page.getByRole('tab', { name: /Hết hạn/ }).click();
+        await selectOption(page, 'Trạng thái lượt đặt', /Hết hạn/);
         await expect(page.getByRole('button', { name: /^Xem booking/ })).toHaveCount(1);
-        await page.getByRole('tab', { name: /Tất cả/ }).click();
+        await selectOption(page, 'Trạng thái lượt đặt', /Tất cả trạng thái/);
         await page.getByRole('textbox', { name: 'Tìm phiếu đặt' }).fill('CANCELLED-CODE');
         await expect(page.getByRole('button', { name: /^Xem booking/ })).toHaveCount(1);
-        await expect(page.getByText(/chỉ áp dụng cho trang hiện tại/)).toBeVisible();
+        await expect(page.getByText(/1 lượt đặt trong trang đang xem/)).toBeVisible();
         await expect(
           page.getByRole('button', { name: /Check-in|Tạo phiếu|Xác nhận phiếu|Xuất Excel/ }),
         ).toHaveCount(0);
@@ -299,7 +312,7 @@ test('Booking Management browser fixtures', async (t) => {
     );
     await scenario('empty list is distinct from API error', { rows: [] }, async ({ page }) => {
       await page.goto(base + '/admin/bookings/operations');
-      await expect(page.getByText('Chưa có booking trong trang/phạm vi này.')).toBeVisible();
+      await expect(page.getByText('Chưa có lượt đặt')).toBeVisible();
       await expect(page.getByRole('alert')).toHaveCount(0);
     });
     for (const status of [401, 403, 404, 503])
@@ -339,6 +352,21 @@ test('Booking Management browser fixtures', async (t) => {
         await expect(completeButton(page)).toHaveCount(0);
       },
     );
+    for (const [bookingType, bookingGroupId, label] of [
+      ['PRIVATE', null, 'Đặt sân cá nhân'],
+      ['OPEN_PLAY', null, 'Open Play'],
+      ['PRIVATE', 19, 'Đặt sân cố định'],
+    ]) {
+      await scenario('detail displays ' + label, { booking: { bookingType, bookingGroupId } },
+        async ({ page }) => {
+          await page.goto(base + '/admin/bookings/operations');
+          await open(page);
+          await expect(sheet(page).getByRole('region', { name: 'Thông tin lượt đặt' }).getByText(label, { exact: true })).toBeVisible();
+          await expect(completeButton(page)).toBeEnabled();
+          if (bookingGroupId) await expect(cancelButton(page)).toBeDisabled();
+        },
+      );
+    }
     for (const status of ['PENDING', 'EXPIRED', 'COMPLETED', 'CANCELLED'])
       await scenario(
         'cannot complete booking in ' + status,
@@ -346,7 +374,13 @@ test('Booking Management browser fixtures', async (t) => {
         async ({ page }) => {
           await page.goto(base + '/admin/bookings/operations');
           await open(page);
-          await expect(completeButton(page)).toBeDisabled();
+          if (status === 'PENDING') {
+            await expect(completeButton(page)).toBeDisabled();
+          } else {
+            await expect(completeButton(page)).toHaveCount(0);
+            await expect(cancelButton(page)).toHaveCount(0);
+            await expect(verifyButton(page)).toBeEnabled();
+          }
         },
       );
     await scenario(
@@ -357,6 +391,7 @@ test('Booking Management browser fixtures', async (t) => {
         await open(page);
         await expect(completeButton(page)).toBeDisabled();
         await expect(cancelButton(page)).toBeEnabled();
+        await expect(sheet(page).getByText(/Chưa thể hoàn tất đặt sân/)).toBeVisible();
       },
     );
     await scenario(
@@ -380,15 +415,15 @@ test('Booking Management browser fixtures', async (t) => {
             button.click();
             button.click();
           });
-        await expect(confirm(page).getByRole('button', { name: 'Đang lưu...' })).toBeDisabled();
+        await expect(confirm(page).getByRole('button', { name: 'Đang lưu…' })).toBeDisabled();
         await expect(sheet(page).getByRole('status')).toContainText(
-          'đã lưu trên server: COMPLETED',
+          'Đã cập nhật trạng thái: Hoàn thành',
         );
         assert.equal(calls.filter((call) => call.method === 'PUT').length, 1);
         assert.ok(calls.filter((call) => call.path === '/bookings/71').length >= 2);
         await page.reload();
         await open(page);
-        await expect(sheet(page).getByText('Hoàn thành · COMPLETED')).toBeVisible();
+        await expect(sheet(page).getByText('Lượt đặt sân đã hoàn thành. Khách hàng có thể viết đánh giá nếu đáp ứng đủ điều kiện.')).toBeVisible();
       },
     );
     await scenario(
@@ -401,13 +436,15 @@ test('Booking Management browser fixtures', async (t) => {
         const input = confirm(page).getByRole('textbox', { name: 'Lý do hủy (bắt buộc)' });
         const save = confirm(page).getByRole('button', { name: 'Xác nhận lưu' });
         await expect(save).toBeDisabled();
+        await expect(confirm(page).getByText(/tạo yêu cầu hoàn tiền theo chính sách/)).toBeVisible();
+        await page.screenshot({ animations: 'disabled', path: resolve(output, 'cancel-1440-light.png') });
         await input.fill('   ');
         await expect(save).toBeDisabled();
         await input.fill('r'.repeat(501));
         assert.equal((await input.inputValue()).length, 500);
         await save.click();
         await expect(sheet(page).getByRole('status')).toContainText(
-          'đã lưu trên server: CANCELLED',
+          'Đã cập nhật trạng thái: Đã hủy',
         );
         const put = calls.find((call) => call.method === 'PUT');
         assert.equal(put.path, '/owner/bookings/71/cancel');
@@ -416,7 +453,7 @@ test('Booking Management browser fixtures', async (t) => {
         await page.reload();
         await open(page);
         await expect(
-          sheet(page).getByRole('region', { name: 'Thông tin hủy' }).getByText('r'.repeat(500)),
+          sheet(page).getByRole('region', { name: 'Hủy và hoàn tiền' }).getByText('r'.repeat(500)),
         ).toBeVisible();
       },
     );
@@ -464,8 +501,9 @@ test('Booking Management browser fixtures', async (t) => {
         await confirm(page).getByRole('button', { name: 'Xác nhận lưu' }).click();
         await expect(sheet(page).getByRole('alert')).toBeVisible();
         await verifyButton(page).click();
-        await expect(sheet(page).getByText('Đã hủy · CANCELLED')).toBeVisible();
-        await expect(completeButton(page)).toBeDisabled();
+        await expect(sheet(page).getByText('Đã hủy', { exact: true })).toBeVisible();
+        await expect(completeButton(page)).toHaveCount(0);
+        await expect(cancelButton(page)).toHaveCount(0);
       },
     );
     await scenario(
@@ -487,7 +525,7 @@ test('Booking Management browser fixtures', async (t) => {
         await expect(sheet(page).getByRole('alert')).toContainText('Mất kết nối');
         await expect(completeButton(page)).toBeDisabled();
         await verifyButton(page).click();
-        await expect(sheet(page).getByText('Hoàn thành · COMPLETED')).toBeVisible();
+        await expect(sheet(page).getByText('Lượt đặt sân đã hoàn thành. Khách hàng có thể viết đánh giá nếu đáp ứng đủ điều kiện.')).toBeVisible();
         assert.equal(calls.filter((call) => call.method === 'PUT').length, 1);
       },
     );
@@ -509,7 +547,7 @@ test('Booking Management browser fixtures', async (t) => {
         await open(page);
         await completeButton(page).click();
         await confirm(page).getByRole('button', { name: 'Xác nhận lưu' }).click();
-        await expect(sheet(page).getByRole('alert')).toContainText('quá thời gian chờ', {
+        await expect(sheet(page).getByRole('alert')).toContainText('Chưa xác nhận được kết quả', {
           timeout: 25000,
         });
         await expect(completeButton(page)).toBeDisabled();
@@ -520,21 +558,161 @@ test('Booking Management browser fixtures', async (t) => {
       'mobile renders without document overflow; detail stays usable',
       {},
       async ({ page }) => {
-        await page.setViewportSize({ width: 390, height: 844 });
+        await page.setViewportSize({ width: 768, height: 1024 });
         await page.goto(base + '/admin/bookings/operations');
+        await expect(page.getByRole('table')).toBeVisible();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.screenshot({ animations: 'disabled', path: resolve(output, 'list-768-light.png') });
+        await page.setViewportSize({ width: 390, height: 844 });
         await expect(
           page.getByRole('button', { name: 'Xem booking ' + fixture.bookingCode }),
         ).toBeVisible();
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        await page.screenshot({ path: resolve(output, 'booking-mobile-list.png'), fullPage: true });
+        await page.screenshot({ animations: 'disabled', path: resolve(output, 'booking-mobile-list.png'), fullPage: true });
         await open(page);
         await expect(completeButton(page)).toBeEnabled();
         await page.screenshot({
+          animations: 'disabled',
           path: resolve(output, 'booking-mobile-detail.png'),
           fullPage: true,
         });
       },
     );
+    for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']]) {
+      let creations = 0;
+      let quotes = 0;
+      const movesQuote = width === 1440 && theme === 'light';
+      const quote = {
+        voucherValid: true, subtotal: 110000, discountAmount: 10000,
+        totalAmount: 100000, revision: 'qa-revision',
+      };
+      const updatedQuote = { ...quote, totalAmount: 105000, discountAmount: 5000, revision: 'qa-new-revision' };
+      await scenario(
+        `booking modals at ${width}px in ${theme}, including idempotent replay`,
+        {
+          profile: profile('ADMIN', ['MANAGE_BOOKINGS', 'CREATE_BOOKING']),
+          viewport: { width, height: width === 390 ? 844 : 1000 },
+          theme,
+          rows: [
+            fixture,
+            ...['PENDING', 'EXPIRED', 'COMPLETED', 'CANCELLED'].map((status, index) => ({
+              ...fixture,
+              id: 72 + index,
+              bookingCode: 'SH-QA-' + (72 + index),
+              status,
+            })),
+          ],
+          route: async ({ path, request, route, json }) => {
+            if (path === '/admin/bookings/create-options') await json([{ id: 42, username: 'qa-customer' }]);
+            else if (path === '/courts') await json({ content: [{ id: 31, name: 'Sân bóng QA' }] });
+            else if (path === '/courts/31') await json({ sportId: 8 });
+            else if (path === '/sports/8') await json({ id: 8, status: 'ACTIVE' });
+            else if (path === '/courts/31/availability') {
+              await json([
+                { timeSlotId: 1, startTime: '18:00', endTime: '19:00', price: 110000, available: true },
+                { timeSlotId: 2, startTime: '19:00', endTime: '20:00', price: 110000, available: false },
+              ]);
+            } else if (path === '/admin/bookings/quote') {
+              quotes++;
+              await json(quote);
+            } else if (path === '/admin/bookings' && request.method() === 'POST') {
+              creations++;
+              if (movesQuote && creations === 1) await json({ message: 'Giá đã cập nhật', currentQuote: updatedQuote }, 409);
+              else if (creations === (movesQuote ? 2 : 1)) await route.abort('failed');
+              else await json(fixture);
+            } else return false;
+            return true;
+          },
+        },
+        async ({ page, calls }) => {
+          await page.goto(base + '/admin/bookings/operations');
+          const trigger = page.getByRole('button', { name: 'Đặt sân hộ khách' });
+          await expect(trigger).toBeVisible();
+          await expect(page.getByRole('table')).toBeVisible();
+          assert.equal(await page.locator('html').evaluate((el) => el.classList.contains('dark')), theme === 'dark');
+          assert.equal(calls.filter((call) => call.path === '/admin/bookings/create-options').length, 0);
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+          await page.screenshot({ animations: 'disabled', path: resolve(output, `list-${width}-${theme}.png`) });
+          await open(page);
+          await expect(completeButton(page)).toBeEnabled();
+          await page.screenshot({ animations: 'disabled', path: resolve(output, `details-${width}-${theme}.png`) });
+          await sheet(page).getByRole('button', { name: 'Đóng', exact: true }).click();
+          await trigger.click();
+          const form = page.getByRole('dialog', { name: 'Đặt sân hộ khách' });
+          await selectOption(page, 'Khách hàng', /qa-customer/);
+          await selectOption(page, 'Sân', 'Sân bóng QA');
+          await expect(form.getByRole('button', { name: /19:00–20:00/ })).toBeDisabled();
+          const slot = form.getByRole('button', { name: /18:00–19:00/ });
+          await slot.click();
+          await expect(slot).toHaveAttribute('aria-pressed', 'true');
+          await form.getByRole('button', { name: 'Lấy báo giá' }).click();
+          await expect(form.getByText('Tổng tiền')).toBeVisible();
+          await page.screenshot({ animations: 'disabled', path: resolve(output, `create-${width}-${theme}.png`) });
+          await form.getByRole('button', { name: 'Xác nhận đặt sân' }).click();
+          if (movesQuote) {
+            await expect(form.getByRole('alert')).toContainText('Giá đã cập nhật');
+            assert.equal(creations, 1);
+            await form.getByRole('button', { name: 'Xác nhận đặt sân' }).click();
+          }
+          await expect(form.getByText(/Chưa xác nhận được kết quả đặt sân/)).toBeVisible();
+          await form.getByRole('button', { name: 'Đóng', exact: true }).click();
+          await expect(form).toHaveCount(0);
+          await trigger.click();
+          await expect(form.getByRole('combobox', { name: 'Khách hàng' })).toBeDisabled();
+          await form.getByRole('button', { name: 'Kiểm tra lại lượt đặt' }).click();
+          await expect(form.getByRole('status')).toContainText('Đã tạo lượt đặt');
+          const writes = calls.filter((call) => call.path === '/admin/bookings' && call.method === 'POST');
+          const [firstTry, retry] = writes.slice(-2);
+          assert.equal(quotes, 1);
+          assert.equal(writes.length, movesQuote ? 3 : 2);
+          assert.deepEqual(firstTry, retry);
+          assert.deepEqual(retry.params, { customerId: '42' });
+          assert.deepEqual(retry.body.timeSlotIds, [1]);
+          const acceptedQuote = movesQuote ? updatedQuote : quote;
+          assert.equal(retry.body.revision, acceptedQuote.revision);
+          assert.equal(retry.body.expectedTotal, acceptedQuote.totalAmount);
+          assert.match(retry.body.requestId, /^[\da-f-]{36}$/i);
+          if (movesQuote) assert.notEqual(writes[0].body.requestId, retry.body.requestId);
+          assert.equal(calls.filter((call) => call.path === '/sports/8').length, movesQuote ? 2 : 1);
+        },
+      );
+    }
+    await scenario('bank browser: keyboard search selects BIN and leaves other fields intact', {
+      profile: profile('ADMIN'),
+      viewport: { width: 390, height: 844 },
+      theme: 'dark',
+      route: async ({ path, request, json }) => {
+        if (path !== '/contracts/receiving-account') return false;
+        await json(request.method() === 'GET'
+          ? { bank_bin: '999999', account_number: '001234', account_holder: 'QA SPORT' }
+          : {});
+        return true;
+      },
+    }, async ({ page, calls }) => {
+      await page.goto(base + '/admin/contracts');
+      await expect(page.getByText(/QA SPORT.*999999/)).toBeVisible();
+      await page.getByRole('button', { name: 'Cấu hình tài khoản nhận' }).click();
+      const form = page.getByRole('dialog', { name: 'Cấu hình tài khoản nhận' });
+      await expect(form.getByLabel('Mã BIN ngân hàng')).toHaveValue('999999');
+      const bank = form.getByRole('combobox', { name: 'Ngân hàng' });
+      await bank.focus();
+      await page.keyboard.press('Enter');
+      const search = page.getByLabel('Tìm ngân hàng', { exact: true });
+      await expect(search).toBeFocused();
+      await search.fill('970436');
+      await expect(page.getByRole('option', { name: /^Vietcombank/ })).toBeVisible();
+      const box = await page.getByRole('listbox').boundingBox();
+      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844);
+      await page.screenshot({ animations: 'disabled', path: resolve(output, 'bank-select-390-dark.png') });
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await expect(form.getByLabel('Mã BIN ngân hàng')).toHaveValue('970436');
+      await form.getByRole('button', { name: 'Lưu tài khoản' }).click();
+      await expect(page.getByText(/QA SPORT.*Vietcombank/)).toBeVisible();
+      assert.deepEqual(calls.find((call) => call.method === 'PUT').body, {
+        bankBin: '970436', accountNumber: '001234', accountHolder: 'QA SPORT',
+      });
+    });
   } finally {
     await browser.close();
   }

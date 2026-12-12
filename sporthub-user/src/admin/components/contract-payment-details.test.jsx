@@ -1,4 +1,4 @@
-import { chooseDropdownOption, findDropdownOption } from '@/test/choose-dropdown-option';
+import { chooseDropdownOption, openDropdown } from '@/test/choose-dropdown-option';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { it, expect, vi, beforeEach } from 'vitest';
@@ -180,15 +180,24 @@ it('searches banks without accents and automatically saves the selected bank BIN
   const u = userEvent.setup();
   render(<ReceivingAccount />);
   await u.click(screen.getByRole('button', { name: 'Cấu hình tài khoản nhận' }));
-  await u.type(screen.getByLabelText('Tìm ngân hàng'), 'ngoai thuong');
-  expect(await findDropdownOption(screen.getByLabelText('Ngân hàng'), /^Vietcombank/)).toBeTruthy();
+  expect(screen.queryByLabelText('Tìm ngân hàng')).toBeNull();
+  const bank = screen.getByLabelText('Ngân hàng');
+  await openDropdown(bank);
+  const search = screen.getByLabelText('Tìm ngân hàng');
+  await u.type(search, 'ngoai thuong');
+  expect(await screen.findByRole('option', { name: /^Vietcombank/ })).toBeTruthy();
   expect(screen.queryByRole('option', { name: /Agribank/ })).toBeNull();
-  await chooseDropdownOption(screen.getByLabelText('Ngân hàng'), '970436');
+  await u.clear(search);
+  await u.type(search, '970436');
+  expect(await screen.findByRole('option', { name: /^Vietcombank/ })).toBeTruthy();
+  expect(screen.queryByRole('option', { name: /Agribank/ })).toBeNull();
+  await chooseDropdownOption(bank, '970436');
   expect(screen.getByLabelText('Mã BIN ngân hàng').value).toBe('970436');
   expect(screen.getByLabelText('Mã BIN ngân hàng').readOnly).toBe(true);
-  await u.type(screen.getByLabelText('Số tài khoản'), '123456');
-  await u.type(screen.getByLabelText('Tên chủ tài khoản'), 'SPORT HUB');
-  await u.click(screen.getByRole('button', { name: 'Lưu tài khoản' }));
+  await waitFor(() => expect(bank.getAttribute('aria-expanded')).toBe('false'));
+  fireEvent.change(screen.getByLabelText('Số tài khoản'), { target: { value: '123456' } });
+  fireEvent.change(screen.getByLabelText('Tên chủ tài khoản'), { target: { value: 'SPORT HUB' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu tài khoản' }));
   await waitFor(() =>
     expect(api.put).toHaveBeenCalledWith('/contracts/receiving-account', {
       bankBin: '970436',

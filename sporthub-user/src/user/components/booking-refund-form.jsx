@@ -3,6 +3,7 @@ import { Download, Info } from 'lucide-react';
 import { RefundAmount, RefundBankAccount, RefundDate } from '@/components/booking-refund-details';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import BankSelect from '@/components/shared/bank-select';
 import { apiError } from '@/services/bookingService';
 import { bookingRefundApi } from '@/services/bookingRefundService';
 
@@ -10,12 +11,23 @@ export const emptyBank = { bankName: '', accountNumber: '', accountHolder: '' };
 
 export function RefundBankFields({ bank, onChange, disabled }) {
   const fields = [
-    { key: 'bankName', label: 'Ngân hàng', maxLength: 100 },
     { key: 'accountNumber', label: 'Số tài khoản', maxLength: 34, pattern: '[A-Za-z0-9]{4,34}' },
     { key: 'accountHolder', label: 'Tên chủ tài khoản', maxLength: 120 },
   ];
   return (
     <fieldset disabled={disabled} className="space-y-3">
+      <label className="grid gap-1.5 text-sm font-medium">
+        Ngân hàng
+        <BankSelect
+          aria-label="Ngân hàng"
+          required
+          disabled={disabled}
+          valueType="name"
+          className="h-10 font-normal"
+          value={bank.bankName}
+          onChange={(event) => onChange({ ...bank, bankName: event.target.value })}
+        />
+      </label>
       {fields.map(({ key, label, ...rules }) => (
         <label key={key} className="grid gap-1.5 text-sm font-medium">
           {label}
@@ -34,7 +46,7 @@ export function RefundBankFields({ bank, onChange, disabled }) {
 }
 
 export function CustomerRefund({ refund, onUpdate }) {
-  const [bank, setBank] = useState(emptyBank);
+  const [bank, setBank] = useState(() => ({ ...emptyBank, bankName: refund.bankName || '' }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);

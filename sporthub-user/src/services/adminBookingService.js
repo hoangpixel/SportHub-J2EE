@@ -1,5 +1,6 @@
 import axios from 'axios';
 import axiosClient from '@/config/axiosClient';
+import { formatVietnamTimestamp } from './vietnam-time';
 
 
 const client = axios.create({ baseURL: axiosClient.defaults.baseURL, timeout: 20000 });
@@ -58,7 +59,11 @@ export const bookingState = (status) =>
   bookingStates[status] || { label: status || 'Không có trạng thái', tone: 'neutral' };
 export const bookingMoney = (value) =>
   value == null ? 'Không có dữ liệu' : Number(value).toLocaleString('vi-VN') + 'đ';
-export const bookingTimestamp = (value) => (value ? value.replace('T', ' ').slice(0, 19) : '—');
+export const bookingTimestamp = (value) => {
+  if (!value) return '—';
+  const wallTime = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : value + '+07:00';
+  return formatVietnamTimestamp(wallTime);
+};
 
 
 
@@ -97,6 +102,7 @@ export function mapManagedBooking(dto) {
     cancelledAt: dto.cancelledAt,
     cancellationSource: dto.cancellationSource,
     cancellationReason: dto.cancellationReason,
+    refundStatus: dto.refundStatus,
   };
 }
 
@@ -105,12 +111,16 @@ export function bookingActions(booking, access, now = Date.now()) {
     return {
       complete: false,
       cancel: false,
-      explanation: 'Tài khoản chưa có quyền MANAGE_BOOKINGS.',
+      explanation: 'Tài khoản của bạn chỉ có quyền xem lượt đặt này.',
     };
   const complete =
     booking.status === 'CONFIRMED' && Number.isFinite(booking.endsAt) && now >= booking.endsAt;
+  const explanation =
+    booking.status === 'CONFIRMED' && Number.isFinite(booking.endsAt) && now < booking.endsAt
+      ? 'Chưa thể hoàn tất đặt sân. Vui lòng chờ đến khi khung giờ cuối kết thúc.'
+      : '';
   if (booking.bookingGroupId)
-    return { complete, cancel: false, explanation: 'Buổi thuộc nhóm đặt sân cố định.' };
+    return { complete, cancel: false, explanation: [explanation, 'Buổi này thuộc nhóm đặt sân cố định.'].filter(Boolean).join(' ') };
   const liveHold =
     booking.status !== 'PENDING' ||
     (booking.expiresAt && now < Date.parse(booking.expiresAt + '+07:00'));
@@ -122,10 +132,7 @@ export function bookingActions(booking, access, now = Date.now()) {
   return {
     complete,
     cancel,
-    explanation:
-      booking.status === 'CONFIRMED'
-        ? 'Chỉ hoàn tất sau khi kết thúc slot cuối; server kiểm tra payment COMPLETED. Phía sân chỉ hủy trước giờ chơi.'
-        : 'Chỉ hủy PENDING còn hiệu lực trước giờ chơi. Trạng thái kết thúc không có thao tác thay đổi tùy ý.',
+    explanation,
   };
 }
 
@@ -133,9 +140,9 @@ export function adminBookingError(error) {
   const status = error.response?.status;
   const messages = {
     401: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',
-    403: 'Không có quyền quản lý booking này hoặc sân không thuộc phạm vi của bạn.',
-    404: 'Booking không còn tồn tại hoặc không tìm thấy.',
-    409: 'Trạng thái, thời gian hoặc thanh toán không còn đủ điều kiện. Kiểm tra lại dữ liệu từ server.',
+    403: 'Bạn không có quyền quản lý lượt đặt này hoặc sân nằm ngoài phạm vi phụ trách.',
+    404: 'Không tìm thấy lượt đặt sân.',
+    409: 'Lượt đặt hiện không đủ điều kiện thực hiện thao tác. Vui lòng kiểm tra lại trạng thái.',
   };
   if (messages[status]) return messages[status];
   if (status === 400)
@@ -144,7 +151,7 @@ export function adminBookingError(error) {
       ...Object.values(error.response.data?.errors || {}),
     ].join(' ');
   if (error.code === 'ECONNABORTED')
-    return 'Yêu cầu quá thời gian chờ. Chưa xác định kết quả trên server.';
+    return 'Hệ thống phản hồi chậm. Chưa xác nhận được kết quả.';
   if (error.response) return 'Hệ thống chưa xử lý được yêu cầu. Vui lòng kiểm tra lại trạng thái.';
-  return error.isAxiosError ? 'Mất kết nối API. Chưa xác định kết quả trên server.' : error.message;
+  return error.isAxiosError ? 'Mất kết nối. Chưa xác nhận được kết quả.' : 'Không thể tải thông tin lượt đặt.';
 }

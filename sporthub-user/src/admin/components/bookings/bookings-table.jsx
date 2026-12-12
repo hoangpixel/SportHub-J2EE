@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eye, Search } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, CircleAlert, Clock3, Eye, ReceiptText, RefreshCw, Search, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import NativeSearchableSelect from '@/components/shared/native-searchable-select';
+import { formatVietnamTimestamp } from '@/services/vietnam-time';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Table,
   TableBody,
@@ -13,20 +14,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Separator } from '@/components/ui/separator';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
+  DialogFooter,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { StatusBadge } from '@/components/shared';
@@ -43,6 +36,17 @@ import {
   bookingTimestamp,
   mapManagedBooking,
 } from '@/services/adminBookingService';
+
+const bookingDate = (value) => value ? formatVietnamTimestamp(value + 'T00:00:00+07:00', 'date') : '—';
+const REFUND_LABELS = {
+  NEEDS_DETAILS: 'Chờ thông tin nhận tiền',
+  PENDING: 'Chờ hoàn tiền',
+  PROCESSING: 'Đang xử lý hoàn tiền',
+  RECONCILING: 'Chờ đối soát chuyển khoản',
+  REFUNDED: 'Đã hoàn tiền',
+};
+const TERMINAL_STATES = new Set(['COMPLETED', 'CANCELLED', 'EXPIRED']);
+const BOOKING_TYPES = { PRIVATE: 'Đặt sân cá nhân', OPEN_PLAY: 'Open Play' };
 
 function StateBadge({ status }) {
   const meta = bookingState(status);
@@ -105,183 +109,123 @@ export function BookingsTable({ rows, result, loading, error, access, page, onPa
       ),
   );
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <Tabs value={filter} onValueChange={setFilter} className="min-w-0 overflow-x-auto">
-          <TabsList className="h-9">
-            {[
-              ['all', 'Tất cả'],
-              ...Object.entries(bookingStates).map(([value, meta]) => [value, meta.label]),
-            ].map(([value, label]) => (
-              <TabsTrigger key={value} value={value} className="gap-1.5 px-2.5">
-                {label}
-                <span className="rounded bg-background/80 px-1 font-mono text-[10px] text-muted-foreground">
-                  {value === 'all'
-                    ? rows.length
-                    : rows.filter((row) => row.status === value).length}
-                </span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Mã phiếu, ID khách, tên sân..."
-              className="h-9 w-full bg-card pl-8 sm:w-64"
-              aria-label="Tìm phiếu đặt"
-            />
-          </div>
-          <Button variant="outline" disabled={loading} onClick={onRefresh}>
-            Tải lại danh sách
-          </Button>
+    <div className="min-w-0">
+      <div className="booking-ops-toolbar">
+        <div className="relative min-w-0">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input value={query} onChange={(event) => setQuery(event.target.value)}
+            placeholder="Mã lượt đặt, mã khách, tên sân…" className="w-full bg-card pl-9"
+            aria-label="Tìm phiếu đặt" />
         </div>
+        <NativeSearchableSelect aria-label="Trạng thái lượt đặt" value={filter}
+          onChange={(event) => setFilter(event.target.value)}>
+          <option value="all">Tất cả trạng thái</option>
+          {Object.entries(bookingStates).map(([status, meta]) => (
+            <option value={status} key={status}>{meta.label}</option>
+          ))}
+        </NativeSearchableSelect>
+        <Button variant="outline" disabled={loading} onClick={onRefresh}>
+          <RefreshCw aria-hidden="true" /> Tải lại <span className="sr-only">danh sách</span>
+        </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {visible.length} lượt đặt trong trang đang xem
-      </p>
-      <Card>
-        <CardContent className="min-w-0 p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-4">Mã phiếu</TableHead>
-                <TableHead>Người đặt</TableHead>
-                <TableHead>Sân và giờ chơi</TableHead>
-                <TableHead>Ngày chơi</TableHead>
-                <TableHead className="text-right">Sau voucher</TableHead>
-                <TableHead>Trạng thái</TableHead>
-                <TableHead className="pr-4 text-right">Tạo lúc</TableHead>
+      {!loading && !error && (
+        <p className="booking-ops-result-count">{visible.length} lượt đặt trong trang đang xem</p>
+      )}
+      {error ? (
+        <div className="booking-ops-list-state">
+          <CircleAlert aria-hidden="true" />
+          <strong>Không tải được danh sách</strong>
+          <BookingManagementError error={error} />
+          <Button type="button" variant="outline" onClick={onRefresh}>Thử lại</Button>
+        </div>
+      ) : loading ? (
+        <div role="status" className="booking-ops-skeletons">
+          <span className="sr-only">Đang tải lượt đặt…</span>
+          {[1, 2, 3, 4].map((item) => <Skeleton aria-hidden="true" key={item} className="h-12 w-full" />)}
+        </div>
+      ) : !visible.length ? (
+        <div className="booking-ops-list-state">
+          <CalendarDays aria-hidden="true" />
+          <strong>{rows.length ? 'Không có lượt đặt phù hợp' : 'Chưa có lượt đặt'}</strong>
+          <p>{rows.length ? 'Thử đổi từ khóa hoặc trạng thái trong trang hiện tại.' : 'Các lượt đặt thuộc phạm vi của bạn sẽ xuất hiện tại đây.'}</p>
+          {rows.length > 0 && <Button variant="outline" onClick={() => { setQuery(''); setFilter('all'); }}>Xóa bộ lọc</Button>}
+        </div>
+      ) : (
+        <Table role="table" className="booking-ops-table">
+          <TableHeader role="rowgroup">
+            <TableRow role="row">
+              <TableHead scope="col">Mã lượt đặt</TableHead>
+              <TableHead scope="col">Khách hàng</TableHead>
+              <TableHead scope="col">Sân và giờ chơi</TableHead>
+              <TableHead scope="col">Ngày chơi</TableHead>
+              <TableHead scope="col" className="text-right">Tổng tiền</TableHead>
+              <TableHead scope="col">Trạng thái</TableHead>
+              <TableHead scope="col">Tạo lúc</TableHead>
+              <TableHead scope="col"><span className="sr-only">Thao tác</span></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody role="rowgroup">
+            {visible.map((booking) => (
+              <TableRow role="row" key={booking.id} className="cursor-pointer"
+                onClick={(event) => openDetails(booking, event.currentTarget.querySelector('button'))}>
+                <TableCell role="cell" data-cell="code">
+                  <span className="font-semibold break-all">{booking.code}</span>
+                </TableCell>
+                <TableCell role="cell" data-cell="customer" data-label="Khách hàng">
+                  {booking.userId == null ? '—' : 'Khách #' + booking.userId}
+                </TableCell>
+                <TableCell role="cell" data-cell="court" data-label="Sân và giờ chơi">
+                  <BookingTimeSummary slots={booking.slots} />
+                </TableCell>
+                <TableCell role="cell" data-cell="date" data-label="Ngày chơi">{bookingDate(booking.date)}</TableCell>
+                <TableCell role="cell" data-cell="total" data-label="Tổng tiền" className="text-right">
+                  <span className="font-semibold tabular-nums">{bookingMoney(booking.total)}</span>
+                  {booking.discount > 0 && <p className="text-xs text-muted-foreground">Giảm {bookingMoney(booking.discount)}</p>}
+                </TableCell>
+                <TableCell role="cell" data-cell="status"><StateBadge status={booking.status} /></TableCell>
+                <TableCell role="cell" data-cell="created" data-label="Tạo lúc" className="text-xs text-muted-foreground">
+                  {bookingTimestamp(booking.createdAt)}
+                </TableCell>
+                <TableCell role="cell" data-cell="actions">
+                  <Button size="sm" variant="ghost" type="button" aria-haspopup="dialog"
+                    aria-label={'Xem booking ' + booking.code} onClick={(event) => {
+                      event.stopPropagation();
+                      openDetails(booking, event.currentTarget);
+                    }}>
+                    <Eye aria-hidden="true" /> Xem chi tiết
+                  </Button>
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="p-8 text-center">
-                    <p role="status">Đang tải booking...</p>
-                  </TableCell>
-                </TableRow>
-              ) : error ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="p-8 text-center">
-                    Không tải được danh sách. Hãy thử tải lại.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                visible.map((booking) => (
-                  <TableRow
-                    key={booking.id}
-                    className="cursor-pointer"
-                    onClick={(event) =>
-                      openDetails(booking, event.currentTarget.querySelector('button'))
-                    }
-                  >
-                    <TableCell className="pl-4">
-                      <p
-                        className="max-w-40 truncate font-mono text-xs font-semibold sm:max-w-52"
-                        title={booking.code}
-                      >
-                        {booking.code}
-                      </p>
-                      <button
-                        type="button"
-                        className="mt-0.5 inline-flex items-center gap-1 rounded py-1 text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          openDetails(booking, event.currentTarget);
-                        }}
-                        aria-haspopup="dialog"
-                        aria-label={'Xem booking ' + booking.code}
-                      >
-                        <Eye size={13} aria-hidden="true" />
-                        Xem chi tiết
-                      </button>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Avatar className="size-7">
-                          <AvatarFallback className="bg-accent text-[10px] text-accent-foreground">
-                            #{booking.userId}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span>User #{booking.userId}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <BookingTimeSummary slots={booking.slots} />
-                    </TableCell>
-                    <TableCell className="font-mono">{booking.date}</TableCell>
-                    <TableCell className="text-right font-mono">
-                      <span className="font-semibold">{bookingMoney(booking.total)}</span>
-                      <p className="text-xs text-muted-foreground">
-                        Giảm: {bookingMoney(booking.discount)}
-                      </p>
-                    </TableCell>
-                    <TableCell>
-                      <StateBadge status={booking.status} />
-                    </TableCell>
-                    <TableCell className="pr-4 text-right font-mono text-xs text-muted-foreground">
-                      {bookingTimestamp(booking.createdAt)}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-              {!loading && !error && visible.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                    {rows.length
-                      ? 'Không có phiếu phù hợp trong trang này.'
-                      : 'Chưa có booking trong trang/phạm vi này.'}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <Button
-          variant="outline"
-          disabled={loading || page === 0}
-          onClick={() => {
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <nav className="booking-ops-pager" aria-label="Phân trang lượt đặt">
+        <p>
+          <strong>Trang {page + 1}/{Math.max(result?.totalPages || 0, 1)}</strong>
+          {result && <span> · {result.totalElements} lượt đặt trong phạm vi</span>}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={loading || page === 0} onClick={() => {
             setSelection(null);
             onPage(page - 1);
-          }}
-        >
-          Trang trước
-        </Button>
-        <span>
-          Trang {page + 1}/{Math.max(result?.totalPages || 0, 1)}{" · "}
-          {result ? result.totalElements + ' booking trong phạm vi' : 'Chưa có dữ liệu tổng'}
-        </span>
-        <Button
-          variant="outline"
-          disabled={loading || !result || result.last || page + 1 >= result.totalPages}
-          onClick={() => {
-            setSelection(null);
-            onPage(page + 1);
-          }}
-        >
-          Trang sau
-        </Button>
-      </div>
+          }}><ChevronLeft aria-hidden="true" /> Trang trước</Button>
+          <Button variant="outline" size="sm" disabled={loading || !result || result.last || page + 1 >= result.totalPages}
+            onClick={() => {
+              setSelection(null);
+              onPage(page + 1);
+            }}>Trang sau <ChevronRight aria-hidden="true" /></Button>
+        </div>
+      </nav>
       {selection && (
-        <BookingSheet
-          key={selection.id + ':' + selection.scope}
-          selection={selection}
-          openerRef={detailOpener}
-          onClose={() => setSelection(null)}
-          onRefresh={onRefresh}
-        />
+        <BookingDetails key={selection.id + ':' + selection.scope} selection={selection}
+          openerRef={detailOpener} onClose={() => setSelection(null)} onRefresh={onRefresh} />
       )}
     </div>
   );
 }
 
-function BookingSheet({ selection, openerRef, onClose, onRefresh }) {
+function BookingDetails({ selection, openerRef, onClose, onRefresh }) {
   const [state, setState] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
   const [action, setAction] = useState(null);
@@ -362,8 +306,8 @@ function BookingSheet({ selection, openerRef, onClose, onRefresh }) {
 
         setNotice(
           current.booking.status === (action === 'complete' ? 'COMPLETED' : 'CANCELLED')
-            ? 'Đã xác minh trạng thái đã lưu trên server: ' + current.booking.status + '.'
-            : 'Server đã phản hồi, nhưng trạng thái hiện tại đã thay đổi. Hãy kiểm tra lại.',
+            ? 'Đã cập nhật trạng thái: ' + bookingState(current.booking.status).label + '.'
+            : 'Trạng thái lượt đặt đã thay đổi. Vui lòng kiểm tra lại.',
         );
       }
     } catch (error) {
@@ -371,8 +315,8 @@ function BookingSheet({ selection, openerRef, onClose, onRefresh }) {
         setFailure(error);
         setNotice(
           accepted
-            ? 'API đã phản hồi thành công nhưng chưa tải lại được trạng thái. Chưa thể xác minh kết quả cuối.'
-            : 'Chưa xác minh được kết quả thao tác. Kiểm tra lại trạng thái trước khi thao tác tiếp.',
+            ? 'Đã gửi thao tác thành công. Vui lòng kiểm tra lại để xác nhận trạng thái.'
+            : 'Chưa xác nhận được kết quả. Vui lòng kiểm tra lại trạng thái.',
         );
         if ([401, 403, 404].includes(error.response?.status)) setState({});
       }
@@ -385,224 +329,155 @@ function BookingSheet({ selection, openerRef, onClose, onRefresh }) {
       }
     }
   };
+  const refresh = () => {
+    setRetry((value) => value + 1);
+    onRefresh();
+  };
+  const actionButton = useRef(null);
+  function confirmAction(next, event) {
+    actionButton.current = event.currentTarget;
+    setReason('');
+    setAction(next);
+  }
+
   return (
-    <Sheet
-      open
-      onOpenChange={(open) => {
-        if (!open && !inFlight.current) onClose();
-      }}
-    >
-      <SheetContent
-        finalFocus={openerRef}
-        showCloseButton={!busy}
-        className="flex w-full flex-col gap-0 overflow-y-auto sm:max-w-md"
-      >
-        <SheetHeader>
-          <SheetTitle>Chi tiết booking #{selection.id}</SheetTitle>
-          <SheetDescription>
-            Dữ liệu hiện tại từ server · giờ Asia/Ho_Chi_Minh (UTC+07)
-          </SheetDescription>
-        </SheetHeader>
-        <div className="flex flex-col gap-5 px-4 pb-6 min-w-0">
-          {state.loading && <p role="status">Đang tải chi tiết...</p>}
+    <Dialog open onOpenChange={(open, details) => {
+      if (!open && inFlight.current) details?.cancel?.();
+      else if (!open) onClose();
+    }}>
+      <DialogContent finalFocus={openerRef} showCloseButton={!busy} className="booking-ops-dialog sm:max-w-[46rem]">
+        <DialogHeader>
+          <DialogTitle>Chi tiết đặt sân · {booking?.code || '#' + selection.id}</DialogTitle>
+          <DialogDescription>Xem thông tin và xử lý lượt đặt. Thời gian hiển thị theo giờ Việt Nam.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          {state.loading && <p role="status" className="booking-ops-notice">Đang tải chi tiết…</p>}
           <BookingManagementError error={state.error} />
           <BookingManagementError error={failure} />
-          {notice && (
-            <p role="status" className="text-sm break-words">
-              {notice}
-            </p>
+          {notice && <p role="status" className="booking-ops-notice">{notice}</p>}
+          {blocked && (state.error || failure || actions.complete || actions.cancel) && (
+            <p className="booking-ops-notice">Vui lòng kiểm tra lại trạng thái trước khi tiếp tục thao tác.</p>
           )}
-          <Button
-            variant="outline"
-            disabled={busy || state.loading}
-            onClick={() => {
-              setRetry((value) => value + 1);
-              onRefresh();
-            }}
-          >
-            Kiểm tra lại trạng thái
-          </Button>
           {booking && (
             <>
-              <section className="rounded-lg border p-3 space-y-2">
-                <h3 className="font-mono font-semibold break-all">{booking.code}</h3>
-                {booking.bookingGroupId && (
-                  <span className="text-sm">Nhóm #{booking.bookingGroupId}</span>
-                )}
-                <StateBadge status={booking.status} />
-                <p>
-                  User #{booking.userId} · {booking.type}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  DTO không cung cấp tên, số điện thoại hay email người đặt.
-                </p>
-                <p className="text-xs">Tạo: {bookingTimestamp(booking.createdAt)}</p>
-                {booking.expiresAt && (
-                  <p className="text-xs">Hạn giữ chỗ: {bookingTimestamp(booking.expiresAt)}</p>
-                )}
-              </section>
-              <section className="space-y-2" aria-label="Chi tiết sân và tiền">
-                <h3 className="text-xs font-semibold uppercase text-muted-foreground">
-                  Chi tiết đặt sân
-                </h3>
-                <div className="rounded-lg border divide-y">
-                  {booking.slots.map((slot, index) => (
-                    <div key={index} className="flex justify-between gap-3 px-3 py-2 text-sm">
-                      <div className="min-w-0">
-                        <p className="font-medium break-words">
-                          {slot.courtName} (#{slot.courtId})
-                        </p>
-                        <p className="font-mono text-xs">
-                          {booking.date} · {slot.startTime}–{slot.endTime}
-                        </p>
-                        <p className="text-xs">Slot #{slot.timeSlotId}</p>
-                      </div>
-                      <span className="font-mono shrink-0">{bookingMoney(slot.unitPrice)}</span>
+              <div className="booking-ops-detail-grid">
+                <section className="booking-ops-block" aria-label="Thông tin lượt đặt">
+                  <h3><CalendarDays aria-hidden="true" className="size-4" /> Lượt đặt <StateBadge status={booking.status} /></h3>
+                  <dl className="booking-ops-facts">
+                    <div>
+                      <dt>Loại đặt sân</dt>
+                      <dd>{booking.bookingGroupId != null ? 'Đặt sân cố định' : BOOKING_TYPES[booking.type] ?? 'Chưa xác định'}</dd>
                     </div>
-                  ))}
-                  <div className="bg-muted/50 p-3 text-sm space-y-1">
-                    <div className="flex justify-between">
-                      <span>Trước voucher</span>
-                      <span>{bookingMoney(booking.subtotal)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Giảm giá {booking.voucherCode || ''}</span>
-                      <span>{bookingMoney(booking.discount)}</span>
-                    </div>
-                    <div className="flex justify-between font-semibold">
-                      <span>Sau voucher</span>
-                      <span>{bookingMoney(booking.total)}</span>
-                    </div>
-                  </div>
-                </div>
-                {booking.note && (
-                  <p className="text-sm whitespace-pre-wrap break-words">Ghi chú: {booking.note}</p>
-                )}
-              </section>
-              <section className="text-sm space-y-2">
-                <h3 className="text-xs font-semibold uppercase text-muted-foreground">
-                  Thanh toán / hoàn tiền
-                </h3>
-                <p className="text-muted-foreground">
-                  BookingResponse chưa có trạng thái payment, số thực trả, khoản hoàn hoặc mã giao
-                  dịch. Không suy ra đã thanh toán từ trạng thái booking.
-                </p>
-                <p className="text-muted-foreground">
-                  Phía sân hủy trước giờ chơi: server hoàn 100% số thực trả nếu đủ điều kiện hoàn
-                  MOCK. Booking chưa trả không có khoản hoàn. UI chưa có API quote cho Owner.
-                </p>
-              </section>
-              {booking.cancellationSource && (
-                <section className="text-sm space-y-1" aria-label="Thông tin hủy">
-                  <h3 className="font-semibold">Thông tin hủy đã lưu</h3>
-                  <p>
-                    Nguồn: {booking.cancellationSource} · Người hủy #{booking.cancelledBy}
-                  </p>
-                  <p>{bookingTimestamp(booking.cancelledAt)}</p>
-                  <p className="whitespace-pre-wrap break-words">{booking.cancellationReason}</p>
+                    <div><dt>Ngày chơi</dt><dd>{bookingDate(booking.date)}</dd></div>
+                    <div><dt>Tạo lúc</dt><dd>{bookingTimestamp(booking.createdAt)}</dd></div>
+                    {booking.expiresAt && <div><dt>Hạn giữ chỗ</dt><dd>{bookingTimestamp(booking.expiresAt)}</dd></div>}
+                    {booking.bookingGroupId && <div><dt>Nhóm cố định</dt><dd>#{booking.bookingGroupId}</dd></div>}
+                  </dl>
+                </section>
+                <section className="booking-ops-block" aria-label="Thông tin khách hàng">
+                  <h3><UserRound aria-hidden="true" className="size-4" /> Khách hàng</h3>
+                  {booking.userId != null ? <p>Mã khách hàng <strong>#{booking.userId}</strong></p> : (
+                    <p className="text-muted-foreground">Chưa có thông tin khách hàng.</p>
+                  )}
+                </section>
+                <section className="booking-ops-block" aria-label="Khung giờ đã đặt">
+                  <h3><Clock3 aria-hidden="true" className="size-4" /> Khung giờ đã đặt</h3>
+                  {booking.slots.length ? (
+                    <ul className="divide-y">
+                      {booking.slots.map((slot) => (
+                        <li key={slot.courtId + ':' + slot.timeSlotId} className="flex flex-wrap justify-between gap-2 py-2">
+                          <div className="min-w-0">
+                            <p className="font-medium break-words">{slot.courtName}</p>
+                            <p className="tabular-nums text-muted-foreground">{slot.startTime.slice(0, 5)}–{slot.endTime.slice(0, 5)}</p>
+                          </div>
+                          <span className="tabular-nums">{bookingMoney(slot.unitPrice)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="text-muted-foreground">Chưa có khung giờ.</p>}
+                </section>
+                <section className="booking-ops-block" aria-label="Chi phí đặt sân">
+                  <h3><ReceiptText aria-hidden="true" className="size-4" /> Chi phí đặt sân</h3>
+                  <dl className="booking-ops-totals">
+                    <div><dt>Tiền sân</dt><dd>{bookingMoney(booking.subtotal)}</dd></div>
+                    <div><dt>Giảm giá {booking.voucherCode && '· ' + booking.voucherCode}</dt><dd>{bookingMoney(booking.discount)}</dd></div>
+                    <div><dt>Tổng tiền đặt sân</dt><dd>{bookingMoney(booking.total)}</dd></div>
+                  </dl>
+                </section>
+              </div>
+              {booking.note && (
+                <section className="booking-ops-block">
+                  <h3>Ghi chú lượt đặt</h3>
+                  <p className="whitespace-pre-wrap break-words">{booking.note}</p>
                 </section>
               )}
-              <p className="text-xs text-muted-foreground">
-                API chưa cung cấp lịch sử đầy đủ các lần thay đổi trạng thái.
-              </p>
-              <Separator />
-              <p className="text-xs text-muted-foreground">
-                {actions.explanation} Thời gian UI dùng đồng hồ thiết bị; server quyết định cuối
-                cùng.
-              </p>
-              {blocked && (
-                <p className="text-sm">
-                  Thao tác đang khóa. Dùng “Kiểm tra lại trạng thái” để lấy dữ liệu mới trước khi
-                  tiếp tục.
-                </p>
+              {(booking.cancellationSource || REFUND_LABELS[booking.refundStatus]) && (
+                <section className="booking-ops-block" aria-label="Hủy và hoàn tiền">
+                  <h3>Hủy và hoàn tiền</h3>
+                  <dl className="booking-ops-facts">
+                    {booking.cancellationSource && <div><dt>Bên hủy</dt><dd>{booking.cancellationSource === 'COURT' ? 'Phía sân' : 'Khách hàng'}</dd></div>}
+                    {booking.cancelledBy != null && <div><dt>Mã người hủy</dt><dd>#{booking.cancelledBy}</dd></div>}
+                    {booking.cancelledAt && <div><dt>Thời điểm hủy</dt><dd>{bookingTimestamp(booking.cancelledAt)}</dd></div>}
+                    {booking.cancellationReason && <div><dt>Lý do</dt><dd className="whitespace-pre-wrap">{booking.cancellationReason}</dd></div>}
+                    {REFUND_LABELS[booking.refundStatus] && <div><dt>Yêu cầu hoàn tiền</dt><dd>{REFUND_LABELS[booking.refundStatus]}</dd></div>}
+                  </dl>
+                </section>
               )}
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  disabled={busy || blocked || !actions.complete}
-                  onClick={() => {
-                    setReason('');
-                    setAction('complete');
-                  }}
-                >
-                  Hoàn tất booking
-                </Button>
-                <Button
-                  variant="destructive"
-                  disabled={busy || blocked || !actions.cancel}
-                  onClick={() => {
-                    setReason('');
-                    setAction('cancel');
-                  }}
-                >
-                  Hủy phía sân
-                </Button>
-              </div>
+              {booking.status === 'COMPLETED' && (
+                <p className="booking-ops-notice">Lượt đặt sân đã hoàn thành. Khách hàng có thể viết đánh giá nếu đáp ứng đủ điều kiện.</p>
+              )}
+              {actions.explanation && <p className="booking-ops-notice">{actions.explanation}</p>}
             </>
           )}
         </div>
-        <Dialog
-          open={Boolean(action)}
-          onOpenChange={(open) => {
-            if (!open && !inFlight.current) setAction(null);
-          }}
-        >
-          <DialogContent
-            showCloseButton={!busy}
-            className="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto"
-          >
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Đóng</Button>
+          <Button type="button" variant="outline" disabled={busy || state.loading} onClick={refresh}>
+            <RefreshCw aria-hidden="true" /> Kiểm tra lại trạng thái
+          </Button>
+          {booking && !TERMINAL_STATES.has(booking.status) && (
+            <>
+              <Button variant="outline" className="text-destructive" disabled={busy || blocked || !actions.cancel}
+                onClick={(event) => confirmAction('cancel', event)}>Hủy phía sân</Button>
+              <Button disabled={busy || blocked || !actions.complete}
+                onClick={(event) => confirmAction('complete', event)}>Hoàn tất đặt sân</Button>
+            </>
+          )}
+        </DialogFooter>
+        <Dialog open={Boolean(action)} onOpenChange={(open, details) => {
+          if (!open && inFlight.current) details?.cancel?.();
+          else if (!open) setAction(null);
+        }}>
+          <DialogContent finalFocus={actionButton} showCloseButton={!busy} className="booking-ops-dialog sm:max-w-md">
             <DialogHeader>
-              <DialogTitle>
-                {action === 'complete' ? 'Xác nhận hoàn tất booking' : 'Xác nhận hủy phía sân'}
-              </DialogTitle>
+              <DialogTitle>{action === 'complete' ? 'Xác nhận hoàn tất đặt sân' : 'Xác nhận hủy phía sân'}</DialogTitle>
               <DialogDescription>
                 {action === 'complete'
-                  ? 'Chỉ hoàn tất CONFIRMED đã hết giờ chơi và có payment COMPLETED. Server kiểm tra lại trước khi lưu.'
-                  : 'Hủy toàn bộ booking trước giờ chơi. Nếu đã trả và đủ điều kiện MOCK, server hoàn 100% số thực trả sau voucher.'}
+                  ? 'Hệ thống kiểm tra lại thời gian chơi và thanh toán trước khi hoàn tất lượt đặt.'
+                  : 'Thao tác này hủy toàn bộ lượt đặt. Với lượt đã thanh toán qua PayOS và đủ điều kiện, hệ thống sẽ tạo yêu cầu hoàn tiền theo chính sách để xử lý và đối soát.'}
               </DialogDescription>
             </DialogHeader>
-            <form onSubmit={mutate} className="min-w-0 space-y-4">
+            <form id="booking-action-confirm" onSubmit={mutate}>
               {action === 'cancel' && (
-                <div className="space-y-2">
-                  <label htmlFor="court-cancel-reason" className="text-sm font-medium">
-                    Lý do hủy (bắt buộc)
-                  </label>
-                  <Textarea
-                    id="court-cancel-reason"
-                    rows={4}
-                    className="max-h-48 min-w-0 [field-sizing:fixed]"
-                    required
-                    maxLength={500}
-                    disabled={busy}
-                    value={reason}
-                    onChange={(event) => setReason(event.target.value)}
-                  />
-                  <p className="text-xs text-right text-muted-foreground">{reason.length}/500</p>
+                <div className="grid gap-2">
+                  <label htmlFor="court-cancel-reason" className="font-medium">Lý do hủy (bắt buộc)</label>
+                  <Textarea id="court-cancel-reason" rows={4} className="max-h-40 min-w-0 [field-sizing:fixed]"
+                    required maxLength={500} disabled={busy} value={reason} onChange={(event) => setReason(event.target.value)} />
+                  <p className="text-right text-xs text-muted-foreground">{reason.length}/500</p>
                 </div>
               )}
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setAction(null)}
-                >
-                  Quay lại
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={
-                    busy ||
-                    blocked ||
-                    (action === 'cancel' && (!reason.trim() || reason.length > 500))
-                  }
-                >
-                  {busy ? 'Đang lưu...' : 'Xác nhận lưu'}
-                </Button>
-              </div>
             </form>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => setAction(null)}>Quay lại</Button>
+              <Button type="submit" form="booking-action-confirm"
+                variant={action === 'cancel' ? 'destructive' : 'default'}
+                disabled={busy || blocked || (action === 'cancel' && (!reason.trim() || reason.length > 500))}>
+                {busy ? 'Đang lưu…' : 'Xác nhận lưu'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
