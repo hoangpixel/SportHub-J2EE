@@ -1,0 +1,2 @@
+# This forward candidate is pinned to canonical LF bytes on Windows and Linux.
+/V12__unranked_match_workflow.READY-FOR-REVIEW.sql text eol=lf

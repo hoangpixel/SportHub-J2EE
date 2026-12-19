@@ -1,0 +1,21 @@
+CREATE TABLE open_play_direct_guests (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ session_id BIGINT NOT NULL,
+ command_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ name VARCHAR(100) NOT NULL,
+ phone VARCHAR(20) NOT NULL,
+ notes VARCHAR(500) NULL,
+ added_by BIGINT NOT NULL,
+ added_at DATETIME(6) NOT NULL,
+ removed_by BIGINT NULL,
+ removed_at DATETIME(6) NULL,
+ removal_reason VARCHAR(500) NULL,
+ active_phone VARCHAR(20) GENERATED ALWAYS AS (CASE WHEN removed_at IS NULL THEN phone ELSE NULL END) STORED,
+ CONSTRAINT uq_op_guest_command UNIQUE(command_id),
+ CONSTRAINT uq_op_guest_active_phone UNIQUE(session_id,active_phone),
+ CONSTRAINT fk_op_guest_session FOREIGN KEY(session_id) REFERENCES open_play_sessions(id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+ CONSTRAINT fk_op_guest_added_by FOREIGN KEY(added_by) REFERENCES users(id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+ CONSTRAINT fk_op_guest_removed_by FOREIGN KEY(removed_by) REFERENCES users(id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+ CONSTRAINT ck_op_guest_name CHECK(CHAR_LENGTH(TRIM(name))>0),
+ CONSTRAINT ck_op_guest_removal CHECK((removed_at IS NULL AND removed_by IS NULL AND removal_reason IS NULL) OR (removed_at IS NOT NULL AND removed_by IS NOT NULL AND removal_reason IS NOT NULL AND CHAR_LENGTH(TRIM(removal_reason))>0 AND removed_at>=added_at))
+) ENGINE=InnoDB;

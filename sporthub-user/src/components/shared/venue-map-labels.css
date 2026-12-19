@@ -1,0 +1,24 @@
+.venue-archipelago-label {
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--popover);
+  color: var(--destructive);
+  box-shadow: 0 1px 4px #0f172a1a;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+}
+
+.venue-archipelago-label::before {
+  display: none;
+}
+
+.venue-archipelago-label small {
+  display: block;
+  color: var(--popover-foreground);
+  font-size: 9px;
+  font-weight: 500;
+}

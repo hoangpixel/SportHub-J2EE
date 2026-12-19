@@ -5,31 +5,48 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.1</version>
-		<relativePath/> <!-- lookup parent from repository -->
+		<version>3.2.5</version>
+		<relativePath/>
 	</parent>
 	<groupId>com.sporthub</groupId>
 	<artifactId>sporthub-api</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name/>
 	<description/>
-	<url/>
-	<licenses>
-		<license/>
-	</licenses>
-	<developers>
-		<developer/>
-	</developers>
-	<scm>
-		<connection/>
-		<developerConnection/>
-		<tag/>
-		<url/>
-	</scm>
 	<properties>
 		<java.version>21</java.version>
+        <!-- Manual acceptance overrides this to a unique fresh directory, isolated from IDE/devtools output. -->
+        <sporthub.build.directory>${project.basedir}/target</sporthub.build.directory>
+        <testcontainers.version>1.20.6</testcontainers.version>
 	</properties>
 	<dependencies>
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+        </dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-batch</artifactId></dependency>
+        <!-- Test-only; Docker lifecycle requires the explicit Rank acceptance opt-in. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>mysql</artifactId>
+            <version>${testcontainers.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Production needs Flyway (Boot auto-configuration + SafeFlywayConfiguration).
+             Keep compile scope; Boot 3.2.5 manages Flyway 9.22.3. -->
+        <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId></dependency>
+        <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-mysql</artifactId></dependency>
+		<dependency>
+			<groupId>com.google.api-client</groupId>
+			<artifactId>google-api-client</artifactId>
+			<version>2.9.0</version>
+		</dependency>
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<scope>test</scope>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
@@ -44,7 +61,14 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-webmvc</artifactId>
+			<artifactId>spring-boot-starter-web</artifactId>
+		</dependency>
+
+		<!-- Swagger UI / OpenAPI 3 -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>2.5.0</version>
 		</dependency>
 
 		<dependency>
@@ -63,69 +87,106 @@
 			<artifactId>lombok</artifactId>
 			<optional>true</optional>
 		</dependency>
+
+		<!-- Spring Boot Test (JUnit 5, SpringBootTest) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-data-jpa-test</artifactId>
+			<artifactId>spring-boot-starter-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-security-test</artifactId>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-test</artifactId>
 			<scope>test</scope>
 		</dependency>
+
+		<!-- JWT -->
 		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-validation-test</artifactId>
-			<scope>test</scope>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-api</artifactId>
+			<version>0.12.5</version>
 		</dependency>
 		<dependency>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-impl</artifactId>
+			<version>0.12.5</version>
+			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-jackson</artifactId>
+			<version>0.12.5</version>
+			<scope>runtime</scope>
+		</dependency>
+
+		<dependency>
+			<groupId>com.azure</groupId>
+			<artifactId>azure-storage-blob</artifactId>
+			<version>12.35.0</version>
+		</dependency>
+
+		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-webmvc-test</artifactId>
-			<scope>test</scope>
+			<artifactId>spring-boot-starter-websocket</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>io.github.cdimascio</groupId>
+			<artifactId>dotenv-java</artifactId>
+			<version>3.0.0</version>
+		</dependency>
+
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
 		</dependency>
 	</dependencies>
 
 	<build>
+        <directory>${sporthub.build.directory}</directory>
 		<plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <!-- Prevent automatic application migrations in all Boot test contexts.
+                     Explicit offline Flyway fixtures/container harness own their own configuration. -->
+                <configuration>
+                    <!-- Tests declare synthetic targets/profiles themselves. Never inherit a developer's
+                         live datasource, credentials, migration opt-in or Spring JSON from the shell. -->
+                    <excludedEnvironmentVariables>
+                        <excludedEnvironmentVariable>PAYOS_ENABLED</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>PAYOS_CLIENT_ID</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>PAYOS_API_KEY</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>PAYOS_CHECKSUM_KEY</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPORTHUB_BATCH_ENABLED</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DB_URL</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DB_USERNAME</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DB_PASSWORD</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>JWT_SECRET</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DB_AUTO_MIGRATE_V11</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DB_AUTO_MIGRATE_V13</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>LOCAL_V11_WORKFLOW_ENABLED</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>LOCAL_V12_STARTUP_TEST</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DEMO_ACCOUNTS_ENABLED</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DEVELOPMENT_DEMO_SHARED_PASSWORD</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>DEMO_DEFAULT_PASSWORD</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_APPLICATION_JSON</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_PROFILES_ACTIVE</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_PROFILES_DEFAULT</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_DATASOURCE_URL</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_DATASOURCE_USERNAME</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_DATASOURCE_PASSWORD</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_CONFIG_LOCATION</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SPRING_CONFIG_ADDITIONAL_LOCATION</excludedEnvironmentVariable>
+                    </excludedEnvironmentVariables>
+                    <systemPropertyVariables>
+                    <spring.flyway.enabled>false</spring.flyway.enabled>
+                </systemPropertyVariables></configuration>
+            </plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
-			</plugin>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-compiler-plugin</artifactId>
-				<executions>
-					<execution>
-						<id>default-compile</id>
-						<phase>compile</phase>
-						<goals>
-							<goal>compile</goal>
-						</goals>
-						<configuration>
-							<annotationProcessorPaths>
-								<path>
-									<groupId>org.projectlombok</groupId>
-									<artifactId>lombok</artifactId>
-								</path>
-							</annotationProcessorPaths>
-						</configuration>
-					</execution>
-					<execution>
-						<id>default-testCompile</id>
-						<phase>test-compile</phase>
-						<goals>
-							<goal>testCompile</goal>
-						</goals>
-						<configuration>
-							<annotationProcessorPaths>
-								<path>
-									<groupId>org.projectlombok</groupId>
-									<artifactId>lombok</artifactId>
-								</path>
-							</annotationProcessorPaths>
-						</configuration>
-					</execution>
-				</executions>
+                <configuration><mainClass>com.sporthub.SporthubApiApplication</mainClass></configuration>
 			</plugin>
 		</plugins>
 	</build>

@@ -1,364 +1,84 @@
-# SportHub J2EE Backend
+# SportHub J2EE
 
-Backend cho hệ thống **SportHub** được xây dựng bằng Spring Boot, Spring Security, JWT, Spring Data JPA và MySQL.
+SportHub kết nối người chơi với các cơ sở thể thao và hỗ trợ vận hành từ đặt sân đến tổ chức giải đấu. Nhánh tích hợp hiện tại sử dụng schema Flyway V30. Bộ dữ liệu nộp đồ án hỗ trợ chạy và trình diễn trên máy local.
 
-## 1. Công nghệ sử dụng
+| Nhóm người dùng | Phạm vi chính |
+|---|---|
+| **User** | Tìm cơ sở và sân, đặt sân, thanh toán, tham gia Open Play, quản lý đội và đăng ký giải. |
+| **Admin** | Quản trị người dùng, cơ sở, giải đấu, mùa xếp hạng, giao dịch, hoàn tiền và hỗ trợ khách hàng. |
+| **Owner** | Quản lý cơ sở, lịch sân, hợp đồng và nhân viên của mình. |
+| **Staff** | Vận hành sân, booking, trận đấu và hỗ trợ khách hàng theo cơ sở được phân công và quyền được cấp. |
 
-- Java 21
-- Spring Boot 4.1.1
-- Spring Web MVC
-- Spring Data JPA / Hibernate
-- Spring Security
-- JWT - JJWT
-- MySQL
-- Bean Validation
-- Lombok
-- Swagger / OpenAPI - springdoc
-- Maven
+## Chức năng
 
-## 2. Module hiện tại
+| Nhóm | Chức năng đã triển khai |
+|---|---|
+| Tài khoản | Đăng ký, đăng nhập bằng tài khoản hoặc Google khi đã cấu hình, xác thực JWT và phân quyền User, Admin, Owner, Staff. |
+| Cơ sở và đặt sân | Tìm cơ sở theo tên hoặc bản đồ, xem chi tiết sân, quản lý lịch sân, đặt sân và đánh giá. |
+| Giao dịch | Áp dụng voucher, thanh toán qua PayOS, xem lịch sử thanh toán, hủy đặt sân và xử lý hoàn tiền thủ công có đối soát. |
+| Cộng đồng và thi đấu | Tạo hoặc tham gia Open Play để tìm người chơi, quản lý đội và đội hình, đăng ký giải, xem vòng bảng, nhánh đấu và kết quả, quản lý lịch và điều hành trận đấu. |
+| Xếp hạng | Quản lý mùa, xem bảng xếp hạng và Elo hiện tại, xem biến động Elo trong lịch sử trận cá nhân khi có dữ liệu. |
+| Vận hành | Quản lý hợp đồng cơ sở và hợp đồng nhân viên, phân công người vận hành. |
+| Hỗ trợ | Nhắn tin realtime, quản lý hội thoại hỗ trợ và xóa hội thoại theo từng tài khoản. SMTP phục vụ thông báo hỗ trợ và OTP đặt lại mật khẩu khi dịch vụ tương ứng được bật. |
 
-Nhánh `feat/auth-user-sport` phụ trách các chức năng:
+## Kiến trúc và công nghệ
 
-- Authentication
-  - Register
-  - Login
-  - BCrypt password hashing
-  - JWT authentication
-- Authorization
-  - Role: `USER`, `OWNER`, `ADMIN`
-  - Permission-based authorization
-  - `@PreAuthorize`
-- User
-  - Current user/profile
-  - Update profile
-  - Change password
-- Admin User Management
-  - List users
-  - Search users
-  - Pagination
-  - User detail
-  - Update status
-  - Update roles
-- Sport
-  - List/search/pagination
-  - Detail
-  - Create
-  - Update
-  - Delete
-- Global exception handling
-- Swagger/OpenAPI
-- Development seed data
+Frontend **React 19** gọi REST API qua Axios và nhận cập nhật hỗ trợ qua STOMP. Backend **Java 21 / Spring Boot 3.2.5** kiểm tra quyền bằng Spring Security và JWT (JJWT 0.12.5). Controller nhận request và trả DTO, service xử lý nghiệp vụ, repository dùng Spring Data JPA và Hibernate 6.4.4.Final để lưu các entity vào MySQL. Flyway 9.22.3 quản lý schema, Spring Batch chạy các job có chủ đích.
 
-## 3. Cấu trúc package chính
+| Thành phần | Công nghệ |
+|---|---|
+| Frontend | Vite 8.3.5, React 19.3.0, Tailwind CSS 4.3.3, Base UI 1.8.0, các component theo shadcn/ui, Lucide và Recharts. |
+| Dữ liệu | MySQL 8.0.46 dùng để kiểm chứng bộ demo V30. |
+| Tích hợp | PayOS, Mapbox GL JS 3, Google Sign-In, Gmail SMTP qua Spring Mail và Azure Blob Storage cho tải ảnh. |
+| Build và hạ tầng | Maven Wrapper, Docker, GitHub Actions. Repository có cấu hình triển khai backend trên AWS EC2 qua Nginx và frontend trên Vercel. V30 hiện được xác minh trên local/QA, chưa deploy production. |
 
 ```text
-src/main/java/com/sporthub/
-├── config/
-├── constant/
-├── controller/
-├── dto/
-│   ├── request/
-│   └── response/
-├── entity/
-├── enums/
-├── exception/
-├── repository/
-├── security/
-├── seeder/
-└── service/
+SportHub-J2EE/
+├── sporthub-api/           # REST API, bảo mật, nghiệp vụ và Spring Batch
+│   └── src/main/resources/  # Cấu hình ứng dụng và các thư mục migration Flyway
+├── sporthub-user/          # React cho User và trang quản trị
+│   └── src/                # Admin, User, component dùng chung và client API
+├── docs/                  # Thiết lập, schema và hướng dẫn triển khai
+├── deploy/                # Mẫu cấu hình runtime và Nginx
+└── .github/workflows/      # CI kiểm thử và đóng gói backend
 ```
 
-## 4. Database
+## Database demo V30
 
-Tạo database MySQL:
+Bản restore đã xác minh **30/30 migration thành công, 104 bảng, 115 trigger, 1 view và 222 khóa ngoại**. File `SportHub_J2EE_Submission.sql` được cung cấp riêng trong bộ nộp đồ án. Git chứa migration và source ứng dụng.
 
-```sql
-CREATE DATABASE sporthub_j2ee;
-```
+## Chạy trên Windows
 
-Cấu hình trong `src/main/resources/application.properties`:
+1. Cài **Git, JDK 21, MySQL 8.0.46** và **Node.js 22.12+ trong dòng 22 hoặc Node.js 24** kèm npm. Dùng MySQL Workbench hoặc CLI để import. Backend dùng Maven Wrapper có sẵn.
+2. Clone repository và chọn nhánh tích hợp V30.
 
-```properties
-spring.application.name=sporthub-api
+   ```powershell
+   git clone --branch feat/cloud-v28-refund-integration https://github.com/hoangpixel/SportHub-J2EE.git
+   cd SportHub-J2EE
+   git rev-parse HEAD
+   ```
 
-spring.datasource.url=jdbc:mysql://localhost:3306/sporthub_j2ee?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh
-spring.datasource.username=root
-spring.datasource.password=YOUR_MYSQL_PASSWORD
-spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
+   Khi bộ nộp đi kèm một SHA cụ thể, checkout SHA đó để tái lập đúng bản demo. Đối chiếu bản source với hướng dẫn đi kèm file SQL và checksum migration.
+3. Tạo schema MySQL mới, import `SportHub_J2EE_Submission.sql`, rồi kiểm tra `flyway_schema_history`.
+4. Tạo `sporthub-api/.env` theo mẫu, sinh JWT secret riêng và chạy Maven Wrapper ở chế độ validate-only với Batch và team-rank. Cấu hình demo tắt seeder, PayOS, email thật và reset mật khẩu qua email.
+5. Cấu hình URL API trong `sporthub-user/.env.local`. Từ `sporthub-user` chạy `npm ci` rồi `npm run dev -- --host localhost --port 5173 --strictPort`.
+6. Mở [SportHub local](http://localhost:5173). Kiểm tra log backend có `Successfully validated 30 migrations` và ứng dụng đã khởi động ở cổng 8080.
 
-spring.jpa.hibernate.ddl-auto=update
-spring.jpa.show-sql=true
-spring.jpa.properties.hibernate.format_sql=true
-spring.jpa.open-in-view=false
+Xem [hướng dẫn thiết lập V30](docs/TEAM_SETUP_J2EE.md) để lấy mẫu `.env`, lệnh backend đầy đủ, phương án quyền MySQL và cách xử lý lỗi.
 
-jwt.secret=${JWT_SECRET}
-jwt.expiration=86400000
-```
+## Tài khoản demo local
 
-> Không commit JWT secret thật hoặc thông tin nhạy cảm lên GitHub.
+| Vai trò | Username |
+|---|---|
+| Admin | `admin01` |
+| Owner | `owner01` |
+| Staff | `staff01` |
+| User | `user01` đến `user20` |
 
-## 5. Tạo JWT secret
+Email theo dạng `<username>@example.com`. Mật khẩu chung của **23 tài khoản demo ACTIVE** là `12345678`. Các thông tin này chỉ dành cho database demo cung cấp riêng. Database có **45 bản ghi tài khoản**, gồm 22 bản ghi được giữ để bảo toàn lịch sử và liên kết dữ liệu.
 
-PowerShell:
+## Kiểm thử và triển khai
 
-```powershell
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$bytes = New-Object byte[] 32
-$rng.GetBytes($bytes)
-[Convert]::ToBase64String($bytes)
-```
-
-Set tạm cho terminal hiện tại:
-
-```powershell
-$env:JWT_SECRET="YOUR_BASE64_SECRET"
-```
-
-Hoặc lưu persistent cho tài khoản Windows hiện tại:
-
-```powershell
-[System.Environment]::SetEnvironmentVariable(
-    "JWT_SECRET",
-    "YOUR_BASE64_SECRET",
-    "User"
-)
-```
-
-Sau khi set persistent, đóng và mở lại terminal/VS Code.
-
-## 6. Chạy project
-
-```bash
-mvn clean test
-mvn spring-boot:run
-```
-
-Backend mặc định chạy tại:
-
-```text
-http://localhost:8080
-```
-
-## 7. Swagger / OpenAPI
-
-Swagger UI:
-
-```text
-http://localhost:8080/swagger-ui.html
-```
-
-OpenAPI JSON:
-
-```text
-http://localhost:8080/v3/api-docs
-```
-
-Để test API cần JWT:
-
-1. Gọi `POST /api/auth/login`.
-2. Copy `accessToken`.
-3. Bấm **Authorize** trên Swagger.
-4. Paste token.
-5. Gọi các API protected.
-
-## 8. Tài khoản seed mặc định
-
-| Username | Password | Role |
-|---|---|---|
-| `user01` | `12345678` | USER |
-| `owner01` | `12345678` | USER, OWNER |
-| `admin01` | `12345678` | USER, ADMIN |
-
-> Các tài khoản trên chỉ phục vụ development/demo.
-
-## 9. Sport seed mặc định
-
-- Football
-- Badminton
-- Tennis
-- Basketball
-- Volleyball
-- Pickleball
-
-## 10. API chính
-
-### Authentication
-
-```text
-POST /api/auth/register
-POST /api/auth/login
-```
-
-### Current User
-
-```text
-GET /api/users/me
-PUT /api/users/me
-PUT /api/users/me/password
-```
-
-### Admin User
-
-```text
-GET /api/admin/users
-GET /api/admin/users/{id}
-PUT /api/admin/users/{id}/status
-PUT /api/admin/users/{id}/roles
-```
-
-Hỗ trợ search và pagination:
-
-```text
-GET /api/admin/users?keyword=&page=0&size=10
-```
-
-### Sport
-
-```text
-GET /api/sports
-GET /api/sports/{id}
-POST /api/admin/sports
-PUT /api/admin/sports/{id}
-DELETE /api/admin/sports/{id}
-```
-
-Search + pagination:
-
-```text
-GET /api/sports?keyword=ball&page=0&size=5
-```
-
-## 11. Security conventions
-
-Role trong database:
-
-```text
-USER
-OWNER
-ADMIN
-```
-
-Spring Security authority tương ứng:
-
-```text
-ROLE_USER
-ROLE_OWNER
-ROLE_ADMIN
-```
-
-Permission được khai báo tại:
-
-```text
-com.sporthub.constant.Permissions
-```
-
-Ví dụ bảo vệ endpoint:
-
-```java
-@PreAuthorize(
-    "hasAuthority(T(com.sporthub.constant.Permissions).VIEW_USERS)"
-)
-```
-
-### Khi thêm API mới
-
-- API public: thêm matcher cần thiết vào `SecurityConfig.authorizeHttpRequests(...)`.
-- API cần đăng nhập: để `.anyRequest().authenticated()` xử lý.
-- API cần quyền chi tiết: dùng `@PreAuthorize` với permission phù hợp.
-- Không thêm `/api/admin/**` vào `permitAll()`.
-
-## 12. Exception handling
-
-Các exception dùng chung nằm trong:
-
-```text
-com.sporthub.exception
-```
-
-Hiện có:
-
-- `ConflictException` → 409
-- `ResourceNotFoundException` → 404
-- `GlobalExceptionHandler`
-  - validation → 400
-  - login sai → 401
-  - account disabled → 401
-  - conflict → 409
-  - not found → 404
-  - invalid business input → 400
-
-Chỉ chỉnh `GlobalExceptionHandler` khi module mới có loại lỗi chung cần chuẩn hóa.
-
-## 13. HTTP status chính
-
-```text
-200 OK            - GET/PUT thành công
-201 Created       - tạo mới thành công
-400 Bad Request   - dữ liệu không hợp lệ
-401 Unauthorized  - chưa đăng nhập/token sai/login sai
-403 Forbidden     - đã đăng nhập nhưng không đủ quyền
-404 Not Found     - resource không tồn tại
-409 Conflict      - dữ liệu trùng hoặc xung đột
-```
-
-## 14. Git workflow
-
-Feature branch hiện tại:
-
-```text
-feat/auth-user-sport
-```
-
-Trước khi commit:
-
-```bash
-git status
-git diff
-mvn clean test
-```
-
-Commit module:
-
-```bash
-git add .
-git status
-git commit -m "feat: complete auth user and sport backend modules"
-git push origin feat/auth-user-sport
-```
-
-Sau khi hoàn tất và review:
-
-```text
-Pull Request: feat/auth-user-sport -> develop
-```
-
-Không push trực tiếp lên `main` trong workflow hiện tại.
-
-## 15. Lưu ý cho thành viên tích hợp module mới
-
-1. Kiểm tra `Permissions.java` trước khi gán quyền cho Controller.
-2. Dùng `@PreAuthorize` cho endpoint cần quyền cụ thể.
-3. Chỉ thêm route vào `SecurityConfig` nếu route đó thực sự cần public.
-4. Dùng exception dùng chung thay vì trả lỗi thủ công ở Controller.
-5. Business logic đặt trong Service.
-6. Query database đặt trong Repository.
-7. Controller chỉ nhận request và trả response.
-8. Không trả `passwordHash` ra DTO response.
-9. Test API bằng Swagger trước khi merge.
-10. Không commit JWT secret, database password hoặc credential thật.
-
----
-
-## Trạng thái module của Hoàng
-
-- Entity / Relationship: hoàn thành
-- Repository: hoàn thành
-- Seeder: hoàn thành
-- Register / Login / JWT: hoàn thành
-- Role / Permission Authorization: hoàn thành
-- Admin User Management: hoàn thành
-- Profile / Change Password: hoàn thành
-- Sport CRUD + Search + Pagination: hoàn thành
-- Swagger/OpenAPI: hoàn thành
-- Exception Handling: hoàn thành cơ bản
+- Backend, từ `sporthub-api`: `.\mvnw.cmd -B test` và `.\mvnw.cmd -B package`. Dùng datasource test cô lập khi chạy các kiểm thử cần database.
+- Frontend, từ `sporthub-user`: `npm ci`, `npm test` và `npm run build`.
+- [SportHub CI](.github/workflows/ci.yml) chạy Maven test và đóng gói backend trên Ubuntu với Java 21 cho các nhánh và pull request được cấu hình. Quy trình này dừng ở bước kiểm thử và đóng gói. Xem [runbook triển khai](docs/DEPLOYMENT.md) để biết cấu hình hạ tầng AWS EC2 và Vercel.

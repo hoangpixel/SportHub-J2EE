@@ -9,14 +9,10 @@ import java.time.LocalDate;
 
 @Entity
 @Table(
-    name = "user_profiles",
-    uniqueConstraints = {
-        @UniqueConstraint(
-            name = "uk_user_profiles_user",
-            columnNames = "user_id"
-        )
-    }
-)
+        name = "user_profiles",
+        uniqueConstraints = {
+            @UniqueConstraint(name = "uk_user_profiles_user", columnNames = "user_id")
+        })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -27,11 +23,7 @@ public class UserProfile {
     private Long id;
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(
-        name = "user_id",
-        nullable = false,
-        unique = true
-    )
+    @JoinColumn(name = "user_id", nullable = false, unique = true)
     private User user;
 
     @Column(name = "full_name", length = 100)

@@ -1,0 +1,859 @@
+import { sortSportOptions } from '@/services/sport-options';
+import { CommunityReviews } from '../components/community-reviews';
+import { Link, useNavigate } from 'react-router-dom';
+import { VenueAreaMapResource } from '@/user/components/venue-area-map-resource';
+import { useState, useEffect } from 'react';
+import {
+  Search,
+  MapPin,
+  Calendar,
+  ArrowRight,
+  Users,
+  Trophy,
+  ShieldCheck,
+  Clock,
+  CheckCircle2,
+  Zap,
+  HelpCircle,
+  PhoneCall,
+  Activity,
+  Award,
+  ChevronDown,
+  Layers,
+  ArrowUpRight,
+  Compass,
+  Sparkles,
+  QrCode,
+  CreditCard,
+  TrendingUp,
+} from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { tournaments } from '@/services/mock-data';
+import { useVenueDirectory, useSportDirectory } from '@/services/use-venue-directory';
+import { venueSummary } from '@/services/venue-directory.mjs';
+import { DirectoryStatus } from '@/components/shared/directory-status';
+import { SportImage } from '@/components/shared/sport-image';
+import VenueRating from '@/components/shared/venue-rating';
+import { cn } from '@/services/utils';
+import AddressFilters from '@/components/shared/AddressFilters';
+import {
+  ScrollReveal,
+  AnimatedCounter,
+  ScrollProgressBar,
+  ScrollToTopButton,
+} from '@/components/shared/ScrollReveal';
+import { OpenPlayMarquee } from '../components/OpenPlayMarquee';
+
+const heroBanners = [
+  '/images/hero-banners/banner-1.jpg',
+  '/images/hero-banners/banner-2.jpg',
+  '/images/hero-banners/banner-3.jpg',
+  '/images/hero-banners/banner-4.jpg',
+  '/images/hero-banners/banner-5.jpg',
+];
+
+export default function UserHomePage() {
+  const navigate = useNavigate();
+  const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentBannerIndex((prevIndex) => (prevIndex + 1) % heroBanners.length);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const [selectedSport, setSelectedSport] = useState('all');
+  const [selectedCity, setSelectedCity] = useState('TP. Hồ Chí Minh');
+  const [selectedDistrict, setSelectedDistrict] = useState('all');
+  const [selectedWard, setSelectedWard] = useState('all');
+  const [selectedDate, setSelectedDate] = useState('');
+  const [activeCategory, setActiveCategory] = useState('all');
+  const [openFaqIndex, setOpenFaqIndex] = useState(-1);
+
+  const venueResource = useVenueDirectory();
+  const sportResource = useSportDirectory();
+  const venues = venueResource.data;
+  const sports = sportResource.data.map((sport) => ({ ...sport, code: String(sport.id) }));
+  const featuredVenues = venues.slice(0, 3);
+  const summary = venueSummary(venues);
+  const featuredTournament = tournaments[0] || null;
+
+  const handleSearch = (overrideSport = null, overrideDistrict = null) => {
+    const sportToUse = overrideSport || selectedSport;
+    const districtToUse = overrideDistrict || selectedDistrict;
+    const params = new URLSearchParams({ sport: sportToUse });
+    if (selectedCity !== 'all') params.set('city', selectedCity);
+    if (districtToUse !== 'all') params.set('district', districtToUse);
+    if (selectedWard !== 'all') params.set('ward', selectedWard);
+    if (selectedDate) params.set('date', selectedDate);
+    navigate('/venues?' + params.toString());
+  };
+
+  const handleSportCategoryClick = (sportCode) => {
+    setActiveCategory(sportCode);
+    setSelectedSport(sportCode);
+  };
+
+  const sportHighlights = sports.map((sport) => ({
+    code: String(sport.id),
+    name: sport.name,
+    image: sport.iconUrl,
+    desc: sport.description,
+  }));
+  const platformStats = [
+    {
+      to: venueResource.loading || venueResource.error ? null : summary.active,
+      label: 'Cụm sân đang hoạt động',
+      desc: 'Theo dữ liệu cơ sở hiện tại',
+      icon: MapPin,
+    },
+    {
+      to: venueResource.loading || venueResource.error ? null : summary.cities,
+      label: 'Tỉnh / thành phố',
+      desc: 'Có cơ sở đang hoạt động',
+      icon: Compass,
+    },
+    {
+      to: sportResource.loading || sportResource.error ? null : sports.length,
+      label: 'Môn thể thao',
+      desc: 'Đang cung cấp trên hệ thống',
+      icon: Activity,
+    },
+  ];
+
+
+  const bookingSteps = [
+    {
+      step: '01',
+      title: 'Tìm sân & xem slot trống',
+      desc: 'Lọc nhanh theo vị trí quận, môn thể thao yêu thích và khung giờ rảnh theo thời gian thực.',
+      icon: Search,
+    },
+    {
+      step: '02',
+      title: 'Giữ chỗ & thanh toán nhanh',
+      desc: 'Thanh toán bảo mật tiện lợi qua VietQR, nhận xác nhận giữ sân tức thì trong 30 giây.',
+      icon: CreditCard,
+    },
+    {
+      step: '03',
+      title: 'Quét mã QR nhận sân thi đấu',
+      desc: 'Đến quầy lễ tân đưa mã QR check-in trên ứng dụng để nhận sân đúng giờ mà không cần chờ đợi.',
+      icon: QrCode,
+    },
+  ];
+
+
+  const coreBenefits = [
+    {
+      icon: Clock,
+      title: 'Lịch trống chuẩn xác 100%',
+      desc: 'Xem trực tiếp khung giờ trống theo thời gian thực từ phần mềm quản lý của chủ sân. Đặt là có sân, không bao giờ bị trùng giờ hay quên lịch.',
+    },
+    {
+      icon: Users,
+      title: 'Tìm bạn chơi qua Open Play',
+      desc: 'Xem các kèo đang mở, chọn khung giờ phù hợp và tham gia khi còn chỗ.',
+    },
+    {
+      icon: ShieldCheck,
+      title: 'Hủy & Dời lịch linh hoạt',
+      desc: 'Kế hoạch thay đổi đột xuất? Bạn có thể dời lịch hoặc hủy trước 4-6 tiếng hoàn toàn miễn phí, nhận lại tiền cọc ngay trong ứng dụng.',
+    },
+    {
+      icon: Trophy,
+      title: 'Quản lý đội & Quỹ sân',
+      desc: 'Công cụ lập CLB, theo dõi điểm số trận đấu và tự động chia đều tiền thuê sân, tiền nước cho từng thành viên một cách minh bạch.',
+    },
+  ];
+
+  const faqs = [
+    {
+      q: 'Nếu trời mưa và sân ngoài trời không thể sử dụng thì sao?',
+      a: 'Liên hệ cơ sở để xác nhận tình trạng sân và hỏi về phương án đổi giờ. Nếu cần hủy, mở Booking của tôi và chọn Xem mức hoàn và hủy để kiểm tra số tiền được hoàn trước khi xác nhận.',
+    },
+    {
+      q: 'Làm sao để đặt cùng một khung giờ mỗi tuần?',
+      a: 'Mở lịch của cơ sở, chọn ngày bạn muốn chơi rồi đặt khung giờ còn trống. Đặt riêng cho từng tuần để kiểm tra tình trạng sân và giá của từng lượt.',
+    },
+    {
+      q: 'Tôi check-in như thế nào khi đến sân?',
+      a: 'Trong Booking của tôi, mở booking đã xác nhận và bấm Hiện mã QR check-in để nhân viên quét. Nếu không mở được mã, hãy cho nhân viên biết tên người đặt và giờ đã đặt để họ tra cứu.',
+    },
+    {
+      q: 'Chưa đủ người chơi thì tôi có thể tham gia ở đâu?',
+      a: 'Vào Open Play, chọn kèo còn chỗ theo môn, địa điểm hoặc giờ chơi. Xem chi phí và thời hạn đăng ký rồi bấm Tham gia.',
+    },
+  ];
+
+  return (
+    <div className="space-y-14 lg:space-y-20 pb-16 bg-background relative">
+
+      <ScrollProgressBar />
+      <ScrollToTopButton />
+
+
+      <section className="relative overflow-hidden bg-card border-b border-border py-12 lg:py-16">
+
+        <div className="absolute right-0 top-0 bottom-0 w-full lg:w-[60%] overflow-hidden pointer-events-none">
+          {heroBanners.map((banner, index) => (
+            <img
+              key={banner}
+              src={banner}
+              alt={`Banner thể thao ${index + 1}`}
+              className={cn(
+                'absolute inset-0 size-full object-cover object-center transition-all duration-1000 ease-in-out',
+                index === currentBannerIndex
+                  ? 'opacity-100 scale-100'
+                  : 'opacity-0 scale-105 pointer-events-none',
+              )}
+            />
+          ))}
+
+
+          <div className="absolute inset-0 bg-card/90 lg:hidden z-10" />
+
+
+          <div className="hidden lg:block absolute inset-y-0 left-0 w-[24%] bg-gradient-to-r from-card to-transparent z-10" />
+
+
+          <div className="absolute bottom-4 right-8 z-20 hidden sm:flex items-center gap-1.5 bg-black/40 backdrop-blur-xs px-2.5 py-1.5 rounded-full border border-white/15 pointer-events-auto shadow-sm">
+            {heroBanners.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => setCurrentBannerIndex(i)}
+                aria-label={`Chuyển đến ảnh ${i + 1}`}
+                className={cn(
+                  'h-1.5 rounded-full transition-all duration-300 cursor-pointer',
+                  i === currentBannerIndex
+                    ? 'w-6 bg-white shadow-xs'
+                    : 'w-1.5 bg-white/50 hover:bg-white/80',
+                )}
+              />
+            ))}
+          </div>
+        </div>
+
+
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 z-10">
+          <div className="max-w-3xl space-y-4">
+            <ScrollReveal animation="fade-down" delay={60} duration={600}>
+              <div className="inline-flex items-center gap-2 rounded-full bg-muted/80 border border-border px-3 py-1 text-muted-foreground text-xs font-semibold shadow-2xs">
+                <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+                Khám phá các cụm sân trên SportHub
+              </div>
+            </ScrollReveal>
+
+            <ScrollReveal animation="fade-up" delay={140} duration={650}>
+              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-foreground leading-[1.12]">
+                Tìm sân gần bạn.
+                <br />
+                <span className="text-muted-foreground font-bold">Giữ chỗ ngay trong 30 giây.</span>
+              </h1>
+            </ScrollReveal>
+
+            <ScrollReveal animation="fade-up" delay={220} duration={650}>
+              <p className="text-xs sm:text-base text-muted-foreground max-w-xl leading-relaxed">
+                Khám phá cơ sở thể thao, xem thông tin sân, lịch và bảng giá được cập nhật trên
+                SportHub.
+              </p>
+            </ScrollReveal>
+
+
+            <ScrollReveal animation="fade-up" delay={300} duration={700}>
+              <div className="mt-8 bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start hover:border-foreground/30 transition-all">
+                <div className="space-y-1.5 min-w-0">
+                  <label
+                    id="home-sport-label"
+                    className="h-4 text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block"
+                  >
+                    Môn thể thao
+                  </label>
+                  <Select value={selectedSport} onValueChange={setSelectedSport}>
+                    <SelectTrigger
+                      aria-labelledby="home-sport-label"
+                      className="bg-background text-xs font-medium h-10 data-[size=default]:h-10 rounded-xl border-border"
+                    >
+                      <SelectValue>
+                        {selectedSport === 'all'
+                          ? 'Tất cả môn'
+                          : `${sports.find((s) => s.code === selectedSport)?.icon || ''} ${
+                              sports.find((s) => s.code === selectedSport)?.name
+                            }`}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-border">
+                      <SelectItem value="all">Tất cả môn</SelectItem>
+                      {sortSportOptions(sports).map((sport) => (
+                        <SelectItem key={sport.id} value={sport.code}>
+                          {sport.icon} {sport.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <AddressFilters
+                  controlClassName="bg-background text-xs font-medium h-10 data-[size=default]:h-10 rounded-xl border-border"
+                  labelClassName="h-4 text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block"
+                  city={selectedCity}
+                  district={selectedDistrict}
+                  ward={selectedWard}
+                  onCityChange={setSelectedCity}
+                  onDistrictChange={setSelectedDistrict}
+                  onWardChange={setSelectedWard}
+                />
+
+                <div className="space-y-1.5 min-w-0">
+                  <label
+                    htmlFor="home-play-date"
+                    className="h-4 text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block"
+                  >
+                    Ngày chơi
+                  </label>
+                  <input
+                    id="home-play-date"
+                    type="date"
+                    className="h-10 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                  />
+                </div>
+
+                <Button
+                  onClick={() => handleSearch()}
+                  className="w-full sm:mt-[22px] bg-foreground hover:bg-foreground/90 text-background font-bold rounded-xl h-10 shadow-xs cursor-pointer text-xs transition-all hover:scale-[1.01] active:scale-[0.99]"
+                >
+                  <Search className="size-4 mr-1.5" /> Tìm sân ngay
+                </Button>
+
+                <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground pt-2 border-t border-border">
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 className="size-3.5 text-success-ink shrink-0" /> Giữ chỗ tức thì
+                    100%
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <ShieldCheck className="size-3.5 text-foreground shrink-0" /> Bảng giá niêm yết
+                    minh bạch
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <Clock className="size-3.5 text-muted-foreground shrink-0" /> Hỗ trợ dời lịch
+                    linh hoạt
+                  </span>
+                </div>
+              </div>
+            </ScrollReveal>
+
+
+            <ScrollReveal animation="fade-up" delay={380} duration={600}>
+              <div className="pt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSportCategoryClick('all')}
+                  className={cn(
+                    'flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer hover:scale-105 active:scale-95',
+                    activeCategory === 'all'
+                      ? 'bg-foreground text-background shadow-xs'
+                      : 'bg-card hover:bg-muted text-foreground border border-border',
+                  )}
+                >
+                  Tất cả môn
+                </button>
+                {sports.map((sport) => (
+                  <button
+                    key={sport.id}
+                    type="button"
+                    onClick={() => handleSportCategoryClick(sport.code)}
+                    className={cn(
+                      'flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer hover:scale-105 active:scale-95',
+                      activeCategory === sport.code
+                        ? 'bg-foreground text-background shadow-xs'
+                        : 'bg-card hover:bg-muted text-foreground border border-border',
+                    )}
+                  >
+                    <span>{sport.icon}</span> {sport.name}
+                  </button>
+                ))}
+              </div>
+            </ScrollReveal>
+          </div>
+        </div>
+      </section>
+
+
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <ScrollReveal animation="fade-up" duration={700}>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 p-5 sm:p-7 rounded-3xl bg-card border border-border shadow-xs">
+            {platformStats.map((stat, idx) => {
+              const Icon = stat.icon;
+              return (
+                <ScrollReveal
+                  key={stat.label}
+                  animation="fade-up"
+                  delay={idx * 100}
+                  duration={600}
+                  className="space-y-1.5 border-border lg:border-r last:border-r-0 pr-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="size-8 rounded-xl bg-muted text-foreground flex items-center justify-center shrink-0 border border-border">
+                      <Icon className="size-4 text-foreground" />
+                    </div>
+                    <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-foreground">
+                      {stat.to === null ? (
+                        '—'
+                      ) : (
+                        <AnimatedCounter
+                          to={stat.to}
+                          suffix={stat.suffix}
+                          decimals={stat.decimals || 0}
+                          duration={1600}
+                          delay={idx * 120}
+                        />
+                      )}
+                    </span>
+                  </div>
+                  <h4 className="text-xs sm:text-sm font-bold text-foreground">{stat.label}</h4>
+                  <p className="text-[11px] text-muted-foreground leading-snug">{stat.desc}</p>
+                </ScrollReveal>
+              );
+            })}
+          </div>
+        </ScrollReveal>
+      </section>
+
+
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <VenueAreaMapResource />
+      </section>
+
+
+      <OpenPlayMarquee />
+
+
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <ScrollReveal animation="fade-up" duration={650}>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+                Khám phá cụm sân
+              </h2>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                Thông tin cơ sở đang hoạt động từ hệ thống SportHub
+              </p>
+            </div>
+            <Link
+              to="/venues"
+              className="inline-flex items-center gap-1 text-xs font-bold text-foreground hover:underline self-start sm:self-auto whitespace-nowrap"
+            >
+              Xem tất cả cụm sân <ArrowRight className="size-4 shrink-0" />
+            </Link>
+          </div>
+        </ScrollReveal>
+
+        <DirectoryStatus resource={venueResource} emptyMessage="Chưa có cơ sở đang hoạt động." />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {featuredVenues.map((venue, idx) => (
+            <ScrollReveal key={venue.id} animation="fade-up-lg" delay={idx * 140} duration={700}>
+              <Card className="group overflow-hidden rounded-2xl border-border bg-card shadow-xs hover:border-foreground/30 hover:shadow-md transition-all duration-300 h-full flex flex-col justify-between hover:-translate-y-1">
+                <div>
+                  <Link
+                    to={'/venues/' + venue.id}
+                    className="relative block aspect-[16/10] overflow-hidden bg-muted"
+                  >
+                    {venue.imageUrl ? (
+                      <img
+                        src={venue.imageUrl}
+                        alt={venue.name}
+                        className="size-full object-cover transition-transform duration-500 group-hover:scale-108"
+                      />
+                    ) : (
+                      <span className="flex h-full items-center justify-center text-muted-foreground">
+                        Chưa có ảnh cơ sở
+                      </span>
+                    )}
+                    <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white border border-white/20">
+                      PLAY MOVE BELONG
+                    </div>
+                  </Link>
+
+                  <CardContent className="p-5 space-y-3">
+                    <Link
+                      to={'/venues/' + venue.id}
+                      className="font-extrabold text-base hover:underline block truncate text-foreground"
+                    >
+                      {venue.name}
+                    </Link>
+
+                    <VenueRating
+                      averageRating={venue.averageRating}
+                      reviewCount={venue.reviewCount ?? venue.publicReviewCount}
+                    />
+
+                    <p className="text-xs text-muted-foreground flex items-center gap-1.5 truncate">
+                      <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span>{venue.address}</span>
+                    </p>
+
+                    <p className="text-xs text-muted-foreground">
+                      Giờ mở cửa: {venue.openTime?.slice(0, 5) || 'Chưa cập nhật'}{" – "}
+                      {venue.closeTime?.slice(0, 5) || 'Chưa cập nhật'}
+                    </p>
+                  </CardContent>
+                </div>
+
+                <div className="p-5 pt-0">
+                  <div className="flex items-center justify-between pt-3 border-t border-border text-xs">
+                    <div>
+                      <span className="text-muted-foreground text-xs">
+                        Xem bảng giá tại chi tiết cơ sở
+                      </span>
+                    </div>
+                    <Link
+                      to={'/venues/' + venue.id}
+                      className="inline-flex items-center justify-center h-9 px-4 rounded-full font-bold bg-foreground hover:bg-foreground/90 text-background text-xs transition-all whitespace-nowrap shadow-xs cursor-pointer hover:scale-105 active:scale-95"
+                    >
+                      Xem lịch trống
+                    </Link>
+                  </div>
+                </div>
+              </Card>
+            </ScrollReveal>
+          ))}
+        </div>
+      </section>
+
+
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <ScrollReveal animation="fade-up" duration={650}>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+                Chọn môn thể thao bạn đam mê
+              </h2>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                Lọc nhanh sân theo từng bộ môn với mặt sân và tiện nghi đạt chuẩn thi đấu
+              </p>
+            </div>
+          </div>
+        </ScrollReveal>
+
+        <DirectoryStatus
+          resource={sportResource}
+          emptyMessage="Chưa có môn thể thao đang hoạt động."
+        />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {sportHighlights.map((item, idx) => (
+            <ScrollReveal key={item.code} animation="fade-up" delay={idx * 90} duration={650}>
+              <div
+                onClick={() => handleSearch(item.code)}
+                className="group relative rounded-2xl overflow-hidden cursor-pointer border border-border shadow-xs hover:border-foreground/40 hover:shadow-md transition-all duration-300 bg-card hover:-translate-y-1.5"
+              >
+                <div className="aspect-[4/5] w-full overflow-hidden relative bg-muted">
+                  <SportImage
+                    src={item.image}
+                    alt={item.name}
+                    className="size-full object-cover transition-transform duration-500 group-hover:scale-110"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
+
+                  <div className="absolute top-3 left-3 size-8 rounded-full bg-black/60 backdrop-blur-md border border-white/20 flex items-center justify-center text-sm shadow-xs transition-transform duration-300 group-hover:scale-110">
+                    <Activity className="size-4" />
+                  </div>
+
+                  <div className="absolute bottom-4 left-4 right-4 text-white space-y-1">
+                    <span className="text-[10px] font-mono font-bold tracking-wider text-amber-300 bg-black/60 border border-white/20 px-2 py-0.5 rounded-full inline-block backdrop-blur-xs">
+                      Xem các sân
+                    </span>
+                    <h3 className="text-base font-extrabold tracking-tight">{item.name}</h3>
+                    <p className="text-[11px] text-white/80 line-clamp-2 leading-relaxed">
+                      {item.desc}
+                    </p>
+                    <div className="pt-1.5 flex items-center gap-1 text-xs font-bold text-white group-hover:underline">
+                      {"Xem danh sách sân "}
+                      <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </ScrollReveal>
+          ))}
+        </div>
+      </section>
+
+
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <ScrollReveal animation="zoom-in" duration={750}>
+          <div className="relative rounded-3xl overflow-hidden bg-brand-forest text-white p-8 sm:p-12 shadow-md border border-white/10">
+            <div className="grid md:grid-cols-2 gap-8 items-center relative z-10">
+              <ScrollReveal animation="fade-right" delay={120} duration={650} className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="bg-white text-brand-forest px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-xs">
+                    GIẢI ĐẤU PHONG TRÀO
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 bg-brand-lime/10 border border-brand-lime/40 text-brand-lime font-bold px-3 py-1 rounded-full text-xs backdrop-blur-md">
+                    <span className="size-2 rounded-full bg-brand-lime animate-pulse" />
+                    Đang mở đăng ký
+                  </span>
+                </div>
+
+                <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+                  {featuredTournament ? featuredTournament.name : 'SportHub Open 2026'}
+                </h2>
+
+                <p className="text-xs sm:text-sm text-white/80 leading-relaxed max-w-md">
+                  {featuredTournament
+                    ? featuredTournament.description
+                    : 'Giải đấu phong trào quy tụ những tay vợt và đội bóng hàng đầu khu vực cùng cơ hội giao lưu cọ xát hấp dẫn.'}
+                </p>
+
+                <div className="flex flex-wrap gap-2 pt-2 text-xs font-mono text-white/90">
+                  <span className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full border border-white/10">
+                    <Calendar className="size-3.5" />{' '}
+                    {featuredTournament
+                      ? featuredTournament.dateRangeText
+                      : '15 – 17 Tháng 11, 2026'}
+                  </span>
+                  <span className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full border border-white/10">
+                    <MapPin className="size-3.5" />{' '}
+                    {featuredTournament ? featuredTournament.venueName : 'Phú Thọ Sports Center'}
+                  </span>
+                </div>
+
+                <div className="pt-2">
+                  <Link
+                    to={'/tournaments/' + (featuredTournament?.id || 1)}
+                    className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-brand-lime text-brand-forest font-bold hover:bg-brand-lime-hover transition-all text-xs cursor-pointer shadow-xs hover:scale-105 active:scale-95"
+                  >
+                    <span>Xem chi tiết & Đăng ký đội</span>
+                    <ArrowRight className="size-4 shrink-0" />
+                  </Link>
+                </div>
+              </ScrollReveal>
+
+              <ScrollReveal
+                animation="fade-left"
+                delay={220}
+                duration={650}
+                className="flex justify-center md:justify-end"
+              >
+                <div className="relative group overflow-hidden rounded-2xl border border-white/20 shadow-md">
+                  <img
+                    src={featuredTournament?.banner || '/images/venue-pickleball.png'}
+                    alt="SportHub Tournament"
+                    className="max-h-56 sm:max-h-64 object-cover transition-transform duration-500 group-hover:scale-108"
+                  />
+
+                  <div className="absolute bottom-3.5 left-3.5 bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-400 text-slate-950 px-3.5 py-1.5 rounded-full text-xs font-black shadow-[0_4px_18px_rgba(245,158,11,0.5)] border border-amber-200/90 flex items-center gap-2">
+                    <div className="size-5 rounded-full bg-slate-950/15 flex items-center justify-center">
+                      <Trophy className="size-3.5 text-slate-950 fill-amber-700" />
+                    </div>
+                    <span>
+                      {"Giải thưởng "}
+                      <strong className="font-mono text-sm font-black text-slate-950">
+                        20.000.000đ
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+              </ScrollReveal>
+            </div>
+          </div>
+        </ScrollReveal>
+      </section>
+
+
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <ScrollReveal animation="fade-up" duration={600}>
+          <div className="text-center max-w-2xl mx-auto mb-10 space-y-2">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-muted border border-border text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <Sparkles className="size-3.5 text-amber-500" />
+              QUY TRÌNH ĐƠN GIẢN
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+              Đặt sân & Ra sân chỉ trong 3 bước
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              Loại bỏ hoàn toàn quy trình nhắn tin chờ xác nhận phức tạp hay ghi nhầm lịch
+            </p>
+          </div>
+        </ScrollReveal>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 relative">
+          {bookingSteps.map((step, idx) => {
+            const Icon = step.icon;
+            return (
+              <ScrollReveal key={step.step} animation="fade-up" delay={idx * 140} duration={650}>
+                <div className="rounded-2xl border border-border bg-card p-6 h-full flex flex-col justify-between hover:border-foreground/30 hover:shadow-xs transition-all space-y-4 relative group hover:-translate-y-1">
+                  <div className="flex items-center justify-between">
+                    <div className="size-11 rounded-2xl bg-muted border border-border flex items-center justify-center text-foreground group-hover:scale-110 transition-transform">
+                      <Icon className="size-5" />
+                    </div>
+                    <span className="text-3xl font-black font-mono text-muted-foreground/30 group-hover:text-foreground/40 transition-colors">
+                      {step.step}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <h3 className="font-extrabold text-base text-foreground">{step.title}</h3>
+                    <p className="text-xs text-muted-foreground leading-relaxed">{step.desc}</p>
+                  </div>
+
+                  <div className="pt-2 flex items-center gap-1 text-[11px] font-bold text-foreground group-hover:underline">
+                    <span>Khám phá ngay</span>
+                    <ArrowRight className="size-3" />
+                  </div>
+                </div>
+              </ScrollReveal>
+            );
+          })}
+        </div>
+      </section>
+
+
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <ScrollReveal animation="fade-up" duration={600}>
+          <div className="max-w-2xl mb-10">
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+              Trải nghiệm đặt sân thông suốt từ lúc tìm sân đến khi ra sân
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+              Giải quyết triệt để nỗi phiền toái gọi điện thoại, dời lịch phức tạp hay thiếu đồng
+              đội thi đấu
+            </p>
+          </div>
+        </ScrollReveal>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {coreBenefits.map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <ScrollReveal key={item.title} animation="fade-up" delay={idx * 110} duration={600}>
+                <div className="rounded-2xl border border-border bg-card p-6 h-full flex flex-col justify-between hover:border-foreground/30 hover:shadow-xs transition-all space-y-3 hover:-translate-y-1">
+                  <div className="size-10 rounded-xl bg-muted border border-border text-foreground flex items-center justify-center">
+                    <Icon className="size-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-base text-foreground mb-1.5">{item.title}</h3>
+                    <p className="text-xs text-muted-foreground leading-relaxed">{item.desc}</p>
+                  </div>
+                </div>
+              </ScrollReveal>
+            );
+          })}
+        </div>
+      </section>
+
+      <CommunityReviews />
+
+
+      <section className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+        <ScrollReveal animation="fade-up" duration={600}>
+          <div className="text-center space-y-2 mb-8">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-muted border border-border text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <HelpCircle className="size-3.5 text-foreground" />
+              GIẢI ĐÁP THẮC MẮC
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+              Câu hỏi thường gặp
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              Những thắc mắc phổ biến về quy định đặt sân, dời lịch và chính sách hoàn tiền
+            </p>
+          </div>
+        </ScrollReveal>
+
+        <div className="space-y-3">
+          {faqs.map((faq, idx) => {
+            const isOpen = openFaqIndex === idx;
+            return (
+              <ScrollReveal key={faq.q} animation="fade-up" delay={idx * 80} duration={550}>
+                <div
+                  className={cn(
+                    'rounded-2xl border bg-card overflow-hidden transition-all shadow-2xs hover:-translate-y-0.5',
+                    isOpen
+                      ? 'border-foreground/40 shadow-sm'
+                      : 'border-border hover:border-foreground/30',
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaqIndex(isOpen ? -1 : idx)}
+                    aria-expanded={isOpen}
+                    className="w-full p-4.5 text-left flex items-center justify-between gap-4 font-bold text-sm text-foreground cursor-pointer min-h-[58px]"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className="flex size-6 items-center justify-center rounded-lg bg-muted text-[11px] font-mono font-bold text-muted-foreground shrink-0 border border-border/80">
+                        0{idx + 1}
+                      </span>
+                      <span className="flex-1 text-sm font-bold text-foreground leading-snug">
+                        {faq.q}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        'size-4 shrink-0 transition-transform duration-200 text-muted-foreground',
+                        isOpen && 'rotate-180 text-foreground',
+                      )}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="px-5 pb-5 text-xs text-muted-foreground leading-relaxed border-t border-border/60 pt-3 animate-in fade-in slide-in-from-top-1 duration-200">
+                      {faq.a}
+                    </div>
+                  )}
+                </div>
+              </ScrollReveal>
+            );
+          })}
+        </div>
+      </section>
+
+
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <ScrollReveal animation="zoom-in" duration={750}>
+          <div className="rounded-3xl bg-card border border-border p-8 sm:p-12 text-center shadow-xs">
+            <ScrollReveal
+              animation="fade-up"
+              delay={150}
+              duration={600}
+              className="max-w-2xl mx-auto space-y-3"
+            >
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+                Sẵn sàng cho trận đấu tiếp theo của bạn?
+              </h2>
+              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                Khám phá cụm sân gần bạn, kiểm tra giá theo ngày và đặt sân trực tiếp.
+              </p>
+              <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  to="/venues"
+                  className="inline-flex items-center justify-center gap-2 h-10 px-6 rounded-full font-bold bg-foreground text-background hover:bg-foreground/90 transition-all text-xs cursor-pointer shadow-xs hover:scale-105 active:scale-95"
+                >
+                  <Search className="size-4 shrink-0" />
+                  <span>Xem danh sách sân</span>
+                </Link>
+                <Link
+                  to="/open-play"
+                  className="inline-flex items-center justify-center gap-2 h-10 px-6 rounded-full font-bold bg-muted text-foreground hover:bg-muted/80 border border-border transition-all text-xs cursor-pointer hover:scale-105 active:scale-95"
+                >
+                  <Users className="size-4 shrink-0" />
+                  <span>Open Play</span>
+                </Link>
+              </div>
+            </ScrollReveal>
+          </div>
+        </ScrollReveal>
+      </section>
+    </div>
+  );
+}
